@@ -5234,6 +5234,8 @@ T293 (Boundary 3) also concerns this boundary: the provider that capture reads f
 
 ## Boundary 9, continued: found at the design-stage review of the test tooling
 
+T335 (Boundary 7) also concerns this boundary: the start hook fetches ShellCheck with the owner's credentials.
+
 ### T334. An agent installs a development tool around the lock
 
 - **Kind:** elevation of privilege
