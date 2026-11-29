@@ -717,7 +717,10 @@ def test_the_repository_gives_each_check_something_to_examine() -> None:
     items = backlog_items(ROOT)
     assert items
     lines, _ = index_lines(ROOT)
-    assert {line.section for line in lines} == set(INDEXED)
+    # Now is empty between the items that prepare a piece of work and the next ones, as once
+    # the build's design was ready, so each check needs a line in some section, not in each.
+    sections = {line.section for line in lines}
+    assert sections and sections <= set(INDEXED)
     assert {item.status for item in items} & set(LISTED)
     _, unsupported = section_of(read(ROOT / "README.md"), NOT_SUPPORTED)
     assert RECORD_NAME.findall("\n".join(unsupported))

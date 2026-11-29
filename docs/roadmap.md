@@ -4,11 +4,9 @@ What is being built now, what comes next and what is left for later, with what t
 
 ## Now
 
-The tool has no code yet. Its design, the change `add-pr-cost-calculator`, is being made ready for the build by these items, in this order:
+The tool has no code yet. Its design, the change `add-pr-cost-calculator`, is ready for the build, since the items that prepared it are done.
 
-- [B-021: A walking skeleton](backlog/B-021-a-walking-skeleton.md) - In progress, last changed 2026-11-17. The thinnest path from a session's calls through capture and a ledger file in a commit to the report's figure, run once in a real Claude Code session. It comes right after the guide and before the other items that prepare the build.
-
-Then the build itself, by the change's [proposal](../openspec/changes/add-pr-cost-calculator/proposal.md) and [tasks](../openspec/changes/add-pr-cost-calculator/tasks.md), in pull requests of its own: verification first, the capture step, pricing, the report, review, releases and compatibility, and integration, in which the tool reports the cost of its own pull requests.
+The build follows, by the change's [proposal](../openspec/changes/add-pr-cost-calculator/proposal.md) and [tasks](../openspec/changes/add-pr-cost-calculator/tasks.md), in pull requests of its own: verification first, the capture step, pricing, the report, review, releases and compatibility, and integration, in which the tool reports the cost of its own pull requests.
 
 ## Next
 

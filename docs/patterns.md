@@ -23,7 +23,7 @@ The entries are read again at each assessment and before each release, and were 
 - **Anti-patterns:** Big design up front, recognised by a design that grows while no code tests it; run the thinnest path first, and let what it shows correct the design.
 - **Held by:** DR-233 and DR-236. Review: whether what the run showed reached the specs and the assumptions before the build.
 - **Rests on:** DR-233, DR-236, B-021
-- **Where we stand:** Gap. Before the build. B-021 builds the walking skeleton and runs it once in a real Claude Code session.
+- **Where we stand:** Followed. B-021 built the walking skeleton and ran it once in a real Claude Code session, and what the run showed reached the specs and the assumptions.
 
 ### Each part of the path answers a requirement
 
@@ -220,7 +220,7 @@ The entries are read again at each assessment and before each release, and were 
 - **Anti-patterns:** Every acceptance test written before any code or test seam, recognised by tests bound to an interface that nobody has built; name the seam in the design, and write each group's acceptance tests at its start. One shared expected error, recognised by pending tests that all fail on one missing module and so flip at once; give each the error of its own scenario.
 - **Held by:** DR-084, DR-085, `add-pr-cost-calculator` task 1.3 and `add-pr-cost-calculator` task 1.4.
 - **Rests on:** R291, DR-084, DR-085, DR-304, B-021
-- **Where we stand:** Gap. Before the build. B-021 builds the test seam that design decision 25 names, and R291 gives each acceptance test an expected error of its own (DR-304), which task 1.4 builds.
+- **Where we stand:** Designed. B-021 built the test seam that design decision 25 names, and R291 gives each acceptance test an expected error of its own (DR-304), which task 1.4 builds.
 
 ### Every check is shown to fail
 
@@ -264,7 +264,7 @@ The entries are read again at each assessment and before each release, and were 
 - **Anti-patterns:** Fixtures that nothing compares with the real systems, recognised by hand-written transcripts with no recorded shape behind them; check each against a recorded shape of a real session, and date each recorded response. A golden master that blesses what the code printed; work each figure out by hand.
 - **Held by:** DR-167, `add-pr-cost-calculator` task 1.1 and `add-pr-cost-calculator` task 1.21.
 - **Rests on:** R139, R141, R142, R292, DR-167, DR-305, B-021
-- **Where we stand:** Gap. Before the build. B-021 records the shape of a real transcript, with no values, and R292 has each fixture checked against it and each recorded response dated (DR-305), which task 1.1 builds.
+- **Where we stand:** Designed. B-021 recorded the shape of a real transcript, with no values, and R292 has each fixture checked against it and each recorded response dated (DR-305), which task 1.1 builds.
 
 ## Decisions and documentation
 
