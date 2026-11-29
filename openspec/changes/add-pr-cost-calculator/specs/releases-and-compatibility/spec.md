@@ -351,7 +351,7 @@ The release workflow SHALL refuse a tag while the threat model at the tag, or at
 
 ### Requirement: Renovate keeps the development Python at the oldest supported release
 
-Renovate SHALL propose no update of `.python-version`, which keeps the Python that the project develops on at the oldest supported release (see "Every copy of the oldest supported Python agrees with its one source"), by one package rule that matches the manager `pyenv` alone and turns its updates off, and nothing else in its configuration, at any depth, SHALL set `enabled`, `ignoreDeps` or `enabledManagers`. Tests SHALL fail otherwise.
+Renovate SHALL propose no update of `.python-version`, which keeps the development Python at the oldest supported release (see "Every copy of the oldest supported Python agrees with its one source"), by one package rule that matches the manager `pyenv` alone and turns its updates off, and nothing else in its configuration, at any depth, SHALL set `enabled`, `ignoreDeps` or `enabledManagers`, but the plain `pip_requirements` manager's own `enabled`, set to `false`. Tests SHALL fail otherwise.
 
 #### Scenario: A configuration that would update `.python-version` fails CI
 
@@ -365,12 +365,17 @@ Renovate SHALL propose no update of `.python-version`, which keeps the Python th
 
 #### Scenario: Another setting that turns updates on or off fails CI
 
-- **WHEN** anything else in Renovate's configuration, at any depth, sets `enabled`, as a second rule that turns updates off, a later package rule that turns `pyenv` on again or a manager's own `enabled` does, or sets `ignoreDeps` or `enabledManagers`
+- **WHEN** anything else in Renovate's configuration, at any depth, sets `enabled`, as a second rule that turns updates off, a later package rule that turns `pyenv` on again or a manager's own `enabled` other than the plain `pip_requirements` manager's, set to `false`, does, or sets `ignoreDeps` or `enabledManagers`
 - **THEN** a test fails and names the setting by its path
 
 #### Scenario: The rule for `.python-version` alone passes
 
 - **WHEN** the only setting of `enabled` in Renovate's configuration is a package rule that matches the manager `pyenv` alone and sets it to `false`
+- **THEN** the test passes it
+
+#### Scenario: The plain `pip_requirements` manager turned off passes
+
+- **WHEN** beside that rule, the only setting of `enabled` in Renovate's configuration is the plain `pip_requirements` manager's own, set to `false`, which leaves the development lock to the `pip-compile` manager
 - **THEN** the test passes it
 
 ### Requirement: Renovate skips only the paths that its test lists, with no `includePaths` or `allowedVersions`

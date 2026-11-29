@@ -334,9 +334,12 @@ def test_renovate_reads_the_vendored_lock() -> None:
 
 # R259: Renovate proposes no newer `.python-version`, which keeps the development Python at
 # the oldest supported release, by one rule for the manager that reads it alone, and nothing
-# else, at any depth, sets a key that turns updates on or off by name.
+# else, at any depth, sets a key that turns updates on or off by name, but the plain
+# `pip_requirements` manager's own `enabled`, set to `false`, which leaves the development
+# lock to the `pip-compile` manager (DR-332).
 PYTHON_VERSION_RULE = {"matchManagers": ["pyenv"], "enabled": False}
 SWITCHES = ("enabled", "ignoreDeps", "enabledManagers")
+PLAIN_PIP_MANAGER = "pip_requirements"
 
 
 def turns_off_python_version_alone(rule: dict[str, Any]) -> bool:
@@ -359,7 +362,8 @@ def keys_at_any_depth(value: Any, where: str = "renovate.json") -> Iterator[tupl
 
 def python_version_rule_problems(config: dict[str, Any]) -> list[str]:
     """Whether a package rule turns `pyenv` alone off, and each other key, at any depth, that
-    turns updates on or off by name, by its path."""
+    turns updates on or off by name, by its path, but the plain `pip_requirements` manager's
+    own `enabled` set to `false`."""
     rules = config.get("packageRules", [])
     alone = [number for number, rule in enumerate(rules) if turns_off_python_version_alone(rule)]
     problems = []
@@ -368,11 +372,14 @@ def python_version_rule_problems(config: dict[str, Any]) -> list[str]:
             "Renovate would propose a newer Python for .python-version: no package rule"
             " turns the manager pyenv off"
         )
-    kept = (f"renovate.json.packageRules[{alone[0]}]", "enabled") if alone else None
+    kept = {(f"renovate.json.packageRules[{alone[0]}]", "enabled")} if alone else set()
+    plain = config.get(PLAIN_PIP_MANAGER)
+    if isinstance(plain, dict) and plain.get("enabled") is False:
+        kept.add((f"renovate.json.{PLAIN_PIP_MANAGER}", "enabled"))
     problems += [
         f"{where}.{key} turns updates on or off, beside the rule for .python-version"
         for where, key, _ in keys_at_any_depth(config)
-        if key in SWITCHES and (where, key) != kept
+        if key in SWITCHES and (where, key) not in kept
     ]
     return problems
 
@@ -417,6 +424,13 @@ def test_a_rule_that_turns_off_more_than_python_version_is_reported(rule: dict[s
         ({"enabled": False}, ""),
         ({"npm": {"enabled": False}}, ".npm"),
         ({"pyenv": {"enabled": True}}, ".pyenv"),
+        ({"pip_requirements": {"enabled": True}}, ".pip_requirements"),
+        ({"pip_requirements": {"enabled": 0}}, ".pip_requirements"),
+        ({"pip-compile": {"enabled": False}}, ".pip-compile"),
+        (
+            {"packageRules": [{"matchManagers": ["pip_requirements"], "enabled": False}]},
+            "packageRules[1]",
+        ),
     ],
 )
 def test_another_setting_of_enabled_at_any_depth_is_reported(
@@ -444,13 +458,21 @@ def test_the_rule_for_python_version_alone_passes() -> None:
     assert python_version_rule_problems({"packageRules": [other, rule]}) == []
 
 
+def test_the_plain_pip_manager_turned_off_passes() -> None:
+    config = {
+        "packageRules": [PYTHON_VERSION_RULE],
+        "pip_requirements": {"description": "Why.", "enabled": False},
+    }
+    assert python_version_rule_problems(config) == []
+
+
 # R262: Renovate's configuration sets no `includePaths` or `allowedVersions`, at any depth, nor
 # `packageFiles` or `ignoreNodeModules`, the older names that Renovate rewrites into
 # `includePaths` and `ignorePaths`, and sets `ignorePaths` at its top level alone, to the list
 # below, with no entry for `vendor/`, so that the vendored lock is read. A change to that list
 # changes this one in the same diff. Renovate's other settings that hold back or narrow what it
 # proposes, such as its schedule, `minimumReleaseAge` or a package rule's `versioning`, are
-# left to the owner's review of this file's diff, which R134 keeps visible (DR-265).
+# left to the owner's review of this file's diff, which R134 keeps visible (DR-332).
 PATHS_OR_VERSIONS = ("includePaths", "allowedVersions", "packageFiles", "ignoreNodeModules")
 IGNORE_PATHS = [
     "**/node_modules/**",
@@ -1399,13 +1421,36 @@ def test_the_telemetry_check_names_a_switch_left_on() -> None:
     ]
 
 
+# R324: every process in a session here gives pip the two rules of the lock's installs, so
+# that pip refuses an install that gives no hash or would build a source distribution,
+# whatever command an agent runs (DR-330).
+PIP_RULES = {"PIP_REQUIRE_HASHES": "1", "PIP_ONLY_BINARY": ":all:"}
+
+
+def pip_rules_left_out(env: dict[str, str]) -> list[str]:
+    return sorted(name for name, value in PIP_RULES.items() if env.get(name) != value)
+
+
+def test_sessions_here_give_pip_the_rules_of_the_lock() -> None:
+    settings = json.loads((ROOT / ".claude/settings.json").read_text(encoding="utf-8"))
+    assert pip_rules_left_out(settings.get("env", {})) == []
+
+
+def test_the_check_of_pip_s_rules_names_a_rule_left_out() -> None:
+    assert pip_rules_left_out({"PIP_REQUIRE_HASHES": "1"}) == ["PIP_ONLY_BINARY"]
+    assert pip_rules_left_out({"PIP_REQUIRE_HASHES": "0", "PIP_ONLY_BINARY": ":all:"}) == [
+        "PIP_REQUIRE_HASHES"
+    ]
+    assert pip_rules_left_out({}) == ["PIP_ONLY_BINARY", "PIP_REQUIRE_HASHES"]
+
+
 # R256: `.claude/settings.json` holds only these keys, at every level, with these values, so
 # that a setting that keeps the context files from loading, such as `claudeMdExcludes`, a
 # variable such as `CLAUDE_CODE_DISABLE_CLAUDE_MDS`, or another hook, marketplace or plugin
 # fails until this test changes with it, in a diff that the owner reviews (T35, T230).
 SETTINGS = {
     "$schema": "https://json.schemastore.org/claude-code-settings.json",
-    "env": TELEMETRY_SWITCHES,
+    "env": {**TELEMETRY_SWITCHES, **PIP_RULES},
     "extraKnownMarketplaces": {
         "vendored": {"source": {"source": "directory", "path": "."}, "autoUpdate": False}
     },
@@ -1544,7 +1589,7 @@ def test_a_value_that_the_test_does_not_give_is_reported() -> None:
 
 
 def test_an_env_value_of_another_type_is_reported() -> None:
-    planted = {**SETTINGS, "env": {**TELEMETRY_SWITCHES, "DO_NOT_TRACK": 1}}
+    planted = {**SETTINGS, "env": {**TELEMETRY_SWITCHES, **PIP_RULES, "DO_NOT_TRACK": 1}}
     assert settings_problems(planted, SETTINGS) == [
         'settings.env.DO_NOT_TRACK is 1, where the test gives "1"'
     ]

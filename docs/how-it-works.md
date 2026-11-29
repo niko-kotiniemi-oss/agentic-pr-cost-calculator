@@ -90,9 +90,9 @@ Everything that crosses the tool's boundary, in three tables, each row with how 
 | Superpowers | The vendored skills that guide how code is built | A commit and its tag in `vendor/superpowers/UPSTREAM.lock`, compared with upstream in CI | DR-041, DR-275, DR-284 |
 | OpenSpec | Its command line program and its generated skills | An exact version in `package-lock.json`, its skills regenerated and compared in CI | DR-042, DR-196 |
 | GitHub actions | `actions/checkout`, `actions/setup-python` and `actions/setup-node`, which the workflows run | A full commit that its repository tagged | DR-068 |
-| Development tools | pytest, ruff, mypy and the other tools in `requirements-dev.txt` | Exact versions; their own dependencies are not pinned until task 1.8 adds hashes | DR-126, DR-328, DR-330 |
+| Development tools | pytest, ruff, mypy and the other tools that `requirements-dev.in` names, and every package that they bring | Exact versions in the lock, `requirements-dev.txt`, with the SHA-256 of each file, which `uv pip compile` writes for every supported Python and every system from releases at least 14 days old, and which every install reads with `--require-hashes` and `--only-binary :all:` | DR-126, DR-328, DR-330 |
 | ShellCheck | Its binary, from its release on GitHub, run over the repository's shell scripts in CI, in sessions and on contributors' machines | A version and each system's SHA-256 in `scripts/install_shellcheck.py`, from task 1.7 | DR-331 |
-| Updates | Renovate's pull requests, and the alerts that find vulnerabilities | Renovate's preset `config:best-practices` is not pinned | DR-028, DR-111, DR-145, DR-265, DR-267, DR-287 |
+| Updates | Renovate's pull requests, and the alerts that find vulnerabilities | Renovate's preset `config:best-practices` is not pinned | DR-028, DR-111, DR-145, DR-332, DR-267, DR-287 |
 | CI's runner and Python | The image that every job runs on, the oldest supported Python and the newest release | Not pinned: `ubuntu-latest`, and `3.x`; the oldest, `3.11` in CI's matrix and in `.python-version`, is pinned to its minor version, and its patch releases float | DR-285, DR-026 |
 | Node | The runtime that runs OpenSpec's command line program in CI | Not pinned below its major version: `24` in `.node-version` | DR-285 |
 | Claude Code's review commands | `/simplify`, `/security-review`, `/code-review` and `/verify` | Not pinned: the version of Claude Code that runs them | DR-093, DR-262 |
@@ -508,7 +508,7 @@ Prices are never fetched: the price table is a file at the tool's commit, change
 | From | To | Protocol | Why |
 |---|---|---|---|
 | CI and cloud sessions | `actions/checkout`, `actions/setup-python` and `actions/setup-node` from GitHub, each pinned to a full commit | HTTPS | Check out the code and install Python and Node on the runner |
-| CI and cloud sessions | The Python Package Index | HTTPS | Install the pinned development tools in `requirements-dev.txt` |
+| CI and cloud sessions | The Python Package Index | HTTPS | Install the development tools and the packages that they bring from the lock, `requirements-dev.txt`, and read their releases where `uv pip compile` writes the lock again |
 | CI and cloud sessions | The npm registry | HTTPS | Install the pinned OpenSpec CLI from `package-lock.json` |
 | CI | `github.com/obra/superpowers` | HTTPS, git | Check that `vendor/superpowers/` matches the commit that `UPSTREAM.lock` pins |
 | The base commit's checks | This repository on GitHub, by git, with no credential | HTTPS, git | Fetch the merge commit that GitHub tests for a pull request, as `refs/pull/<number>/merge`, to read its tree as data (R299, R317) |

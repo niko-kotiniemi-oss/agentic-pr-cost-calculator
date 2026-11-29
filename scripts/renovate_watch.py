@@ -1,7 +1,7 @@
 """The daily check that warns the owner when Renovate stops proposing updates.
 
 R263 in `releases-and-compatibility`, design decision 22 of `add-pr-cost-calculator`
-and DR-267 give what it does. It reads the tools that `requirements-dev.txt` and
+and DR-267 give what it does. It reads the tools that `requirements-dev.in` and
 `package.json` pin, asks the Python Package Index and the npm registry when each of
 their releases was published, and asks GitHub which pull requests Renovate opened and
 when its dependency dashboard last changed. It names a finding for each minor or patch
@@ -57,6 +57,9 @@ TITLE = re.compile(
 # number at once.
 VERSION = r"[0-9]{1,20}(?:\.[0-9]{1,20})*"
 PIN = re.compile(rf"(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)==(?P<version>{VERSION})")
+# The file that names the Python development tools, each at an exact version, from which
+# `uv pip compile` writes the lock (DR-328).
+TOOLS = "requirements-dev.in"
 DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 # An owner and a repository's name as GitHub allows them, and never `.` or `..`.
 REPOSITORY = re.compile(r"[A-Za-z0-9-]+/(?!\.\.?$)[A-Za-z0-9_.-]+")
@@ -110,24 +113,25 @@ def normal(name: str, registry: str) -> str:
 
 
 def pins(root: Path) -> list[Pin]:
-    """The tools that `requirements-dev.txt` and `package.json`'s development and runtime
-    dependencies pin, in that order.
+    """The tools that `requirements-dev.in` and `package.json`'s development and runtime
+    dependencies pin, in that order. The lock, `requirements-dev.txt`, also holds every
+    package that the tools bring, which is not read.
 
     Raises ReadError for a file that is missing or cannot be read, a line or a version
     that is not an exact pin, and a tree that pins nothing."""
     found: list[Pin] = []
-    requirements = root / "requirements-dev.txt"
+    requirements = root / TOOLS
     try:
         lines = requirements.read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeDecodeError) as error:
-        raise ReadError(f"could not read requirements-dev.txt: {type(error).__name__}") from None
+        raise ReadError(f"could not read {TOOLS}: {type(error).__name__}") from None
     for number, line in enumerate(lines, 1):
         text = line.split("#", 1)[0].strip()
         if not text:
             continue
         pinned = PIN.fullmatch(text)
         if not pinned:
-            raise ReadError(f"requirements-dev.txt:{number} is not an exact pin")
+            raise ReadError(f"{TOOLS}:{number} is not an exact pin")
         found.append(Pin(pinned["name"], pinned["version"], "pypi"))
     try:
         package = json.loads((root / "package.json").read_text(encoding="utf-8"))
@@ -142,7 +146,7 @@ def pins(root: Path) -> list[Pin]:
                 raise ReadError(f"package.json pins {name} to no exact version")
             found.append(Pin(name, version, "npm"))
     if not found:
-        raise ReadError("found no pinned tool in requirements-dev.txt or package.json")
+        raise ReadError(f"found no pinned tool in {TOOLS} or package.json")
     return found
 
 

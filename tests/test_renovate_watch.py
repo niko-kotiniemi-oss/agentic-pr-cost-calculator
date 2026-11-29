@@ -105,7 +105,7 @@ def tree(
     dev: dict[str, str] | None = None,
     runtime: dict[str, str] | None = None,
 ) -> Path:
-    (tmp_path / "requirements-dev.txt").write_text(requirements, encoding="utf-8")
+    (tmp_path / "requirements-dev.in").write_text(requirements, encoding="utf-8")
     package: dict[str, Any] = {"name": "x", "private": True, "devDependencies": dev or {}}
     if runtime is not None:
         package["dependencies"] = runtime
@@ -193,6 +193,15 @@ def test_a_package_section_that_cannot_be_read_fails(tmp_path: Path, section: An
         watch.pins(root)
 
 
+def test_the_lock_beside_the_tools_is_not_read(tmp_path: Path) -> None:
+    # The lock gives each package over several lines, with its hashes, and names the
+    # packages that the tools bring, which Renovate does not propose on their own (R263).
+    root = tree(tmp_path, "mypy==2.4.0\n")
+    lock = "mypy==2.4.0 \\\n    --hash=sha256:00\nlibrt==0.16.0 \\\n    --hash=sha256:11\n"
+    (root / "requirements-dev.txt").write_text(lock, encoding="utf-8")
+    assert [pin.name for pin in watch.pins(root)] == ["mypy"]
+
+
 def test_this_repository_s_pins_are_read() -> None:
     found = watch.pins(ROOT)
     assert {pin.registry for pin in found} == {"pypi", "npm"}
@@ -212,7 +221,7 @@ def test_this_repository_s_pins_are_read() -> None:
     ],
 )
 def test_a_requirement_that_is_not_an_exact_pin_fails(tmp_path: Path, line: str) -> None:
-    with pytest.raises(watch.ReadError, match="requirements-dev.txt"):
+    with pytest.raises(watch.ReadError, match="requirements-dev.in"):
         watch.pins(tree(tmp_path, line + "\n"))
 
 
@@ -227,7 +236,7 @@ def test_a_tree_with_no_pin_fails(tmp_path: Path) -> None:
         watch.pins(tree(tmp_path, "# nothing\n"))
 
 
-@pytest.mark.parametrize("name", ["requirements-dev.txt", "package.json"])
+@pytest.mark.parametrize("name", ["requirements-dev.in", "package.json"])
 def test_a_missing_file_fails(tmp_path: Path, name: str) -> None:
     root = tree(tmp_path, "mypy==2.4.0\n")
     (root / name).unlink()

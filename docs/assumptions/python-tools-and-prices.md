@@ -172,7 +172,7 @@ The assumptions about Python, about the development tools of this repository, an
   - **Checked:** not yet: none will, since no task plans a test of it
 - **Fact:** pip with `--require-hashes` and `--only-binary :all:` installs only what the lock lists, at the listed hashes, and builds nothing, while a dependency that no lock holds resolves to its newest release at every install; with `--require-hashes` alone, pip installs the build dependencies of a package that it builds from its source distribution by name, with no hash.
   - **Relied on:** T28, T66, T329, T332, T333, DR-042, DR-126, DR-328, DR-330
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.8 checks it
+  - **Checked:** tested: `tests/test_lock.py::test_a_package_that_the_lock_does_not_list_is_refused`, `tests/test_lock.py::test_a_package_whose_file_does_not_match_the_lock_is_refused`, `tests/test_lock.py::test_a_package_offered_only_as_its_source_is_not_built`, `tests/test_lock.py::test_a_package_that_no_lock_holds_installs_its_newest_release`, `tests/test_lock.py::test_with_hashes_alone_pip_installs_a_build_dependency_with_no_hash`
 - **Fact:** A file of ShellCheck's release on GitHub is the one that its maintainers built, and keeps the hash that it had when it was published; ShellCheck's release gives no checksum or signature of its own.
   - **Relied on:** T335, DR-331
   - **Checked:** not yet: none will, since no test may reach GitHub; on 2026-11-29 the SHA-256 of each 0.11.0 file for Linux and macOS on x86-64 and aarch64 and for Windows matched the one that `shellcheck-py` 0.11.0.1's `setup.cfg` gives

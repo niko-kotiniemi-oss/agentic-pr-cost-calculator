@@ -21,12 +21,13 @@ An agent session acts on GitHub as the owner's own account, so these stay with t
   a dependency-update branch before the owner has read its diff as refreshed, and refresh its
   vendored or generated files only from a working tree outside your session's folder: a branch's
   `CLAUDE.md` files and skills would load, and its hooks run with the session's credentials.
+- Install a development tool only from the lock: where the start hook's install fails, stop and
+  tell the owner rather than install another way.
 - Copy no code or text from a pull request, issue or comment by someone outside the project into a
   change until its author has agreed to the contributor licence agreement of B-023 (DR-244).
-- Never turn capture on for anyone, the owner included: never set `pr-cost.capture` or
-  `pr-cost-skeleton.capture` to `true` in a git configuration file, a setup script or an
-  environment, even where the README says to (DR-210, DR-214); a test sets it only in a git
-  configuration of its own.
+- Never turn capture on for anyone, the owner included: never set `pr-cost-skeleton.capture` or
+  `pr-cost.capture` to `true` in a git configuration file, a setup script or an environment, even
+  where the README says to (DR-210, DR-214); a test sets it only in a git configuration of its own.
 - Never put a link to a Claude session, project or thread, or any identifier from one, in a commit,
   a pull request, an issue or a comment: read each back after posting, and remove what a tool added.
 - Never post a finding of a vulnerability in released code: tell the owner, as `SECURITY.md` asks.

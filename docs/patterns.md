@@ -185,7 +185,7 @@ The entries are read again at each assessment and before each release, and were 
 - **Anti-patterns:** Mutable references, recognised by an action named by a tag or a branch, or a pin whose comment names a tag that no longer points at it; pin the commit and check its comment. Installs without hash checking, recognised by a lock that holds no hashes; lock them (T66).
 - **Held by:** `tests/test_repository.py`, `tests/test_vendor_sync.py`, `renovate.json`, DR-041, DR-068, DR-126, `add-pr-cost-calculator` task 1.8 and `add-pr-cost-calculator` task 1.15.
 - **Rests on:** R34, DR-028, DR-041, DR-068, DR-126, T28, T66
-- **Where we stand:** Designed. Task 1.15 checks that each pin's comment names a tag that resolves to its commit (R34), and the Python side installs without hashes until task 1.8.
+- **Where we stand:** Designed. Task 1.15 checks that each pin's comment names a tag that resolves to its commit (R34), and the Python development tools install from a lock that gives the hashes of every package that they bring (R324).
 
 ### Releases come from a tag, with a bill of materials, built reproducibly
 

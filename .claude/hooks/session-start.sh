@@ -19,7 +19,10 @@ status=0
 
 npm ci --ignore-scripts --no-audit --no-fund || status=$?
 
-{ python3 -m venv .venv && .venv/bin/pip install -q -r requirements-dev.txt; } || status=$?
+{
+  python3 -m venv .venv &&
+    .venv/bin/pip install -q --require-hashes --only-binary :all: -r requirements-dev.txt
+} || status=$?
 
 if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
   line="export PATH=\"$PWD/.venv/bin:$PWD/node_modules/.bin:\$PATH\""

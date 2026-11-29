@@ -84,7 +84,7 @@ How to contribute is in [`CONTRIBUTING.md`](CONTRIBUTING.md), and the rules for 
 Setup for a local clone:
 
 ```sh
-python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+python3 -m venv .venv && .venv/bin/pip install --require-hashes --only-binary :all: -r requirements-dev.txt
 npm ci --ignore-scripts
 .venv/bin/pytest
 .venv/bin/ruff check . && .venv/bin/ruff format --check . && .venv/bin/mypy
