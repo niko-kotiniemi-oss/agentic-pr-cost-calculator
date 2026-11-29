@@ -111,6 +111,9 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** coverage.py can measure 100% branch coverage of the tool's code, the hook included when a test runs it as `python3 -I` in a process of its own.
   - **Relied on:** T331, DR-092, DR-326
   - **Checked:** tested: `tests/test_coverage.py::test_a_script_that_a_test_runs_as_a_process_of_its_own_counts`
+- **Fact:** coverage.py's report of the files of a measured folder that no test ran lists those that its own function `find_python_files` finds and no others, so a script in a subfolder with no `__init__.py`, or whose name has another dot or no `.py`, is left out of it.
+  - **Relied on:** T331
+  - **Checked:** tested: `tests/test_coverage.py::test_the_gate_reports_no_file_that_coverage_would_not_find_and_passes`
 - **Fact:** mutmut's gate, which fails CI on a surviving mutant, runs in a time that CI can afford.
   - **Relied on:** DR-327
   - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it in part
@@ -159,7 +162,7 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A31. Upstream releases and lock files are what they claim to be.
 
-- **Rests on it:** R26, R34, T28, T35, T63, T66, T329, T332, T333, T335, DR-041, DR-042, DR-068, DR-111, DR-126, DR-142, DR-328, DR-330, DR-331
+- **Rests on it:** R26, R34, T28, T35, T63, T66, T329, T332, T333, T335, T336, DR-041, DR-042, DR-068, DR-111, DR-126, DR-142, DR-328, DR-330, DR-331
 - **If it is wrong:** Code could come in through a pin, a lock or an install that passes every check, and run with the owner's credentials in sessions and CI (T28, T35, T63, T66). Only the owner's review of the diff would stop it.
 - **Fact:** A release tag in an upstream repository marks a release that its maintainers published honestly, so a pin that such a tag names can be trusted.
   - **Relied on:** R34, T28, T35, T63, DR-041, DR-068, DR-142
@@ -176,6 +179,9 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** pip with `--require-hashes` and `--only-binary :all:` installs only what the lock lists, at the listed hashes, and builds nothing, while a dependency that no lock holds resolves to its newest release at every install; with `--require-hashes` alone, pip installs the build dependencies of a package that it builds from its source distribution by name, with no hash.
   - **Relied on:** T28, T66, T329, T332, T333, DR-042, DR-126, DR-328, DR-330
   - **Checked:** tested: `tests/test_lock.py::test_a_package_that_the_lock_does_not_list_is_refused`, `tests/test_lock.py::test_a_package_whose_file_does_not_match_the_lock_is_refused`, `tests/test_lock.py::test_a_package_offered_only_as_its_source_is_not_built`, `tests/test_lock.py::test_a_package_that_no_lock_holds_installs_its_newest_release`, `tests/test_lock.py::test_with_hashes_alone_pip_installs_a_build_dependency_with_no_hash`
+- **Fact:** `uv pip compile` writes in the lock's header the flags that it was given, but not `--find-links`, and none of the settings that it reads from a `[tool.uv]` table of `pyproject.toml`, a `uv.toml` or its variables; a setting that leaves a package out adds a note to the lock that names it.
+  - **Relied on:** T336
+  - **Checked:** tested: `tests/test_lock.py::test_the_locked_uv_leaves_a_package_out_under_a_setting_that_its_header_does_not_show`
 - **Fact:** A file of ShellCheck's release on GitHub is the one that its maintainers built, and keeps the hash that it had when it was published; ShellCheck's release gives no checksum or signature of its own.
   - **Relied on:** T335, DR-331
   - **Checked:** not yet: none will, since no test may reach GitHub; on 2026-11-29 the SHA-256 of each 0.11.0 file for Linux and macOS on x86-64 and aarch64 and for Windows matched the one that `shellcheck-py` 0.11.0.1's `setup.cfg` gives

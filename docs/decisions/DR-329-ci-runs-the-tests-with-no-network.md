@@ -1,4 +1,4 @@
-# DR-329: CI runs the tests where no process that they start reaches a network
+# DR-329: CI runs the tests in a namespace with no network
 
 - **Type:** security and privacy
 - **Boundary:** inside
@@ -16,7 +16,7 @@ No test uses the network, and a test that opens a connection fails (DR-090). A g
 
 ## Decision
 
-Every test runs under a guard in `tests/conftest.py` that fails it on any connection, send to an address or lookup of a host's address, naming the address, on every system, even where the code under test caught the error that the guard raised in its place, as a client that retries does. Each step of CI that runs the tests runs them inside a network namespace of their own, with no network, as the same user, with `unshare --user --map-current-user --net`, after a probe in the same namespace that fails unless the loopback interface is the only one and a connection to each host from which the job installed its tools, PyPI's and GitHub's, fails, so that no process that the tests start reaches a network. A step of CI runs the probe outside the namespace and requires it to fail, and a test reads the workflows for each step that runs `pytest` (R325). GitHub's Ubuntu runner refuses a user such a namespace by AppArmor's setting `kernel.apparmor_restrict_unprivileged_userns`, so a step before lifts the setting with `sudo`, which the runner's user runs with no password: any process of the job could already lift it, and the runner holds that one job and is discarded after it.
+Every test runs under a guard in `tests/conftest.py` that fails it on any connection, send to an address or lookup of a host's address, naming the address, on every system, even where the code under test caught the error that the guard raised in its place, as a client that retries does. Each step of CI that runs the tests runs them inside a network namespace of their own, with no network, as the same user, with `unshare --user --map-current-user --net`, after a probe in the same namespace that fails unless the loopback interface is the only one and a connection to each host from which the job installed its tools, PyPI's and GitHub's, fails, so that no process that the tests start reaches a network over IP. A step of CI runs the probe outside the namespace and requires it to fail, and a test reads the workflows for each step that runs `pytest` (R325). GitHub's Ubuntu runner refuses a user such a namespace by AppArmor's setting `kernel.apparmor_restrict_unprivileged_userns`, so a step before lifts the setting with `sudo`, which the runner's user runs with no password: any process of the job could already lift it, and the runner holds that one job and is discarded after it.
 
 ## Alternatives
 
@@ -29,6 +29,7 @@ Every test runs under a guard in `tests/conftest.py` that fails it on any connec
 
 - Task 1.6 adds both, the probe, `scripts/no_network.py`, and the tests that show a connection and a lookup failing and that read the workflows.
 - A namespace needs a Linux kernel that lets a user make one. At CI's first run on 2026-11-29, GitHub's Ubuntu runner refused it, with `unshare: write failed /proc/self/uid_map: Operation not permitted`, before the step that lifts AppArmor's setting was added. On a runner where a user cannot make one, the step fails rather than running the tests with a network.
+- The namespace holds IP alone: a Unix socket on the file system still reaches a process outside it, and a socket such as a container service's could lead on to a network (T330).
 - Task 1.13's rules for where the hook and the report may connect build on the guard once their code exists.
 
 ## Scope

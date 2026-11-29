@@ -2919,6 +2919,11 @@ The Python development tools and every package that they bring SHALL be installe
 - **WHEN** `renovate.json` does not give the `pip-compile` manager the lock alone as its file, or leaves the plain `pip_requirements` manager on
 - **THEN** a test fails and names the setting
 
+#### Scenario: Settings of uv that the lock's header does not show fail a test
+
+- **WHEN** `pyproject.toml` has a `[tool.uv]` table, the repository holds a `uv.toml`, a workflow, a file of `.claude/hooks/`, Claude Code's settings or `renovate.json` names a variable whose name begins `UV_`, or the lock holds uv's note of the packages that it left out
+- **THEN** a test fails and names the file and the setting
+
 #### Scenario: A session's own install outside the lock fails
 
 - **WHEN** a process in an agent session here runs `pip install` for a package with no hash, or for a source distribution
@@ -2926,11 +2931,11 @@ The Python development tools and every package that they bring SHALL be installe
 
 ### Requirement: No test and no process that it starts reaches the network
 
-Every test SHALL fail when it opens a network connection or looks up a host's address, naming the address, and every step of CI that runs the tests SHALL run them inside a network namespace of their own with no network, after a probe there that fails unless the loopback interface is the only one and a connection to each host from which the job installed its tools, PyPI's and GitHub's, fails.
+Every test SHALL fail when it opens a network connection, sends to an address or looks up a host's address, naming the address, and every step of CI that runs the tests SHALL run them inside a network namespace of their own with no network, after a probe there that fails unless the loopback interface is the only one and a connection to each host from which the job installed its tools, PyPI's and GitHub's, fails.
 
 #### Scenario: A test that opens a connection fails
 
-- **WHEN** a test opens a network connection, to any address
+- **WHEN** a test opens a network connection or sends to an address, whatever the address
 - **THEN** the test fails and its message names the address
 
 #### Scenario: A test that looks up a host fails
@@ -2940,7 +2945,7 @@ Every test SHALL fail when it opens a network connection or looks up a host's ad
 
 #### Scenario: A step of CI that runs the tests outside the namespace fails a test
 
-- **WHEN** a step of a workflow runs `pytest` other than through `unshare --user --map-current-user --net`, or without the probe before it in the same namespace
+- **WHEN** a step of a workflow runs `pytest` other than through `unshare --user --map-current-user --net`, or other than once the probe has passed in the same namespace
 - **THEN** a test fails and names the workflow, the job and the step
 
 #### Scenario: The probe fails where a network is reachable
@@ -2959,7 +2964,7 @@ The tests SHALL load a Hypothesis profile in CI that derandomises every property
 
 ### Requirement: Every shell script passes shellcheck
 
-Every shell script that this repository writes, by its extension or its first line, outside the vendored copy of Superpowers, SHALL pass the ShellCheck that `scripts/install_shellcheck.py` pins, in a test and in CI, running only the binary that the script wrote to `.tools/`, and the check SHALL name each script that it examined and fail when it examined none.
+Every shell script that this repository writes, by its extension or its first line, outside the vendored copy of Superpowers, SHALL pass the ShellCheck that `scripts/install_shellcheck.py` pins, in a test and in CI, running only the binary that the script wrote to `.tools/`, and the check SHALL name each script that it examined and fail when it examined none; a directive in a script SHALL turn a warning off only by its code, with its reason beside it.
 
 #### Scenario: A script that shellcheck warns of fails a test
 
@@ -2970,6 +2975,11 @@ Every shell script that this repository writes, by its extension or its first li
 
 - **WHEN** the check finds no shell script to examine
 - **THEN** it fails and says that it examined nothing
+
+#### Scenario: A directive that turns a warning off without its reason fails a test
+
+- **WHEN** a shell script that this repository writes holds a ShellCheck directive that turns off every warning, a range of them, or a warning with no reason beside it
+- **THEN** a test fails and names the script and the line
 
 #### Scenario: A ShellCheck other than the pinned one fails the check
 
@@ -2992,13 +3002,18 @@ The tests SHALL run every line and branch of `scripts/` and `skeleton/`, and of 
 
 #### Scenario: Coverage settings that differ from the listed ones fail a test
 
-- **WHEN** the coverage settings or the gate's command measure other folders, leave out a file, lower the threshold below 100, turn off branch coverage or the counting of separate processes, or leave out lines by any pattern but the one that needs its reason
+- **WHEN** the coverage settings or the gate's command measure other folders, leave out a file, lower the threshold below 100, turn off branch coverage or the counting of separate processes, or leave out lines by any pattern but the one that needs its reason, or the gate's step, its job or its workflow sets a variable that coverage.py reads
 - **THEN** a test fails and names the setting
 
 #### Scenario: A script that a test runs as a separate process counts
 
 - **WHEN** a test runs a script of `scripts/` or `skeleton/` as a separate process, from the repository or from a copy whose text is the script's own
-- **THEN** the lines and branches that the process runs count toward the gate, and a copy whose text differs from the script's counts for nothing
+- **THEN** the lines and branches that the process runs count toward the gate, and a copy whose text differs from the script's, or whose path the gate would count toward another script, counts for nothing
+
+#### Scenario: A file that the gate would not report fails a test
+
+- **WHEN** a file of `scripts/` or `skeleton/` that Python runs, by its name or its first line, is one that coverage.py would not report where no test ran it
+- **THEN** a test fails and names the file
 
 ### Requirement: ShellCheck is installed from its own release, pinned by each system's hash
 

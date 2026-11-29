@@ -6,7 +6,7 @@
 - **Status:** accepted
 - **Decided by:** the change `add-pr-cost-calculator`
 - **Requirements:** R324
-- **Threats:** T66, T329, T332, T333
+- **Threats:** T66, T329, T332, T333, T336
 - **Replaces:** none
 - **Closed by:** none
 
@@ -33,6 +33,7 @@ DR-126 locks every development dependency with hashes and installs only what the
 - ShellCheck is not in the lock: `shellcheck-py` has no wheel for Linux or Windows on ARM, so ShellCheck comes from its own release (DR-331), and every package that the lock holds has a wheel for Linux and macOS on x86-64 and on ARM and for Windows on x86-64, or one for every system, read on PyPI on 2026-11-29; on Windows on ARM, `pyyaml` has wheels from Python 3.12 alone, so the tools install there on 3.12 and later.
 - `pyyaml` 6.0.3 has no wheel for Python 3.15, read on PyPI on 2026-11-29, and 6.0.4, which has, was published on 2026-11-20, so it can join the lock from 2026-12-04; until then the install on CI's newest Python fails rather than building.
 - Whoever writes the lock again by hand runs the `uv` that the lock holds; contributors and CI need nothing but pip.
+- uv also reads settings that the header does not show, from a `[tool.uv]` table of `pyproject.toml`, a `uv.toml` and its variables, so a test fails on each of them where the repository holds it, and on uv's note in the lock of a package that a setting left out (T336). A flag that uv leaves out of the header, such as `--find-links`, and a writer's own settings show only in the lock's diff.
 - Renovate's `uv` must read `P14D` as fourteen days; an update of the lock fails, rather than passing a newer package, where it does not.
 - The daily check of Renovate's proposals reads the tools from `requirements-dev.in` (R263).
 - The JSON Schema validator that task 1.2 checks the schemas with joins the lock in that task's pull request, under this record.

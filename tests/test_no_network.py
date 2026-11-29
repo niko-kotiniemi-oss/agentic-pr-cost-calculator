@@ -34,7 +34,13 @@ PROBE = "python scripts/no_network.py"
 # The step that runs the probe outside the namespace and fails where the probe passes there.
 OUTSIDE = f"! {PROBE}"
 NAMESPACE = re.compile(r"unshare --user --map-current-user --net -- bash -c '(?P<inner>[^']*)'")
-RUNS_PYTEST = re.compile(r"(?<![\w.-])pytest(?![\w.-])")
+# A command that names pytest, by either of the names that it installs, and so may run it.
+RUNS_PYTEST = re.compile(r"(?<![\w.-])py\.?test(?![\w.-])")
+# A shell's operators and substitutions, by which a command after the probe could run the
+# tests where the probe failed, run them in the background, or run something in their place.
+SHELL_SIGNS = re.compile(r"[|;&<>`\n]|\$\(")
+# A command whose program is pytest, by its name or as a module that a Python runs.
+RUNS_AS_PROGRAM = re.compile(r"^(?:\S*/)?py\.?test(?:\s|$)|\s-m\s+py\.?test(?:\s|$)")
 
 
 def run_planted(pytester: pytest.Pytester, tests: str) -> pytest.RunResult:
@@ -89,6 +95,11 @@ CAUGHT = {
         'socket.socket(socket.AF_INET, socket.SOCK_DGRAM).sendto(b"x", 0, ("192.0.2.4", 53))',
         "sends to 192.0.2.4:53",
     ),
+    "sendmsg": (
+        "socket.socket(socket.AF_INET, socket.SOCK_DGRAM)"
+        '.sendmsg([b"x"], [], 0, ("192.0.2.9", 53))',
+        "sends to 192.0.2.9:53",
+    ),
     "getaddrinfo": (
         'socket.getaddrinfo("one.example.invalid", 443)',
         "looks up one.example.invalid",
@@ -124,6 +135,23 @@ def test_a_test_that_catches_the_guard_s_error_still_fails(pytester: pytest.Pyte
     done.assert_outcomes(failed=len(CAUGHT))
     output = done.stdout.str()
     assert [what for _, what in CAUGHT.values() if what not in output] == []
+
+
+def test_a_message_between_a_pair_of_local_sockets_passes(pytester: pytest.Pytester) -> None:
+    done = run_planted(
+        pytester,
+        """
+import socket
+
+def test_pair():
+    one, two = socket.socketpair()
+    with one, two:
+        assert one.sendmsg([b"x"]) == 1
+        assert one.sendmsg([b"y"], [], 0, None) == 1
+        assert two.recv(2) == b"xy"
+""",
+    )
+    done.assert_outcomes(passed=1)
 
 
 @pytest.mark.parametrize(
@@ -366,11 +394,15 @@ def pytest_steps(workflow: Any) -> list[tuple[str, int, str, list[str]]]:
 
 def in_the_namespace(command: str) -> bool:
     """Whether a step's command runs the tests in a namespace of their own, after the probe
-    there, which must pass for them to run."""
+    there, which must pass for them to run: commands joined by `&&` alone after it, with no
+    other operator of the shell, one of which runs pytest as its program."""
     matched = NAMESPACE.fullmatch(command)
     if matched is None or not matched["inner"].startswith(f"{PROBE} && "):
         return False
-    return bool(RUNS_PYTEST.search(matched["inner"][len(PROBE) :]))
+    after = [part.strip() for part in matched["inner"][len(f"{PROBE} && ") :].split(" && ")]
+    if any(not part or SHELL_SIGNS.search(part) for part in after):
+        return False
+    return any(RUNS_AS_PROGRAM.search(part) for part in after)
 
 
 def namespace_problems(name: str, workflow: Any) -> list[str]:
@@ -479,6 +511,26 @@ def job(*runs: str) -> dict[str, Any]:
                 " probe to fail outside the namespace"
             ],
         ),
+        *(
+            (
+                job(OUTSIDE, run),
+                [
+                    "ci.yml: job tests, step 3 runs pytest outside a network namespace of its own"
+                    " with the probe first"
+                ],
+            )
+            for run in (
+                "py.test",
+                ".venv/bin/py.test -q",
+                f"unshare --user --map-current-user --net -- bash -c '{PROBE} && pytest || true'",
+                f"unshare --user --map-current-user --net -- bash -c '{PROBE} && true || pytest'",
+                f"unshare --user --map-current-user --net -- bash -c '{PROBE} && echo pytest'",
+                f"unshare --user --map-current-user --net -- bash -c '{PROBE} && pytest &'",
+                f"unshare --user --map-current-user --net -- bash -c '{PROBE} && pytest | tee log'",
+                "unshare --user --map-current-user --net -- bash -c"
+                f" '{PROBE} && pytest $(cat args)'",
+            )
+        ),
     ],
 )
 def test_a_step_that_runs_the_tests_outside_the_namespace_is_named(
@@ -494,6 +546,9 @@ def test_a_step_that_runs_the_tests_outside_the_namespace_is_named(
         f"unshare --user --map-current-user --net -- bash -c '{PROBE} && python -m pytest -x'",
         "unshare --user --map-current-user --net -- bash -c"
         f" '{PROBE} && coverage run -m pytest && coverage report'",
+        f"unshare --user --map-current-user --net -- bash -c '{PROBE} && py.test -q'",
+        "unshare --user --map-current-user --net -- bash -c"
+        f" '{PROBE} && pytest tests/test_glossary.py'",
     ],
 )
 def test_the_tests_in_the_namespace_after_the_probe_pass(command: str) -> None:
@@ -564,6 +619,7 @@ def test_the_guard_is_on_in_the_process_that_runs_these_tests() -> None:
         "connect",
         "connect_ex",
         "sendto",
+        "sendmsg",
         "getaddrinfo",
         "gethostbyname",
         "gethostbyname_ex",

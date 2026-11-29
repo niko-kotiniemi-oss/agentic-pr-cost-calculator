@@ -61,6 +61,14 @@ def sendto(self: socket.socket, data: Any, *rest: Any) -> int:
     refuse(f"sends to {named(rest[-1])}")
 
 
+def sendmsg(self: socket.socket, buffers: Any, *rest: Any) -> int:
+    # `sendmsg(buffers, ancdata, flags, address)`: with no address, or None, a socket sends
+    # only where it is connected, which `connect` refuses, as to the other of a pair.
+    if len(rest) >= 3 and rest[2] is not None:
+        refuse(f"sends to {named(rest[2])}")
+    return super(socket.socket, self).sendmsg(buffers, *rest)
+
+
 def getaddrinfo(host: Any, *rest: Any, **options: Any) -> Any:
     refuse(f"looks up {named(host)}")
 
@@ -88,6 +96,7 @@ GUARDS: tuple[tuple[object, str, Callable[..., Any]], ...] = (
     (socket.socket, "connect", connect),
     (socket.socket, "connect_ex", connect_ex),
     (socket.socket, "sendto", sendto),
+    (socket.socket, "sendmsg", sendmsg),
     (socket, "getaddrinfo", getaddrinfo),
     (socket, "gethostbyname", gethostbyname),
     (socket, "gethostbyname_ex", gethostbyname_ex),

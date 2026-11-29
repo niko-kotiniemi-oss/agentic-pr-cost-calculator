@@ -129,7 +129,7 @@ from test_decisions import (
 )
 from test_decisions import record as decision_record
 from test_guide import reviewed
-from test_no_network import RUNS_PYTEST
+from test_no_network import TESTS_IN_THE_NAMESPACE
 from test_repository import load_workflow, oldest_python, pyproject
 from test_roadmap import (
     isolated_environment,
@@ -4457,6 +4457,9 @@ CHECKS = (
     "scripts/verify-openspec.sh",
     "scripts/sync-superpowers.sh --check",
 )
+# The command by which the job runs each check: the tests run whole, in their network
+# namespace, after the probe there, which must pass for them to run (R325).
+CHECK_RUNS = {check: TESTS_IN_THE_NAMESPACE if check == "pytest" else check for check in CHECKS}
 
 
 def unneeded_job_problems(doc: Mapping[str, Any]) -> list[str]:
@@ -4485,18 +4488,10 @@ def windows_job_problems(doc: Mapping[str, Any]) -> list[str]:
         return [f"the job `{WINDOWS_JOB}` saves no file with Windows line endings"]
     after = runs[runs.index(SAVE_STEP) + 1 :]
     return [
-        f"the job `{WINDOWS_JOB}` does not run `{check}` after it saves the files"
+        f"the job `{WINDOWS_JOB}` does not run `{CHECK_RUNS[check]}` after it saves the files"
         for check in CHECKS
-        if not runs_check(check, after)
+        if CHECK_RUNS[check] not in after
     ]
-
-
-def runs_check(check: str, runs: list[Any]) -> bool:
-    """Whether one of `runs` is the check's own command, or, for the tests, any command that
-    runs pytest, as the network namespace of R325, which its own test holds, wraps them."""
-    if check == "pytest":
-        return any(isinstance(run, str) and RUNS_PYTEST.search(run) for run in runs)
-    return check in runs
 
 
 # The keys that let a job or a step of CI be skipped, or fail while its job passes, so that a
@@ -4764,23 +4759,47 @@ def test_a_job_of_windows_line_endings_that_leaves_out_a_check_is_named() -> Non
             }
         }
 
-    assert windows_job_problems(steps(SAVE_STEP, *CHECKS)) == []
+    runs = [CHECK_RUNS[check] for check in CHECKS]
+    assert windows_job_problems(steps(SAVE_STEP, *runs)) == []
     assert windows_job_problems({"jobs": {}}) == [f"CI has no job `{WINDOWS_JOB}`"]
-    assert windows_job_problems(steps(*CHECKS)) == [
+    assert windows_job_problems(steps(*runs)) == [
         f"the job `{WINDOWS_JOB}` saves no file with Windows line endings"
     ]
-    assert windows_job_problems(steps("mypy", SAVE_STEP, *CHECKS[:2], *CHECKS[4:])) == [
+    assert windows_job_problems(steps("mypy", SAVE_STEP, *runs[:2], *runs[4:])) == [
         f"the job `{WINDOWS_JOB}` does not run `mypy` after it saves the files",
-        f"the job `{WINDOWS_JOB}` does not run `pytest` after it saves the files",
+        f"the job `{WINDOWS_JOB}` does not run `{TESTS_IN_THE_NAMESPACE}` after it saves the files",
+    ]
+
+
+@pytest.mark.parametrize(
+    "inner",
+    [
+        "python scripts/no_network.py && pytest || true",
+        "python scripts/no_network.py && pytest tests/test_glossary.py",
+        "python scripts/no_network.py && echo pytest",
+        "python scripts/no_network.py && true || pytest",
+    ],
+)
+def test_the_tests_run_otherwise_than_as_the_whole_suite_after_the_probe_are_named(
+    inner: str,
+) -> None:
+    """The job runs every check on the files that it saved, the tests among them, all of them
+    and only where the probe passed in their network namespace, as R325 runs them (R276)."""
+    namespace = "unshare --user --map-current-user --net -- bash -c '{}'"
+    steps = [{"run": SAVE_STEP}, *({"run": CHECK_RUNS[check]} for check in CHECKS)]
+    steps[1 + CHECKS.index("pytest")] = {"run": namespace.format(inner)}
+    doc: dict[str, Any] = {"jobs": {WINDOWS_JOB: {"steps": steps}}}
+    assert windows_job_problems(doc) == [
+        f"the job `{WINDOWS_JOB}` does not run `{TESTS_IN_THE_NAMESPACE}` after it saves the files"
     ]
 
 
 def test_the_tests_run_in_their_network_namespace_count_as_the_tests_run() -> None:
     namespace = "unshare --user --map-current-user --net -- bash -c '{}'"
-    steps = [{"run": SAVE_STEP}, *({"run": check} for check in CHECKS if check != "pytest")]
+    steps = [{"run": SAVE_STEP}, *({"run": check} for check in CHECKS)]
     doc: dict[str, Any] = {"jobs": {WINDOWS_JOB: {"steps": steps}}}
     assert windows_job_problems(doc) == [
-        f"the job `{WINDOWS_JOB}` does not run `pytest` after it saves the files"
+        f"the job `{WINDOWS_JOB}` does not run `{TESTS_IN_THE_NAMESPACE}` after it saves the files"
     ]
     steps.append({"run": namespace.format("python scripts/no_network.py && pytest")})
     assert windows_job_problems(doc) == []

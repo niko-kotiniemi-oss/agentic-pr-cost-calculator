@@ -18,15 +18,16 @@ import re
 import subprocess
 import sys
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
 import pytest
 from coverage.config import CoverageConfig
+from coverage.files import find_python_files
 from coverage_copies import PROCESS_CONFIG, copy_problems, measured
 from test_no_network import NAMESPACE, PROBE
-from test_repository import ROOT, load_workflow
+from test_repository import ROOT, load_workflow, tracked_files
 
 # coverage.py's own patterns for a line and for a branch left out of coverage, the only ones
 # that the gate reads, each of whose uses gives its reason beside it (R328).
@@ -62,8 +63,10 @@ GATE = "coverage erase && coverage run -m pytest && coverage combine -q && cover
 # The files from which coverage.py reads its settings before `pyproject.toml`'s.
 BEFORE_PYPROJECT = (".coveragerc", "setup.cfg", "tox.ini")
 COVERAGE_SECTION = re.compile(r"^\[coverage:", re.MULTILINE)
-# What follows a pattern that leaves a line or a branch out, where it gives its reason.
-REASON = re.compile(r"^\W*\w")
+# What follows a pattern that leaves a line or a branch out, where it gives its reason: the
+# pattern's word ends there, as `cover` in `coverage` does not, and a word follows before any
+# other comment, such as a linter's.
+REASON = re.compile(r"^(?!\w)[^\w#]*\w")
 # How long a planted project's gate may take before the test stops it.
 TIMEOUT = 120
 
@@ -189,7 +192,9 @@ def test_a_setup_file_with_no_coverage_settings_is_left_alone(tmp_path: Path) ->
 
 def gate_problems(doc: Any) -> list[str]:
     """What keeps CI's job `python` from running the gate after the probe in the tests'
-    namespace, by the step that runs the tests, or a variable that coverage.py reads."""
+    namespace, by the step that runs the tests, or a variable that coverage.py reads, which
+    the step's own `env`, the job's or the workflow's sets, or a step of the job writes to
+    `GITHUB_ENV`, the file from which GitHub sets the job's later steps' variables."""
     jobs = doc.get("jobs") if isinstance(doc, dict) else None
     job = (jobs or {}).get("python")
     steps = job.get("steps") if isinstance(job, dict) else None
@@ -218,6 +223,20 @@ def gate_problems(doc: Any) -> list[str]:
             for name in sorted(environment)
             if str(name).startswith("COVERAGE_")
         )
+    for scope, holder in (("CI's workflow", doc), ("CI's job `python`", job)):
+        environment = holder.get("env") if isinstance(holder, dict) else None
+        problems.extend(
+            f"{scope} sets {name}, which coverage.py reads"
+            for name in sorted(environment if isinstance(environment, dict) else {})
+            if str(name).startswith("COVERAGE_")
+        )
+    for number, step in enumerate(steps or [], 1):
+        run = step.get("run") if isinstance(step, dict) else None
+        if isinstance(run, str) and "GITHUB_ENV" in run and "COVERAGE_" in run:
+            problems.append(
+                f"CI's job `python`, step {number}, writes to GITHUB_ENV a variable whose name"
+                " begins COVERAGE_, which coverage.py reads"
+            )
     return problems
 
 
@@ -278,6 +297,49 @@ def test_a_job_that_does_not_run_the_gate_as_it_is_is_named(
     assert gate_problems(doc) == problems
 
 
+def with_gate(**changes: Any) -> dict[str, Any]:
+    """CI's job `python` running the gate as it is, with a workflow's or the job's `env`, or
+    a step before the gate, as given."""
+    doc = python_job(in_the_namespace(f"{PROBE} && {GATE}"))
+    job = doc["jobs"]["python"]
+    if "workflow_env" in changes:
+        doc["env"] = changes["workflow_env"]
+    if "job_env" in changes:
+        job["env"] = changes["job_env"]
+    if "before" in changes:
+        job["steps"].insert(1, {"run": changes["before"]})
+    return doc
+
+
+@pytest.mark.parametrize(
+    ("doc", "problems"),
+    [
+        (
+            with_gate(workflow_env={"COVERAGE_RCFILE": "ci/coverage.ini"}),
+            ["CI's workflow sets COVERAGE_RCFILE, which coverage.py reads"],
+        ),
+        (
+            with_gate(job_env={"COVERAGE_FORCE_CONFIG": "ci/coverage.ini", "TZ": "UTC"}),
+            ["CI's job `python` sets COVERAGE_FORCE_CONFIG, which coverage.py reads"],
+        ),
+        (
+            with_gate(before='echo "COVERAGE_RCFILE=ci/coverage.ini" >> "$GITHUB_ENV"'),
+            [
+                "CI's job `python`, step 2, writes to GITHUB_ENV a variable whose name begins"
+                " COVERAGE_, which coverage.py reads"
+            ],
+        ),
+        (with_gate(workflow_env={"TZ": "UTC"}, before='echo "TZ=UTC" >> "$GITHUB_ENV"'), []),
+    ],
+)
+def test_a_variable_of_coverage_s_set_above_the_gate_s_step_is_named(
+    doc: dict[str, Any], problems: list[str]
+) -> None:
+    """A variable that a job or the workflow sets, or that a step before writes to the file
+    that GitHub reads into the job's later steps, reaches the gate's step as its own does."""
+    assert gate_problems(doc) == problems
+
+
 # --- Lines left out ------------------------------------------------------------------------
 
 
@@ -331,15 +393,129 @@ def test_a_line_or_branch_left_out_with_no_reason_is_named(tmp_path: Path) -> No
     ]
 
 
+@pytest.mark.parametrize(
+    ("line", "kind"),
+    [
+        ("x = 1  # pragma: no coverage", "line"),
+        ("x = 1  # pragma: no covers", "line"),
+        ("x = 1  # pragma: no cover  # noqa: E501", "line"),
+        ("x = 1  # pragma: no cover:", "line"),
+        ("if x:  # pragma: no branches", "branch"),
+        ("if x:  # pragma: no branch # type: ignore", "branch"),
+    ],
+)
+def test_a_longer_word_or_another_comment_is_no_reason(
+    tmp_path: Path, line: str, kind: str
+) -> None:
+    """coverage.py's patterns match a word that begins with `cover` or `branch`, so the
+    reason is what follows the pattern's word, and another comment beside it gives none."""
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "a.py").write_text(f"x = 0\n{line}\n", encoding="utf-8")
+    patterns = COVERAGE["report"]["exclude_lines" if kind == "line" else "partial_branches"]
+    assert re.search(patterns[0], line), "coverage.py would not leave the line out"
+    assert reason_problems(tmp_path) == [
+        f"scripts/a.py:2: leaves a {kind} out of coverage with no reason beside it"
+    ]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "x = 1  # pragma: no cover - only Windows runs it",
+        "x = 1  # pragma: no cover: only Windows runs it",
+        "x = 1  # pragma: no cover (only Windows runs it)",
+        "if x:  # pragma: no branch - the loop always breaks",
+    ],
+)
+def test_a_reason_after_the_pattern_s_word_is_a_reason(tmp_path: Path, line: str) -> None:
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "a.py").write_text(f"x = 0\n{line}\n", encoding="utf-8")
+    assert reason_problems(tmp_path) == []
+
+
+# --- Files that the gate reports -----------------------------------------------------------
+
+# A first line by which Python runs a file whose name does not end in `.py`.
+PYTHON_LINE = re.compile(rb"^#!.*\bpython")
+
+
+def runs_as_python(path: Path) -> bool:
+    """Whether Python runs the file, by its name's extension or by its first line."""
+    if path.suffix in (".py", ".pyw"):
+        return True
+    with path.open("rb") as file:
+        return bool(PYTHON_LINE.match(file.readline()))
+
+
+def unreported_problems(root: Path, paths: Iterable[str]) -> list[str]:
+    """Each file of a measured folder, among the paths given from the root, that Python runs
+    but that coverage.py, by its own search and the settings, would not report where no test
+    ran it, so that the gate would pass without it."""
+    namespaces = COVERAGE["report"].get("include_namespace_packages", False)
+    reported = {
+        Path(found).resolve()
+        for folder in MEASURED
+        for found in find_python_files(str(root / folder), namespaces)
+    }
+    return [
+        f"{path}: Python runs it, but coverage.py would not report it unrun"
+        for path in sorted(paths)
+        if path.split("/", 1)[0] in MEASURED
+        and runs_as_python(root / path)
+        and (root / path).resolve() not in reported
+    ]
+
+
+def test_every_file_of_the_measured_folders_that_python_runs_is_reported() -> None:
+    assert unreported_problems(ROOT, tracked_files()) == []
+
+
+def test_a_file_that_python_runs_but_coverage_would_not_report_is_named(
+    tmp_path: Path,
+) -> None:
+    """coverage.py reports a file that no test ran only where its name ends in `.py` or
+    `.pyw` with no other dot or sign, in a measured folder or in a package below it, so a
+    file that Python runs otherwise would leave the gate at 100% unrun (R328)."""
+    files = {
+        "scripts/a.py": "x = 1\n",
+        "scripts/sub/helper.py": "x = 1\n",
+        "scripts/old.copy.py": "x = 1\n",
+        "scripts/tool": "#!/usr/bin/env python3\nx = 1\n",
+        "scripts/run.sh": "#!/bin/bash\ntrue\n",
+        "skeleton/package/__init__.py": "",
+        "skeleton/package/module.py": "x = 1\n",
+        "skeleton/data.json": "{}\n",
+        "notes/b.py": "x = 1\n",
+    }
+    for name, text in files.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    assert unreported_problems(tmp_path, files) == [
+        f"{name}: Python runs it, but coverage.py would not report it unrun"
+        for name in ("scripts/old.copy.py", "scripts/sub/helper.py", "scripts/tool")
+    ]
+
+
 # --- Copies of a script --------------------------------------------------------------------
 
 
+def planted_script(root: Path, text: bytes) -> Path:
+    """A script of a planted repository, in the first measured folder, with the text given."""
+    script = root / "repo" / MEASURED[0] / "script.py"
+    script.parent.mkdir(parents=True)
+    script.write_bytes(text)
+    return script
+
+
+def written(path: Path, text: bytes) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(text)
+    return path
+
+
 def test_a_copy_whose_text_is_the_script_s_own_has_no_problem(tmp_path: Path) -> None:
-    script = tmp_path / "script.py"
-    script.write_bytes(b"import sys\nprint(sys.argv)\n")
-    copy = tmp_path / "copy" / "script.py"
-    copy.parent.mkdir()
-    copy.write_bytes(script.read_bytes())
+    script = planted_script(tmp_path, b"import sys\nprint(sys.argv)\n")
+    copy = written(tmp_path / "base" / MEASURED[0] / "script.py", script.read_bytes())
     assert copy_problems({copy: script}) == []
 
 
@@ -347,22 +523,36 @@ def test_a_copy_saved_with_other_line_endings_is_the_script_s_own(tmp_path: Path
     """A checkout with Windows line endings saves the script with a carriage return before
     each line feed, and a test that writes the copy from the script's text writes line feeds
     alone, as git stages a text file and as Python reads one (R276)."""
-    script = tmp_path / "script.py"
-    script.write_bytes(b"import sys\r\nprint(sys.argv)\r\n")
-    copy = tmp_path / "copy.py"
-    copy.write_bytes(b"import sys\nprint(sys.argv)\n")
+    script = planted_script(tmp_path, b"import sys\r\nprint(sys.argv)\r\n")
+    copy = written(tmp_path / "base" / MEASURED[0] / "script.py", b"import sys\nprint(sys.argv)\n")
     assert copy_problems({copy: script}) == []
 
 
 def test_a_copy_that_differs_or_is_gone_is_named(tmp_path: Path) -> None:
-    script = tmp_path / "script.py"
-    script.write_bytes(b"print('a')\n")
-    differs = tmp_path / "differs.py"
-    differs.write_bytes(b"print('b')\n")
-    gone = tmp_path / "gone.py"
+    script = planted_script(tmp_path, b"print('a')\n")
+    differs = written(tmp_path / "differs" / MEASURED[0] / "script.py", b"print('b')\n")
+    gone = tmp_path / "gone" / MEASURED[0] / "script.py"
     assert copy_problems({differs: script, gone: script}) == [
         f"{differs} is no copy of {script}: its text differs",
         f"{gone} is no file, so it is no copy of {script}",
+    ]
+
+
+def test_a_copy_that_coverage_would_count_toward_another_script_is_named(
+    tmp_path: Path,
+) -> None:
+    """coverage.py counts a copy toward the script that its own path names within a measured
+    folder, by the gate's `[tool.coverage.paths]`, whatever script a test pairs it with: a
+    copy of one script's text saved as another would count toward that other (R328)."""
+    script = planted_script(tmp_path, b"print('a')\n")
+    other = written(tmp_path / "base" / MEASURED[0] / "other.py", script.read_bytes())
+    crossed = written(tmp_path / "base" / MEASURED[1] / "script.py", script.read_bytes())
+    nowhere = written(tmp_path / "base" / "script.py", script.read_bytes())
+    counted = f"{MEASURED[0]}/script.py"
+    assert copy_problems({other: script, crossed: script, nowhere: script}) == [
+        f"{other} counts as {MEASURED[0]}/other.py, and its script {script} as {counted}",
+        f"{crossed} counts as {MEASURED[1]}/script.py, and its script {script} as {counted}",
+        f"{nowhere} counts as {nowhere}, and its script {script} as {counted}",
     ]
 
 
@@ -397,8 +587,7 @@ def test_a_process_that_coverage_does_not_measure_gets_the_environment_as_it_is(
     tmp_path: Path,
 ) -> None:
     script = ROOT / "scripts" / "no_network.py"
-    copy = tmp_path / "no_network.py"
-    copy.write_bytes(script.read_bytes())
+    copy = written(tmp_path / "base" / "scripts" / "no_network.py", script.read_bytes())
     assert measured({"PATH": "/bin"}, {copy: script}) == {"PATH": "/bin"}
 
 
@@ -406,8 +595,9 @@ def test_a_copy_whose_text_differs_is_refused_whether_or_not_coverage_measures(
     tmp_path: Path,
 ) -> None:
     script = ROOT / "scripts" / "no_network.py"
-    copy = tmp_path / "no_network.py"
-    copy.write_bytes(script.read_bytes() + b"# an edit\n")
+    copy = written(
+        tmp_path / "base" / "scripts" / "no_network.py", script.read_bytes() + b"# an edit\n"
+    )
     for given in ({"PATH": "/bin"}, {"PATH": "/bin", PROCESS_CONFIG: serialized()}):
         with pytest.raises(AssertionError) as refused:
             measured(given, {copy: script})
@@ -473,6 +663,14 @@ TESTS = {
         "def test_a_copy(tmp_path):\n"
         "    copy = planted_copy(tmp_path)\n"
         "    done = run_copy(copy, dict(os.environ))\n"
+        "    assert done.stdout == 'not positive base\\n', done.stderr\n"
+    ),
+    "a copy under another script's name, measured": (
+        "def test_a_copy(tmp_path):\n"
+        "    copy = planted_copy(tmp_path).with_name('other.py')\n"
+        "    copy.write_bytes(SCRIPT.read_bytes())\n"
+        "    environment = measured(dict(os.environ), {copy: SCRIPT})\n"
+        "    done = run_copy(copy, environment)\n"
         "    assert done.stdout == 'not positive base\\n', done.stderr\n"
     ),
 }
@@ -613,3 +811,41 @@ def test_a_copy_run_where_its_test_does_not_measure_it_counts_for_nothing(
     done = gate(project)
     assert done.returncode == 2, done.stdout + done.stderr
     assert missed(done) == {"scripts/sample.py": "20"}
+
+
+def test_the_gate_reports_no_file_that_coverage_would_not_find_and_passes(tmp_path: Path) -> None:
+    """A script in a subfolder with no `__init__.py`, which no test runs, is left out of the
+    report, and the gate passes: the hole that the test of unreported files closes."""
+    project = planted_project(
+        tmp_path / "project",
+        "clipped both ways",
+        "kind in this process",
+        "the script in a process of its own",
+    )
+    (project / "scripts" / "sub").mkdir()
+    (project / "scripts" / "sub" / "helper.py").write_text("x = 1\n", encoding="utf-8")
+    done = gate(project)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "helper.py" not in done.stdout
+    assert unreported_problems(project, ["scripts/sample.py", "scripts/sub/helper.py"]) == [
+        "scripts/sub/helper.py: Python runs it, but coverage.py would not report it unrun"
+    ]
+
+
+def test_a_copy_under_another_script_s_name_fails_its_test_rather_than_counting(
+    tmp_path: Path,
+) -> None:
+    """A copy of `sample.py`'s text saved as `other.py`, which no test runs, would count
+    toward `other.py`, so the environment for it is refused and its test fails."""
+    project = planted_project(
+        tmp_path / "project",
+        "clipped both ways",
+        "kind in this process",
+        "the script in a process of its own",
+        "a copy under another script's name, measured",
+    )
+    (project / "scripts" / "other.py").write_text("x = 1\n", encoding="utf-8")
+    done = gate(project)
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "counts as scripts/other.py, and its script " in done.stdout
+    assert "1 failed, 3 passed" in done.stdout

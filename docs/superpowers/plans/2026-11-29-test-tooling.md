@@ -21,7 +21,7 @@
 
 ## Review Focus
 
-- A tool's new release that brings a dependency the lock leaves out: pip refuses it under `--require-hashes` and names it, rather than fetching it (task 1.8).
+- A tool's new release that brings a dependency the lock leaves out: pip refuses it under `--require-hashes` and names it, rather than installing it, though it reads the wheel first (task 1.8).
 - Code under test that catches the guard's error, as a client that retries on `OSError` does: the test still fails and names the address (task 1.6).
 - A ShellCheck on the `PATH` of another version, such as the one GitHub's runner carries: the check never runs it, and fails where `.tools/` holds none (task 1.7).
 - A Python built without `lzma`: the ShellCheck install fails, names the compression, and writes nothing (task 1.7).
@@ -44,7 +44,7 @@
 
 **Files:** Create `tests/conftest.py`, `scripts/no_network.py` and `tests/test_no_network.py`. Modify `.github/workflows/ci.yml`, `tests/test_skeleton_shape.py` and `.gitignore`.
 
-**Interfaces:** in `tests/conftest.py`, `class NetworkRefusedError(OSError)`; the guard wraps `socket.socket.connect`, `connect_ex` and `sendto`, and `socket.getaddrinfo`, `gethostbyname`, `gethostbyname_ex`, `gethostbyaddr` and `getnameinfo`, from `pytest_configure`, and `pytest_runtest_makereport` turns a phase that called one into a failure that names each address or host; `hypothesis_profile(environ: Mapping[str, str]) -> str`, `"ci"` where `CI` is `true`. In `scripts/no_network.py`, `HOSTS = ("pypi.org", "files.pythonhosted.org", "github.com")`, `problems(interfaces: Sequence[str], reachable: Callable[[str], bool]) -> list[str]` and `main() -> int`. Each step that runs the tests: `unshare --user --map-current-user --net -- bash -c 'python scripts/no_network.py && <tests>'`.
+**Interfaces:** in `tests/conftest.py`, `class NetworkRefusedError(OSError)`; the guard wraps `socket.socket.connect`, `connect_ex`, `sendto` and, where it is given an address, `sendmsg`, and `socket.getaddrinfo`, `gethostbyname`, `gethostbyname_ex`, `gethostbyaddr` and `getnameinfo`, from `pytest_configure`, and `pytest_runtest_makereport` turns a phase that called one into a failure that names each address or host; `hypothesis_profile(environ: Mapping[str, str]) -> str`, `"ci"` where `CI` is `true`. In `scripts/no_network.py`, `HOSTS = ("pypi.org", "files.pythonhosted.org", "github.com")`, `problems(interfaces: Sequence[str], reachable: Callable[[str], bool]) -> list[str]` and `main() -> int`. Each step that runs the tests: `unshare --user --map-current-user --net -- bash -c 'python scripts/no_network.py && <tests>'`.
 
 - [x] Write the failing tests. With `pytester` in a process of its own and this conftest: a planted test that connects to `192.0.2.1`, one that looks up `example.invalid`, one that catches the error and one whose fixture connects each fail, naming the address or the host, and a test that does neither passes. The probe: interfaces beyond loopback fail, named; a host that connects fails, named; loopback alone and no host reachable passes. The workflows: every step that runs `pytest` runs it in the namespace after the probe, and a step outside it runs the probe and requires it to fail; planted workflows fail, naming the workflow, the job and the step. Hypothesis: `hypothesis_profile` gives `ci` for `CI=true` and `default` otherwise, the `ci` profile derandomises and keeps no database, and the loaded profile is the one that the environment gives.
 - [x] Run them: each fails for its reason.
@@ -102,3 +102,16 @@
 - **Task 1.5, the `PATH`.** Some tests run a script as `python3` from the `PATH`, as its workflow or hook does, so the gate counts its lines only where that Python has coverage.py, as the job's Python has in CI; `CONTRIBUTING.md` runs the gate with the virtual environment's Python first on the `PATH`.
 - **Task 1.5, CI's comment.** No file under `.github/` may name the walking skeleton (R234), so the comment on CI's gate names the measured folders as those that `pyproject.toml` names.
 - **Task 1.5, task 1.65's citations.** The proposal named task 1.5 for mutation testing, and an assumption named it to check mutmut's time, which DR-327 moved to task 1.65; both now name task 1.65.
+
+## What the reviews of the build found
+
+- **The copies.** coverage.py counts a copy toward whichever script its path names, through `[tool.coverage.paths]`, so `tests/coverage_copies.py` also refuses a copy whose path the gate would count toward another script than its own.
+- **The reasons.** coverage.py's pattern for `pragma: no cover` also matches `no coverage` and `no covers`, so a reason now begins with no letter or digit after the pattern's word, and a second comment beside it is no reason.
+- **The variables above the step.** coverage.py reads `COVERAGE_RCFILE` and `COVERAGE_FORCE_CONFIG` from the step's whole environment, so the test of the gate also reads the variables of its job and its workflow, and refuses one that a step writes to `GITHUB_ENV`.
+- **The files that coverage.py would not report.** coverage.py reports a file that no test ran only where its own `find_python_files` finds it, so a test names each file of the measured folders that Python runs and it would not report.
+- **The command after the probe.** A command that ran the tests only where the probe failed, or ran anything after another operator of the shell, passed the check of the namespace; it now takes only commands joined by `&&`, with no other operator, and `py.test` as well as `pytest`, and the job on Windows line endings runs exactly `python scripts/no_network.py && pytest` in the namespace.
+- **The workflows' names.** The check of the installs read the workflows named `*.yml` alone; it reads `*.yaml` too.
+- **`sendmsg`.** The guard also refuses `socket.socket.sendmsg` where it is given an address, and lets a message between a pair of local sockets through.
+- **uv's own settings.** uv reads settings that the lock's header does not show, so a test refuses them where the repository would hold them (T336).
+- **ShellCheck's directives.** A directive in a script can turn every warning off, so a test refuses one that turns off every warning or a range of them, or a warning with no reason beside it (T337).
+- **The start hook's message.** Claude Code gives the agent a start hook's output only where the hook exits 0, so the hook exits 0, its steps write to the error output, and it names each install that failed in a message, as JSON, that reaches the agent and the person.

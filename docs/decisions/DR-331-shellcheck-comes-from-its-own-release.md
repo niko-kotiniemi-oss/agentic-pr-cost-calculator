@@ -6,7 +6,7 @@
 - **Status:** accepted
 - **Decided by:** the owner, 2026-11-29
 - **Requirements:** R327, R329
-- **Threats:** T333, T334, T335
+- **Threats:** T333, T334, T335, T337
 - **Replaces:** none
 - **Closed by:** none
 
@@ -31,6 +31,7 @@ R327 runs ShellCheck over every shell script that this repository writes. The Py
 - Tests, with no network, give the script a folder of planted archives in place of the release, and show it refusing a file whose hash differs and writing nothing, refusing an archive whose binary is missing or not a regular file, failing on a system that it does not name, naming a file and a hash for each supported system, and the check of R327 failing where `.tools/` holds no binary or one of another version (R327, R329, task 1.7). A test reads Renovate's rule for it.
 - When the 2026-11-29 hashes were written, each matched the SHA-256 that `shellcheck-py` 0.11.0.1's `setup.cfg` gives for the same file, read that day. That source hashed the same files on GitHub, so it would show a file replaced after it read it, not one that was bad when published (T335).
 - The daily check of Renovate's proposals (R263) reads PyPI's and npm's pins and not this one, so a stop of Renovate's proposals for ShellCheck alone is not seen by it.
+- A directive in a script turns a warning off only by its code, with its reason beside it, and never every warning or a range of them, which a test holds beside the check that neither a configuration file nor the environment turns one off (T337).
 - `CLAUDE.md`'s rule of DR-330 names this script as the one way to install ShellCheck, and where it fails, an agent stops and tells the owner (T334).
 - That Windows 11 on ARM runs the x86-64 binary rests on Windows' emulation, which no test here can reach (A31).
 

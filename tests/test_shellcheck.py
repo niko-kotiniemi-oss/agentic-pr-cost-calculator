@@ -37,6 +37,10 @@ VERSION_LINE = re.compile(r"^version: (\S+)$", re.MULTILINE)
 FINDING = re.compile(
     r"^(?P<path>.+?):(?P<line>\d+):\d+: \w+: (?P<message>.*) \[(?P<code>SC\d+)\]$", re.MULTILINE
 )
+# A directive, as ShellCheck reads one: a comment on a line of its own whose text begins
+# `shellcheck`, giving pairs of a key and its value, and after a second `#` what its writer
+# says of it. A directive that turns a warning off gives its reason there (T337).
+DIRECTIVE = re.compile(r"^\s*#\s*shellcheck\s+(?P<pairs>[^#]*)(?:#(?P<reason>.*))?$")
 LINK = "120000"
 SUBMODULE = "160000"
 # How long ShellCheck may take before the check stops it.
@@ -120,6 +124,35 @@ def shellcheck_problems(tools: Path, root: Path = ROOT) -> list[str]:
     return problems
 
 
+def directive_problems(root: Path, scripts: list[str]) -> list[str]:
+    """Each directive of the scripts that turns off every warning, a range of them rather
+    than each by its code, or a warning with no reason beside it, by the script's path and
+    the line (T337)."""
+    problems = []
+    for path in scripts:
+        lines = (root / path).read_text(encoding="utf-8").splitlines()
+        for number, line in enumerate(lines, 1):
+            found = DIRECTIVE.match(line)
+            if found is None:
+                continue
+            at = f"{path}:{number}"
+            for pair in found["pairs"].split():
+                key, _, value = pair.partition("=")
+                if key != "disable":
+                    continue
+                codes = value.split(",")
+                if "all" in codes:
+                    problems.append(f"{at}: a directive turns every warning off")
+                elif any("-" in code for code in codes):
+                    problems.append(
+                        f"{at}: a directive turns off {value}, a range, rather than each"
+                        " warning by its code"
+                    )
+                elif not re.search(r"\w", found["reason"] or ""):
+                    problems.append(f"{at}: a directive turns off {value} with no reason beside it")
+    return problems
+
+
 # --- This repository -----------------------------------------------------------------------
 
 
@@ -129,6 +162,11 @@ def test_every_shell_script_that_this_repository_writes_passes_shellcheck() -> N
 
 def test_the_check_examines_each_shell_script_that_this_repository_writes() -> None:
     assert shell_scripts(ROOT) == SCRIPTS
+
+
+def test_no_shell_script_turns_a_warning_off_without_its_reason() -> None:
+    assert shell_scripts(ROOT), "found no shell script, so this examined nothing"
+    assert directive_problems(ROOT, shell_scripts(ROOT)) == []
 
 
 # --- The binary ----------------------------------------------------------------------------
@@ -252,3 +290,54 @@ def test_a_shell_script_is_found_by_its_extension_or_its_first_line(tmp_path: Pa
 def test_a_tracked_link_is_not_read_as_a_script(tmp_path: Path) -> None:
     root = plant(tmp_path / "clone", {"real.sh": "echo real\n"}, links={"link.sh": "real.sh"})
     assert shell_scripts(root) == ["real.sh"]
+
+
+# --- Directives ----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("line", "problem"),
+    [
+        ("# shellcheck disable=all", "run.sh:2: a directive turns every warning off"),
+        (
+            "# shellcheck disable=SC1000-SC9999 # the whole range, with a reason",
+            "run.sh:2: a directive turns off SC1000-SC9999, a range, rather than each warning"
+            " by its code",
+        ),
+        (
+            "# shellcheck disable=SC2115",
+            "run.sh:2: a directive turns off SC2115 with no reason beside it",
+        ),
+        (
+            "  #shellcheck   disable=2115,SC2034 #",
+            "run.sh:2: a directive turns off 2115,SC2034 with no reason beside it",
+        ),
+        (
+            "# shellcheck source=/dev/null disable=SC2115 # -",
+            "run.sh:2: a directive turns off SC2115 with no reason beside it",
+        ),
+    ],
+)
+def test_a_directive_that_turns_a_warning_off_without_its_reason_is_named(
+    tmp_path: Path, line: str, problem: str
+) -> None:
+    root = plant(tmp_path / "clone", {"run.sh": f"#!/bin/bash\n{line}\necho run\n"})
+    assert directive_problems(root, ["run.sh"]) == [problem]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "# shellcheck disable=SC2115 # the caller checks that the folder is set",
+        "# shellcheck disable=SC2115,SC2034 # both are read by the sourcing script",
+        "# shellcheck source=/dev/null",
+        "# shellcheck enable=all",
+        "# ShellCheck disable=SC2115, which ShellCheck does not read as a directive",
+        "echo '# a shellcheck note in a string'",
+    ],
+)
+def test_a_directive_with_its_reason_or_one_that_turns_nothing_off_passes(
+    tmp_path: Path, line: str
+) -> None:
+    root = plant(tmp_path / "clone", {"run.sh": f"#!/bin/bash\n{line}\necho run\n"})
+    assert directive_problems(root, ["run.sh"]) == []

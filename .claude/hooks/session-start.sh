@@ -10,32 +10,54 @@ if [ "${CLAUDE_CODE_REMOTE:-}" != "true" ]; then
   exit 0
 fi
 
-cd "${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}" || exit 1
+# Claude Code gives the agent a start hook's output only where the hook exits 0, so
+# this hook always exits 0, its steps write to the error output, and its own output
+# holds nothing but the message, as JSON for the agent and the person alike, that
+# names what it did not install, so that the agent stops and tells the owner rather
+# than install a tool another way (DR-330).
+tell() {
+  local message="session-start: this hook did not install $1, so stop and tell the owner"
+  message+=" rather than install another way"
+  printf '{"systemMessage": "%s", "hookSpecificOutput": {"hookEventName": "SessionStart",' \
+    "$message"
+  printf ' "additionalContext": "%s"}}\n' "$message"
+}
 
-# Each step runs whatever the others did; the hook still fails if any failed.
-status=0
+cd "${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}" || {
+  tell "anything, since it could not enter the project's folder"
+  exit 0
+}
 
-{ claude plugin marketplace add ./ && claude plugin install superpowers@vendored; } || status=$?
+# Each step runs whatever the others did, and each that failed is named.
+failed=()
 
-npm ci --ignore-scripts --no-audit --no-fund || status=$?
+{ claude plugin marketplace add ./ && claude plugin install superpowers@vendored; } >&2 ||
+  failed+=("the vendored Superpowers plugin")
+
+npm ci --ignore-scripts --no-audit --no-fund >&2 ||
+  failed+=("the npm packages of package-lock.json")
 
 {
   python3 -m venv .venv &&
     .venv/bin/pip install -q --require-hashes --only-binary :all: -r requirements-dev.txt
-} || status=$?
+} >&2 || failed+=("the Python development tools of requirements-dev.txt")
 
 # ShellCheck comes from its own release, pinned by its hash, by its script alone
-# (DR-331), and an agent installs it no other way (DR-330).
-python3 -I scripts/install_shellcheck.py || {
-  status=$?
-  echo "session-start: scripts/install_shellcheck.py did not install ShellCheck, so the" \
-    "check of the shell scripts fails: stop and tell the owner rather than install it" \
-    "another way" >&2
-}
+# (DR-331).
+python3 -I scripts/install_shellcheck.py >&2 ||
+  failed+=("ShellCheck by scripts/install_shellcheck.py")
 
 if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
   line="export PATH=\"$PWD/.venv/bin:$PWD/node_modules/.bin:\$PATH\""
   grep -qxF -- "$line" "$CLAUDE_ENV_FILE" 2>/dev/null || printf '%s\n' "$line" >>"$CLAUDE_ENV_FILE"
 fi
 
-exit "$status"
+if [ "${#failed[@]}" -gt 0 ]; then
+  named=${failed[0]}
+  for each in "${failed[@]:1}"; do
+    named+=", nor $each"
+  done
+  tell "$named"
+fi
+
+exit 0

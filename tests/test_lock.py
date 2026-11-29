@@ -20,13 +20,15 @@ import shlex
 import subprocess
 import sys
 import tarfile
+import tomllib
 import zipfile
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 import pytest
-from test_repository import PIP_RULES, ROOT, oldest_python, renovate
+from test_documentation import workflows
+from test_repository import PIP_RULES, ROOT, oldest_python, renovate, tracked_files
 
 LOCK = "requirements-dev.txt"
 TOOLS = "requirements-dev.in"
@@ -51,6 +53,15 @@ INSTALLS = re.compile(
     r"(?:(?<![\w./-])(?:\S*/)?pip3?|\bpython3?\s+-m\s+pip)\s+install\b(?P<arguments>[^\n;&|)]*)"
 )
 QUIET = {"-q", "--quiet"}
+# uv reads settings beside its command's flags, which the lock's header does not show: a
+# table `[tool.uv]` of pyproject.toml, a uv.toml and its variables, whose names begin UV_.
+# The files where a variable would be set for uv in CI, in a session or for Renovate, and
+# the note that uv writes in the lock of each package that a setting left out of it.
+UV_VARIABLE = re.compile(r"\bUV_[A-Z0-9_]+")
+SETS_VARIABLES = re.compile(
+    r"\.github/workflows/[^/]+\.ya?ml|\.claude/settings\.json|\.claude/hooks/.+|renovate\.json"
+)
+EXCLUDED = "# The following packages were excluded from the output:"
 LOCK_PATTERNS = ["/^requirements-dev\\.txt$/"]
 
 
@@ -162,6 +173,33 @@ def install_problems(text: str, where: str) -> list[str]:
             known = {"--require-hashes", "--only-binary", ":all:", "--only-binary=:all:", *QUIET}
             known |= {"-r", "--requirement", *files}
             problems += [f"{at} also gives {each!r}" for each in arguments if each not in known]
+    return problems
+
+
+def uv_settings_problems(root: Path, paths: Sequence[str]) -> list[str]:
+    """Each setting of uv's that the lock's header does not show, in the files of `paths`:
+    a table `[tool.uv]` of pyproject.toml, a uv.toml, a variable of uv's named where a
+    workflow, the start hook, Claude Code's settings or Renovate would set it, and the note
+    that uv writes in the lock of a package that a setting left out of it (T336)."""
+    problems = []
+    pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    if "uv" in pyproject.get("tool", {}):
+        problems.append(
+            "pyproject.toml has a table [tool.uv], whose settings the lock's header does not show"
+        )
+    for path in paths:
+        if Path(path).name == "uv.toml":
+            problems.append(f"{path} holds settings of uv, which the lock's header does not show")
+        elif SETS_VARIABLES.fullmatch(path):
+            text = (root / path).read_text(encoding="utf-8")
+            problems += [
+                f"{path} names {name}, a variable that uv reads"
+                for name in dict.fromkeys(UV_VARIABLE.findall(text))
+            ]
+    if EXCLUDED in (root / LOCK).read_text(encoding="utf-8"):
+        problems.append(
+            f"{LOCK} holds uv's note of packages that it left out, which a setting of uv's did"
+        )
     return problems
 
 
@@ -398,15 +436,31 @@ def test_a_lock_whose_header_departs_from_its_command_is_named(header: str) -> N
 # --- The installs -----------------------------------------------------------------------
 
 
+def install_sources(root: Path = ROOT) -> list[str]:
+    """The files that may install the development tools: each workflow, whether its name
+    ends in .yml or .yaml, and each setup of SOURCES, by their paths from the root."""
+    return [path.relative_to(root).as_posix() for path in workflows(root)] + SOURCES
+
+
 def test_every_install_of_the_tools_requires_hashes_and_wheels() -> None:
-    workflows = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
-    sources = [path.relative_to(ROOT).as_posix() for path in workflows] + SOURCES
-    texts = {source: (ROOT / source).read_text(encoding="utf-8") for source in sources}
+    texts = {source: (ROOT / source).read_text(encoding="utf-8") for source in install_sources()}
     examined = [".github/workflows/ci.yml", *SOURCES]
     assert [each for each in examined if not INSTALLS.search(texts[each])] == []
     assert [
         problem for each, text in texts.items() for problem in install_problems(text, each)
     ] == []
+
+
+def test_a_workflow_of_either_extension_is_read_for_its_installs(tmp_path: Path) -> None:
+    folder = tmp_path / ".github" / "workflows"
+    folder.mkdir(parents=True)
+    for name in ("a.yaml", "b.yml", "c.json"):
+        (folder / name).write_text("", encoding="utf-8")
+    assert install_sources(tmp_path) == [
+        ".github/workflows/a.yaml",
+        ".github/workflows/b.yml",
+        *SOURCES,
+    ]
 
 
 @pytest.mark.parametrize(
@@ -461,6 +515,119 @@ def test_an_install_that_does_not_require_hashes_and_wheels_is_named(
 )
 def test_an_install_of_the_lock_with_both_flags_passes(line: str) -> None:
     assert install_problems(line + "\n", "ci.yml") == []
+
+
+# --- uv's own settings -----------------------------------------------------------------
+
+
+def test_uv_writes_the_lock_by_its_header_s_command_alone() -> None:
+    assert uv_settings_problems(ROOT, tracked_files()) == []
+
+
+@pytest.mark.parametrize(
+    ("files", "problem"),
+    [
+        (
+            {"pyproject.toml": '[tool.uv.pip]\nresolution = "lowest"\n'},
+            "pyproject.toml has a table [tool.uv], whose settings the lock's header does not show",
+        ),
+        (
+            {"uv.toml": 'no-emit-package = ["colorama"]\n'},
+            "uv.toml holds settings of uv, which the lock's header does not show",
+        ),
+        (
+            {"tools/uv.toml": 'exclude-newer = "2026-01-01"\n'},
+            "tools/uv.toml holds settings of uv, which the lock's header does not show",
+        ),
+        (
+            {".github/workflows/lock.yaml": "env:\n  UV_EXCLUDE_NEWER: 2026-01-01\n"},
+            ".github/workflows/lock.yaml names UV_EXCLUDE_NEWER, a variable that uv reads",
+        ),
+        (
+            {".claude/settings.json": '{"env": {"UV_INDEX_URL": "https://example.invalid"}}\n'},
+            ".claude/settings.json names UV_INDEX_URL, a variable that uv reads",
+        ),
+        (
+            {".claude/hooks/session-start.sh": "export UV_RESOLUTION=lowest\n"},
+            ".claude/hooks/session-start.sh names UV_RESOLUTION, a variable that uv reads",
+        ),
+        (
+            {"renovate.json": '{"env": {"UV_FIND_LINKS": "wheels"}}\n'},
+            "renovate.json names UV_FIND_LINKS, a variable that uv reads",
+        ),
+        (
+            {
+                LOCK: "demo==1.0\n\n# The following packages were excluded from the output:\n"
+                "# helper\n"
+            },
+            f"{LOCK} holds uv's note of packages that it left out, which a setting of uv's did",
+        ),
+    ],
+)
+def test_a_setting_of_uv_s_that_the_header_does_not_show_is_named(
+    tmp_path: Path, files: dict[str, str], problem: str
+) -> None:
+    planted = {"pyproject.toml": "[tool.ruff]\n", LOCK: "demo==1.0\n", **files}
+    for path, content in planted.items():
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text(content, encoding="utf-8")
+    assert uv_settings_problems(tmp_path, sorted(planted)) == [problem]
+
+
+def test_the_locked_uv_leaves_a_package_out_under_a_setting_that_its_header_does_not_show(
+    tmp_path: Path,
+) -> None:
+    """The locked uv, with a setting in pyproject.toml that leaves out a package that a tool
+    needs, writes a header with no sign of it and the note that the check refuses, from a
+    folder of planted wheels and with no network."""
+    wheels = tmp_path / "wheels"
+    wheels.mkdir()
+    make_wheel(wheels, "demo", "1.0", ["helper"])
+    make_wheel(wheels, "helper", "1.0")
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "pyproject.toml").write_text(
+        '[tool.uv.pip]\nno-emit-package = ["helper"]\n', encoding="utf-8"
+    )
+    (project / "tools.in").write_text("demo==1.0\n", encoding="utf-8")
+    environment = {name: value for name, value in os.environ.items() if not name.startswith("UV_")}
+    environment.update(UV_CACHE_DIR=str(tmp_path / "cache"), XDG_CONFIG_HOME=str(tmp_path))
+    uv = Path(sys.executable).with_name("uv")
+    done = subprocess.run(
+        [str(uv), "pip", "compile", "--offline", "--no-index", "--find-links", str(wheels)]
+        + ["--generate-hashes", "--quiet", "--output-file=lock.txt", "tools.in"],
+        cwd=project,
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    lock = (project / "lock.txt").read_text(encoding="utf-8")
+    header = lock.split("\n", 2)[1]
+    assert header == (
+        "#    uv pip compile --offline --no-index --generate-hashes --output-file=lock.txt tools.in"
+    )
+    assert "helper==" not in lock
+    assert f"{EXCLUDED}\n# helper\n" in lock
+    (project / LOCK).write_text(lock, encoding="utf-8")
+    assert uv_settings_problems(project, ["pyproject.toml", LOCK]) == [
+        "pyproject.toml has a table [tool.uv], whose settings the lock's header does not show",
+        f"{LOCK} holds uv's note of packages that it left out, which a setting of uv's did",
+    ]
+
+
+def test_a_variable_of_uv_s_named_on_a_page_that_steers_nothing_passes(tmp_path: Path) -> None:
+    planted = {
+        "pyproject.toml": '[tool.coverage.run]\nbranch = true\n[tool.uvicorn]\nx = "UV_"\n',
+        LOCK: "demo==1.0\n",
+        "docs/threat-model.md": "No file sets UV_EXCLUDE_NEWER or holds a uv.toml.\n",
+        "uv.toml.md": "A page about uv.toml.\n",
+    }
+    for path, content in planted.items():
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text(content, encoding="utf-8")
+    assert uv_settings_problems(tmp_path, sorted(planted)) == []
 
 
 # --- Renovate ---------------------------------------------------------------------------

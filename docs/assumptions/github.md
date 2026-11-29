@@ -204,7 +204,7 @@ The assumptions about GitHub: this repository's settings there, and its workflow
 - **Fact:** GitHub's hosted runners, and the `python3` and `git` installed on them, are trustworthy, though nothing pins the runner image.
   - **Relied on:** R24, R27, T23, T24, T68, DR-076, DR-321
   - **Checked:** not yet: none will, since no test may reach GitHub
-- **Fact:** GitHub's hosted Ubuntu runners let the runner's user run `sudo` with no password, and, once a step has lifted AppArmor's setting `kernel.apparmor_restrict_unprivileged_userns` with it, make a network namespace of its own with `unshare --user --map-current-user --net`, in which no connection leaves the namespace.
+- **Fact:** GitHub's hosted Ubuntu runners let the runner's user run `sudo` with no password, and, once a step has lifted AppArmor's setting `kernel.apparmor_restrict_unprivileged_userns` with it, make a network namespace of its own with `unshare --user --map-current-user --net`, in which no connection over IP leaves the namespace, though a Unix socket on the file system still reaches a process outside it (T330).
   - **Relied on:** T330, DR-329
   - **Checked:** not yet: none will, since no test may reach GitHub; at CI's first run on the pull request of `add-pr-cost-calculator` task 1.6, on 2026-11-29, the runner refused the namespace, with `unshare: write failed /proc/self/uid_map: Operation not permitted`, before the step that lifts the setting was added; at the next run, with that step, the probe in the namespace found the loopback interface alone and no connection to PyPI's or GitHub's hosts, and the tests passed there
 
