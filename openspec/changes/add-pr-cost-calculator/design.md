@@ -144,9 +144,9 @@ The report flags a change to `.pr-cost.json`, to the hook file at the path that 
 
 ### 8. Everything that can be tested is tested, and every check is shown to fail
 
-*Records:* DR-084, DR-085, DR-086, DR-087, DR-088, DR-089, DR-090, DR-091, DR-092, DR-093, DR-109, DR-142 and DR-147.
+*Records:* DR-084, DR-085, DR-326, DR-327, DR-088, DR-089, DR-090, DR-091, DR-092, DR-093, DR-109, DR-142 and DR-147.
 
-The testing tools that DR-086, DR-087 and DR-088 name are added to `requirements-dev.txt` with the first code, at versions that have been out for at least the 14 days Renovate waits.
+The testing tools that DR-326, DR-327 and DR-088 name are added to the lock of decision 27 with the build, at versions that have been out for at least the 14 days Renovate waits.
 
 ### 9. Threats are rated for impact and likelihood, and modelled twice
 
@@ -500,6 +500,24 @@ This is the second pull request of backlog item B-007, which the owner chose on 
 **The swept clauses.** Each of the 49 clauses that the mapping of B-022 lists for B-007 becomes a scenario of the requirement it belongs to, or is shown to be held by one already; where a clause and a steering rule differ, the rule wins and the scenario says what holds.
 
 **What the build adds.** DR-316 to DR-322, and DR-323 to DR-325, which replace three earlier records of the guide's checks, since those checks now fail where no base holds the guide; the repository checks of R299, R317, R321, R101 and R34; the small wording edits that earlier reviews left (R13, R20, R25, R30, R57 against R113, R69, R81 and R109, R119, the ranges of requirements, T4's residual, and the copies of the oldest Python); the bug form and `CONTRIBUTING.md` (R304); and the pages that these change. The owner chose on 2026-11-25 that the hook of R298 and R316 and its plugin of R322 come in a pull request of their own once task 1.14's shared patterns and task 6.7's marketplace exist (task 1.63), and that the tests of R297 and R315 come with the README's section that they check (task 4.4). In the tests, R129's comparison fails rather than skipping where no base holds the records' folder, which changes the docstring of `tests/test_decisions.py` that says it skips by design, and the sibling checks that skip in the same case, the register IDs' in `tests/test_decisions.py`, `tests/test_threat_model.py`'s and `tests/test_guide.py`'s, are brought to the same rule or given a record of why they differ.
+
+### 27. The test tooling: a hashed lock, no network, shellcheck and full branch coverage of the scripts
+
+*Records:* DR-326, DR-327, DR-328, DR-329.
+
+The build's first pull request adds the tools that every later one is tested with, and the owner chose on 2026-11-29 that group 1 is built in six pull requests: this one, tasks 1.5's coverage, 1.6, 1.7 and 1.8; the mutation gate, task 1.65; CI's privacy and pinning checks, tasks 1.9, 1.14 and 1.15; the fixtures and the ledger format, tasks 1.1 and 1.2; traceability and the acceptance tests, tasks 1.3 and 1.4; and the golden set, task 1.21.
+
+**The lock (R324, DR-328).** `requirements-dev.in` names each tool at an exact version, and `requirements-dev.txt` is the lock that `uv pip compile --universal --generate-hashes --python-version 3.11` writes from it, with every package that the tools bring, its Python and system markers and the hashes of its files. CI, the job on Windows line endings and the start hook install it with pip and `--require-hashes`. Renovate writes it again through its `pip-compile` manager, and reads `requirements-dev.in` alone with its plain requirements manager. The lock adds coverage.py, Hypothesis and shellcheck, as the `shellcheck-py` package so that its binary is locked by its hashes too. The JSON Schema validator that task 1.8 names joins the lock with task 1.2, which is the first to use it.
+
+**No network (R325, DR-329).** `tests/conftest.py` fails a test on any connection or lookup of a host's address, naming it, on every system. CI runs the tests with `unshare --user --map-current-user --net`, after a connection that must fail there, so that the processes that tests start reach no network either. Task 1.13's rules for the hook and the report wait for their code, in group 4.
+
+**Hypothesis (R326).** A profile named `ci`, derandomised, is loaded where the variable `CI` is `true`, and the seeded search in `tests/test_skeleton_shape.py` becomes a property-based test.
+
+**Shellcheck (R327).** A test runs the locked shellcheck over every shell script that this repository writes, found by its extension or its first line, outside `vendor/superpowers/`, and names what it examined. That every job of CI is gated by `ci` is already held, by the test of R276's job.
+
+**Coverage (R328, DR-326).** coverage.py measures branches of `scripts/` and `skeleton/`, and of the tool's package once it exists, with `patch = subprocess`, so that a script that a test runs as a separate process counts, and a test's copy of a base commit's script is mapped to the script. The gate runs on the oldest supported Python and on the newest release, each at 100%, and a test fails on a line left out of coverage without its reason beside it. Measured on 2026-11-29 on Python 3.13, the tests ran 95% of the two folders' statements, and 110 of the 125 statements that they did not run were in `scripts/base_checks.py`, run from such a copy.
+
+**Mutation testing (DR-327).** mutmut holds the same code in the pull request that follows, task 1.65, since the mutants that survive need tests of their own: measured on 2026-11-29, it makes 7,518 mutants of the two folders.
 
 ## Risks / Trade-offs
 

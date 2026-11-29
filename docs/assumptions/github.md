@@ -193,7 +193,7 @@ The assumptions about GitHub: this repository's settings there, and its workflow
 
 ## A20. Checkouts and GitHub's hosted runners are what the workflows expect.
 
-- **Rests on it:** R23, R24, R25, R27, T22, T23, T24, T68, DR-019, DR-023, DR-076, DR-217, DR-321
+- **Rests on it:** R23, R24, R25, R27, T22, T23, T24, T68, T330, DR-019, DR-023, DR-076, DR-217, DR-321, DR-329
 - **If it is wrong:** The report would fail on a runner without a suitable `python3`, and the tools on a runner that is not trustworthy would be exposed to the release job's token and the report's (T68, T23, T24).
 - **Fact:** `actions/checkout` fetches one commit unless it is asked for more.
   - **Relied on:** R23, T22, DR-019
@@ -204,6 +204,9 @@ The assumptions about GitHub: this repository's settings there, and its workflow
 - **Fact:** GitHub's hosted runners, and the `python3` and `git` installed on them, are trustworthy, though nothing pins the runner image.
   - **Relied on:** R24, R27, T23, T24, T68, DR-076, DR-321
   - **Checked:** not yet: none will, since no test may reach GitHub
+- **Fact:** GitHub's hosted Ubuntu runners let the runner's user make a network namespace of its own with `unshare --user --map-current-user --net`, in which no connection leaves the namespace.
+  - **Relied on:** T330, DR-329
+  - **Checked:** not yet: none will, since no test may reach GitHub; CI's test step fails where it does not hold, since a connection that must fail runs first
 
 ## A48. A pull request's commits stay findable after every merge method.
 

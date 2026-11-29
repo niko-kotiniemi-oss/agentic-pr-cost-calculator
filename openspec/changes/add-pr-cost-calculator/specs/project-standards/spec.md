@@ -2884,3 +2884,88 @@ The bug form's field for how to reproduce a bug SHALL ask for a synthetic transc
 
 - **WHEN** `CONTRIBUTING.md` does not say that a maintainer can delete a revision from an edit history on request, or does not say that this recalls no notification or copy already sent
 - **THEN** a test fails and names the file
+
+### Requirement: Every development tool is installed from a lock that gives each package's hashes
+
+The development tools and every package that they bring SHALL be installed only from `requirements-dev.txt`, a lock that `uv pip compile` writes from `requirements-dev.in` for every Python from the oldest supported and every system, giving each package at an exact version with the hashes of its files, and CI and the cloud sessions' start hook SHALL install it with pip's `--require-hashes`.
+
+#### Scenario: A package whose file does not match the lock is refused
+
+- **WHEN** the lock is installed with a package whose file has a hash that the lock does not give
+- **THEN** the install fails, and nothing of that package is installed
+
+#### Scenario: A package that the lock does not list is refused
+
+- **WHEN** a package that the lock does not list is installed with the lock
+- **THEN** the install fails and names the package
+
+#### Scenario: A lock that departs from the tools chosen fails a test
+
+- **WHEN** a package in the lock has no exact version or no hash, a tool in `requirements-dev.in` is missing from the lock or at another version, or the lock's header does not name the command that writes it
+- **THEN** a test fails and names the package or the header
+
+#### Scenario: An install that does not require hashes fails a test
+
+- **WHEN** a step of CI or the start hook installs the development tools without `--require-hashes`, or from another file than the lock
+- **THEN** a test fails and names the workflow or the hook and its step
+
+### Requirement: No test and no process that it starts reaches the network
+
+Every test SHALL fail when it opens a network connection or looks up a host's address, naming the address, and CI SHALL run the tests where no process that they start can reach a network, which a connection that must fail checks before the tests run.
+
+#### Scenario: A test that opens a connection fails
+
+- **WHEN** a test opens a network connection, to any address
+- **THEN** the test fails and its message names the address
+
+#### Scenario: A test that looks up a host fails
+
+- **WHEN** a test looks up the address of a host
+- **THEN** the test fails and its message names the host
+
+#### Scenario: A process that a test starts in CI reaches no network
+
+- **WHEN** CI runs the tests, and a process that a test starts opens a network connection
+- **THEN** the connection fails, and a CI step that runs the tests where a connection succeeds fails before any test runs
+
+### Requirement: Property-based tests are derandomised in CI
+
+The tests SHALL load a Hypothesis profile in CI that derandomises every property-based test, so that a run can be repeated exactly, and SHALL load Hypothesis's default profile elsewhere.
+
+#### Scenario: CI loads the derandomised profile
+
+- **WHEN** the tests run where the variable `CI` is `true`
+- **THEN** Hypothesis's loaded profile derandomises every property-based test, and a test fails otherwise
+
+### Requirement: Every shell script passes shellcheck
+
+Every shell script that this repository writes, by its extension or its first line, outside the vendored copy of Superpowers, SHALL pass the shellcheck that the lock pins, in a test and in CI, and the check SHALL name each script that it examined and fail when it examined none.
+
+#### Scenario: A script that shellcheck warns of fails a test
+
+- **WHEN** a shell script that this repository writes holds a line that shellcheck warns of
+- **THEN** a test fails and names the script, the line and shellcheck's code for the warning
+
+#### Scenario: A check of shell scripts that found none fails
+
+- **WHEN** the check finds no shell script to examine
+- **THEN** it fails and says that it examined nothing
+
+### Requirement: The scripts and the skeleton keep full branch coverage
+
+The tests SHALL run every line and branch of `scripts/` and `skeleton/`, and of the tool's package once it exists, counting the scripts that they run as separate processes, on the oldest supported Python and on the newest release, and a line or branch that coverage leaves out SHALL give its reason beside it.
+
+#### Scenario: A branch that no test runs fails the gate
+
+- **WHEN** a branch of a script that the gate measures is run by no test
+- **THEN** the coverage gate fails and names the file and the line
+
+#### Scenario: A line left out of coverage without its reason fails a test
+
+- **WHEN** a line of a script that the gate measures is left out of coverage with no reason beside it
+- **THEN** a test fails and names the file and the line
+
+#### Scenario: A script that a test runs as a separate process counts
+
+- **WHEN** a test runs a script of `scripts/` or `skeleton/` as a separate process
+- **THEN** the lines and branches that the process runs count toward the gate

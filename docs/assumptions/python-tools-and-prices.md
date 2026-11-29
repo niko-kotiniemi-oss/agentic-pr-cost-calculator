@@ -100,7 +100,7 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A22. The test tools can do what the testing decision records ask of them.
 
-- **Rests on it:** T4, T10, T43, T52, DR-024, DR-084, DR-086, DR-087, DR-088, DR-092, DR-098, DR-136
+- **Rests on it:** T4, T10, T43, T52, DR-024, DR-084, DR-088, DR-092, DR-098, DR-136, DR-326, DR-327
 - **If it is wrong:** A secret scanner that refuses a ledger file would fail the agent's commit and push it toward `--no-verify` (T10, T43). Expected failures, coverage, mutation or property tests that cannot do what the decision records ask would leave CI green without meaning it, and weaken the answers to T4 and T52.
 - **Fact:** detect-secrets, with its default plugins and filters, raises no finding on a hexadecimal hash whose key ends in `_id`, though it flags such a hash elsewhere.
   - **Relied on:** T10, T43, DR-136
@@ -109,10 +109,10 @@ The assumptions about Python, about the development tools of this repository, an
   - **Relied on:** DR-084
   - **Checked:** not yet: `add-pr-cost-calculator` task 1.4 checks it
 - **Fact:** coverage.py can measure 100% branch coverage of the tool's code, the hook included when a test runs it as `python3 -I` in a process of its own.
-  - **Relied on:** DR-086, DR-092
+  - **Relied on:** DR-092, DR-326
   - **Checked:** not yet: `add-pr-cost-calculator` task 1.5 checks it
 - **Fact:** mutmut's gate, which fails CI on a surviving mutant, runs in a time that CI can afford.
-  - **Relied on:** DR-087
+  - **Relied on:** DR-327
   - **Checked:** not yet: `add-pr-cost-calculator` task 1.5 checks it in part
 - **Fact:** Hypothesis can run derandomised, so that a run repeats exactly, and its property test over planted strings would find any path by which one reaches an output.
   - **Relied on:** T4, T52, DR-088
@@ -123,7 +123,7 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A30. Renovate proposes updates as it is configured to, and its wait catches bad releases.
 
-- **Rests on it:** R26, T28, T35, T64, T66, T231, T245, DR-028, DR-041, DR-111, DR-145
+- **Rests on it:** R26, T28, T35, T64, T66, T231, T245, T329, DR-028, DR-041, DR-111, DR-145, DR-328
 - **If it is wrong:** Updates and vulnerability fixes would stop, arrive before anyone could find a problem in them, or open without the owner's approval (T28, T64, T66), and a malicious release that stays unnoticed past the wait would be proposed like any other, with the owner's review of its diff as the last defence (T35). A configuration that the test reads as merging nothing, or a preset that the test lists, could still let Renovate merge its own pull requests (T231).
 - **Fact:** Renovate is installed on the repository and runs.
   - **Relied on:** R26, T28, DR-028, DR-111, DR-145
@@ -150,10 +150,13 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** A compromised release is found, and withdrawn, within the 14 days that Renovate waits.
   - **Relied on:** R26, T28, T66, DR-028
   - **Checked:** not yet: none will, since it is about what other people find in their releases, which no test may reach
+- **Fact:** Renovate's `pip-compile` manager writes `requirements-dev.txt` again with the command that its header names, `uv pip compile` with its options included, so that the lock keeps every supported Python, every system and the hashes.
+  - **Relied on:** T329, DR-328
+  - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach; its first update of the lock shows it, and the owner reads that diff before merging
 
 ### A31. Upstream releases and lock files are what they claim to be.
 
-- **Rests on it:** R26, R34, T28, T35, T63, T66, DR-041, DR-042, DR-068, DR-111, DR-126, DR-142
+- **Rests on it:** R26, R34, T28, T35, T63, T66, T329, DR-041, DR-042, DR-068, DR-111, DR-126, DR-142, DR-328
 - **If it is wrong:** Code could come in through a pin, a lock or an install that passes every check, and run with the owner's credentials in sessions and CI (T28, T35, T63, T66). Only the owner's review of the diff would stop it.
 - **Fact:** A release tag in an upstream repository marks a release that its maintainers published honestly, so a pin that such a tag names can be trusted.
   - **Relied on:** R34, T28, T35, T63, DR-041, DR-068, DR-142
@@ -168,7 +171,7 @@ The assumptions about Python, about the development tools of this repository, an
   - **Relied on:** T35, T66, DR-042, DR-126
   - **Checked:** not yet: none will, since no task plans a test of it
 - **Fact:** pip with `--require-hashes` installs only what the lock lists, at the listed hashes, while a dependency that no lock holds resolves to its newest release at every install.
-  - **Relied on:** T28, T66, DR-042, DR-126
+  - **Relied on:** T28, T66, T329, DR-042, DR-126, DR-328
   - **Checked:** not yet: `add-pr-cost-calculator` task 1.8 checks it
 
 ### A32. OpenSpec behaves as the checks expect.
