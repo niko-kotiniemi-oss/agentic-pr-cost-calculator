@@ -9,11 +9,12 @@ holds nothing but its message, which where a step failed names each step that
 did and tells the agent to stop and tell the owner (DR-330). Claude Code stops
 the hook at the limit that its settings give it, and a hook stopped there prints
 nothing, so every step runs within a budget of the hook's own, under that limit,
-and one that runs out of it is stopped, with every process that it started, and
+and one that runs out of it is stopped, with every process of its session, and
 named like one that failed. The hook stops it itself, whatever the system's
 `timeout` does, and leaves nothing running that holds its output open. These
 tests run the real hook, or a copy of it with another budget, with stand-in
-commands that record where they ran, and fail where the hook's output stays open.
+commands that record where they ran, and each that runs it fails where the
+hook's output stays open.
 """
 
 from __future__ import annotations
