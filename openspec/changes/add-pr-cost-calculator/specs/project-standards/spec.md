@@ -2885,9 +2885,9 @@ The bug form's field for how to reproduce a bug SHALL ask for a synthetic transc
 - **WHEN** `CONTRIBUTING.md` does not say that a maintainer can delete a revision from an edit history on request, or does not say that this recalls no notification or copy already sent
 - **THEN** a test fails and names the file
 
-### Requirement: Every development tool is installed from a lock that gives each package's hashes
+### Requirement: Every Python development tool is installed from a lock that gives each package's hashes
 
-The development tools and every package that they bring SHALL be installed only from `requirements-dev.txt`, a lock that `uv pip compile` writes from `requirements-dev.in` for every Python from the oldest supported and every system, giving each package at an exact version with the hashes of its files, and CI and the cloud sessions' start hook SHALL install it with pip's `--require-hashes`.
+The Python development tools and every package that they bring SHALL be installed only from `requirements-dev.txt`, which `uv pip compile` writes from `requirements-dev.in` for every Python from the oldest supported and every system, with only releases at least 14 days old, giving each package at an exact version with its files' hashes; CI, the start hook and the README's and `CONTRIBUTING.md`'s setups SHALL install it with `--require-hashes` and `--only-binary :all:`.
 
 #### Scenario: A package whose file does not match the lock is refused
 
@@ -2899,19 +2899,34 @@ The development tools and every package that they bring SHALL be installed only 
 - **WHEN** a package that the lock does not list is installed with the lock
 - **THEN** the install fails and names the package
 
+#### Scenario: A package offered only as its source is not built
+
+- **WHEN** the lock is installed where a package that it lists has no wheel for the Python and the system, but its source distribution has a hash in the lock
+- **THEN** the install fails and builds nothing, so that no build dependency is fetched
+
 #### Scenario: A lock that departs from the tools chosen fails a test
 
-- **WHEN** a package in the lock has no exact version or no hash, a tool in `requirements-dev.in` is missing from the lock or at another version, or the lock's header does not name the command that writes it
+- **WHEN** a package in the lock has no exact version or no hash, a tool in `requirements-dev.in` is missing from the lock or at another version, `uv` is not among the tools, or the lock's header does not name `uv pip compile` with `--universal`, `--generate-hashes`, `--exclude-newer=P14D`, `--python-version=` and the oldest supported Python, the lock as its output and `requirements-dev.in` as its one source
 - **THEN** a test fails and names the package or the header
 
-#### Scenario: An install that does not require hashes fails a test
+#### Scenario: An install that does not require hashes and wheels fails a test
 
-- **WHEN** a step of CI or the start hook installs the development tools without `--require-hashes`, or from another file than the lock
-- **THEN** a test fails and names the workflow or the hook and its step
+- **WHEN** a step of CI, the start hook, or the setup that the README or `CONTRIBUTING.md` gives installs the Python development tools without `--require-hashes` or `--only-binary :all:`, or from another file than the lock
+- **THEN** a test fails and names the workflow, the hook or the page and its step
+
+#### Scenario: Renovate's settings for the lock depart from the lock's form
+
+- **WHEN** `renovate.json` does not give the `pip-compile` manager the lock alone as its file, or leaves the plain `pip_requirements` manager on
+- **THEN** a test fails and names the setting
+
+#### Scenario: A session's own install outside the lock fails
+
+- **WHEN** a process in an agent session here runs `pip install` for a package with no hash, or for a source distribution
+- **THEN** pip refuses it, since Claude Code's settings here give every process `PIP_REQUIRE_HASHES` and `PIP_ONLY_BINARY`, and a test fails where the settings do not give both
 
 ### Requirement: No test and no process that it starts reaches the network
 
-Every test SHALL fail when it opens a network connection or looks up a host's address, naming the address, and CI SHALL run the tests where no process that they start can reach a network, which a connection that must fail checks before the tests run.
+Every test SHALL fail when it opens a network connection or looks up a host's address, naming the address, and every step of CI that runs the tests SHALL run them inside a network namespace of their own with no network, after a probe there that fails unless the loopback interface is the only one and a connection to the host from which the job installed its tools fails.
 
 #### Scenario: A test that opens a connection fails
 
@@ -2923,10 +2938,15 @@ Every test SHALL fail when it opens a network connection or looks up a host's ad
 - **WHEN** a test looks up the address of a host
 - **THEN** the test fails and its message names the host
 
-#### Scenario: A process that a test starts in CI reaches no network
+#### Scenario: A step of CI that runs the tests outside the namespace fails a test
 
-- **WHEN** CI runs the tests, and a process that a test starts opens a network connection
-- **THEN** the connection fails, and a CI step that runs the tests where a connection succeeds fails before any test runs
+- **WHEN** a step of a workflow runs `pytest` other than through `unshare --user --map-current-user --net`, or without the probe before it in the same namespace
+- **THEN** a test fails and names the workflow, the job and the step
+
+#### Scenario: The probe fails where a network is reachable
+
+- **WHEN** the probe runs where an interface other than the loopback one exists, or where a connection to the host from which the job installed its tools succeeds
+- **THEN** the probe fails and names what it found, which a step of CI shows by running it outside the namespace and requiring it to fail
 
 ### Requirement: Property-based tests are derandomised in CI
 
@@ -2953,7 +2973,7 @@ Every shell script that this repository writes, by its extension or its first li
 
 ### Requirement: The scripts and the skeleton keep full branch coverage
 
-The tests SHALL run every line and branch of `scripts/` and `skeleton/`, and of the tool's package once it exists, counting the scripts that they run as separate processes, on the oldest supported Python and on the newest release, and a line or branch that coverage leaves out SHALL give its reason beside it.
+The tests SHALL run every line and branch of `scripts/` and `skeleton/`, and of the tool's package once it exists, counting the scripts that they run as separate processes, on the oldest supported Python and on the newest release, each at 100%, with the coverage settings that its test lists, and a line or branch left out SHALL give its reason beside it.
 
 #### Scenario: A branch that no test runs fails the gate
 
@@ -2965,7 +2985,12 @@ The tests SHALL run every line and branch of `scripts/` and `skeleton/`, and of 
 - **WHEN** a line of a script that the gate measures is left out of coverage with no reason beside it
 - **THEN** a test fails and names the file and the line
 
+#### Scenario: Coverage settings that differ from the listed ones fail a test
+
+- **WHEN** the coverage settings or the gate's command measure other folders, leave out a file, lower the threshold below 100, turn off branch coverage or the counting of separate processes, or leave out lines by any pattern but the one that needs its reason
+- **THEN** a test fails and names the setting
+
 #### Scenario: A script that a test runs as a separate process counts
 
-- **WHEN** a test runs a script of `scripts/` or `skeleton/` as a separate process
-- **THEN** the lines and branches that the process runs count toward the gate
+- **WHEN** a test runs a script of `scripts/` or `skeleton/` as a separate process, from the repository or from a copy whose text is the script's own
+- **THEN** the lines and branches that the process runs count toward the gate, and a copy whose text differs from the script's counts for nothing

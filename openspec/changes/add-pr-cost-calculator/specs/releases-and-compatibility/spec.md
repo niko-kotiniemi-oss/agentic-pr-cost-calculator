@@ -412,7 +412,7 @@ Renovate SHALL give each pull request that updates the pinned OpenSpec or the ve
 
 ### Requirement: A daily check warns the owner when Renovate stops proposing updates
 
-A workflow SHALL run every day and on demand, with a token that only reads, and SHALL fail, naming each finding, when a minor or patch release of a tool that `requirements-dev.txt` or `package.json` pins is newer than its pin, more than 17 days old, Renovate's wait of 14 days and 3 days of grace, and proposed by no pull request of Renovate's in its major line, or when Renovate itself has done nothing for more than 5 days, or when it cannot read what it needs. Tests SHALL fail otherwise.
+A workflow SHALL run every day and on demand, with a token that only reads, and SHALL fail, naming each finding, when a minor or patch release of a tool that `requirements-dev.in` or `package.json` pins is newer than its pin, more than 17 days old, Renovate's wait of 14 days and 3 days of grace, and proposed by no pull request of Renovate's in its major line, or when Renovate itself has done nothing for more than 5 days, or when it cannot read what it needs. Tests SHALL fail otherwise.
 
 #### Scenario: An update that Renovate has not proposed in time fails the check
 

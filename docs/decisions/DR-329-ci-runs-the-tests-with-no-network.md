@@ -16,7 +16,7 @@ No test uses the network, and a test that opens a connection fails (DR-090). A g
 
 ## Decision
 
-Every test runs under a guard in `tests/conftest.py` that fails it on any connection or lookup of a host's address, naming the address, on every system. CI also runs the tests inside a network namespace of their own, with no network, as the same user, so that no process that they start reaches a network, and the step first runs a connection that must fail there, so that a namespace that has a network fails the step before any test runs (R325).
+Every test runs under a guard in `tests/conftest.py` that fails it on any connection or lookup of a host's address, naming the address, on every system. Each step of CI that runs the tests runs them inside a network namespace of their own, with no network, as the same user, with `unshare --user --map-current-user --net`, after a probe in the same namespace that fails unless the loopback interface is the only one and a connection to the host from which the job installed its tools fails, so that no process that the tests start reaches a network. A step of CI runs the probe outside the namespace and requires it to fail, and a test reads the workflows for each step that runs `pytest` (R325).
 
 ## Alternatives
 
@@ -26,7 +26,7 @@ Every test runs under a guard in `tests/conftest.py` that fails it on any connec
 
 ## Consequences
 
-- Task 1.6 adds both, and the tests that show a connection and a lookup failing.
+- Task 1.6 adds both, the probe, `scripts/no_network.py`, and the tests that show a connection and a lookup failing and that read the workflows.
 - A namespace needs a Linux kernel that lets a user make one. On a runner that does not, the step fails rather than running the tests with a network.
 - Task 1.13's rules for where the hook and the report may connect build on the guard once their code exists.
 

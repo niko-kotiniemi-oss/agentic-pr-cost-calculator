@@ -6,7 +6,7 @@
 - **Status:** accepted
 - **Decided by:** the change `add-pr-cost-calculator`
 - **Requirements:** R324
-- **Threats:** T329
+- **Threats:** T66, T329, T332, T333
 - **Replaces:** none
 - **Closed by:** none
 
@@ -16,19 +16,26 @@ DR-126 locks every development dependency with hashes and installs only what the
 
 ## Decision
 
-`requirements-dev.in` names the development tools, each at an exact version, and `requirements-dev.txt` is the lock that `uv pip compile --universal --generate-hashes --python-version 3.11` writes from it, for every Python from the oldest supported and every system. CI and the cloud sessions' start hook install the lock with pip and `--require-hashes`, so uv is needed only to write the lock again. Renovate updates the lock through its `pip-compile` manager, and reads `requirements-dev.in` alone with its plain requirements manager.
+`requirements-dev.in` names the Python development tools, each at an exact version, `uv` among them, and `requirements-dev.txt` is the lock that `uv pip compile --universal --generate-hashes --exclude-newer=P14D --python-version=3.11` writes from it, for every Python from the oldest supported and every system, with only releases at least 14 days old. CI, the cloud sessions' start hook and the setups that the README and `CONTRIBUTING.md` give install the lock with pip, `--require-hashes` and `--only-binary :all:`, so that no source distribution is built and no build dependency is fetched without its hash, and uv is needed only to write the lock again. Renovate writes the lock again through its `pip-compile` manager, whose file patterns name the lock alone, with the plain `pip_requirements` manager off, as Renovate's documentation advises, since the `pip-compile` manager reads the source file itself.
 
 ## Alternatives
 
 - pip-tools, written in Python: its lock holds only the packages of the Python and the system that wrote it.
 - One lock per Python and system: several files that each update must change together, for no gain over markers in one.
 - pip's own lock file format: pip cannot yet install from it with hashes required.
+- `--only-binary :all:` in the lock's header: Renovate's source, read on 2026-11-29, refuses a `uv` option that it does not list, and does not list that one, so the lock could not be updated.
+- No bound on the age of the packages that the tools bring: Renovate's wait would hold the tools named in `requirements-dev.in` and not the packages that an update brings with them.
+- A check in CI that reads each new package's publication time from the Python Package Index: a step with network and code of its own, where uv's own option bounds the resolution.
 
 ## Consequences
 
-- Tests hold the lock's form (R324), and an install from a local folder, with no network, is shown to fail on a wrong hash and on an unlisted package (task 1.8).
-- Whoever writes the lock again by hand needs uv; contributors and CI do not.
+- Tests hold the lock's form, its header's command and Renovate's settings for it, and an install from a local folder, with no network, is shown to fail on a wrong hash, on an unlisted package and on a package offered only as its source (R324, task 1.8).
+- `shellcheck-py` gives wheels for Linux and Windows on x86-64 and for macOS, and none for Linux or Windows on ARM, where the tools cannot be installed; the README and `CONTRIBUTING.md` say so.
+- Whoever writes the lock again by hand runs the `uv` that the lock holds; contributors and CI need nothing but pip.
+- Renovate's `uv` must read `P14D` as fourteen days; an update of the lock fails, rather than passing a newer package, where it does not.
+- The daily check of Renovate's proposals reads the tools from `requirements-dev.in` (R263).
 - The JSON Schema validator that task 1.2 checks the schemas with joins the lock in that task's pull request, under this record.
+- T66's answer is held by this record and R324 beside DR-126.
 
 ## Scope
 

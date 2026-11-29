@@ -2,7 +2,7 @@
 
 What could go wrong with the tool, for the people who use it and for this repository, and what answers each threat. Every change revisits this file (see `CLAUDE.md`).
 
-It was written for the first change, `add-pr-cost-calculator`, before any code, so the answers are requirements and tasks rather than code. It holds 331 threats across 9 trust boundaries. T38 to T69 were found by the design-stage review, T70 to T78 by the design-stage review of the decision records in `docs/decisions/`, T79 to T81 by the implementation-stage review of those records and their checks, T82 to T100 by the design-stage review of the assumptions, the glossary and the golden set, T101 by the implementation-stage review of the assumptions, T102 and T103 by the implementation-stage review of the glossary, T104 to T116 at the design of the revision of consent, the store and the ledger's format, T117 and T118 by the design-stage review of that revision, T119 to T122 by the review of that revision after its approval, T123 with the owner's answer to a question that the check of that review's fixes raised, T124 to T126 by the design-stage review of the test of the specs' form, T127 by the implementation-stage review of that test, T128 to T135 at the design of the plugin that brings capture to a project's cloud threads, T136 to T142 by the design-stage review of that plugin, T143 by its implementation-stage review, T144 by its security review, T145 to T147 at the design of the README's short start, T148 to T156 by the design-stage review of that short start, T157 and T158 by its implementation-stage review, T159 to T162 at the design of the roadmap, T163 to T165 by the design-stage review of the roadmap, T166 to T168 at the design of the backlog, T169 by the design-stage review of the backlog, T170 at the design of the guide, T171 to T174 by the design-stage review of the guide, T175 and T176 by the design-stage review of one opt-in for every agent, T177 to T182 by the second design-stage review of the guide, T183 by the final review of its build, T184 by its implementation-stage review, T185 to T189 at the design of the walking skeleton and T190 to T194 by its design-stage review, and T195 to T197 at the design of the specs' citation sweep, T198 to T200 by its design-stage review and T201 to T205 by its implementation-stage review, T206 to T215 by the design-stage review of the risk register and T216 to T222 by its implementation-stage review, and T223 to T236 by the design-stage reviews of the context files and T237 by their implementation-stage reviews, and T238 to T241 at the design of the check of Renovate's proposals, T242 to T245 by its design-stage review and T246 by its implementation-stage review, and T247 to T249 at the design of the two fields on every record and T250 by its design-stage review, and T251 to T256 at the design of the conventions, T257 to T265 by its design-stage reviews, T266 at its revision for Windows, T267 to T269 by that revision's design-stage review, T270 at its build, T271 to T276 by its implementation-stage review, T277 and T278 by its review lanes and T279 to T282 by its second review, and T283 to T285 at the design of the scope and visual documentation and T286 to T289 by its design-stage review, and T290 to T293 at the design of the first part of the requirements corrected before the build and T294 to T311 by its design-stage review, and T312 to T320 at the design of its second part and T321 to T328 by that part's design-stage review; they follow T37, each under a heading for its boundary, so that the numbers stay in order, and a threat that a change removes keeps its ID out of use (see Retired IDs). Where an answer can be a scenario in a spec, it is one, so that an acceptance test holds it. `tests/test_threat_model.py` checks that every citation below names a scenario, task, decision, decision record or file that exists.
+It was written for the first change, `add-pr-cost-calculator`, before any code, so the answers are requirements and tasks rather than code. It holds 334 threats across 9 trust boundaries. T38 to T69 were found by the design-stage review, T70 to T78 by the design-stage review of the decision records in `docs/decisions/`, T79 to T81 by the implementation-stage review of those records and their checks, T82 to T100 by the design-stage review of the assumptions, the glossary and the golden set, T101 by the implementation-stage review of the assumptions, T102 and T103 by the implementation-stage review of the glossary, T104 to T116 at the design of the revision of consent, the store and the ledger's format, T117 and T118 by the design-stage review of that revision, T119 to T122 by the review of that revision after its approval, T123 with the owner's answer to a question that the check of that review's fixes raised, T124 to T126 by the design-stage review of the test of the specs' form, T127 by the implementation-stage review of that test, T128 to T135 at the design of the plugin that brings capture to a project's cloud threads, T136 to T142 by the design-stage review of that plugin, T143 by its implementation-stage review, T144 by its security review, T145 to T147 at the design of the README's short start, T148 to T156 by the design-stage review of that short start, T157 and T158 by its implementation-stage review, T159 to T162 at the design of the roadmap, T163 to T165 by the design-stage review of the roadmap, T166 to T168 at the design of the backlog, T169 by the design-stage review of the backlog, T170 at the design of the guide, T171 to T174 by the design-stage review of the guide, T175 and T176 by the design-stage review of one opt-in for every agent, T177 to T182 by the second design-stage review of the guide, T183 by the final review of its build, T184 by its implementation-stage review, T185 to T189 at the design of the walking skeleton and T190 to T194 by its design-stage review, and T195 to T197 at the design of the specs' citation sweep, T198 to T200 by its design-stage review and T201 to T205 by its implementation-stage review, T206 to T215 by the design-stage review of the risk register and T216 to T222 by its implementation-stage review, and T223 to T236 by the design-stage reviews of the context files and T237 by their implementation-stage reviews, and T238 to T241 at the design of the check of Renovate's proposals, T242 to T245 by its design-stage review and T246 by its implementation-stage review, and T247 to T249 at the design of the two fields on every record and T250 by its design-stage review, and T251 to T256 at the design of the conventions, T257 to T265 by its design-stage reviews, T266 at its revision for Windows, T267 to T269 by that revision's design-stage review, T270 at its build, T271 to T276 by its implementation-stage review, T277 and T278 by its review lanes and T279 to T282 by its second review, and T283 to T285 at the design of the scope and visual documentation and T286 to T289 by its design-stage review, and T290 to T293 at the design of the first part of the requirements corrected before the build and T294 to T311 by its design-stage review, and T312 to T320 at the design of its second part and T321 to T328 by that part's design-stage review; they follow T37, each under a heading for its boundary, so that the numbers stay in order, and a threat that a change removes keeps its ID out of use (see Retired IDs). Where an answer can be a scenario in a spec, it is one, so that an acceptance test holds it. `tests/test_threat_model.py` checks that every citation below names a scenario, task, decision, decision record or file that exists.
 
 ## How it was built
 
@@ -1072,7 +1072,7 @@ The trust boundaries:
 - **What could happen:** a cloud session's start-up hook installs the development tools from the session's branch, with the owner's account. Dependencies that are not locked resolve to their newest release at every session start, outside Renovate's wait, and a session on an update branch installs a new version before the owner has reviewed it. T28 covers only what reaches adopters.
 - **Answer:** every development dependency, the development tools' own included, is locked with hashes and installed with `--require-hashes`, in CI and in sessions. `CLAUDE.md` says never to start a session on a dependency-update branch before the owner has read its diff as refreshed, and an update of OpenSpec or Superpowers is refreshed from a working tree outside any agent session's folder once the owner has read its diff, so that the branch's context files, skills and hooks stay out of the session that refreshes it (DR-265). The JSON Schema validator that the design's decision 16 checks the schemas with, and the packages that it brings, compiled code among them, are added only once task 1.8 locks them by their hashes.
 - **Residual:** until task 1.8 is done, the development tools' own dependencies are not locked; and the refresh of an update of OpenSpec or Superpowers runs its new version with the credentials of whoever runs it, which rests on the lock's hash, Renovate's wait and the owner's reading of the diff (A30).
-- **Held by:** DR-042; DR-126; DR-145; DR-265; `add-pr-cost-calculator` task 1.8; `.claude/hooks/session-start.sh`; `CLAUDE.md`
+- **Held by:** DR-042; DR-126; DR-145; DR-265; DR-328; `project-standards`: "An install that does not require hashes and wheels fails a test"; `add-pr-cost-calculator` task 1.8; `.claude/hooks/session-start.sh`; `CLAUDE.md`
 - **Assumptions:** A5, A15, A16, A30, A31
 
 ## Boundary 8: tag to release
@@ -3831,8 +3831,8 @@ The trust boundaries:
 - **Raw risk:** 6
 - **What could happen:** Renovate limits how many pull requests it opens an hour and how many stay open, so after a burst of releases an update can wait past the grace while Renovate runs, as an update of pytest did on 2026-11-20, which its dashboard listed as rate-limited; a week with nothing to propose finds Renovate quiet; and a short outage of a registry or of GitHub fails a run. Each such run fails like a stop, and an owner who learns that the notice is usually harmless stops reading it, so that a real stop goes unseen.
 - **Answer:** the run's summary names, for each finding, the signal that it comes from, overdue, quiet or not read, so that the owner can tell one from another without opening the log, and a request that fails is tried once more after a pause (R263, design decision 22).
-- **Residual:** runs that fail while Renovate works, which the owner accepted in choosing both signals (DR-267); and two states that would fail every run until the check changes with them: `requirements-dev.txt` locked with hashes, as its own comment plans, whose lines are not one exact pin, and more pull requests in the repository than 50 pages of 100, the most that the check reads.
-- **Held by:** DR-267; design decision 22
+- **Residual:** runs that fail while Renovate works, which the owner accepted in choosing both signals (DR-267); and a state that would fail every run until the check changes with it: more pull requests in the repository than 50 pages of 100, the most that the check reads. The lock of task 1.8, whose lines are not one exact pin, is read from its source, `requirements-dev.in`, which names the tools alone (R263, design decision 27).
+- **Held by:** DR-267; design decision 22; design decision 27
 
 ### T243. Text from a response or from a run started by hand reaches the runner's commands or the summary
 
@@ -5165,9 +5165,9 @@ T293 (Boundary 3) also concerns this boundary: the provider that capture reads f
 - **Raw likelihood:** 2 (possible)
 - **Raw risk:** 6
 - **What could happen:** an update rewrites `requirements-dev.txt` without the hashes of a package, or for the Python and the system that wrote it alone, so that a session or a contributor installs a package that the lock does not hold, or cannot install the tools at all and installs them some other way, and a compromised release runs with their credentials.
-- **Answer:** the lock is written for every supported Python and every system, with the hashes of each package's files, Renovate writes it again only through its `pip-compile` manager and reads `requirements-dev.in` alone with its plain requirements manager, and a test fails on a package with no exact version or hash, on a tool of `requirements-dev.in` that the lock does not hold at its version, and on an install without `--require-hashes` (R324, DR-328).
-- **Residual:** whether Renovate's `pip-compile` manager writes the lock as `uv pip compile --universal` does is first seen at its first update of the lock, which the owner reads before merging.
-- **Held by:** DR-126; DR-328; `project-standards`: "A lock that departs from the tools chosen fails a test"; `project-standards`: "An install that does not require hashes fails a test"; `add-pr-cost-calculator` task 1.8
+- **Answer:** the lock is written for every supported Python and every system, with the hashes of each package's files, by the command that its header names, which a test compares in full; Renovate writes it again only through its `pip-compile` manager, whose file patterns name the lock alone, with the plain `pip_requirements` manager off, which a test reads from `renovate.json`; and a test fails on a package with no exact version or hash, on a tool of `requirements-dev.in` that the lock does not hold at its version, and on an install without `--require-hashes` (R324, DR-328).
+- **Residual:** Renovate's source, read on 2026-11-29, passes the header's `uv` options on, and which release of Renovate the hosted app runs is not known here, so whether it writes the lock as the header says is first seen at its first update, which the test of the lock's form reads and the owner reads before merging.
+- **Held by:** DR-126; DR-328; `project-standards`: "A lock that departs from the tools chosen fails a test"; `project-standards`: "An install that does not require hashes and wheels fails a test"; `project-standards`: "Renovate's settings for the lock depart from the lock's form"; `add-pr-cost-calculator` task 1.8
 - **Assumptions:** A30, A31
 
 ### T330. A process that a test starts reaches a network in CI
@@ -5180,9 +5180,9 @@ T293 (Boundary 3) also concerns this boundary: the provider that capture reads f
 - **Raw likelihood:** 2 (possible)
 - **Raw risk:** 4
 - **What could happen:** a test runs git or a script of the repository as a separate process, which the guard in the test process does not see, and that process reaches a network, so that a test passes on what a service gave that day rather than on a recorded response, or sends something of the runner's out.
-- **Answer:** CI runs the tests inside a network namespace with no network, as the same user, and its step first runs a connection that must fail there, so that a namespace with a network fails the step before any test runs (R325, DR-329).
+- **Answer:** each step of CI that runs the tests runs them inside a network namespace with no network, as the same user, after a probe there that fails unless the loopback interface is the only one and a connection to the host from which the job installed its tools fails; a step runs the probe outside the namespace and requires it to fail, and a test fails on a step that runs `pytest` otherwise (R325, DR-329).
 - **Residual:** a contributor's machine has the guard in the test process alone, so a process that a test starts there can reach a network until CI runs the tests.
-- **Held by:** DR-090; DR-329; `project-standards`: "A process that a test starts in CI reaches no network"; `add-pr-cost-calculator` task 1.6
+- **Held by:** DR-329; `project-standards`: "A step of CI that runs the tests outside the namespace fails a test"; `project-standards`: "The probe fails where a network is reachable"; `add-pr-cost-calculator` task 1.6
 - **Assumptions:** A20
 
 ### T331. A line left out of coverage hides a branch that no test runs
@@ -5194,11 +5194,60 @@ T293 (Boundary 3) also concerns this boundary: the provider that capture reads f
 - **Raw impact:** 2 (medium)
 - **Raw likelihood:** 2 (possible)
 - **Raw risk:** 4
-- **What could happen:** a change marks a line of a script or of the tool's code to be left out of coverage, so that the gate passes while no test runs the branch, and a fault in it reaches the default branch.
-- **Answer:** every line or branch left out gives its reason beside it, which a test checks and the review reads, and the gate runs on the oldest supported Python and on the newest release, so that a line that one of them runs alone is not left out for the other (R328, DR-326).
+- **What could happen:** a change marks a line of a script or of the tool's code to be left out of coverage, or changes the coverage settings to leave a file or a pattern of lines out, lower the threshold or stop counting separate processes, or a test runs a copy of a script whose text differs and its lines count for the script, so that the gate passes while no test runs the branch, and a fault in it reaches the default branch.
+- **Answer:** every line or branch left out gives its reason beside it, which a test checks and the review reads; a test lists the coverage settings and the gate's command; and a copy of a script counts toward it only where its text is the script's own (R328, DR-326).
 - **Residual:** whether a reason holds is for the review to judge.
-- **Held by:** DR-326; `project-standards`: "A line left out of coverage without its reason fails a test"; `add-pr-cost-calculator` task 1.5
-- **Assumptions:** A15
+- **Held by:** DR-326; `project-standards`: "A line left out of coverage without its reason fails a test"; `project-standards`: "Coverage settings that differ from the listed ones fail a test"; `project-standards`: "A script that a test runs as a separate process counts"; `add-pr-cost-calculator` task 1.5
+- **Assumptions:** A15, A22
+
+## Boundary 7, continued: found at the design-stage review of the test tooling
+
+### T332. An update of the lock brings a package published hours before
+
+- **Kind:** tampering
+- **Impact:** 3 (high)
+- **Likelihood:** 1 (unlikely)
+- **Risk:** 3
+- **Raw impact:** 3 (high)
+- **Raw likelihood:** 2 (possible)
+- **Raw risk:** 6
+- **What could happen:** a release of a tool passes Renovate's 14 days, and the lock is written again with it; the tool needs a newer release of a package that it depends on, which resolves to one published an hour before and compromised. The lock holds it with its own, correct hashes, and after the merge every session's start hook installs it with the owner's account, while Renovate's wait held only the tool. A lock written again by hand, as task 1.2 does to add the JSON Schema validator, takes the newest release of each package in the same way.
+- **Answer:** the lock's header gives `uv pip compile` `--exclude-newer=P14D`, so that every package in the lock, those that the tools bring among them, is a release at least 14 days old, whoever writes it; `uv` is one of the locked tools, so that a session writes the lock with the `uv` that the lock holds; and a test fails on a header without the option (R324, DR-328).
+- **Residual:** Renovate's `uv` must read the duration as uv does; an update fails, rather than passing a newer package, where it does not.
+- **Held by:** DR-328; `project-standards`: "A lock that departs from the tools chosen fails a test"; `add-pr-cost-calculator` task 1.8
+- **Assumptions:** A30, A31
+
+### T333. A package installed from its source distribution fetches build dependencies with no hash
+
+- **Kind:** elevation of privilege
+- **Impact:** 3 (high)
+- **Likelihood:** 1 (unlikely)
+- **Risk:** 3
+- **Raw impact:** 3 (high)
+- **Raw likelihood:** 2 (possible)
+- **Raw risk:** 6
+- **What could happen:** the lock gives a package's source distribution a hash beside its wheels, and on a Python or a system that no wheel fits, such as the newest Python on the day it ships or Linux on ARM, pip builds the package; it installs the build backend and the build's own dependencies by name, with no hash and at their newest releases, and they run with the account of the session, the job or the contributor.
+- **Answer:** every install of the lock passes `--only-binary :all:`, so that pip builds nothing and fails where no wheel fits, and Claude Code's settings here give every process `PIP_ONLY_BINARY=:all:`; a test fails on an install without it, and the install is shown to fail on a package offered only as its source (R324, DR-328, DR-330).
+- **Residual:** where no wheel fits, the tools cannot be installed, so contributors on Linux or Windows on ARM cannot run the checks, which the README and `CONTRIBUTING.md` say.
+- **Held by:** DR-328; DR-330; `project-standards`: "A package offered only as its source is not built"; `project-standards`: "An install that does not require hashes and wheels fails a test"; `add-pr-cost-calculator` task 1.8
+- **Assumptions:** A31
+
+## Boundary 9, continued: found at the design-stage review of the test tooling
+
+### T334. An agent installs a development tool around the lock
+
+- **Kind:** elevation of privilege
+- **Impact:** 3 (high)
+- **Likelihood:** 1 (unlikely)
+- **Risk:** 3
+- **Raw impact:** 3 (high)
+- **Raw likelihood:** 2 (possible)
+- **Raw risk:** 6
+- **What could happen:** a session's start hook fails to install the lock, from its timeout, a missing wheel or a hash that no longer matches, and the session starts with a tool missing; the agent, which must run the tests before it calls work complete, installs the tool by name, which fetches its newest release and its dependencies with no hash, outside Renovate's wait, and runs them with the owner's account.
+- **Answer:** Claude Code's settings here give every process `PIP_REQUIRE_HASHES=1` and `PIP_ONLY_BINARY=:all:`, so that pip refuses an install with no hash or one that would build, and `CLAUDE.md` says to install a development tool only from the lock and, where the start hook's install fails, to stop and tell the owner; a test fails where the settings do not give both (R324, DR-330).
+- **Residual:** an installer that does not read pip's variables, such as `uv pip` or `pipx`, is held by the rule in `CLAUDE.md` alone.
+- **Held by:** DR-330; `project-standards`: "A session's own install outside the lock fails"; `CLAUDE.md`; `add-pr-cost-calculator` task 1.8
+- **Assumptions:** A16
 
 ## Risk matrix
 
@@ -5206,7 +5255,7 @@ Generated from the ratings above. Each cell lists the threats whose impact and l
 
 | Impact \ Likelihood | 1 unlikely | 2 possible | 3 likely |
 |---|---|---|---|
-| 3 high | T1, T12, T14, T15, T23, T24, T28, T29, T35, T43, T46, T58, T59, T63, T64, T66, T67, T68, T73, T77, T81, T82, T83, T92, T93, T94, T95, T103, T107, T108, T119, T125, T133, T138, T140, T141, T142, T144, T147, T148, T150, T151, T160, T163, T164, T165, T167, T169, T174, T175, T177, T178, T180, T183, T184, T186, T187, T188, T190, T192, T210, T211, T212, T213, T214, T217, T219, T225, T226, T227, T229, T230, T231, T233, T234, T237, T240, T251, T252, T253, T254, T256, T257, T258, T259, T260, T261, T263, T264, T265, T270, T271, T279, T286, T288, T289, T294, T312, T315, T320, T325, T328, T329 | T2, T32, T33, T34, T61, T62, T65, T132, T137, T232 |  |
+| 3 high | T1, T12, T14, T15, T23, T24, T28, T29, T35, T43, T46, T58, T59, T63, T64, T66, T67, T68, T73, T77, T81, T82, T83, T92, T93, T94, T95, T103, T107, T108, T119, T125, T133, T138, T140, T141, T142, T144, T147, T148, T150, T151, T160, T163, T164, T165, T167, T169, T174, T175, T177, T178, T180, T183, T184, T186, T187, T188, T190, T192, T210, T211, T212, T213, T214, T217, T219, T225, T226, T227, T229, T230, T231, T233, T234, T237, T240, T251, T252, T253, T254, T256, T257, T258, T259, T260, T261, T263, T264, T265, T270, T271, T279, T286, T288, T289, T294, T312, T315, T320, T325, T328, T329, T332, T333, T334 | T2, T32, T33, T34, T61, T62, T65, T132, T137, T232 |  |
 | 2 medium | T4, T6, T11, T13, T18, T25, T26, T38, T41, T42, T53, T55, T56, T57, T60, T69, T70, T76, T78, T79, T80, T84, T85, T86, T87, T88, T89, T90, T91, T97, T98, T99, T100, T101, T102, T104, T105, T109, T112, T115, T124, T126, T127, T135, T139, T146, T149, T152, T153, T155, T156, T157, T162, T172, T173, T179, T181, T182, T185, T189, T191, T193, T194, T195, T196, T197, T198, T199, T202, T203, T204, T206, T207, T215, T216, T220, T221, T223, T228, T235, T236, T238, T239, T245, T247, T248, T250, T266, T268, T269, T280, T284, T287, T290, T292, T295, T296, T298, T299, T300, T302, T303, T304, T306, T307, T308, T309, T310, T313, T316, T317, T321, T322, T323, T324, T326, T330, T331 | T3, T9, T10, T17, T19, T20, T21, T22, T27, T30, T39, T40, T44, T45, T47, T48, T49, T50, T51, T52, T54, T71, T72, T74, T75, T96, T111, T116, T120, T121, T122, T123, T129, T130, T131, T134, T136, T143, T145, T154, T158, T159, T161, T166, T168, T170, T171, T176, T200, T201, T208, T209, T222, T224, T241, T242, T249, T283, T285, T291, T293, T305, T314, T318, T319 | T7, T8, T16, T128 |
 | 1 low | T113, T218, T243, T244, T246, T262, T272, T273, T274, T275, T276, T277, T278, T281, T282, T297, T301, T311, T327 | T31, T36, T37, T110, T114, T118, T255, T267 | T5, T106, T117, T205 |
 
