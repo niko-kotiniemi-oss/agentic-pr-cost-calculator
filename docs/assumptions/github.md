@@ -206,7 +206,7 @@ The assumptions about GitHub: this repository's settings there, and its workflow
   - **Checked:** not yet: none will, since no test may reach GitHub
 - **Fact:** GitHub's hosted Ubuntu runners let the runner's user run `sudo` with no password, and, once a step has lifted AppArmor's setting `kernel.apparmor_restrict_unprivileged_userns` with it, make a network namespace of its own with `unshare --user --map-current-user --net`, in which no connection leaves the namespace.
   - **Relied on:** T330, DR-329
-  - **Checked:** not yet: none will, since no test may reach GitHub; at CI's first run on the pull request of `add-pr-cost-calculator` task 1.6, on 2026-11-29, the runner refused the namespace, with `unshare: write failed /proc/self/uid_map: Operation not permitted`, before the step that lifts the setting was added
+  - **Checked:** not yet: none will, since no test may reach GitHub; at CI's first run on the pull request of `add-pr-cost-calculator` task 1.6, on 2026-11-29, the runner refused the namespace, with `unshare: write failed /proc/self/uid_map: Operation not permitted`, before the step that lifts the setting was added; at the next run, with that step, the probe in the namespace found the loopback interface alone and no connection to PyPI's or GitHub's hosts, and the tests passed there
 
 ## A48. A pull request's commits stay findable after every merge method.
 
