@@ -15,6 +15,7 @@ of coverage.py is read for them.
 
 from __future__ import annotations
 
+import functools
 import tomllib
 from collections.abc import Mapping
 from pathlib import Path
@@ -35,13 +36,21 @@ def text(path: Path) -> bytes:
     return path.read_bytes().replace(b"\r\n", b"\n")
 
 
+@functools.cache
+def coverage_paths() -> tuple[tuple[str, ...], ...]:
+    """The lists of `[tool.coverage.paths]`, each a path that the gate counts toward and the
+    patterns that it counts as that path, read once."""
+    settings = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    return tuple(tuple(paths) for paths in settings["tool"]["coverage"]["paths"].values())
+
+
 def counted_as(path: Path) -> str:
     """The path that the gate counts a file's lines toward, by `[tool.coverage.paths]` as
     coverage.py's combining reads them, each result relative so that a path is counted alike
-    from any folder: a path that no pattern matches stays as it is."""
-    settings = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    from any folder: a path that no pattern matches stays as it is. Each path gets aliases of
+    its own, since mapping a relative path that no pattern matches adds a pattern to them."""
     aliases = PathAliases(relative=True)
-    for paths in settings["tool"]["coverage"]["paths"].values():
+    for paths in coverage_paths():
         for pattern in paths[1:]:
             aliases.add(pattern, paths[0])
     return aliases.map(str(path), exists=lambda _: True)
@@ -54,11 +63,8 @@ def copy_problems(copies: Mapping[Path, Path]) -> list[str]:
     for copy, script in copies.items():
         if not copy.is_file():
             problems.append(f"{copy} is no file, so it is no copy of {script}")
-        elif counted_as(copy) != counted_as(script):
-            problems.append(
-                f"{copy} counts as {counted_as(copy)}, and its script {script} as"
-                f" {counted_as(script)}"
-            )
+        elif (counted := counted_as(copy)) != (toward := counted_as(script)):
+            problems.append(f"{copy} counts as {counted}, and its script {script} as {toward}")
         elif text(copy) != text(script):
             problems.append(f"{copy} is no copy of {script}: its text differs")
     return problems

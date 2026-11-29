@@ -1432,7 +1432,7 @@ def pip_rules_left_out(env: dict[str, str]) -> list[str]:
 
 
 def test_sessions_here_give_pip_the_rules_of_the_lock() -> None:
-    settings = json.loads((ROOT / ".claude/settings.json").read_text(encoding="utf-8"))
+    settings = claude_settings()
     assert pip_rules_left_out(settings.get("env", {})) == []
 
 

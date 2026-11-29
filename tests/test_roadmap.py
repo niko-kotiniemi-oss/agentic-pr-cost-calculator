@@ -172,16 +172,26 @@ HIDING = (
 # no test writes, so no test sees GIT_CONFIG_NOSYSTEM dropped. Nor does git maintain a
 # repository after a command, which git can do in the background, so that a test that compares
 # a repository's files before and after a command finds only what the command wrote there.
+GIT_SETTINGS = (
+    ("core.attributesFile", os.devnull),
+    ("core.excludesFile", os.devnull),
+    ("maintenance.auto", "false"),
+)
+
+
+def git_config(*settings: tuple[str, str]) -> dict[str, str]:
+    """The variables by which git takes each setting given, a key and its value, as if its
+    configuration gave it, numbered in their order."""
+    variables = {"GIT_CONFIG_COUNT": str(len(settings))}
+    for number, (key, value) in enumerate(settings):
+        variables |= {f"GIT_CONFIG_KEY_{number}": key, f"GIT_CONFIG_VALUE_{number}": value}
+    return variables
+
+
 GIT_ENVIRONMENT = {
     "GIT_CONFIG_GLOBAL": os.devnull,
     "GIT_CONFIG_NOSYSTEM": "1",
-    "GIT_CONFIG_COUNT": "3",
-    "GIT_CONFIG_KEY_0": "core.attributesFile",
-    "GIT_CONFIG_VALUE_0": os.devnull,
-    "GIT_CONFIG_KEY_1": "core.excludesFile",
-    "GIT_CONFIG_VALUE_1": os.devnull,
-    "GIT_CONFIG_KEY_2": "maintenance.auto",
-    "GIT_CONFIG_VALUE_2": "false",
+    **git_config(*GIT_SETTINGS),
 }
 
 
@@ -196,9 +206,7 @@ def isolated_environment(root: Path) -> dict[str, str]:
     return {
         **session_free_environment(),
         **GIT_ENVIRONMENT,
-        "GIT_CONFIG_COUNT": "4",
-        "GIT_CONFIG_KEY_3": "safe.directory",
-        "GIT_CONFIG_VALUE_3": str(root),
+        **git_config(*GIT_SETTINGS, ("safe.directory", str(root))),
     }
 
 
@@ -875,6 +883,16 @@ def planted(root: Path, name: str, old: str, new: str) -> Path:
 PERSONAL_FILES = {"attributes": "* export-subst\n", "ignore": "*.md\n"}
 
 
+# The names of the environments in which the tests run git, as `git_environments` gives them.
+GIT_ENVIRONMENTS = (
+    "isolated_environment",
+    "GIT_ENVIRONMENT",
+    "test_glossary.GIT_ENVIRONMENT",
+    "test_rewording.GIT_ENVIRONMENT",
+    "test_sweep_evidence.GIT_ENVIRONMENT",
+)
+
+
 def git_environments(root: Path) -> dict[str, dict[str, str]]:
     """Each environment in which the tests run git, by the name that holds it. The modules
     that hold the others import this one, so they are imported only once it is."""
@@ -894,16 +912,13 @@ def git_environments(root: Path) -> dict[str, dict[str, str]]:
     }
 
 
-@pytest.mark.parametrize(
-    "name",
-    [
-        "isolated_environment",
-        "GIT_ENVIRONMENT",
-        "test_glossary.GIT_ENVIRONMENT",
-        "test_rewording.GIT_ENVIRONMENT",
-        "test_sweep_evidence.GIT_ENVIRONMENT",
-    ],
-)
+def test_the_checks_of_the_tests_git_read_each_environment_that_it_runs_in(
+    tmp_path: Path,
+) -> None:
+    assert tuple(git_environments(tmp_path)) == GIT_ENVIRONMENTS
+
+
+@pytest.mark.parametrize("name", GIT_ENVIRONMENTS)
 def test_git_in_the_tests_reads_no_attributes_or_ignore_file_of_the_person_s(
     tmp_path: Path, name: str
 ) -> None:
@@ -930,16 +945,7 @@ def test_git_in_the_tests_reads_no_attributes_or_ignore_file_of_the_person_s(
     assert asked(environment, "check-ignore", "-q", "--", "page.md").returncode == 1
 
 
-@pytest.mark.parametrize(
-    "name",
-    [
-        "isolated_environment",
-        "GIT_ENVIRONMENT",
-        "test_glossary.GIT_ENVIRONMENT",
-        "test_rewording.GIT_ENVIRONMENT",
-        "test_sweep_evidence.GIT_ENVIRONMENT",
-    ],
-)
+@pytest.mark.parametrize("name", GIT_ENVIRONMENTS)
 def test_git_in_the_tests_runs_no_maintenance_of_its_own(tmp_path: Path, name: str) -> None:
     """git maintains a repository after a commit or a fetch, and the runner's git does it
     in the background, so a test that compares a repository's files before and after a

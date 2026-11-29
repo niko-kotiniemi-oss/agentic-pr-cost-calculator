@@ -11,6 +11,7 @@ with a copy of this folder's conftest.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import runpy
@@ -18,22 +19,33 @@ import socket
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
+import install_shellcheck
 import no_network
 import pytest
-import yaml
 from conftest import GUARDS, hypothesis_profile, named
 from hypothesis import settings
-from test_repository import ROOT
+from test_documentation import workflows
+from test_repository import ROOT, load_workflow, unique_keys
 
 pytest_plugins = ("pytester",)
 
 CONFTEST = Path(__file__).with_name("conftest.py")
-WORKFLOWS = ROOT / ".github" / "workflows"
 PROBE = "python scripts/no_network.py"
 # The step that runs the probe outside the namespace and fails where the probe passes there.
 OUTSIDE = f"! {PROBE}"
-NAMESPACE = re.compile(r"unshare --user --map-current-user --net -- bash -c '(?P<inner>[^']*)'")
+# The command by which CI runs the tests in a network namespace of their own, which the
+# commands that it runs there follow, quoted.
+UNSHARE = "unshare --user --map-current-user --net -- bash -c"
+NAMESPACE = re.compile(re.escape(UNSHARE) + r" '(?P<inner>[^']*)'")
+
+
+def namespaced(inner: str) -> str:
+    """The command that runs `inner` in a network namespace of its own, as CI runs it."""
+    return f"{UNSHARE} '{inner}'"
+
+
 # A command that names pytest, by either of the names that it installs, and so may run it.
 RUNS_PYTEST = re.compile(r"(?<![\w.-])py\.?test(?![\w.-])")
 # A shell's operators and substitutions, by which a command after the probe could run the
@@ -114,8 +126,11 @@ CAUGHT = {
     ),
     "gethostbyaddr": ('socket.gethostbyaddr("192.0.2.5")', "looks up 192.0.2.5"),
     "getnameinfo": ('socket.getnameinfo(("192.0.2.6", 80), 0)', "looks up 192.0.2.6:80"),
+    # A client of the standard library with no proxy, which it would otherwise take from the
+    # environment and look up in place of the address.
     "urlopen": (
-        'urllib.request.urlopen("http://192.0.2.7/", timeout=1)',
+        'urllib.request.build_opener(urllib.request.ProxyHandler({})).open("http://192.0.2.7/",'
+        " timeout=1)",
         "looks up 192.0.2.7",
     ),
     "tls": (
@@ -126,7 +141,11 @@ CAUGHT = {
 }
 
 
-def test_a_test_that_catches_the_guard_s_error_still_fails(pytester: pytest.Pytester) -> None:
+def test_a_test_that_catches_the_guard_s_error_still_fails(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # As behind a proxy, which the planted client of the standard library must not take.
+    monkeypatch.setenv("http_proxy", "http://proxy.invalid:3128")
     tests = "import socket\nimport ssl\nimport urllib.request\n" + "".join(
         f"\n\ndef test_{name}():\n    try:\n        {call}\n    except OSError:\n        pass\n"
         for name, (call, _) in CAUGHT.items()
@@ -242,6 +261,91 @@ def test_skipped():
     assert "192.0.2.10:80" in output and "192.0.2.11:80" in output
 
 
+def test_a_run_whose_only_tests_that_reach_the_network_are_expected_to_fail_fails(
+    pytester: pytest.Pytester,
+) -> None:
+    # pytest counts no failure whose report keeps the mark of a test expected to fail, so a
+    # run of such tests alone would say that they failed and still exit 0, as CI reads it.
+    done = run_planted(
+        pytester,
+        """
+import socket
+import pytest
+
+def reach(address):
+    try:
+        with socket.socket() as sock:
+            sock.connect(address)
+    except OSError:
+        pass
+
+@pytest.mark.xfail(reason="planted")
+def test_expected_to_fail():
+    reach(("192.0.2.20", 80))
+    assert False
+
+@pytest.mark.xfail(strict=True, reason="planted")
+def test_strictly_expected_to_fail():
+    try:
+        socket.getaddrinfo("planted-strict.invalid", 80)
+    except OSError:
+        pass
+    assert False
+
+@pytest.mark.xfail(reason="planted")
+def test_expected_to_fail_but_passes():
+    reach(("192.0.2.22", 80))
+
+def test_that_says_it_is_expected_to_fail():
+    reach(("192.0.2.23", 80))
+    pytest.xfail("planted")
+""",
+    )
+    done.assert_outcomes(failed=4)
+    assert done.ret == pytest.ExitCode.TESTS_FAILED
+    output = done.stdout.str()
+    for what in ("192.0.2.20:80", "planted-strict.invalid", "192.0.2.22:80", "192.0.2.23:80"):
+        assert what in output
+
+
+def test_a_plugin_that_reports_after_the_guard_does_not_pass_a_test_that_reached_out(
+    pytester: pytest.Pytester,
+) -> None:
+    # A conftest of a folder below, which pytest registers after this one, turns each failed
+    # report into a pass, as a plugin that reruns a failed test may: the guard reports last.
+    pytester.makeconftest(CONFTEST.read_text(encoding="utf-8"))
+    below = pytester.mkdir("below")
+    (below / "conftest.py").write_text(
+        """
+import pytest
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    report = yield
+    if report.failed:
+        report.outcome = "passed"
+    return report
+""",
+        encoding="utf-8",
+    )
+    (below / "test_below.py").write_text(
+        """
+import socket
+
+def test_connects():
+    try:
+        with socket.socket() as sock:
+            sock.connect(("192.0.2.30", 80))
+    except OSError:
+        pass
+""",
+        encoding="utf-8",
+    )
+    done = pytester.runpytest_subprocess("-p", "no:cacheprovider")
+    done.assert_outcomes(failed=1)
+    assert "192.0.2.30:80" in done.stdout.str()
+
+
 def test_a_test_that_does_neither_passes(pytester: pytest.Pytester) -> None:
     done = run_planted(
         pytester,
@@ -291,7 +395,26 @@ def test_the_probe_tries_each_host_that_the_jobs_install_from() -> None:
         return False
 
     no_network.problems(["lo"], reachable)
-    assert tried == ["pypi.org", "files.pythonhosted.org", "github.com"]
+    assert tried == list(no_network.HOSTS)
+
+
+# The hosts from which pip installs the lock where no index is given, as no install of it
+# gives one: the Python Package Index and the host of its files.
+PIP_HOSTS = {"pypi.org", "files.pythonhosted.org"}
+
+
+def test_the_probe_tries_each_host_from_which_a_job_that_runs_it_installs_its_tools() -> None:
+    lock = json.loads(
+        (ROOT / "package-lock.json").read_text(encoding="utf-8"), object_pairs_hook=unique_keys
+    )
+    npm = {
+        str(urlsplit(package["resolved"]).hostname)
+        for package in lock["packages"].values()
+        if "resolved" in package
+    }
+    assert npm, "package-lock.json resolves no package, so no host of npm's was examined"
+    hosts = PIP_HOSTS | {str(urlsplit(install_shellcheck.RELEASE).hostname)} | npm
+    assert sorted(hosts - set(no_network.HOSTS)) == []
 
 
 def test_a_connection_that_opens_is_reachable(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -351,7 +474,7 @@ def test_the_probe_names_what_it_examined_and_passes(
     assert captured.err == ""
     assert captured.out == (
         "no_network: the loopback interface alone, and no connection to pypi.org,"
-        " files.pythonhosted.org or github.com\n"
+        " files.pythonhosted.org, github.com or registry.npmjs.org\n"
     )
 
 
@@ -392,7 +515,7 @@ def pytest_steps(workflow: Any) -> list[tuple[str, int, str, list[str]]]:
     return found
 
 
-def in_the_namespace(command: str) -> bool:
+def runs_in_the_namespace(command: str) -> bool:
     """Whether a step's command runs the tests in a namespace of their own, after the probe
     there, which must pass for them to run: commands joined by `&&` alone after it, with no
     other operator of the shell, one of which runs pytest as its program."""
@@ -411,7 +534,7 @@ def namespace_problems(name: str, workflow: Any) -> list[str]:
     problems = []
     for job, number, command, before in pytest_steps(workflow):
         at = f"{name}: job {job}, step {number}"
-        if not in_the_namespace(command):
+        if not runs_in_the_namespace(command):
             problems.append(
                 f"{at} runs pytest outside a network namespace of its own with the probe first"
             )
@@ -423,18 +546,79 @@ def namespace_problems(name: str, workflow: Any) -> list[str]:
     return problems
 
 
+# The one variable that a step of CI that runs the tests sets: the commit with which they
+# compare the records. Any other that the step, its job or its workflow sets, any that a step
+# of the job writes to the file from which GitHub sets the later steps' variables, and any
+# folder that it writes to the one from which GitHub sets their PATH, could change what the
+# tests or the gate run while the step's command reads as written, as PYTEST_ADDOPTS, which
+# can also leave this folder's conftest and its guard out, PYTHONPATH or COVERAGE_RCFILE
+# would (R325, R328).
+TEST_STEP_VARIABLES = frozenset({"BASE_COMMIT"})
+GITHUB_FILES = {"GITHUB_ENV": "variables", "GITHUB_PATH": "PATH"}
+
+
+def variables(holder: Any) -> list[str]:
+    """The names of the variables that a workflow, a job or a step sets by its `env`."""
+    found = holder.get("env") if isinstance(holder, dict) else None
+    return sorted(str(name) for name in found) if isinstance(found, dict) else []
+
+
+def variable_problems(name: str, workflow: Any) -> list[str]:
+    """Each variable but the step's own BASE_COMMIT that the `env` of the workflow, of the
+    job or of a step that runs pytest sets, and each step of that job whose own command names
+    a file from which GitHub sets the later steps' variables or PATH."""
+    jobs = workflow.get("jobs") if isinstance(workflow, dict) else None
+    tested: dict[str, list[int]] = {}
+    for job, number, _, _ in pytest_steps(workflow):
+        tested.setdefault(job, []).append(number)
+    if not tested:
+        return []
+    problems = [
+        f"{name} sets {variable} for every job, which reaches each step that runs pytest"
+        for variable in variables(workflow)
+    ]
+    for job, numbers in tested.items():
+        body = (jobs or {}).get(job)
+        problems += [
+            f"{name}: job {job} sets {variable}, which reaches each of its steps that runs pytest"
+            for variable in variables(body)
+        ]
+        steps = body.get("steps") if isinstance(body, dict) else None
+        for number, step in enumerate(steps or [], 1):
+            at = f"{name}: job {job}, step {number}"
+            if number in numbers:
+                problems += [
+                    f"{at} runs pytest with {variable} set, which may change what the tests run"
+                    for variable in variables(step)
+                    if variable not in TEST_STEP_VARIABLES
+                ]
+            run = step.get("run") if isinstance(step, dict) else None
+            problems += [
+                f"{at} writes to {file}, from which GitHub sets the later steps' {what}"
+                for file, what in GITHUB_FILES.items()
+                if isinstance(run, str) and file in run
+            ]
+    return problems
+
+
 def test_every_step_that_runs_the_tests_runs_them_in_a_namespace_after_the_probe() -> None:
-    paths = sorted([*WORKFLOWS.glob("*.yml"), *WORKFLOWS.glob("*.yaml")])
-    workflows = {path.name: yaml.safe_load(path.read_text(encoding="utf-8")) for path in paths}
-    assert [step for doc in workflows.values() for step in pytest_steps(doc)], (
+    found = {path.name: load_workflow(path.read_text(encoding="utf-8")) for path in workflows()}
+    assert [step for doc in found.values() for step in pytest_steps(doc)], (
         "no step of a workflow runs pytest, so this test examined nothing"
     )
     assert [
-        problem for name, doc in workflows.items() for problem in namespace_problems(name, doc)
+        problem for name, doc in found.items() for problem in namespace_problems(name, doc)
     ] == []
 
 
-TESTS_IN_THE_NAMESPACE = f"unshare --user --map-current-user --net -- bash -c '{PROBE} && pytest'"
+def test_the_workflows_set_no_variable_but_the_base_commit_for_a_step_that_runs_the_tests() -> None:
+    found = {path.name: load_workflow(path.read_text(encoding="utf-8")) for path in workflows()}
+    assert [
+        problem for name, doc in found.items() for problem in variable_problems(name, doc)
+    ] == []
+
+
+TESTS_IN_THE_NAMESPACE = namespaced(f"{PROBE} && pytest")
 
 
 def job(*runs: str) -> dict[str, Any]:
@@ -456,14 +640,14 @@ def job(*runs: str) -> dict[str, Any]:
             ],
         ),
         (
-            job(OUTSIDE, "unshare --user --map-current-user --net -- bash -c 'pytest'"),
+            job(OUTSIDE, namespaced("pytest")),
             [
                 "ci.yml: job tests, step 3 runs pytest outside a network namespace of its own with"
                 " the probe first"
             ],
         ),
         (
-            job(OUTSIDE, f"unshare --user --map-current-user --net -- bash -c '{PROBE}; pytest'"),
+            job(OUTSIDE, namespaced(f"{PROBE}; pytest")),
             [
                 "ci.yml: job tests, step 3 runs pytest outside a network namespace of its own with"
                 " the probe first"
@@ -522,13 +706,12 @@ def job(*runs: str) -> dict[str, Any]:
             for run in (
                 "py.test",
                 ".venv/bin/py.test -q",
-                f"unshare --user --map-current-user --net -- bash -c '{PROBE} && pytest || true'",
-                f"unshare --user --map-current-user --net -- bash -c '{PROBE} && true || pytest'",
-                f"unshare --user --map-current-user --net -- bash -c '{PROBE} && echo pytest'",
-                f"unshare --user --map-current-user --net -- bash -c '{PROBE} && pytest &'",
-                f"unshare --user --map-current-user --net -- bash -c '{PROBE} && pytest | tee log'",
-                "unshare --user --map-current-user --net -- bash -c"
-                f" '{PROBE} && pytest $(cat args)'",
+                namespaced(f"{PROBE} && pytest || true"),
+                namespaced(f"{PROBE} && true || pytest"),
+                namespaced(f"{PROBE} && echo pytest"),
+                namespaced(f"{PROBE} && pytest &"),
+                namespaced(f"{PROBE} && pytest | tee log"),
+                namespaced(f"{PROBE} && pytest $(cat args)"),
             )
         ),
     ],
@@ -543,12 +726,10 @@ def test_a_step_that_runs_the_tests_outside_the_namespace_is_named(
     "command",
     [
         TESTS_IN_THE_NAMESPACE,
-        f"unshare --user --map-current-user --net -- bash -c '{PROBE} && python -m pytest -x'",
-        "unshare --user --map-current-user --net -- bash -c"
-        f" '{PROBE} && coverage run -m pytest && coverage report'",
-        f"unshare --user --map-current-user --net -- bash -c '{PROBE} && py.test -q'",
-        "unshare --user --map-current-user --net -- bash -c"
-        f" '{PROBE} && pytest tests/test_glossary.py'",
+        namespaced(f"{PROBE} && python -m pytest -x"),
+        namespaced(f"{PROBE} && coverage run -m pytest && coverage report"),
+        namespaced(f"{PROBE} && py.test -q"),
+        namespaced(f"{PROBE} && pytest tests/test_glossary.py"),
     ],
 )
 def test_the_tests_in_the_namespace_after_the_probe_pass(command: str) -> None:
@@ -557,6 +738,76 @@ def test_the_tests_in_the_namespace_after_the_probe_pass(command: str) -> None:
 
 def test_a_job_that_runs_no_tests_needs_no_probe() -> None:
     assert namespace_problems("ci.yml", job("scripts/verify-openspec.sh")) == []
+
+
+def with_variables(**changes: Any) -> dict[str, Any]:
+    """A job that runs the tests in their namespace after the probe, with the workflow's, the
+    job's or the step's `env`, or a step before the tests, as given."""
+    workflow = job(OUTSIDE, TESTS_IN_THE_NAMESPACE, "scripts/verify-openspec.sh")
+    body = workflow["jobs"]["tests"]
+    if "workflow_env" in changes:
+        workflow["env"] = changes["workflow_env"]
+    if "job_env" in changes:
+        body["env"] = changes["job_env"]
+    if "step_env" in changes:
+        body["steps"][2]["env"] = changes["step_env"]
+    if "before" in changes:
+        body["steps"].insert(1, {"run": changes["before"]})
+    return workflow
+
+
+@pytest.mark.parametrize(
+    ("workflow", "problems"),
+    [
+        (
+            with_variables(step_env={"BASE_COMMIT": "0123", "PYTEST_ADDOPTS": "--noconftest"}),
+            [
+                "ci.yml: job tests, step 3 runs pytest with PYTEST_ADDOPTS set, which may change"
+                " what the tests run"
+            ],
+        ),
+        (
+            with_variables(job_env={"PYTHONPATH": "planted"}),
+            ["ci.yml: job tests sets PYTHONPATH, which reaches each of its steps that runs pytest"],
+        ),
+        (
+            with_variables(workflow_env={"COVERAGE_RCFILE": "ci/coverage.ini"}),
+            ["ci.yml sets COVERAGE_RCFILE for every job, which reaches each step that runs pytest"],
+        ),
+        (
+            with_variables(before='echo "PYTEST_ADDOPTS=-k nothing" >> "$GITHUB_ENV"'),
+            [
+                "ci.yml: job tests, step 2 writes to GITHUB_ENV, from which GitHub sets the later"
+                " steps' variables"
+            ],
+        ),
+        (
+            with_variables(before='echo "$PWD/planted" >> "${GITHUB_PATH}"'),
+            [
+                "ci.yml: job tests, step 2 writes to GITHUB_PATH, from which GitHub sets the later"
+                " steps' PATH"
+            ],
+        ),
+    ],
+)
+def test_a_variable_that_the_workflow_sets_for_a_step_that_runs_the_tests_is_named(
+    workflow: dict[str, Any], problems: list[str]
+) -> None:
+    """A variable that the workflow or the job sets, or that a step before writes to the file
+    that GitHub reads into the job's later steps, reaches the tests' step as its own does."""
+    assert variable_problems("ci.yml", workflow) == problems
+
+
+def test_the_base_commit_alone_on_the_step_that_runs_the_tests_passes() -> None:
+    assert variable_problems("ci.yml", with_variables(step_env={"BASE_COMMIT": "0123"})) == []
+
+
+def test_a_job_that_runs_no_tests_may_set_its_variables() -> None:
+    workflow = job("scripts/verify-openspec.sh")
+    workflow["env"] = {"TZ": "UTC"}
+    workflow["jobs"]["tests"]["env"] = {"TZ": "UTC"}
+    workflow["jobs"]["tests"]["steps"].insert(1, {"run": 'echo "TZ=UTC" >> "$GITHUB_ENV"'})
+    assert variable_problems("ci.yml", workflow) == []
 
 
 # --- Hypothesis ---------------------------------------------------------------------------

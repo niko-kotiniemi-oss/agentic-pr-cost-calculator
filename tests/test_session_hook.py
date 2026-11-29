@@ -6,15 +6,21 @@ whatever folder the hook started in. ShellCheck is installed after the lock, by
 its script alone (R327, DR-331). Claude Code gives the agent a start hook's
 output only where the hook exits 0, so the hook always exits 0, and its output
 holds nothing but its message, which where a step failed names each step that
-did and tells the agent to stop and tell the owner (DR-330). These tests run the
-real hook with stand-in commands that record where they ran.
+did and tells the agent to stop and tell the owner (DR-330). Claude Code stops
+the hook at the limit that its settings give it, and a hook stopped there prints
+nothing, so every step runs within a budget of the hook's own, under that limit,
+and one that runs out of it is named like one that failed. These tests run the
+real hook, or a copy of it with another budget, with stand-in commands that
+record where they ran.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
+import time
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -26,6 +32,9 @@ HOOK = ROOT / ".claude" / "hooks" / "session-start.sh"
 STAND_IN = """#!/bin/sh
 printf '%s %s\\n' "$(basename "$0") $*" "$PWD" >> "$STAND_IN_LOG"
 echo "$(basename "$0") printed this"
+case "|${STAND_IN_SLEEPS:-}|" in
+  *"|$(basename "$0") $*|"*) sleep 60 ;;
+esac
 case "|${STAND_IN_FAILS:-}|" in
   *"|$(basename "$0") $*|"*) exit 1 ;;
 esac
@@ -40,10 +49,26 @@ INSTALL_SHELLCHECK = "python3 -I scripts/install_shellcheck.py"
 INSTALL_LOCK = "pip install -q --require-hashes --only-binary :all: -r requirements-dev.txt"
 TOLD = "session-start: this hook did not install {}, so stop and tell the owner rather than"
 TOLD += " install another way"
+INSTALLS = [
+    "the vendored Superpowers plugin",
+    "the npm packages of package-lock.json",
+    "the Python development tools of requirements-dev.txt",
+    "ShellCheck by scripts/install_shellcheck.py",
+]
+BUDGET = re.compile(r"^BUDGET=(?P<seconds>\d+)$", re.MULTILINE)
+# What the hook needs of Claude Code's limit after its budget: the time to stop the step
+# that runs and to print its message.
+MARGIN = 10
 
 
 def run_hook(
-    tmp_path: Path, project: Path, fails: Sequence[str] = ()
+    tmp_path: Path,
+    project: Path,
+    fails: Sequence[str] = (),
+    *,
+    hook: Path = HOOK,
+    sleeps: Sequence[str] = (),
+    env_file: Path | None = None,
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -59,10 +84,12 @@ def run_hook(
         "CLAUDE_PROJECT_DIR": str(project),
         "STAND_IN_LOG": str(log),
         "STAND_IN_FAILS": "|".join(fails),
+        "STAND_IN_SLEEPS": "|".join(sleeps),
         "HOME": os.environ.get("HOME", str(tmp_path)),
+        **({"CLAUDE_ENV_FILE": str(env_file)} if env_file else {}),
     }
     done = subprocess.run(
-        ["bash", str(HOOK)], cwd=started_in, env=env, capture_output=True, text=True
+        ["bash", str(hook)], cwd=started_in, env=env, capture_output=True, text=True
     )
     ran = log.read_text().splitlines() if log.exists() else []
     return done, ran
@@ -139,3 +166,77 @@ def test_the_hook_runs_nothing_when_it_cannot_enter_the_project(tmp_path: Path) 
     assert done.returncode == 0, done.stderr
     assert ran == []
     assert message(done) == TOLD.format("anything, since it could not enter the project's folder")
+
+
+def with_budget(tmp_path: Path, seconds: int) -> Path:
+    """A copy of the hook whose budget is `seconds`."""
+    text = HOOK.read_text(encoding="utf-8")
+    assert len(BUDGET.findall(text)) == 1, "the hook does not set its budget once"
+    copy = tmp_path / "session-start.sh"
+    copy.write_text(BUDGET.sub(f"BUDGET={seconds}", text), encoding="utf-8")
+    return copy
+
+
+def test_the_hook_s_budget_ends_before_claude_code_s_limit() -> None:
+    settings = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    limits = [
+        each.get("timeout")
+        for group in settings["hooks"]["SessionStart"]
+        for each in group["hooks"]
+        if each.get("command", "").endswith("/.claude/hooks/session-start.sh")
+    ]
+    found = BUDGET.search(HOOK.read_text(encoding="utf-8"))
+    assert found is not None, "the hook sets no budget"
+    assert limits and all(isinstance(limit, int) for limit in limits), limits
+    assert all(int(found["seconds"]) + MARGIN <= limit for limit in limits), limits
+
+
+def test_a_step_that_overruns_the_budget_is_stopped_and_named_with_those_left(
+    tmp_path: Path,
+) -> None:
+    project = tmp_path / "project"
+    project.mkdir()
+    started = time.monotonic()
+    done, ran = run_hook(
+        tmp_path,
+        project,
+        hook=with_budget(tmp_path, 2),
+        sleeps=["npm ci --ignore-scripts --no-audit --no-fund"],
+    )
+    assert time.monotonic() - started < 30
+    assert done.returncode == 0, done.stderr
+    assert message(done) == TOLD.format(", nor ".join(INSTALLS[1:]))
+    assert [line.split()[0] for line in ran] == ["claude", "claude", "npm"]
+
+
+def test_every_step_runs_within_the_budget(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    project.mkdir()
+    done, ran = run_hook(tmp_path, project, hook=with_budget(tmp_path, 0))
+    assert done.returncode == 0, done.stderr
+    assert ran == []
+    assert message(done) == TOLD.format(", nor ".join(INSTALLS))
+
+
+def test_the_hook_puts_the_tools_on_the_session_s_path_once(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    project.mkdir()
+    env_file = tmp_path / "env"
+    for run in ("first", "second"):
+        (tmp_path / run).mkdir()
+        done, _ = run_hook(tmp_path / run, project, env_file=env_file)
+        assert done.returncode == 0, done.stderr
+        assert done.stdout == ""
+    assert env_file.read_text(encoding="utf-8") == (
+        f'export PATH="{project}/.venv/bin:{project}/node_modules/.bin:$PATH"\n'
+    )
+
+
+def test_a_path_that_the_hook_cannot_give_the_session_is_named(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    project.mkdir()
+    done, _ = run_hook(tmp_path, project, env_file=tmp_path / "missing" / "env")
+    assert done.returncode == 0, done.stderr
+    assert message(done) == TOLD.format(
+        "the tools on the session's PATH, since it could not write CLAUDE_ENV_FILE"
+    )

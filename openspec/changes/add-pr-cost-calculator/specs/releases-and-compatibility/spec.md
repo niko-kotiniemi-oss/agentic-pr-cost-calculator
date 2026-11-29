@@ -51,7 +51,7 @@ The oldest supported Python SHALL rise only when its version nears its end of li
 #### Scenario: A vulnerability fix is not held back
 
 - **WHEN** Renovate finds an update that fixes a known vulnerability, whatever its type
-- **THEN** it opens a pull request without waiting for approval or for the release age
+- **THEN** it opens a pull request without waiting for approval or for the release age, and where the update is of a Python development tool, the lock's command lets it in at once
 
 ### Requirement: Releases are made from a tag that matches the version and the changelog
 

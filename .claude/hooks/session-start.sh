@@ -28,28 +28,42 @@ cd "${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}" 
   exit 0
 }
 
+# Claude Code stops the hook at the limit that .claude/settings.json gives it, and
+# a hook stopped there prints nothing; so each step runs only within the hook's
+# budget, which ends before that limit, and a step that runs out of it is stopped
+# and named like one that failed (DR-330).
+BUDGET=170
+within() {
+  local left=$((BUDGET - SECONDS))
+  [ "$left" -gt 0 ] && timeout -s KILL "$left" "$@"
+}
+
 # Each step runs whatever the others did, and each that failed is named.
 failed=()
 
-{ claude plugin marketplace add ./ && claude plugin install superpowers@vendored; } >&2 ||
-  failed+=("the vendored Superpowers plugin")
+{
+  within claude plugin marketplace add ./ &&
+    within claude plugin install superpowers@vendored
+} >&2 || failed+=("the vendored Superpowers plugin")
 
-npm ci --ignore-scripts --no-audit --no-fund >&2 ||
+within npm ci --ignore-scripts --no-audit --no-fund >&2 ||
   failed+=("the npm packages of package-lock.json")
 
 {
-  python3 -m venv .venv &&
-    .venv/bin/pip install -q --require-hashes --only-binary :all: -r requirements-dev.txt
+  within python3 -m venv .venv &&
+    within .venv/bin/pip install -q --require-hashes --only-binary :all: -r requirements-dev.txt
 } >&2 || failed+=("the Python development tools of requirements-dev.txt")
 
 # ShellCheck comes from its own release, pinned by its hash, by its script alone
 # (DR-331).
-python3 -I scripts/install_shellcheck.py >&2 ||
+within python3 -I scripts/install_shellcheck.py >&2 ||
   failed+=("ShellCheck by scripts/install_shellcheck.py")
 
 if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
   line="export PATH=\"$PWD/.venv/bin:$PWD/node_modules/.bin:\$PATH\""
-  grep -qxF -- "$line" "$CLAUDE_ENV_FILE" 2>/dev/null || printf '%s\n' "$line" >>"$CLAUDE_ENV_FILE"
+  grep -qxF -- "$line" "$CLAUDE_ENV_FILE" 2>/dev/null ||
+    printf '%s\n' "$line" >>"$CLAUDE_ENV_FILE" ||
+    failed+=("the tools on the session's PATH, since it could not write CLAUDE_ENV_FILE")
 fi
 
 if [ "${#failed[@]}" -gt 0 ]; then

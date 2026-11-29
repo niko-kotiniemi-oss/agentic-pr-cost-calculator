@@ -11,8 +11,8 @@ tested whole with no network, and read Renovate's rule that proposes its newer r
 from __future__ import annotations
 
 import hashlib
+import http.client
 import io
-import json
 import os
 import platform
 import re
@@ -27,11 +27,10 @@ from pathlib import Path
 
 import install_shellcheck
 import pytest
-from install_shellcheck import FILES, VERSION, InstallError, Release, install
+from install_shellcheck import FILES, TAR_MEMBER, VERSION, InstallError, Release, install
 from test_conventions import git
-from test_repository import ROOT
+from test_repository import ROOT, renovate
 
-TAR_MEMBER = f"shellcheck-v{VERSION}/shellcheck"
 BINARY = b"#!/bin/sh\necho planted shellcheck\n"
 # The systems and machines that the script supports, as `platform.system()` and
 # `platform.machine()` give them: Linux, macOS and Windows on x86-64 and on ARM (R329).
@@ -80,9 +79,12 @@ def a_zip(*members: tuple[str, bytes, int]) -> bytes:
     return out.getvalue()
 
 
-def table(name: str, data: bytes, member: str) -> dict[tuple[str, str], Release]:
-    """A planted table that names one file for Linux on x86-64, with the hash of its bytes."""
-    return {("Linux", "x86_64"): Release(name, hashlib.sha256(data).hexdigest(), member)}
+def table(
+    name: str, data: bytes, member: str, at: tuple[str, str] = ("Linux", "x86_64")
+) -> dict[tuple[str, str], Release]:
+    """A planted table that names one file, for the system and machine `at`, with the hash of
+    its bytes."""
+    return {at: Release(name, hashlib.sha256(data).hexdigest(), member)}
 
 
 def fetcher(files: Mapping[str, bytes]) -> Callable[[str], bytes]:
@@ -155,7 +157,7 @@ def test_a_good_archive_writes_the_binary_alone_and_executable(
 ) -> None:
     tools = tmp_path / ".tools"
     system = "Windows" if name.endswith(".zip") else "Linux"
-    planted = {(system, "x86_64"): table(name, archive, member)[("Linux", "x86_64")]}
+    planted = table(name, archive, member, (system, "x86_64"))
     written = install(system, "x86_64", fetcher({name: archive}), tools, planted)
     expected = "shellcheck.exe" if system == "Windows" else "shellcheck"
     assert written == tools / expected
@@ -268,7 +270,7 @@ def test_a_zip_whose_binary_is_not_a_regular_file_is_refused(
 ) -> None:
     tools = tmp_path / ".tools"
     archive = a_zip(("shellcheck.exe", b"../../outside", mode))
-    planted = {("Windows", "AMD64"): table("a.zip", archive, "shellcheck.exe")[("Linux", "x86_64")]}
+    planted = table("a.zip", archive, "shellcheck.exe", ("Windows", "AMD64"))
     with pytest.raises(InstallError) as refused:
         install("Windows", "AMD64", fetcher({"a.zip": archive}), tools, planted)
     assert str(refused.value) == f"a.zip holds shellcheck.exe as {kind}, not as a regular file"
@@ -333,6 +335,71 @@ def test_a_file_that_cannot_be_fetched_is_named(tmp_path: Path) -> None:
     assert not tools.exists()
 
 
+def test_a_download_that_is_cut_off_is_named(tmp_path: Path) -> None:
+    cut = http.client.IncompleteRead(b"partial", 10)
+
+    def fetch(name: str) -> bytes:
+        raise cut
+
+    tools = tmp_path / ".tools"
+    with pytest.raises(InstallError) as refused:
+        install("Linux", "x86_64", fetch, tools, table("a.tar.xz", b"", TAR_MEMBER))
+    assert str(refused.value) == f"could not fetch a.tar.xz: {cut}"
+    assert not tools.exists()
+
+
+@pytest.mark.parametrize(
+    ("planted", "problem"),
+    [
+        ("a file", "could not write into {tools}: File exists"),
+        ("a folder below a file", "could not write into {tools}: Not a directory"),
+        ("a folder in the binary's place", "could not write {tools}/shellcheck: Is a directory"),
+    ],
+)
+def test_a_folder_that_cannot_take_the_binary_is_named_and_left_as_it_was(
+    tmp_path: Path, planted: str, problem: str
+) -> None:
+    tools = tmp_path / ".tools"
+    if planted == "a file":
+        tools.write_text("a file\n", encoding="utf-8")
+    elif planted == "a folder below a file":
+        (tmp_path / "file").write_text("a file\n", encoding="utf-8")
+        tools = tmp_path / "file" / ".tools"
+    else:
+        (tools / "shellcheck").mkdir(parents=True)
+    before = everything_in(tmp_path)
+    archive = tar_xz((TAR_MEMBER, BINARY))
+    with pytest.raises(InstallError) as refused:
+        install(
+            "Linux",
+            "x86_64",
+            fetcher({"a.tar.xz": archive}),
+            tools,
+            table("a.tar.xz", archive, TAR_MEMBER),
+        )
+    assert str(refused.value) == problem.format(tools=tools)
+    assert everything_in(tmp_path) == before
+
+
+def test_a_folder_that_cannot_take_the_binary_fails_the_script_with_its_message(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source, into = tmp_path / "release", tmp_path / "into"
+    source.mkdir()
+    into.write_text("a file\n", encoding="utf-8")
+    archive = tar_xz((TAR_MEMBER, BINARY))
+    (source / "a.tar.xz").write_bytes(archive)
+    done = run_main(
+        monkeypatch,
+        ["--from", str(source), "--into", str(into)],
+        table("a.tar.xz", archive, TAR_MEMBER),
+    )
+    assert done == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == f"install_shellcheck: could not write into {into}: File exists\n"
+
+
 def test_a_failed_write_leaves_no_binary_and_no_temporary_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -343,7 +410,28 @@ def test_a_failed_write_leaves_no_binary_and_no_temporary_file(
         raise OSError("planted: the rename failed")
 
     monkeypatch.setattr(os, "replace", replace)
-    with pytest.raises(OSError, match="planted: the rename failed"):
+    with pytest.raises(InstallError, match="^could not write .*: planted: the rename failed$"):
+        install(
+            "Linux",
+            "x86_64",
+            fetcher({"a.tar.xz": archive}),
+            tools,
+            table("a.tar.xz", archive, TAR_MEMBER),
+        )
+    assert everything_in(tools) == []
+
+
+def test_a_write_that_is_stopped_leaves_no_temporary_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tools = tmp_path / ".tools"
+    archive = tar_xz((TAR_MEMBER, BINARY))
+
+    def replace(source: str, target: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(os, "replace", replace)
+    with pytest.raises(KeyboardInterrupt):
         install(
             "Linux",
             "x86_64",
@@ -498,7 +586,7 @@ def renovate_rule_problems(config: object) -> list[str]:
 
 
 def test_renovate_proposes_shellcheck_s_newer_releases() -> None:
-    config = json.loads((ROOT / "renovate.json").read_text(encoding="utf-8"))
+    config = renovate()
     assert renovate_rule_problems(config) == []
 
 

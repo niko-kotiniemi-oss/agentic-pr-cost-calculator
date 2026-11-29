@@ -92,6 +92,8 @@ npm ci --ignore-scripts
 scripts/verify-openspec.sh
 ```
 
+On Windows on ARM, set up with a later release than Python 3.11, as `CONTRIBUTING.md` says.
+
 After this repository is renamed or moved to another owner, update `origin` in each clone with `git remote set-url origin <new address>`: GitHub forwards the old address only until someone else takes the name.
 
 A cloud session of Claude Code that has this repository alone, outside a project's threads, runs the same setup automatically through `.claude/hooks/session-start.sh`. Start a Claude Code session for this repository in the clone's own folder, so that it loads this repository's `CLAUDE.md` and settings from the start.

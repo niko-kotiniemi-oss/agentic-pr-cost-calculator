@@ -6,8 +6,9 @@ that it supports, the file of that release and its SHA-256, which the release it
 nowhere. It fetches the file for the system that it runs on, reads it whole and refuses it
 unless its SHA-256 is the one named. Only then does it read the one member that holds the
 binary, by its exact name and only as a regular file, and write it through a temporary file
-in `.tools/`, renamed into place, so that a run that fails leaves no binary there. Windows on
-ARM takes the binary for Windows on x86-64, which Windows 11 runs by emulation.
+in `.tools/`, renamed into place, so that a run that fails leaves no new or partial binary
+there, and the one already there as it was. Windows on ARM takes the binary for Windows on
+x86-64, which Windows 11 runs by emulation.
 
 Run it with `python3 -I scripts/install_shellcheck.py`. `--from FOLDER` reads the release's
 files from a folder in place of the release, and `--into FOLDER` writes the binary there in
@@ -19,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import io
 import os
 import platform
@@ -168,7 +170,7 @@ def install(
         )
     try:
         data = fetch(release.name)
-    except OSError as error:
+    except (OSError, http.client.HTTPException) as error:
         raise InstallError(f"could not fetch {release.name}: {error}") from error
     found = hashlib.sha256(data).hexdigest()
     if found != release.sha256:
@@ -176,13 +178,19 @@ def install(
     reader = zip_member if release.name.endswith(".zip") else tar_member
     content = reader(release, data)
     target = binary(tools, system)
-    tools.mkdir(parents=True, exist_ok=True)
-    handle, temporary = tempfile.mkstemp(dir=tools, prefix=f".{target.name}.")
+    try:
+        tools.mkdir(parents=True, exist_ok=True)
+        handle, temporary = tempfile.mkstemp(dir=tools, prefix=f".{target.name}.")
+    except OSError as error:
+        raise InstallError(f"could not write into {tools}: {error.strerror or error}") from error
     try:
         with os.fdopen(handle, "wb") as out:
             out.write(content)
         os.chmod(temporary, 0o755)
         os.replace(temporary, target)
+    except OSError as error:
+        Path(temporary).unlink(missing_ok=True)
+        raise InstallError(f"could not write {target}: {error.strerror or error}") from error
     except BaseException:
         Path(temporary).unlink(missing_ok=True)
         raise

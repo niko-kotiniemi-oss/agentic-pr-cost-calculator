@@ -48,15 +48,11 @@ def refuse(what: str) -> NoReturn:
     raise NetworkRefusedError(f"no test may reach the network, and this one {what}")
 
 
-def connect(self: socket.socket, address: Any) -> None:
+def connects(self: socket.socket, address: Any) -> NoReturn:
     refuse(f"connects to {named(address)}")
 
 
-def connect_ex(self: socket.socket, address: Any) -> int:
-    refuse(f"connects to {named(address)}")
-
-
-def sendto(self: socket.socket, data: Any, *rest: Any) -> int:
+def sendto(self: socket.socket, data: Any, *rest: Any) -> NoReturn:
     # `sendto(data, address)` or `sendto(data, flags, address)`: the address comes last.
     refuse(f"sends to {named(rest[-1])}")
 
@@ -69,23 +65,7 @@ def sendmsg(self: socket.socket, buffers: Any, *rest: Any) -> int:
     return super(socket.socket, self).sendmsg(buffers, *rest)
 
 
-def getaddrinfo(host: Any, *rest: Any, **options: Any) -> Any:
-    refuse(f"looks up {named(host)}")
-
-
-def gethostbyname(host: str) -> str:
-    refuse(f"looks up {host}")
-
-
-def gethostbyname_ex(host: str) -> Any:
-    refuse(f"looks up {host}")
-
-
-def gethostbyaddr(address: str) -> Any:
-    refuse(f"looks up {address}")
-
-
-def getnameinfo(address: Any, flags: int) -> Any:
+def looks_up(address: Any, *rest: Any, **options: Any) -> NoReturn:
     refuse(f"looks up {named(address)}")
 
 
@@ -93,15 +73,15 @@ def getnameinfo(address: Any, flags: int) -> Any:
 # connects through `socket.socket.connect`, and `socket.create_connection` and every client
 # of the standard library look the host up first.
 GUARDS: tuple[tuple[object, str, Callable[..., Any]], ...] = (
-    (socket.socket, "connect", connect),
-    (socket.socket, "connect_ex", connect_ex),
+    (socket.socket, "connect", connects),
+    (socket.socket, "connect_ex", connects),
     (socket.socket, "sendto", sendto),
     (socket.socket, "sendmsg", sendmsg),
-    (socket, "getaddrinfo", getaddrinfo),
-    (socket, "gethostbyname", gethostbyname),
-    (socket, "gethostbyname_ex", gethostbyname_ex),
-    (socket, "gethostbyaddr", gethostbyaddr),
-    (socket, "getnameinfo", getnameinfo),
+    (socket, "getaddrinfo", looks_up),
+    (socket, "gethostbyname", looks_up),
+    (socket, "gethostbyname_ex", looks_up),
+    (socket, "gethostbyaddr", looks_up),
+    (socket, "getnameinfo", looks_up),
 )
 
 
@@ -115,8 +95,9 @@ def pytest_runtest_makereport(
     item: pytest.Item, call: pytest.CallInfo[None]
 ) -> Generator[None, pytest.TestReport, pytest.TestReport]:
     """Fails each phase of a test that reached for the network, after every other plugin,
-    such as the one that marks a test expected to fail, has made its report. What a test
-    reached is named beside the reason that it failed for, where it failed already."""
+    such as the one that marks a test expected to fail, has made its report, and takes that
+    mark off the report, since pytest counts no failure that keeps it in its exit code. What
+    a test reached is named beside the reason that it failed for, where it failed already."""
     report = yield
     refused = list(REFUSED)
     REFUSED.clear()
@@ -124,6 +105,7 @@ def pytest_runtest_makereport(
         message = "\n".join(
             f"No test may reach the network, and this one {what}." for what in refused
         )
+        vars(report).pop("wasxfail", None)
         if report.failed:
             report.sections.append(("the network", message))
         else:

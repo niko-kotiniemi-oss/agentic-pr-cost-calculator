@@ -18,8 +18,9 @@ import sys
 from collections.abc import Callable, Sequence
 
 # The hosts from which CI's jobs install their tools: the Python Package Index and the host
-# of its files, and GitHub, which serves the actions and ShellCheck's release.
-HOSTS = ("pypi.org", "files.pythonhosted.org", "github.com")
+# of its files, GitHub, which serves the actions and ShellCheck's release, and npm's
+# registry, from which a job installs OpenSpec before it runs the probe.
+HOSTS = ("pypi.org", "files.pythonhosted.org", "github.com", "registry.npmjs.org")
 LOOPBACK = "lo"
 PORT = 443
 # How long a connection may take before the probe counts its host as out of reach.

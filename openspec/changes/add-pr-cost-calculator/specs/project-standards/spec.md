@@ -2887,7 +2887,7 @@ The bug form's field for how to reproduce a bug SHALL ask for a synthetic transc
 
 ### Requirement: Every Python development tool is installed from a lock that gives each package's hashes
 
-The Python development tools and every package that they bring SHALL be installed only from `requirements-dev.txt`, which `uv pip compile` writes from `requirements-dev.in` for every Python from the oldest supported and every system, with only releases at least 14 days old, giving each package at an exact version with its files' hashes; CI, the start hook and the README's and `CONTRIBUTING.md`'s setups SHALL install it with `--require-hashes` and `--only-binary :all:`.
+The Python development tools and the packages that they bring SHALL be installed only from `requirements-dev.txt`, which `uv pip compile` writes from `requirements-dev.in`, building nothing, for every supported Python and system, with only releases at least 14 days old but the tools' and an exempted fix's, each at an exact version with its files' hashes; CI, the start hook and the README's and `CONTRIBUTING.md`'s setups SHALL install it with `--require-hashes` and `--only-binary :all:`.
 
 #### Scenario: A package whose file does not match the lock is refused
 
@@ -2906,13 +2906,18 @@ The Python development tools and every package that they bring SHALL be installe
 
 #### Scenario: A lock that departs from the tools chosen fails a test
 
-- **WHEN** a package in the lock has no exact version or no hash, a tool in `requirements-dev.in` is missing from the lock or at another version, `uv` is not among the tools, or the lock's header does not name `uv pip compile` with `--universal`, `--generate-hashes`, `--exclude-newer=P14D`, `--python-version=` and the oldest supported Python, the lock as its output and `requirements-dev.in` as its one source
+- **WHEN** a package in the lock has no exact version or no hash, a tool in `requirements-dev.in` is missing from the lock or at another version, `uv` is not among the tools, or the lock's header does not name `uv pip compile` with `--universal`, `--generate-hashes`, `--exclude-newer=P14D` and an exemption from it for each tool, `--python-version=` and the oldest supported Python, the lock as its output and `requirements-dev.in` as its one source, or exempts a package that the lock does not hold
 - **THEN** a test fails and names the package or the header
 
 #### Scenario: An install that does not require hashes and wheels fails a test
 
-- **WHEN** a step of CI, the start hook, or the setup that the README or `CONTRIBUTING.md` gives installs the Python development tools without `--require-hashes` or `--only-binary :all:`, or from another file than the lock
-- **THEN** a test fails and names the workflow, the hook or the page and its step
+- **WHEN** a step of CI, the start hook, or the setup that the README or `CONTRIBUTING.md` gives installs the Python development tools without `--require-hashes` or `--only-binary :all:`, or from another file than the lock, through pip by any of its names, as a module of any Python or as `uv pip`, or a job of CI runs the tools with no install that the test reads
+- **THEN** a test fails and names the workflow, the hook or the page and its step or its job
+
+#### Scenario: An install around the lock fails a test
+
+- **WHEN** a step of CI, the start hook, or the setup that the README or `CONTRIBUTING.md` gives installs a package with `pipx`, `uvx`, `easy_install` or a command of uv's that installs
+- **THEN** a test fails and names the file, the line and the installer
 
 #### Scenario: Renovate's settings for the lock depart from the lock's form
 
@@ -2921,36 +2926,51 @@ The Python development tools and every package that they bring SHALL be installe
 
 #### Scenario: Settings of uv that the lock's header does not show fail a test
 
-- **WHEN** `pyproject.toml` has a `[tool.uv]` table, the repository holds a `uv.toml`, a workflow, a file of `.claude/hooks/`, Claude Code's settings or `renovate.json` names a variable whose name begins `UV_`, or the lock holds uv's note of the packages that it left out
+- **WHEN** `pyproject.toml` has a `[tool.uv]` table other than `[tool.uv.pip]` with `no-build = true` and `require-hashes = true` alone, the repository holds a `uv.toml`, a workflow, a file of `.claude/hooks/`, Claude Code's settings or `renovate.json` names a variable whose name begins `UV_`, or the lock holds uv's note of the packages that it left out
 - **THEN** a test fails and names the file and the setting
+
+#### Scenario: Writing the lock builds no package
+
+- **WHEN** `uv pip compile` writes the lock where a package that it resolves offers only its source
+- **THEN** it builds nothing and runs none of that package's code, since `pyproject.toml` gives uv `no-build`, and a test fails where `pyproject.toml` does not
 
 #### Scenario: A session's own install outside the lock fails
 
-- **WHEN** a process in an agent session here runs `pip install` for a package with no hash, or for a source distribution
+- **WHEN** a process in an agent session that applies this repository's settings runs `pip install` for a package with no hash, or for a source distribution
 - **THEN** pip refuses it, since Claude Code's settings here give every process `PIP_REQUIRE_HASHES` and `PIP_ONLY_BINARY`, and a test fails where the settings do not give both
+
+#### Scenario: An install by uv in the repository's folder that gives no hash fails
+
+- **WHEN** `uv pip install` runs in the repository's folder for a package whose hash no requirement gives
+- **THEN** uv refuses it and installs nothing of that package, since `pyproject.toml` gives uv `require-hashes`, and a test fails where `pyproject.toml` does not
 
 ### Requirement: No test and no process that it starts reaches the network
 
-Every test SHALL fail when it opens a network connection, sends to an address or looks up a host's address, naming the address, and every step of CI that runs the tests SHALL run them inside a network namespace of their own with no network, after a probe there that fails unless the loopback interface is the only one and a connection to each host from which the job installed its tools, PyPI's and GitHub's, fails.
+Every test SHALL fail when it opens a network connection, sends to an address or looks up a host's address, naming the address, and every step of CI that runs the tests SHALL run them inside a network namespace of their own with no network, after a probe there that fails unless the loopback interface is the only one and a connection to each host from which the job installed its tools, PyPI's, GitHub's and npm's, fails, with no variable but `BASE_COMMIT` that the workflow's text sets for them.
 
 #### Scenario: A test that opens a connection fails
 
-- **WHEN** a test opens a network connection or sends to an address, whatever the address
-- **THEN** the test fails and its message names the address
+- **WHEN** a test opens a network connection or sends to an address, whatever the address, even where it is marked as expected to fail
+- **THEN** the test fails, the run exits as failed, and the test's message names the address
 
 #### Scenario: A test that looks up a host fails
 
-- **WHEN** a test looks up the address of a host
-- **THEN** the test fails and its message names the host
+- **WHEN** a test looks up the address of a host, even where it is marked as expected to fail
+- **THEN** the test fails, the run exits as failed, and the test's message names the host
 
 #### Scenario: A step of CI that runs the tests outside the namespace fails a test
 
 - **WHEN** a step of a workflow runs `pytest` other than through `unshare --user --map-current-user --net`, or other than once the probe has passed in the same namespace
 - **THEN** a test fails and names the workflow, the job and the step
 
+#### Scenario: A variable that the workflow sets for a step of CI that runs the tests fails a test
+
+- **WHEN** the `env` of a step of a workflow that runs `pytest` sets a variable other than `BASE_COMMIT`, the `env` of its job or its workflow sets one, or the command of a step of its job names `GITHUB_ENV` or `GITHUB_PATH`
+- **THEN** a test fails and names the workflow, the job, and the variable or the step
+
 #### Scenario: The probe fails where a network is reachable
 
-- **WHEN** the probe runs where an interface other than the loopback one exists, or where a connection to either host from which the job installed its tools succeeds
+- **WHEN** the probe runs where an interface other than the loopback one exists, or where a connection to any host from which the job installed its tools succeeds
 - **THEN** the probe fails and names what it found, which a step of CI shows by running it outside the namespace and requiring it to fail
 
 ### Requirement: Property-based tests are derandomised in CI
@@ -2978,12 +2998,12 @@ Every shell script that this repository writes, by its extension or its first li
 
 #### Scenario: A directive that turns a warning off without its reason fails a test
 
-- **WHEN** a shell script that this repository writes holds a ShellCheck directive that turns off every warning, a range of them, or a warning with no reason beside it
+- **WHEN** a shell script that this repository writes holds a ShellCheck directive, on a line of its own or after the word that opens a block, that turns off every warning, a range of them, ShellCheck's extended analysis, whose warnings no code names, or a warning with no reason beside it
 - **THEN** a test fails and names the script and the line
 
 #### Scenario: A ShellCheck other than the pinned one fails the check
 
-- **WHEN** `.tools/` holds no ShellCheck, or one whose version is not the pinned one, whatever ShellCheck the `PATH` holds
+- **WHEN** `.tools/` holds no ShellCheck, one whose version is not the pinned one, or one that warns of nothing in a script that ShellCheck warns of, whatever ShellCheck the `PATH` holds
 - **THEN** the check of the shell scripts fails and names what it found
 
 ### Requirement: The scripts and the skeleton keep full branch coverage
@@ -2997,12 +3017,12 @@ The tests SHALL run every line and branch of `scripts/` and `skeleton/`, and of 
 
 #### Scenario: A line left out of coverage without its reason fails a test
 
-- **WHEN** a line of a script that the gate measures is left out of coverage with no reason beside it
+- **WHEN** a line of a file of `scripts/` or `skeleton/` that Python runs, by its name or its first line, is left out of coverage with no reason beside it
 - **THEN** a test fails and names the file and the line
 
 #### Scenario: Coverage settings that differ from the listed ones fail a test
 
-- **WHEN** the coverage settings or the gate's command measure other folders, leave out a file, lower the threshold below 100, turn off branch coverage or the counting of separate processes, or leave out lines by any pattern but the one that needs its reason, or the gate's step, its job or its workflow sets a variable that coverage.py reads
+- **WHEN** the coverage settings or the gate's command measure other folders, leave out a file, lower the threshold below 100, turn off branch coverage or the counting of separate processes, or leave out lines by any pattern but the one that needs its reason, or the `env` of the gate's step, its job or its workflow sets a variable other than `BASE_COMMIT`, or the command of a step of its job names `GITHUB_ENV` or `GITHUB_PATH`
 - **THEN** a test fails and names the setting
 
 #### Scenario: A script that a test runs as a separate process counts
@@ -3033,6 +3053,11 @@ The tests SHALL run every line and branch of `scripts/` and `skeleton/`, and of 
 
 - **WHEN** `scripts/install_shellcheck.py` runs on a system or a machine that it names no file for
 - **THEN** it fails and names the system and the machine, and a test fails where Linux, macOS or Windows on x86-64 or on ARM has no file and hash
+
+#### Scenario: A ShellCheck that cannot be fetched or written is refused
+
+- **WHEN** the file that `scripts/install_shellcheck.py` fetches cannot be read whole, or `.tools/` cannot take the binary
+- **THEN** the script fails, names what failed, and leaves `.tools/` as it was, with no file of its own left there
 
 #### Scenario: Renovate's rule for ShellCheck is missing
 

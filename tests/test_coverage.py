@@ -26,8 +26,9 @@ import pytest
 from coverage.config import CoverageConfig
 from coverage.files import find_python_files
 from coverage_copies import PROCESS_CONFIG, copy_problems, measured
-from test_no_network import NAMESPACE, PROBE
+from test_no_network import NAMESPACE, PROBE, namespaced, variable_problems
 from test_repository import ROOT, load_workflow, tracked_files
+from test_spec_form import tree
 
 # coverage.py's own patterns for a line and for a branch left out of coverage, the only ones
 # that the gate reads, each of whose uses gives its reason beside it (R328).
@@ -192,52 +193,27 @@ def test_a_setup_file_with_no_coverage_settings_is_left_alone(tmp_path: Path) ->
 
 def gate_problems(doc: Any) -> list[str]:
     """What keeps CI's job `python` from running the gate after the probe in the tests'
-    namespace, by the step that runs the tests, or a variable that coverage.py reads, which
-    the step's own `env`, the job's or the workflow's sets, or a step of the job writes to
-    `GITHUB_ENV`, the file from which GitHub sets the job's later steps' variables."""
+    namespace, by the step that runs the tests. A variable that reaches that step, which
+    coverage.py or pytest may read, is named by `variable_problems`, as for every step of CI
+    that runs the tests (R325, R328)."""
     jobs = doc.get("jobs") if isinstance(doc, dict) else None
     job = (jobs or {}).get("python")
     steps = job.get("steps") if isinstance(job, dict) else None
     found = [
-        (number, step)
+        (number, matched["inner"])
         for number, step in enumerate(steps or [], 1)
         if isinstance(step, dict)
         and isinstance(step.get("run"), str)
-        and NAMESPACE.fullmatch(step["run"].strip())
+        and (matched := NAMESPACE.fullmatch(step["run"].strip()))
     ]
     if not found:
         return ["CI's job `python` runs nothing in the tests' namespace, so it runs no gate"]
-    problems = []
     wanted = f"{PROBE} && {GATE}"
-    for number, step in found:
-        matched = NAMESPACE.fullmatch(step["run"].strip())
-        assert matched is not None
-        if matched["inner"] != wanted:
-            problems.append(
-                f"CI's job `python`, step {number}, runs `{matched['inner']}` in the tests'"
-                f" namespace, not `{wanted}`"
-            )
-        environment = step.get("env") or {}
-        problems.extend(
-            f"CI's job `python`, step {number}, sets {name}, which coverage.py reads"
-            for name in sorted(environment)
-            if str(name).startswith("COVERAGE_")
-        )
-    for scope, holder in (("CI's workflow", doc), ("CI's job `python`", job)):
-        environment = holder.get("env") if isinstance(holder, dict) else None
-        problems.extend(
-            f"{scope} sets {name}, which coverage.py reads"
-            for name in sorted(environment if isinstance(environment, dict) else {})
-            if str(name).startswith("COVERAGE_")
-        )
-    for number, step in enumerate(steps or [], 1):
-        run = step.get("run") if isinstance(step, dict) else None
-        if isinstance(run, str) and "GITHUB_ENV" in run and "COVERAGE_" in run:
-            problems.append(
-                f"CI's job `python`, step {number}, writes to GITHUB_ENV a variable whose name"
-                " begins COVERAGE_, which coverage.py reads"
-            )
-    return problems
+    return [
+        f"CI's job `python`, step {number}, runs `{inner}` in the tests' namespace, not `{wanted}`"
+        for number, inner in found
+        if inner != wanted
+    ]
 
 
 def ci_workflow() -> Any:
@@ -255,31 +231,23 @@ def python_job(run: str, env: Mapping[str, str] | None = None) -> dict[str, Any]
     return {"jobs": {"python": {"steps": [{"uses": "actions/checkout@0123"}, step]}}}
 
 
-def in_the_namespace(inner: str) -> str:
-    return f"unshare --user --map-current-user --net -- bash -c '{inner}'"
-
-
 @pytest.mark.parametrize(
     ("doc", "problems"),
     [
-        (python_job(in_the_namespace(f"{PROBE} && {GATE}")), []),
+        (python_job(namespaced(f"{PROBE} && {GATE}")), []),
         (
-            python_job(in_the_namespace(f"{PROBE} && pytest")),
+            python_job(namespaced(f"{PROBE} && pytest")),
             [
                 f"CI's job `python`, step 2, runs `{PROBE} && pytest` in the tests' namespace,"
                 f" not `{PROBE} && {GATE}`"
             ],
         ),
         (
-            python_job(in_the_namespace(f"{PROBE} && {GATE} --fail-under=90")),
+            python_job(namespaced(f"{PROBE} && {GATE} --fail-under=90")),
             [
                 f"CI's job `python`, step 2, runs `{PROBE} && {GATE} --fail-under=90` in the"
                 f" tests' namespace, not `{PROBE} && {GATE}`"
             ],
-        ),
-        (
-            python_job(in_the_namespace(f"{PROBE} && {GATE}"), {"COVERAGE_RCFILE": "a.ini"}),
-            ["CI's job `python`, step 2, sets COVERAGE_RCFILE, which coverage.py reads"],
         ),
         (
             python_job(GATE),
@@ -300,7 +268,7 @@ def test_a_job_that_does_not_run_the_gate_as_it_is_is_named(
 def with_gate(**changes: Any) -> dict[str, Any]:
     """CI's job `python` running the gate as it is, with a workflow's or the job's `env`, or
     a step before the gate, as given."""
-    doc = python_job(in_the_namespace(f"{PROBE} && {GATE}"))
+    doc = python_job(namespaced(f"{PROBE} && {GATE}"))
     job = doc["jobs"]["python"]
     if "workflow_env" in changes:
         doc["env"] = changes["workflow_env"]
@@ -315,29 +283,41 @@ def with_gate(**changes: Any) -> dict[str, Any]:
     ("doc", "problems"),
     [
         (
+            python_job(namespaced(f"{PROBE} && {GATE}"), {"COVERAGE_RCFILE": "a.ini"}),
+            [
+                "ci.yml: job python, step 2 runs pytest with COVERAGE_RCFILE set, which may"
+                " change what the tests run"
+            ],
+        ),
+        (
             with_gate(workflow_env={"COVERAGE_RCFILE": "ci/coverage.ini"}),
-            ["CI's workflow sets COVERAGE_RCFILE, which coverage.py reads"],
+            ["ci.yml sets COVERAGE_RCFILE for every job, which reaches each step that runs pytest"],
         ),
         (
             with_gate(job_env={"COVERAGE_FORCE_CONFIG": "ci/coverage.ini", "TZ": "UTC"}),
-            ["CI's job `python` sets COVERAGE_FORCE_CONFIG, which coverage.py reads"],
+            [
+                "ci.yml: job python sets COVERAGE_FORCE_CONFIG, which reaches each of its steps"
+                " that runs pytest",
+                "ci.yml: job python sets TZ, which reaches each of its steps that runs pytest",
+            ],
         ),
         (
             with_gate(before='echo "COVERAGE_RCFILE=ci/coverage.ini" >> "$GITHUB_ENV"'),
             [
-                "CI's job `python`, step 2, writes to GITHUB_ENV a variable whose name begins"
-                " COVERAGE_, which coverage.py reads"
+                "ci.yml: job python, step 2 writes to GITHUB_ENV, from which GitHub sets the"
+                " later steps' variables"
             ],
         ),
-        (with_gate(workflow_env={"TZ": "UTC"}, before='echo "TZ=UTC" >> "$GITHUB_ENV"'), []),
     ],
 )
 def test_a_variable_of_coverage_s_set_above_the_gate_s_step_is_named(
     doc: dict[str, Any], problems: list[str]
 ) -> None:
     """A variable that a job or the workflow sets, or that a step before writes to the file
-    that GitHub reads into the job's later steps, reaches the gate's step as its own does."""
-    assert gate_problems(doc) == problems
+    that GitHub reads into the job's later steps, reaches the gate's step as its own does:
+    the gate's step may set BASE_COMMIT alone, as every step of CI that runs the tests."""
+    assert gate_problems(doc) == []
+    assert variable_problems("ci.yml", doc) == problems
 
 
 # --- Lines left out ------------------------------------------------------------------------
@@ -345,24 +325,36 @@ def test_a_variable_of_coverage_s_set_above_the_gate_s_step_is_named(
 
 def reason_problems(root: Path) -> list[str]:
     """Each line of a file that the gate measures that leaves a line or a branch out of
-    coverage with no reason beside it, by its path and its line."""
+    coverage with no reason beside it, by its path and its line: each file of the measured
+    folders that Python runs, by its name or by its first line. Finding no such file is a
+    problem too, since the check would then have examined nothing."""
     patterns = {
         "line": COVERAGE["report"]["exclude_lines"],
         "branch": COVERAGE["report"]["partial_branches"],
     }
+    read = [
+        path
+        for folder in MEASURED
+        for path in sorted((root / folder).rglob("*"))
+        if path.is_file() and runs_as_python(path)
+    ]
+    if not read:
+        return [
+            f"found no file of {' or '.join(MEASURED)} that Python runs, so the check examined"
+            " nothing"
+        ]
     problems = []
-    for folder in MEASURED:
-        for path in sorted((root / folder).rglob("*.py")):
-            lines = path.read_text(encoding="utf-8").splitlines()
-            for number, line in enumerate(lines, 1):
-                for kind, found in patterns.items():
-                    for pattern in found:
-                        match = re.search(pattern, line)
-                        if match and not REASON.search(line[match.end() :]):
-                            problems.append(
-                                f"{path.relative_to(root).as_posix()}:{number}: leaves a {kind}"
-                                " out of coverage with no reason beside it"
-                            )
+    for path in read:
+        lines = path.read_text(encoding="utf-8").splitlines()
+        for number, line in enumerate(lines, 1):
+            for kind, found in patterns.items():
+                for pattern in found:
+                    match = re.search(pattern, line)
+                    if match and not REASON.search(line[match.end() :]):
+                        problems.append(
+                            f"{path.relative_to(root).as_posix()}:{number}: leaves a {kind} out"
+                            " of coverage with no reason beside it"
+                        )
     return problems
 
 
@@ -390,6 +382,25 @@ def test_a_line_or_branch_left_out_with_no_reason_is_named(tmp_path: Path) -> No
         "scripts/a.py:2: leaves a line out of coverage with no reason beside it",
         "scripts/a.py:6: leaves a line out of coverage with no reason beside it",
         "skeleton/b.py:1: leaves a branch out of coverage with no reason beside it",
+    ]
+
+
+def test_a_line_left_out_with_no_reason_in_any_file_that_python_runs_is_named(
+    tmp_path: Path,
+) -> None:
+    """coverage.py reports a `.pyw` file of a measured folder, and measures a file that
+    Python runs by its first line, so the check reads each as it reads a `.py` file; a file
+    that Python does not run is not read."""
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "skeleton").mkdir()
+    pragma = "x = 1  # pragma: no cover\n"
+    (tmp_path / "skeleton" / "extra.pyw").write_text(pragma, encoding="utf-8")
+    (tmp_path / "scripts" / "tool").write_text(f"#!/usr/bin/env python3\n{pragma}")
+    (tmp_path / "scripts" / "check.sh").write_text(f"#!/bin/sh\n{pragma}", encoding="utf-8")
+    (tmp_path / "scripts" / "notes.md").write_text(pragma, encoding="utf-8")
+    assert reason_problems(tmp_path) == [
+        "scripts/tool:2: leaves a line out of coverage with no reason beside it",
+        "skeleton/extra.pyw:1: leaves a line out of coverage with no reason beside it",
     ]
 
 
@@ -433,6 +444,15 @@ def test_a_reason_after_the_pattern_s_word_is_a_reason(tmp_path: Path, line: str
     assert reason_problems(tmp_path) == []
 
 
+def test_a_tree_with_no_file_that_python_runs_fails_the_check_of_reasons(tmp_path: Path) -> None:
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "run.sh").write_text("true  # pragma: no cover\n", encoding="utf-8")
+    (tmp_path / "notes.py").write_text("x = 1  # pragma: no cover\n", encoding="utf-8")
+    assert reason_problems(tmp_path) == [
+        "found no file of scripts or skeleton that Python runs, so the check examined nothing"
+    ]
+
+
 # --- Files that the gate reports -----------------------------------------------------------
 
 # A first line by which Python runs a file whose name does not end in `.py`.
@@ -440,7 +460,9 @@ PYTHON_LINE = re.compile(rb"^#!.*\bpython")
 
 
 def runs_as_python(path: Path) -> bool:
-    """Whether Python runs the file, by its name's extension or by its first line."""
+    """Whether Python runs the file, by its name's extension or by its first line: `.py` and
+    `.pyw`, as coverage.py finds them, not a stub, which nothing runs, unlike the test of
+    what is read as Python in `test_conventions`."""
     if path.suffix in (".py", ".pyw"):
         return True
     with path.open("rb") as file:
@@ -450,19 +472,30 @@ def runs_as_python(path: Path) -> bool:
 def unreported_problems(root: Path, paths: Iterable[str]) -> list[str]:
     """Each file of a measured folder, among the paths given from the root, that Python runs
     but that coverage.py, by its own search and the settings, would not report where no test
-    ran it, so that the gate would pass without it."""
-    namespaces = COVERAGE["report"].get("include_namespace_packages", False)
+    ran it, so that the gate would pass without it. Finding no file of a measured folder that
+    Python runs is a problem too, since the check would then have examined nothing."""
+    run = [
+        path
+        for path in sorted(paths)
+        if path.split("/", 1)[0] in MEASURED and runs_as_python(root / path)
+    ]
+    if not run:
+        return [
+            f"found no file of {' or '.join(MEASURED)} that Python runs among the paths, so the"
+            " check examined nothing"
+        ]
+    # coverage.py's search leaves out a folder below a measured one that holds no
+    # `__init__.py` unless `include_namespace_packages` is set, which COVERAGE does not list,
+    # so that `settings_problems` refuses it.
     reported = {
         Path(found).resolve()
         for folder in MEASURED
-        for found in find_python_files(str(root / folder), namespaces)
+        for found in find_python_files(str(root / folder), False)
     }
     return [
         f"{path}: Python runs it, but coverage.py would not report it unrun"
-        for path in sorted(paths)
-        if path.split("/", 1)[0] in MEASURED
-        and runs_as_python(root / path)
-        and (root / path).resolve() not in reported
+        for path in run
+        if (root / path).resolve() not in reported
     ]
 
 
@@ -487,13 +520,24 @@ def test_a_file_that_python_runs_but_coverage_would_not_report_is_named(
         "skeleton/data.json": "{}\n",
         "notes/b.py": "x = 1\n",
     }
-    for name, text in files.items():
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / name).write_text(text, encoding="utf-8")
+    tree(tmp_path, files)
     assert unreported_problems(tmp_path, files) == [
         f"{name}: Python runs it, but coverage.py would not report it unrun"
         for name in ("scripts/old.copy.py", "scripts/sub/helper.py", "scripts/tool")
     ]
+
+
+def test_paths_with_no_file_of_the_measured_folders_that_python_runs_fail_the_check(
+    tmp_path: Path,
+) -> None:
+    files = {"scripts/run.sh": "#!/bin/bash\ntrue\n", "notes/b.py": "x = 1\n"}
+    tree(tmp_path, files)
+    expected = [
+        "found no file of scripts or skeleton that Python runs among the paths, so the check"
+        " examined nothing"
+    ]
+    assert unreported_problems(tmp_path, files) == expected
+    assert unreported_problems(ROOT, []) == expected
 
 
 # --- Copies of a script --------------------------------------------------------------------
@@ -501,10 +545,7 @@ def test_a_file_that_python_runs_but_coverage_would_not_report_is_named(
 
 def planted_script(root: Path, text: bytes) -> Path:
     """A script of a planted repository, in the first measured folder, with the text given."""
-    script = root / "repo" / MEASURED[0] / "script.py"
-    script.parent.mkdir(parents=True)
-    script.write_bytes(text)
-    return script
+    return written(root / "repo" / MEASURED[0] / "script.py", text)
 
 
 def written(path: Path, text: bytes) -> Path:
@@ -570,9 +611,7 @@ def serialized(**changes: Any) -> str:
 
 def test_a_measured_process_that_runs_copies_measures_the_copies_alone(tmp_path: Path) -> None:
     script = ROOT / "scripts" / "no_network.py"
-    copy = tmp_path / "base" / "scripts" / "no_network.py"
-    copy.parent.mkdir(parents=True)
-    copy.write_bytes(script.read_bytes())
+    copy = written(tmp_path / "base" / "scripts" / "no_network.py", script.read_bytes())
     given = {"PATH": "/bin", PROCESS_CONFIG: serialized()}
     environment = measured(given, {copy: script})
     assert set(environment) == {"PATH", PROCESS_CONFIG}
@@ -716,7 +755,7 @@ def planted_project(root: Path, *tests: str) -> Path:
     measured folders, `sample.py` in `scripts/`, and a test file for each test named."""
     for folder in (*MEASURED, "tests"):
         (root / folder).mkdir(parents=True)
-    (root / "pyproject.toml").write_bytes((ROOT / "pyproject.toml").read_bytes())
+    (root / "pyproject.toml").write_text(PYPROJECT, encoding="utf-8")
     (root / "scripts" / "sample.py").write_text(SAMPLE, encoding="utf-8")
     for number, name in enumerate(tests):
         (root / "tests" / f"test_planted_{number}.py").write_text(
