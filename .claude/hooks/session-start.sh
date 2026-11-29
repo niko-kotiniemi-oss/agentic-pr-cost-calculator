@@ -31,11 +31,25 @@ cd "${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}" 
 # Claude Code stops the hook at the limit that .claude/settings.json gives it, and
 # a hook stopped there prints nothing; so each step runs only within the hook's
 # budget, which ends before that limit, and a step that runs out of it is stopped
-# and named like one that failed (DR-330).
+# and named like one that failed (DR-330). The hook stops it, with every process
+# that it started, itself rather than trust the system's `timeout` to, since one
+# left running would hold the hook's output open. A process that a shell without
+# job control starts in the background leads no process group, so setsid gives
+# the step, and the watch that stops it at the budget's end, a session of its own
+# whose ID is that process's, to stop whole.
 BUDGET=170
 within() {
-  local left=$((BUDGET - SECONDS))
-  [ "$left" -gt 0 ] && timeout -s KILL "$left" "$@"
+  local left=$((BUDGET - SECONDS)) step watch status
+  [ "$left" -gt 0 ] || return 1
+  setsid "$@" &
+  step=$!
+  setsid sh -c "sleep $left && kill -s KILL -- -$step" &
+  watch=$!
+  wait "$step"
+  status=$?
+  kill -s KILL -- "-$watch" 2>/dev/null
+  wait "$watch" 2>/dev/null
+  return "$status"
 }
 
 # Each step runs whatever the others did, and each that failed is named.

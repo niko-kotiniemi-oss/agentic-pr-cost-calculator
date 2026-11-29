@@ -9,9 +9,11 @@ holds nothing but its message, which where a step failed names each step that
 did and tells the agent to stop and tell the owner (DR-330). Claude Code stops
 the hook at the limit that its settings give it, and a hook stopped there prints
 nothing, so every step runs within a budget of the hook's own, under that limit,
-and one that runs out of it is named like one that failed. These tests run the
-real hook, or a copy of it with another budget, with stand-in commands that
-record where they ran.
+and one that runs out of it is stopped, with every process that it started, and
+named like one that failed. The hook stops it itself, whatever the system's
+`timeout` does, and leaves nothing running that holds its output open. These
+tests run the real hook, or a copy of it with another budget, with stand-in
+commands that record where they ran, and fail where the hook's output stays open.
 """
 
 from __future__ import annotations
@@ -59,6 +61,23 @@ BUDGET = re.compile(r"^BUDGET=(?P<seconds>\d+)$", re.MULTILINE)
 # What the hook needs of Claude Code's limit after its budget: the time to stop the step
 # that runs and to print its message.
 MARGIN = 10
+# How long a test lets the hook's output stay open, which Claude Code waits for: far more
+# than a run of the hook with stand-ins takes, and far less than the stand-in's sleep.
+ENDS_WITHIN = 30
+# A `timeout` that stops nothing: it runs its command, after its options and its duration.
+# On GitHub's runner of Ubuntu 26.04, the system's own left a process of a step that overran
+# the hook's budget running to its end.
+STOPS_NOTHING = """#!/bin/sh
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -s | -k) shift 2 ;;
+    -*) shift ;;
+    *) break ;;
+  esac
+done
+shift
+exec "$@"
+"""
 
 
 def run_hook(
@@ -69,11 +88,15 @@ def run_hook(
     hook: Path = HOOK,
     sleeps: Sequence[str] = (),
     env_file: Path | None = None,
+    system_timeout: str | None = None,
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    for name in ("claude", "npm", "python3"):
-        (bin_dir / name).write_text(STAND_IN)
+    stand_ins = dict.fromkeys(("claude", "npm", "python3"), STAND_IN)
+    if system_timeout is not None:
+        stand_ins["timeout"] = system_timeout
+    for name, text in stand_ins.items():
+        (bin_dir / name).write_text(text)
         (bin_dir / name).chmod(0o755)
     log = tmp_path / "ran.log"
     started_in = tmp_path / "elsewhere"
@@ -88,9 +111,12 @@ def run_hook(
         "HOME": os.environ.get("HOME", str(tmp_path)),
         **({"CLAUDE_ENV_FILE": str(env_file)} if env_file else {}),
     }
+    started = time.monotonic()
     done = subprocess.run(
         ["bash", str(hook)], cwd=started_in, env=env, capture_output=True, text=True
     )
+    took = time.monotonic() - started
+    assert took < ENDS_WITHIN, f"the hook's output stayed open for {took:.0f} seconds"
     ran = log.read_text().splitlines() if log.exists() else []
     return done, ran
 
@@ -191,19 +217,23 @@ def test_the_hook_s_budget_ends_before_claude_code_s_limit() -> None:
     assert all(int(found["seconds"]) + MARGIN <= limit for limit in limits), limits
 
 
+@pytest.mark.parametrize(
+    "system_timeout", [None, STOPS_NOTHING], ids=["the system's own", "one that stops nothing"]
+)
 def test_a_step_that_overruns_the_budget_is_stopped_and_named_with_those_left(
-    tmp_path: Path,
+    tmp_path: Path, system_timeout: str | None
 ) -> None:
+    """The stand-in's sleep, a process that the step started, holds the hook's output open
+    until it is stopped, so `run_hook` fails where the hook leaves it running."""
     project = tmp_path / "project"
     project.mkdir()
-    started = time.monotonic()
     done, ran = run_hook(
         tmp_path,
         project,
         hook=with_budget(tmp_path, 2),
         sleeps=["npm ci --ignore-scripts --no-audit --no-fund"],
+        system_timeout=system_timeout,
     )
-    assert time.monotonic() - started < 30
     assert done.returncode == 0, done.stderr
     assert message(done) == TOLD.format(", nor ".join(INSTALLS[1:]))
     assert [line.split()[0] for line in ran] == ["claude", "claude", "npm"]
