@@ -169,15 +169,19 @@ HIDING = (
 # the person's own, which git reads from `$XDG_CONFIG_HOME/git/`, or `~/.config/git/`, whatever
 # GIT_CONFIG_GLOBAL names, unless its configuration names others. A test plants the global one
 # in HOME; the system one is where git was built to look, such as /etc/gitconfig, which
-# no test writes, so no test sees GIT_CONFIG_NOSYSTEM dropped.
+# no test writes, so no test sees GIT_CONFIG_NOSYSTEM dropped. Nor does git maintain a
+# repository after a command, which git can do in the background, so that a test that compares
+# a repository's files before and after a command finds only what the command wrote there.
 GIT_ENVIRONMENT = {
     "GIT_CONFIG_GLOBAL": os.devnull,
     "GIT_CONFIG_NOSYSTEM": "1",
-    "GIT_CONFIG_COUNT": "2",
+    "GIT_CONFIG_COUNT": "3",
     "GIT_CONFIG_KEY_0": "core.attributesFile",
     "GIT_CONFIG_VALUE_0": os.devnull,
     "GIT_CONFIG_KEY_1": "core.excludesFile",
     "GIT_CONFIG_VALUE_1": os.devnull,
+    "GIT_CONFIG_KEY_2": "maintenance.auto",
+    "GIT_CONFIG_VALUE_2": "false",
 }
 
 
@@ -192,9 +196,9 @@ def isolated_environment(root: Path) -> dict[str, str]:
     return {
         **session_free_environment(),
         **GIT_ENVIRONMENT,
-        "GIT_CONFIG_COUNT": "3",
-        "GIT_CONFIG_KEY_2": "safe.directory",
-        "GIT_CONFIG_VALUE_2": str(root),
+        "GIT_CONFIG_COUNT": "4",
+        "GIT_CONFIG_KEY_3": "safe.directory",
+        "GIT_CONFIG_VALUE_3": str(root),
     }
 
 
@@ -924,6 +928,36 @@ def test_git_in_the_tests_reads_no_attributes_or_ignore_file_of_the_person_s(
     environment = git_environments(root)[name]
     assert asked(environment, "check-attr", "-a", "--", "page.md").stdout == b""
     assert asked(environment, "check-ignore", "-q", "--", "page.md").returncode == 1
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "isolated_environment",
+        "GIT_ENVIRONMENT",
+        "test_glossary.GIT_ENVIRONMENT",
+        "test_rewording.GIT_ENVIRONMENT",
+        "test_sweep_evidence.GIT_ENVIRONMENT",
+    ],
+)
+def test_git_in_the_tests_runs_no_maintenance_of_its_own(tmp_path: Path, name: str) -> None:
+    """git maintains a repository after a commit or a fetch, and the runner's git does it
+    in the background, so a test that compares a repository's files before and after a
+    command could find git's lock there once and not again, as CI's job on Windows line
+    endings did with `.git/objects/maintenance.lock` on 2026-11-29. The tests' git runs no
+    maintenance of its own."""
+    root = tmp_path / "repository"
+    root.mkdir()
+    environment = git_environments(root)[name]
+    assert subprocess.run(["git", "init", "-q"], cwd=root, env=environment).returncode == 0
+    asked = subprocess.run(
+        ["git", "config", "--get", "maintenance.auto"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        env=environment,
+    )
+    assert (asked.returncode, asked.stdout) == (0, "false\n")
 
 
 def test_a_complete_tree_has_no_problem(tmp_path: Path) -> None:
