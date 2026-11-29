@@ -123,13 +123,13 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A30. Renovate proposes updates as it is configured to, and its wait catches bad releases.
 
-- **Rests on it:** R26, T28, T35, T64, T66, T231, T245, T329, T332, DR-028, DR-041, DR-111, DR-145, DR-328
+- **Rests on it:** R26, T28, T35, T64, T66, T231, T245, T329, T332, T335, DR-028, DR-041, DR-111, DR-145, DR-328, DR-331
 - **If it is wrong:** Updates and vulnerability fixes would stop, arrive before anyone could find a problem in them, or open without the owner's approval (T28, T64, T66), and a malicious release that stays unnoticed past the wait would be proposed like any other, with the owner's review of its diff as the last defence (T35). A configuration that the test reads as merging nothing, or a preset that the test lists, could still let Renovate merge its own pull requests (T231).
 - **Fact:** Renovate is installed on the repository and runs.
   - **Relied on:** R26, T28, DR-028, DR-111, DR-145
   - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach; the daily check of R263, outside the tests, warns the owner when it stops proposing updates, and on 2026-11-20 a run of it started by hand, as at 2026-12-20, failed and the owner confirmed that GitHub's notice of the failed run reached them
 - **Fact:** Renovate waits 14 days after a release before it proposes an update that it can date, and proposes at once an update that it cannot date.
-  - **Relied on:** R26, T28, T66, DR-028
+  - **Relied on:** R26, T28, T66, T335, DR-028, DR-331
   - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach
 - **Fact:** Renovate holds a major update on its dependency dashboard, and opens no pull request for it until the owner approves it there.
   - **Relied on:** R26, T64, DR-111
@@ -156,7 +156,7 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A31. Upstream releases and lock files are what they claim to be.
 
-- **Rests on it:** R26, R34, T28, T35, T63, T66, T329, T332, T333, DR-041, DR-042, DR-068, DR-111, DR-126, DR-142, DR-328, DR-330
+- **Rests on it:** R26, R34, T28, T35, T63, T66, T329, T332, T333, T335, DR-041, DR-042, DR-068, DR-111, DR-126, DR-142, DR-328, DR-330, DR-331
 - **If it is wrong:** Code could come in through a pin, a lock or an install that passes every check, and run with the owner's credentials in sessions and CI (T28, T35, T63, T66). Only the owner's review of the diff would stop it.
 - **Fact:** A release tag in an upstream repository marks a release that its maintainers published honestly, so a pin that such a tag names can be trusted.
   - **Relied on:** R34, T28, T35, T63, DR-041, DR-068, DR-142
@@ -173,6 +173,12 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** pip with `--require-hashes` and `--only-binary :all:` installs only what the lock lists, at the listed hashes, and builds nothing, while a dependency that no lock holds resolves to its newest release at every install; with `--require-hashes` alone, pip installs the build dependencies of a package that it builds from its source distribution by name, with no hash.
   - **Relied on:** T28, T66, T329, T332, T333, DR-042, DR-126, DR-328, DR-330
   - **Checked:** not yet: `add-pr-cost-calculator` task 1.8 checks it
+- **Fact:** A file of ShellCheck's release on GitHub is the one that its maintainers built, and keeps the hash that it had when it was published; ShellCheck's release gives no checksum or signature of its own.
+  - **Relied on:** T335, DR-331
+  - **Checked:** not yet: none will, since no test may reach GitHub; on 2026-11-29 the SHA-256 of each 0.11.0 file for Linux and macOS on x86-64 and aarch64 and for Windows matched the one that `shellcheck-py` 0.11.0.1's `setup.cfg` gives
+- **Fact:** Windows 11 on ARM runs ShellCheck's Windows x86-64 binary by its own emulation.
+  - **Relied on:** DR-331
+  - **Checked:** not yet: none will, since no test here runs on Windows on ARM; `shellcheck-py` 0.11.0.1's `setup.cfg` gives Windows on ARM the same binary
 
 ### A32. OpenSpec behaves as the checks expect.
 

@@ -2926,7 +2926,7 @@ The Python development tools and every package that they bring SHALL be installe
 
 ### Requirement: No test and no process that it starts reaches the network
 
-Every test SHALL fail when it opens a network connection or looks up a host's address, naming the address, and every step of CI that runs the tests SHALL run them inside a network namespace of their own with no network, after a probe there that fails unless the loopback interface is the only one and a connection to the host from which the job installed its tools fails.
+Every test SHALL fail when it opens a network connection or looks up a host's address, naming the address, and every step of CI that runs the tests SHALL run them inside a network namespace of their own with no network, after a probe there that fails unless the loopback interface is the only one and a connection to each host from which the job installed its tools, PyPI's and GitHub's, fails.
 
 #### Scenario: A test that opens a connection fails
 
@@ -2945,7 +2945,7 @@ Every test SHALL fail when it opens a network connection or looks up a host's ad
 
 #### Scenario: The probe fails where a network is reachable
 
-- **WHEN** the probe runs where an interface other than the loopback one exists, or where a connection to the host from which the job installed its tools succeeds
+- **WHEN** the probe runs where an interface other than the loopback one exists, or where a connection to either host from which the job installed its tools succeeds
 - **THEN** the probe fails and names what it found, which a step of CI shows by running it outside the namespace and requiring it to fail
 
 ### Requirement: Property-based tests are derandomised in CI
@@ -2959,7 +2959,7 @@ The tests SHALL load a Hypothesis profile in CI that derandomises every property
 
 ### Requirement: Every shell script passes shellcheck
 
-Every shell script that this repository writes, by its extension or its first line, outside the vendored copy of Superpowers, SHALL pass the shellcheck that the lock pins, in a test and in CI, and the check SHALL name each script that it examined and fail when it examined none.
+Every shell script that this repository writes, by its extension or its first line, outside the vendored copy of Superpowers, SHALL pass the ShellCheck that `scripts/install_shellcheck.py` pins, in a test and in CI, running only the binary that the script wrote to `.tools/`, and the check SHALL name each script that it examined and fail when it examined none.
 
 #### Scenario: A script that shellcheck warns of fails a test
 
@@ -2970,6 +2970,11 @@ Every shell script that this repository writes, by its extension or its first li
 
 - **WHEN** the check finds no shell script to examine
 - **THEN** it fails and says that it examined nothing
+
+#### Scenario: A ShellCheck other than the pinned one fails the check
+
+- **WHEN** `.tools/` holds no ShellCheck, or one whose version is not the pinned one, whatever ShellCheck the `PATH` holds
+- **THEN** the check of the shell scripts fails and names what it found
 
 ### Requirement: The scripts and the skeleton keep full branch coverage
 
@@ -2994,3 +2999,27 @@ The tests SHALL run every line and branch of `scripts/` and `skeleton/`, and of 
 
 - **WHEN** a test runs a script of `scripts/` or `skeleton/` as a separate process, from the repository or from a copy whose text is the script's own
 - **THEN** the lines and branches that the process runs count toward the gate, and a copy whose text differs from the script's counts for nothing
+
+### Requirement: ShellCheck is installed from its own release, pinned by each system's hash
+
+`scripts/install_shellcheck.py` SHALL install ShellCheck from its own release, for Linux, macOS and Windows on x86-64 and on ARM, only from a file whose SHA-256 is the one that it names for the system, writing only the binary's member to `.tools/`, and Renovate SHALL propose its newer releases.
+
+#### Scenario: A ShellCheck file whose hash differs is refused
+
+- **WHEN** the file that `scripts/install_shellcheck.py` fetches for a system has a SHA-256 other than the one that it names
+- **THEN** it fails, names the file and both hashes, and writes nothing to `.tools/`
+
+#### Scenario: A ShellCheck archive whose binary is missing or not a regular file is refused
+
+- **WHEN** an archive whose hash matches holds no member by the binary's exact name, or holds it as a link or anything but a regular file
+- **THEN** the script fails, names the member, and writes nothing to `.tools/` and nothing outside it
+
+#### Scenario: A system that the ShellCheck script does not name fails
+
+- **WHEN** `scripts/install_shellcheck.py` runs on a system or a machine that it names no file for
+- **THEN** it fails and names the system and the machine, and a test fails where Linux, macOS or Windows on x86-64 or on ARM has no file and hash
+
+#### Scenario: Renovate's rule for ShellCheck is missing
+
+- **WHEN** `renovate.json` holds no rule that proposes ShellCheck's releases for the version that `scripts/install_shellcheck.py` names
+- **THEN** a test fails and names the missing rule

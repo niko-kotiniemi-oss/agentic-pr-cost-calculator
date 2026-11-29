@@ -30,7 +30,8 @@ DR-126 locks every development dependency with hashes and installs only what the
 ## Consequences
 
 - Tests hold the lock's form, its header's command and Renovate's settings for it, and an install from a local folder, with no network, is shown to fail on a wrong hash, on an unlisted package and on a package offered only as its source (R324, task 1.8).
-- `shellcheck-py` gives wheels for Linux and Windows on x86-64 and for macOS, and none for Linux or Windows on ARM, where the tools cannot be installed; the README and `CONTRIBUTING.md` say so.
+- ShellCheck is not in the lock: `shellcheck-py` has no wheel for Linux or Windows on ARM, so ShellCheck comes from its own release (DR-331), and every package that the lock holds has a wheel for Linux and macOS on x86-64 and on ARM and for Windows on x86-64, or one for every system, read on PyPI on 2026-11-29; on Windows on ARM, `pyyaml` has wheels from Python 3.12 alone, so the tools install there on 3.12 and later.
+- `pyyaml` 6.0.3 has no wheel for Python 3.15, read on PyPI on 2026-11-29, and 6.0.4, which has, was published on 2026-11-20, so it can join the lock from 2026-12-04; until then the install on CI's newest Python fails rather than building.
 - Whoever writes the lock again by hand runs the `uv` that the lock holds; contributors and CI need nothing but pip.
 - Renovate's `uv` must read `P14D` as fourteen days; an update of the lock fails, rather than passing a newer package, where it does not.
 - The daily check of Renovate's proposals reads the tools from `requirements-dev.in` (R263).

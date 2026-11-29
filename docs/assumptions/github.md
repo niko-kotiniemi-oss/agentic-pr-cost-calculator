@@ -206,7 +206,7 @@ The assumptions about GitHub: this repository's settings there, and its workflow
   - **Checked:** not yet: none will, since no test may reach GitHub
 - **Fact:** GitHub's hosted Ubuntu runners let the runner's user make a network namespace of its own with `unshare --user --map-current-user --net`, in which no connection leaves the namespace.
   - **Relied on:** T330, DR-329
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.6 meets it at the first run of CI on its pull request, whose probe fails unless the loopback interface is the only one in the namespace and a connection to the host from which the job installed its tools fails
+  - **Checked:** not yet: `add-pr-cost-calculator` task 1.6 meets it at the first run of CI on its pull request, whose probe fails unless the loopback interface is the only one in the namespace and a connection to each host from which the job installed its tools, PyPI's and GitHub's, fails
 
 ## A48. A pull request's commits stay findable after every merge method.
 

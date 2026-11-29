@@ -16,7 +16,7 @@ The cloud sessions' start hook installs the development tools from the lock (DR-
 
 ## Decision
 
-Claude Code's settings here give every process `PIP_REQUIRE_HASHES=1` and `PIP_ONLY_BINARY=:all:`, so that pip refuses any install in a session that gives no hash or would build a source distribution, and `CLAUDE.md` says to install a development tool only from the lock and, where the start hook's install fails, to stop and tell the owner.
+Claude Code's settings here give every process `PIP_REQUIRE_HASHES=1` and `PIP_ONLY_BINARY=:all:`, so that pip refuses any install in a session that gives no hash or would build a source distribution, and `CLAUDE.md` says to install a development tool only from the lock, or ShellCheck by the script of DR-331, and, where the start hook's install fails, to stop and tell the owner.
 
 ## Alternatives
 

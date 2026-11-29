@@ -16,7 +16,7 @@ No test uses the network, and a test that opens a connection fails (DR-090). A g
 
 ## Decision
 
-Every test runs under a guard in `tests/conftest.py` that fails it on any connection or lookup of a host's address, naming the address, on every system. Each step of CI that runs the tests runs them inside a network namespace of their own, with no network, as the same user, with `unshare --user --map-current-user --net`, after a probe in the same namespace that fails unless the loopback interface is the only one and a connection to the host from which the job installed its tools fails, so that no process that the tests start reaches a network. A step of CI runs the probe outside the namespace and requires it to fail, and a test reads the workflows for each step that runs `pytest` (R325).
+Every test runs under a guard in `tests/conftest.py` that fails it on any connection or lookup of a host's address, naming the address, on every system. Each step of CI that runs the tests runs them inside a network namespace of their own, with no network, as the same user, with `unshare --user --map-current-user --net`, after a probe in the same namespace that fails unless the loopback interface is the only one and a connection to each host from which the job installed its tools, PyPI's and GitHub's, fails, so that no process that the tests start reaches a network. A step of CI runs the probe outside the namespace and requires it to fail, and a test reads the workflows for each step that runs `pytest` (R325).
 
 ## Alternatives
 
