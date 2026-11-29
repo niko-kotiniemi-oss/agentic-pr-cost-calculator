@@ -1,7 +1,7 @@
 # B-024: A warning when Renovate stops proposing updates
 
 - **Status:** Done
-- **Last changed:** 2026-11-20
+- **Last changed:** 2026-11-29
 - **Brief:** A daily check that tells the owner when Renovate seems to have stopped proposing updates, because an update it should have proposed is overdue or it has been quiet for five days.
 - **Rests on:** R263, DR-267, DR-332
 - **Issue:** none
