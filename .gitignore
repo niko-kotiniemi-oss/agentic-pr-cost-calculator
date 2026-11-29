@@ -8,3 +8,4 @@ CLAUDE.local.md
 /.worktrees
 /.claude/worktrees
 .hypothesis/
+/.tools/

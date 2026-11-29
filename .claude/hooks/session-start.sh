@@ -24,6 +24,15 @@ npm ci --ignore-scripts --no-audit --no-fund || status=$?
     .venv/bin/pip install -q --require-hashes --only-binary :all: -r requirements-dev.txt
 } || status=$?
 
+# ShellCheck comes from its own release, pinned by its hash, by its script alone
+# (DR-331), and an agent installs it no other way (DR-330).
+python3 -I scripts/install_shellcheck.py || {
+  status=$?
+  echo "session-start: scripts/install_shellcheck.py did not install ShellCheck, so the" \
+    "check of the shell scripts fails: stop and tell the owner rather than install it" \
+    "another way" >&2
+}
+
 if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
   line="export PATH=\"$PWD/.venv/bin:$PWD/node_modules/.bin:\$PATH\""
   grep -qxF -- "$line" "$CLAUDE_ENV_FILE" 2>/dev/null || printf '%s\n' "$line" >>"$CLAUDE_ENV_FILE"

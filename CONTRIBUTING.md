@@ -11,6 +11,7 @@ Thank you for helping. This page says how a change gets made here. The rules for
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install --require-hashes --only-binary :all: -r requirements-dev.txt
+python3 -I scripts/install_shellcheck.py
 npm ci --ignore-scripts
 ```
 

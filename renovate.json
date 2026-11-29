@@ -73,6 +73,19 @@
         "repo=(?<depName>[^\\s]+)\\s+sha=(?<currentDigest>[a-f0-9]{40})\\s+tag=(?<currentValue>\\S+)"
       ],
       "datasourceTemplate": "github-tags"
+    },
+    {
+      "description": "scripts/install_shellcheck.py names the ShellCheck release that the check of the shell scripts runs, with the SHA-256 of each system's file, which the release gives nowhere. This proposes a newer release after the wait above; its pull request fails CI until the new release's hashes are written in the script by hand and compared with any other source that gives them (DR-331).",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^scripts/install_shellcheck\\.py$/"
+      ],
+      "matchStrings": [
+        "VERSION = \"(?<currentValue>[^\"]+)\""
+      ],
+      "depNameTemplate": "koalaman/shellcheck",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.+)$"
     }
   ],
   "pip-compile": {

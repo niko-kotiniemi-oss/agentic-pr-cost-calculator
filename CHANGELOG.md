@@ -37,6 +37,7 @@ A release's entry lists any breaking change under `### Breaking`, and the releas
 - The proposal's guard of the text that an agent writes for GitHub, which also ships as a plugin for a project's cloud threads (R298, R316, R322, DR-315).
 - The bug form asks for a synthetic transcript line and the counts that the comment shows, never a real transcript, and `CONTRIBUTING.md` says that a maintainer can delete a revision from an edit history on request (R304).
 - The tests' guard against the network: a test that opens a connection, sends to an address or looks up a host fails, naming it, even where the code that it runs caught the error, and CI runs the tests, and every process that they start, in a network namespace of their own, after a probe there that fails where a network can be reached, and runs the same probe outside it, where it must fail; CI also runs the property-based tests derandomised, through Hypothesis's own `ci` profile (R325, R326, DR-329).
+- ShellCheck over the shell scripts that this repository writes: `scripts/install_shellcheck.py` installs ShellCheck 0.11.0 from its own release, for Linux, macOS and Windows on x86-64 and on ARM, and refuses a file whose SHA-256 is not the one that it names; CI, the start hook and the setup in the README and `CONTRIBUTING.md` run it, a test runs that binary alone, never one on the `PATH`, over every shell script that this repository writes, and Renovate proposes a newer release, whose hashes are written by hand (R327, R329, DR-331).
 
 ### Changed
 

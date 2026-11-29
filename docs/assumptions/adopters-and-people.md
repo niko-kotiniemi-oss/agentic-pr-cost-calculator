@@ -144,7 +144,7 @@ The assumptions about the teams that adopt the tool, the people who opt in, and 
 - **Fact:** Agents working here copy no code, test, check, skill or text into a change from another repository or tool, other than what a decision record names, pinned or with a record of why it is not, and checked.
   - **Relied on:** T288, DR-285
   - **Checked:** not yet: none will, since no test may reach what adopters and people do
-- **Fact:** Agents install a development tool here only from the lock, and stop and tell the owner where the start hook's install fails, as `CLAUDE.md` says.
+- **Fact:** Agents install a development tool here only from the lock, or ShellCheck by its script, and stop and tell the owner where the start hook's install fails, as `CLAUDE.md` says.
   - **Relied on:** T334, DR-330
   - **Checked:** not yet: none will, since no test may reach what adopters and people do
 

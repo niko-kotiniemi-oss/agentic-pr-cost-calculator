@@ -85,6 +85,7 @@ Setup for a local clone:
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install --require-hashes --only-binary :all: -r requirements-dev.txt
+python3 -I scripts/install_shellcheck.py
 npm ci --ignore-scripts
 .venv/bin/pytest
 .venv/bin/ruff check . && .venv/bin/ruff format --check . && .venv/bin/mypy

@@ -21,8 +21,8 @@ An agent session acts on GitHub as the owner's own account, so these stay with t
   a dependency-update branch before the owner has read its diff as refreshed, and refresh its
   vendored or generated files only from a working tree outside your session's folder: a branch's
   `CLAUDE.md` files and skills would load, and its hooks run with the session's credentials.
-- Install a development tool only from the lock: where the start hook's install fails, stop and
-  tell the owner rather than install another way.
+- Install a development tool only from the lock, or ShellCheck by `scripts/install_shellcheck.py`:
+  where the start hook's install fails, stop and tell the owner rather than install another way.
 - Copy no code or text from a pull request, issue or comment by someone outside the project into a
   change until its author has agreed to the contributor licence agreement of B-023 (DR-244).
 - Never turn capture on for anyone, the owner included: never set `pr-cost-skeleton.capture` or
