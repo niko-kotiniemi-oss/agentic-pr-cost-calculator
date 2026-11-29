@@ -253,7 +253,7 @@ The entries are read again at each assessment and before each release, and were 
 - **Anti-patterns:** A flaky test, recognised by a result that changes with the machine, the network or the clock; give the test everything that it reads. The ice-cream cone, recognised by more slow end-to-end tests than fast ones below them; keep the shape of Mike Cohn's test pyramid, from Succeeding with Agile (2009).
 - **Held by:** DR-090, `tests/test_git_lazy_fetch.py` and `add-pr-cost-calculator` task 1.6.
 - **Rests on:** DR-090, DR-092
-- **Where we stand:** Designed. The checks that exist already run without the network, and the network guard comes with task 1.6.
+- **Where we stand:** Followed. The guard in `tests/conftest.py` fails a test that reaches for the network, and CI runs the tests, and every process that they start, in a network namespace of their own (R325, DR-329).
 
 ### Figures are worked out by hand, from fixtures that match the real systems
 

@@ -510,6 +510,29 @@ def test_the_ci_profile_derandomises_and_keeps_no_database() -> None:
     assert ci.database is None
 
 
+def test_a_property_test_draws_the_same_examples_in_each_run_of_ci(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CI", "true")
+    drawn = pytester.path / "drawn.txt"
+    tests = f"""
+from hypothesis import given, settings, strategies as st
+
+@settings(max_examples=25)
+@given(st.integers())
+def test_draws(number):
+    with open({str(drawn)!r}, "a") as out:
+        out.write(f"{{number}}\\n")
+"""
+    runs = []
+    for _ in range(2):
+        drawn.unlink(missing_ok=True)
+        run_planted(pytester, tests).assert_outcomes(passed=1)
+        runs.append(drawn.read_text().splitlines())
+    assert len(set(runs[0])) > 1, "the planted test drew one example, so this examined nothing"
+    assert runs[0] == runs[1]
+
+
 def test_the_loaded_profile_is_the_one_that_the_environment_gives() -> None:
     assert settings.get_current_profile_name() == hypothesis_profile(os.environ)
 

@@ -114,9 +114,12 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** mutmut's gate, which fails CI on a surviving mutant, runs in a time that CI can afford.
   - **Relied on:** DR-327
   - **Checked:** not yet: `add-pr-cost-calculator` task 1.5 checks it in part
-- **Fact:** Hypothesis can run derandomised, so that a run repeats exactly, and its property test over planted strings would find any path by which one reaches an output.
+- **Fact:** Hypothesis can run derandomised, so that a run repeats exactly.
+  - **Relied on:** DR-088
+  - **Checked:** tested: `tests/test_no_network.py::test_a_property_test_draws_the_same_examples_in_each_run_of_ci`
+- **Fact:** Hypothesis's property test over planted strings would find any path by which one reaches an output.
   - **Relied on:** T4, T52, DR-088
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.6 checks it in part
+  - **Checked:** not yet: none will, since a test shows only the paths that it plants, not every path
 - **Fact:** A release tool that writes the changelog from commit messages needs a Node or Go program.
   - **Relied on:** DR-024, DR-098
   - **Checked:** not yet: none will, since it is a reason that DR-098 gives, not something the tool does

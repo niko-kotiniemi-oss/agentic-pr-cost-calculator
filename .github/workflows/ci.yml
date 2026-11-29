@@ -55,6 +55,12 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy
+      # AppArmor's setting on GitHub's Ubuntu runner refuses a namespace of a
+      # user's own, which the tests' step below makes. The runner's user runs
+      # `sudo` with no password, as this step does, so lifting the setting on
+      # this runner, which holds this job alone, gives its processes nothing
+      # that they lacked (DR-329).
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # The probe that the tests' step runs first in its namespace, run here
       # outside it, where the runner's network can be reached, so that it must
       # fail: `!` turns its failure into this step's success (R325).
@@ -113,6 +119,7 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: "! python scripts/no_network.py"
       - run: unshare --user --map-current-user --net -- bash -c 'python scripts/no_network.py && pytest'
         env:
