@@ -7,7 +7,10 @@ from __future__ import annotations
 
 import http.client
 import json
+import os
 import re
+import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -812,6 +815,22 @@ def test_no_open_dashboard_of_renovate_s_fails_the_check(
 
 
 @pytest.mark.parametrize(
+    ("issues", "kind"),
+    [
+        ([1], "TypeError"),
+        ([{"title": "Dependency Dashboard"}], "KeyError"),
+        ([dashboard() | {"user": None}], "TypeError"),
+        ([{"user": {"login": "renovate[bot]"}}], "KeyError"),
+    ],
+)
+def test_issues_that_cannot_be_read_fail_the_check(tmp_path: Path, issues: Any, kind: str) -> None:
+    root = tree(tmp_path, "mypy==2.4.0\n")
+    responses = urls({"mypy": pypi(("2.4.0", 60))}, pulls=[pull("x", 1)], issues=issues)
+    with pytest.raises(watch.ReadError, match=f"^could not read the issues: {kind}$"):
+        run(root, responses)
+
+
+@pytest.mark.parametrize(
     "body",
     [{}, {"author": {"login": "renovate[bot]"}}, {"author": 1, "commit": {"committer": {}}}],
 )
@@ -971,6 +990,22 @@ def test_a_redirect_on_the_same_host_over_https_is_followed() -> None:
 
 def test_the_opener_uses_the_redirect_rules() -> None:
     assert any(isinstance(h, watch.Redirects) for h in getattr(watch.OPENER, "handlers", []))
+
+
+def test_a_request_is_opened_by_the_opener_with_its_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    opened: list[tuple[Any, float]] = []
+
+    class Opener:
+        def open(self, request: Any, timeout: float) -> str:
+            opened.append((request, timeout))
+            return "the answer"
+
+    monkeypatch.setattr(watch, "OPENER", Opener())
+    request = urllib.request.Request(f"{API}/repos/{REPO}/pulls")
+    assert watch.open_url(request, 2.5) == "the answer"
+    assert opened == [(request, 2.5)]
 
 
 def test_a_response_larger_than_the_limit_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1156,6 +1191,33 @@ def test_an_empty_day_means_the_clock_s_time_and_a_given_day_its_start(tmp_path:
     assert watch.main(["--root", str(root), "--now", ""], env, fetch, lambda: NOW) == 1
     day_before = (NOW - timedelta(days=1)).date().isoformat()
     assert watch.main(["--root", str(root), "--now", day_before], env, fetch, lambda: NOW) == 0
+
+
+def test_the_script_run_as_a_process_of_its_own_exits_with_its_status(tmp_path: Path) -> None:
+    """With none of GitHub's variables, as outside a job, it fails before it fetches
+    anything, says why, and writes no summary, since none is given."""
+    environment = {
+        name: value for name, value in os.environ.items() if not name.startswith("GITHUB_")
+    }
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            str(ROOT / "scripts" / "renovate_watch.py"),
+            "--root",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+        env=environment,
+        check=False,
+    )
+    assert done.returncode == 1, done.stderr
+    assert done.stdout == (
+        "the check failed: the environment gives no GITHUB_REPOSITORY, GITHUB_API_URL,"
+        " GITHUB_TOKEN\n"
+    )
+    assert list(tmp_path.iterdir()) == []
 
 
 # --- Scenario: The check's wait and its workflow agree with what is designed --------

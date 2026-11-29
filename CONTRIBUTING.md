@@ -30,10 +30,11 @@ In a fork, the base commit's checks, `.github/workflows/base-checks.yml`, run on
 3. **Tests first.** Write the failing test, see it fail for the expected reason, then make it pass. Every change has positive and negative tests.
 4. **Documentation with the code.** Update [`docs/requirements.md`](docs/requirements.md), the feature's page in [`docs/features/`](docs/features/README.md) and [`docs/how-it-works.md`](docs/how-it-works.md) in the same pull request, and the backlog item and [`docs/roadmap.md`](docs/roadmap.md) when the change finishes, adds or moves one of its items, and add a line to `CHANGELOG.md` under `## [Unreleased]` for anything an adopter would notice.
 5. **Threats at implementation.** Before asking for review, read the threat model again against what you built, and update the ratings and answers.
-6. **Run the checks.** All of these must pass:
+6. **Run the checks.** All of these must pass. The tests run under the coverage gate, which fails below 100% of the lines and branches of `scripts/` and `skeleton/`, with the virtual environment's Python first on the `PATH`, as CI runs them with its job's, so that a script that a test runs as `python3` counts too (R328):
 
    ```sh
-   .venv/bin/pytest
+   . .venv/bin/activate
+   coverage erase && coverage run -m pytest && coverage combine -q && coverage report
    .venv/bin/ruff check . && .venv/bin/ruff format --check . && .venv/bin/mypy
    scripts/verify-openspec.sh
    ```

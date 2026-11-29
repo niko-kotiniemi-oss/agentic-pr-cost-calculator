@@ -110,10 +110,10 @@ The assumptions about Python, about the development tools of this repository, an
   - **Checked:** not yet: `add-pr-cost-calculator` task 1.4 checks it
 - **Fact:** coverage.py can measure 100% branch coverage of the tool's code, the hook included when a test runs it as `python3 -I` in a process of its own.
   - **Relied on:** T331, DR-092, DR-326
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.5 checks it
+  - **Checked:** tested: `tests/test_coverage.py::test_a_script_that_a_test_runs_as_a_process_of_its_own_counts`
 - **Fact:** mutmut's gate, which fails CI on a surviving mutant, runs in a time that CI can afford.
   - **Relied on:** DR-327
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.5 checks it in part
+  - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it in part
 - **Fact:** Hypothesis can run derandomised, so that a run repeats exactly.
   - **Relied on:** DR-088
   - **Checked:** tested: `tests/test_no_network.py::test_a_property_test_draws_the_same_examples_in_each_run_of_ci`

@@ -425,7 +425,7 @@ def fetcher(token: str, api: str) -> Fetch:
         )
         if parts.netloc == api_host:
             request.add_unredirected_header("Authorization", f"Bearer {token}")
-        for attempt in (1, 2):
+        for attempt in (1, 2):  # pragma: no branch - the second attempt breaks or raises
             try:
                 with open_url(request, TIMEOUT) as answer:
                     body = answer.read(LIMIT + 1)

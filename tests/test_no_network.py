@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import re
+import runpy
 import socket
 from collections.abc import Callable
 from pathlib import Path
@@ -324,6 +325,25 @@ def test_the_probe_names_what_it_examined_and_passes(
         "no_network: the loopback interface alone, and no connection to pypi.org,"
         " files.pythonhosted.org or github.com\n"
     )
+
+
+@pytest.mark.parametrize(("names", "status"), [(["lo"], 0), (["lo", "eth0"], 1)])
+def test_the_probe_run_as_a_script_exits_with_its_status(
+    monkeypatch: pytest.MonkeyPatch, names: list[str], status: int
+) -> None:
+    """As CI runs it, though in this process, under the guard, with stand-ins for the
+    interfaces and the connections: a process of its own would reach for the network, which
+    no test may use."""
+    indexed = list(enumerate(names, 1))
+    monkeypatch.setattr(socket, "if_nameindex", lambda: indexed)
+
+    def refused(address: Any, timeout: float) -> None:
+        raise OSError("planted: no route")
+
+    monkeypatch.setattr(socket, "create_connection", refused)
+    with pytest.raises(SystemExit) as exited:
+        runpy.run_path(str(ROOT / "scripts" / "no_network.py"), run_name="__main__")
+    assert exited.value.code == status
 
 
 # --- The workflows ------------------------------------------------------------------------

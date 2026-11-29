@@ -451,6 +451,10 @@ def add_row(page: str) -> str:
             lambda page: page.replace("## Bands\n", "## Bands\n\nA line of its own.\n"),
             ["line 9 of the register is not what the script writes: 'A line of its own.'"],
         ),
+        (
+            lambda page: page.replace("## Bands\n", "", 1),
+            ["the register lacks, after its line 6, '## Bands'"],
+        ),
     ],
 )
 def test_a_committed_page_that_differs_is_reported_by_threat_or_line(

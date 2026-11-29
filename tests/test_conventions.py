@@ -2191,6 +2191,33 @@ def test_an_edit_not_yet_staged_is_read(tmp_path: Path) -> None:
     assert character_problems(root) == [f"page.md:2:3{IN_TREE} holds {named(chr(0xE9))}{NOT_ASCII}"]
 
 
+@pytest.mark.parametrize("removed", ["the file", "its folder", "its folder, for a file"])
+def test_a_file_that_the_working_tree_no_longer_holds_is_read_as_the_index_holds_it(
+    tmp_path: Path, removed: str
+) -> None:
+    root = plant(tmp_path, {"docs/page.md": planted_line(chr(0xE9))})
+    (root / "docs" / "page.md").unlink()
+    if removed != "the file":
+        (root / "docs").rmdir()
+    if removed == "its folder, for a file":
+        (root / "docs").write_text("A file in the folder's place.\n", encoding="utf-8")
+    assert character_problems(root) == [f"docs/page.md:2:3 holds {named(chr(0xE9))}{NOT_ASCII}"]
+
+
+def test_a_file_that_a_pipe_replaces_once_it_was_looked_at_is_read_as_neither(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A pipe that takes a file's place after its kind was read and before it is opened, as
+    another process can put one there: it is opened without waiting for a writer, and is
+    read as neither a file nor a link."""
+    os.mkfifo(tmp_path / "page.md")
+    looked = conventions.kind_of
+    monkeypatch.setattr(
+        conventions, "kind_of", lambda path: "file" if path.name == "page.md" else looked(path)
+    )
+    assert in_working_tree(tmp_path, "page.md", {}) == ("other", b"")
+
+
 @pytest.mark.parametrize("version", ["index", "tree"])
 def test_bytes_that_are_not_utf_8_fail(tmp_path: Path, version: str) -> None:
     root = plant(tmp_path, {"page.md": b"ab\xffcd\n" if version == "index" else "abcd\n"})

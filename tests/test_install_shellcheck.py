@@ -17,6 +17,7 @@ import os
 import platform
 import re
 import stat
+import subprocess
 import sys
 import tarfile
 import urllib.request
@@ -419,6 +420,25 @@ def test_the_script_writes_to_tools_at_the_root_by_default(monkeypatch: pytest.M
     monkeypatch.setattr(install_shellcheck, "install", planted_install)
     assert install_shellcheck.main([]) == 0
     assert written == [ROOT / ".tools"]
+
+
+def test_the_script_run_as_a_process_of_its_own_exits_with_its_status(tmp_path: Path) -> None:
+    """As the start hook and CI run it, given an empty folder for the release's files: it
+    fails and writes nothing, on a system that the table names and on one that it does not,
+    and so never reads from the network."""
+    source, into = tmp_path / "release", tmp_path / "into"
+    source.mkdir()
+    script = ROOT / "scripts" / "install_shellcheck.py"
+    done = subprocess.run(
+        [sys.executable, "-I", str(script), "--from", str(source), "--into", str(into)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert done.stdout == ""
+    assert done.stderr.startswith("install_shellcheck: ")
+    assert not into.exists()
 
 
 def test_the_script_fetches_each_file_from_the_release(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -9,3 +9,5 @@ CLAUDE.local.md
 /.claude/worktrees
 .hypothesis/
 /.tools/
+/.coverage
+/.coverage.*
