@@ -55,7 +55,14 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy
-      - run: pytest
+      # The probe that the tests' step runs first in its namespace, run here
+      # outside it, where the runner's network can be reached, so that it must
+      # fail: `!` turns its failure into this step's success (R325).
+      - run: "! python scripts/no_network.py"
+      # The tests, and every process that they start, in a network namespace of
+      # their own with no network, as the same user, after the probe there,
+      # which must pass for them to run (R325, DR-329).
+      - run: unshare --user --map-current-user --net -- bash -c 'python scripts/no_network.py && pytest'
         env:
           # What the default branch held before this change: the pull request's
           # base commit, or the commit that a push to the default branch replaced.
@@ -106,7 +113,8 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy
-      - run: pytest
+      - run: "! python scripts/no_network.py"
+      - run: unshare --user --map-current-user --net -- bash -c 'python scripts/no_network.py && pytest'
         env:
           BASE_COMMIT: ${{ github.event.pull_request.base.sha || github.event.before }}
       - run: scripts/verify-openspec.sh

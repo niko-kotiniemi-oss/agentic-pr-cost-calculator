@@ -129,6 +129,7 @@ from test_decisions import (
 )
 from test_decisions import record as decision_record
 from test_guide import reviewed
+from test_no_network import RUNS_PYTEST
 from test_repository import load_workflow, oldest_python, pyproject
 from test_roadmap import (
     isolated_environment,
@@ -4459,8 +4460,16 @@ def windows_job_problems(doc: Mapping[str, Any]) -> list[str]:
     return [
         f"the job `{WINDOWS_JOB}` does not run `{check}` after it saves the files"
         for check in CHECKS
-        if check not in after
+        if not runs_check(check, after)
     ]
+
+
+def runs_check(check: str, runs: list[Any]) -> bool:
+    """Whether one of `runs` is the check's own command, or, for the tests, any command that
+    runs pytest, as the network namespace of R325, which its own test holds, wraps them."""
+    if check == "pytest":
+        return any(isinstance(run, str) and RUNS_PYTEST.search(run) for run in runs)
+    return check in runs
 
 
 # The keys that let a job or a step of CI be skipped, or fail while its job passes, so that a
@@ -4737,6 +4746,17 @@ def test_a_job_of_windows_line_endings_that_leaves_out_a_check_is_named() -> Non
         f"the job `{WINDOWS_JOB}` does not run `mypy` after it saves the files",
         f"the job `{WINDOWS_JOB}` does not run `pytest` after it saves the files",
     ]
+
+
+def test_the_tests_run_in_their_network_namespace_count_as_the_tests_run() -> None:
+    namespace = "unshare --user --map-current-user --net -- bash -c '{}'"
+    steps = [{"run": SAVE_STEP}, *({"run": check} for check in CHECKS if check != "pytest")]
+    doc: dict[str, Any] = {"jobs": {WINDOWS_JOB: {"steps": steps}}}
+    assert windows_job_problems(doc) == [
+        f"the job `{WINDOWS_JOB}` does not run `pytest` after it saves the files"
+    ]
+    steps.append({"run": namespace.format("python scripts/no_network.py && pytest")})
+    assert windows_job_problems(doc) == []
 
 
 def test_every_job_of_ci_is_one_that_a_merge_waits_for() -> None:

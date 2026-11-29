@@ -511,6 +511,7 @@ Prices are never fetched: the price table is a file at the tool's commit, change
 | CI and cloud sessions | The Python Package Index | HTTPS | Install the development tools and the packages that they bring from the lock, `requirements-dev.txt`, and read their releases where `uv pip compile` writes the lock again |
 | CI and cloud sessions | The npm registry | HTTPS | Install the pinned OpenSpec CLI from `package-lock.json` |
 | CI | `github.com/obra/superpowers` | HTTPS, git | Check that `vendor/superpowers/` matches the commit that `UPSTREAM.lock` pins |
+| CI's probe outside the tests' namespace, `scripts/no_network.py` | `pypi.org`, `files.pythonhosted.org` and `github.com`, on port 443 | TCP, closed once open, with nothing sent | Show that a connection reaches the hosts that the job installed its tools from, as the step requires; the same probe, run first in the tests' namespace, must reach none of them (R325) |
 | The base commit's checks | This repository on GitHub, by git, with no credential | HTTPS, git | Fetch the merge commit that GitHub tests for a pull request, as `refs/pull/<number>/merge`, to read its tree as data (R299, R317) |
 | The base commit's checks | `github.com/obra/superpowers` | HTTPS, git | Check that the pull request's `vendor/superpowers/` matches the commit that its own `UPSTREAM.lock` pins, from GitHub whatever `SYNC_REMOTE_BASE` says (R317) |
 | The daily check of Renovate's proposals | The Python Package Index's JSON API and the npm registry | HTTPS | Read when each release of a pinned tool was published (R263) |
