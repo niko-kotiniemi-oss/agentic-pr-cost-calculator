@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import http.client
 import json
-import os
 import re
 import subprocess
 import sys
@@ -21,6 +20,7 @@ from typing import Any
 import pytest
 import renovate_watch as watch
 import yaml
+from test_repository import environment_without
 
 ROOT = Path(__file__).resolve().parents[1]
 RECORDED = ROOT / "tests" / "fixtures" / "renovate-watch"
@@ -1196,9 +1196,7 @@ def test_an_empty_day_means_the_clock_s_time_and_a_given_day_its_start(tmp_path:
 def test_the_script_run_as_a_process_of_its_own_exits_with_its_status(tmp_path: Path) -> None:
     """With none of GitHub's variables, as outside a job, it fails before it fetches
     anything, says why, and writes no summary, since none is given."""
-    environment = {
-        name: value for name, value in os.environ.items() if not name.startswith("GITHUB_")
-    }
+    environment = environment_without("GITHUB_")
     done = subprocess.run(
         [
             sys.executable,

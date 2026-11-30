@@ -53,6 +53,10 @@ RUNS_PYTEST = re.compile(r"(?<![\w.-])py\.?test(?![\w.-])")
 SHELL_SIGNS = re.compile(r"[|;&<>`\n]|\$\(")
 # A command whose program is pytest, by its name or as a module that a Python runs.
 RUNS_AS_PROGRAM = re.compile(r"^(?:\S*/)?py\.?test(?:\s|$)|\s-m\s+py\.?test(?:\s|$)")
+# The programs that a step may run after the probe in the namespace: coverage.py, pytest and a
+# Python. Any other, an assignment, `env` or `export` among them, could set a variable for
+# the tests, as PYTEST_ADDOPTS, while the step's command reads as written (R325).
+TEST_PROGRAMS = re.compile(r"(?:[^\s=]*/)?(?:coverage|py\.?test|python(?:\d+(?:\.\d+)*)?)(?:\s|$)")
 
 
 def run_planted(pytester: pytest.Pytester, tests: str) -> pytest.RunResult:
@@ -115,6 +119,10 @@ CAUGHT = {
     "getaddrinfo": (
         'socket.getaddrinfo("one.example.invalid", 443)',
         "looks up one.example.invalid",
+    ),
+    "getaddrinfo_by_name": (
+        'socket.getaddrinfo(host="ten.example.invalid", port=443)',
+        "looks up ten.example.invalid",
     ),
     "gethostbyname": (
         'socket.gethostbyname("two.example.invalid")',
@@ -312,7 +320,8 @@ def test_a_plugin_that_reports_after_the_guard_does_not_pass_a_test_that_reached
     pytester: pytest.Pytester,
 ) -> None:
     # A conftest of a folder below, which pytest registers after this one, turns each failed
-    # report into a pass, as a plugin that reruns a failed test may: the guard reports last.
+    # report into a pass, as a plugin that reruns a failed test may: the guard reports after
+    # it, as after any plugin registered later whose wrapper is not `tryfirst` too.
     pytester.makeconftest(CONFTEST.read_text(encoding="utf-8"))
     below = pytester.mkdir("below")
     (below / "conftest.py").write_text(
@@ -515,22 +524,29 @@ def pytest_steps(workflow: Any) -> list[tuple[str, int, str, list[str]]]:
     return found
 
 
+def after_the_probe(command: str) -> list[str]:
+    """The commands that a step's command runs in a namespace of its own after the probe,
+    joined to it by `&&`, or none where it runs no probe first in such a namespace."""
+    matched = NAMESPACE.fullmatch(command)
+    if matched is None or not matched["inner"].startswith(f"{PROBE} && "):
+        return []
+    return [part.strip() for part in matched["inner"][len(f"{PROBE} && ") :].split(" && ")]
+
+
 def runs_in_the_namespace(command: str) -> bool:
     """Whether a step's command runs the tests in a namespace of their own, after the probe
     there, which must pass for them to run: commands joined by `&&` alone after it, with no
     other operator of the shell, one of which runs pytest as its program."""
-    matched = NAMESPACE.fullmatch(command)
-    if matched is None or not matched["inner"].startswith(f"{PROBE} && "):
-        return False
-    after = [part.strip() for part in matched["inner"][len(f"{PROBE} && ") :].split(" && ")]
+    after = after_the_probe(command)
     if any(not part or SHELL_SIGNS.search(part) for part in after):
         return False
     return any(RUNS_AS_PROGRAM.search(part) for part in after)
 
 
 def namespace_problems(name: str, workflow: Any) -> list[str]:
-    """Each step that runs pytest outside a namespace with the probe before it, or in a job
-    with no step before it that requires the probe to fail outside the namespace."""
+    """Each step that runs pytest outside a namespace with the probe before it, or that runs
+    another program than the tests' own after the probe, or in a job with no step before it
+    that requires the probe to fail outside the namespace."""
     problems = []
     for job, number, command, before in pytest_steps(workflow):
         at = f"{name}: job {job}, step {number}"
@@ -538,6 +554,13 @@ def namespace_problems(name: str, workflow: Any) -> list[str]:
             problems.append(
                 f"{at} runs pytest outside a network namespace of its own with the probe first"
             )
+        else:
+            problems += [
+                f"{at} runs {part.split()[0]!r} after the probe, where only coverage.py, pytest"
+                " or a Python may run, so that nothing sets a variable for the tests"
+                for part in after_the_probe(command)
+                if not TEST_PROGRAMS.match(part)
+            ]
         if OUTSIDE not in before:
             problems.append(
                 f"{at} runs pytest with no step before it that requires the probe to fail"
@@ -557,6 +580,14 @@ TEST_STEP_VARIABLES = frozenset({"BASE_COMMIT"})
 GITHUB_FILES = {"GITHUB_ENV": "variables", "GITHUB_PATH": "PATH"}
 
 
+def jobs_running_the_tests(workflow: Any) -> dict[str, list[int]]:
+    """Each job of a workflow that runs pytest, with the numbers of its steps that run it."""
+    tested: dict[str, list[int]] = {}
+    for job, number, _, _ in pytest_steps(workflow):
+        tested.setdefault(job, []).append(number)
+    return tested
+
+
 def variables(holder: Any) -> list[str]:
     """The names of the variables that a workflow, a job or a step sets by its `env`."""
     found = holder.get("env") if isinstance(holder, dict) else None
@@ -568,9 +599,7 @@ def variable_problems(name: str, workflow: Any) -> list[str]:
     job or of a step that runs pytest sets, and each step of that job whose own command names
     a file from which GitHub sets the later steps' variables or PATH."""
     jobs = workflow.get("jobs") if isinstance(workflow, dict) else None
-    tested: dict[str, list[int]] = {}
-    for job, number, _, _ in pytest_steps(workflow):
-        tested.setdefault(job, []).append(number)
+    tested = jobs_running_the_tests(workflow)
     if not tested:
         return []
     problems = [
@@ -601,20 +630,85 @@ def variable_problems(name: str, workflow: Any) -> list[str]:
     return problems
 
 
-def test_every_step_that_runs_the_tests_runs_them_in_a_namespace_after_the_probe() -> None:
+# The key by which a step, or the `defaults` of a job or a workflow, give a step's command the
+# folder in which it runs, from which pytest, and the folders above it, and coverage.py read
+# their settings, as `addopts` that leave this folder's conftest and its guard out, or a lower
+# threshold, would be read from another folder's files (R325, R328).
+WORKING_DIRECTORY = "working-directory"
+
+
+def working_directory(holder: Any) -> list[str]:
+    """The working directory that a step gives its command, as a list of one, or none."""
+    given = isinstance(holder, dict) and WORKING_DIRECTORY in holder
+    return [str(holder[WORKING_DIRECTORY])] if given else []
+
+
+def default_working_directory(holder: Any) -> list[str]:
+    """The working directory that the `defaults` of a workflow or a job give its steps'
+    commands, as a list of one, or none."""
+    defaults = holder.get("defaults") if isinstance(holder, dict) else None
+    return working_directory(defaults.get("run") if isinstance(defaults, dict) else None)
+
+
+def working_directory_problems(name: str, workflow: Any) -> list[str]:
+    """Each working directory that the `defaults` of the workflow, or of a job that runs
+    pytest, or a step that runs it, give that step."""
+    jobs = workflow.get("jobs") if isinstance(workflow, dict) else None
+    tested = jobs_running_the_tests(workflow)
+    if not tested:
+        return []
+    problems = [
+        f"{name} gives every job's steps the working directory {folder!r}, which reaches each"
+        " step that runs pytest"
+        for folder in default_working_directory(workflow)
+    ]
+    for job, numbers in tested.items():
+        body = (jobs or {}).get(job)
+        problems += [
+            f"{name}: job {job} gives its steps the working directory {folder!r}, which reaches"
+            " each of its steps that runs pytest"
+            for folder in default_working_directory(body)
+        ]
+        steps = body.get("steps") if isinstance(body, dict) else None
+        problems += [
+            f"{name}: job {job}, step {number} runs pytest in the working directory {folder!r},"
+            " from which pytest and coverage.py read their settings"
+            for number, step in enumerate(steps or [], 1)
+            if number in numbers
+            for folder in working_directory(step)
+        ]
+    return problems
+
+
+def workflows_running_the_tests() -> dict[str, Any]:
+    """Each workflow of the repository, by its file's name, as YAML reads it, where one of
+    their steps runs pytest: where none does, the test that reads them fails, since it would
+    have examined nothing."""
     found = {path.name: load_workflow(path.read_text(encoding="utf-8")) for path in workflows()}
     assert [step for doc in found.values() for step in pytest_steps(doc)], (
         "no step of a workflow runs pytest, so this test examined nothing"
     )
+    return found
+
+
+def test_every_step_that_runs_the_tests_runs_them_in_a_namespace_after_the_probe() -> None:
+    found = workflows_running_the_tests()
     assert [
         problem for name, doc in found.items() for problem in namespace_problems(name, doc)
     ] == []
 
 
 def test_the_workflows_set_no_variable_but_the_base_commit_for_a_step_that_runs_the_tests() -> None:
-    found = {path.name: load_workflow(path.read_text(encoding="utf-8")) for path in workflows()}
+    found = workflows_running_the_tests()
     assert [
         problem for name, doc in found.items() for problem in variable_problems(name, doc)
+    ] == []
+
+
+def test_the_workflows_set_no_working_directory_for_a_step_that_runs_the_tests() -> None:
+    found = workflows_running_the_tests()
+    assert [
+        problem for name, doc in found.items() for problem in working_directory_problems(name, doc)
     ] == []
 
 
@@ -736,6 +830,27 @@ def test_the_tests_in_the_namespace_after_the_probe_pass(command: str) -> None:
     assert namespace_problems("ci.yml", job(OUTSIDE, f"{command}\n")) == []
 
 
+@pytest.mark.parametrize(
+    ("after", "program"),
+    [
+        ("PYTEST_ADDOPTS=--noconftest python -m pytest", "PYTEST_ADDOPTS=--noconftest"),
+        ("env PYTEST_ADDOPTS=--noconftest coverage run -m pytest", "env"),
+        ("export PYTEST_ADDOPTS=--noconftest && pytest", "export"),
+        ("pytest && cd tests && pytest", "cd"),
+        ("X=--noconftest/pytest python -m pytest", "X=--noconftest/pytest"),
+    ],
+)
+def test_a_program_after_the_probe_but_the_tests_own_is_named(after: str, program: str) -> None:
+    # An assignment, `env` or `export` sets a variable for the tests, as PYTEST_ADDOPTS, which
+    # can leave this folder's conftest and its guard out, while the step's command reads as
+    # running pytest after the probe (R325).
+    command = namespaced(f"{PROBE} && {after}")
+    assert namespace_problems("ci.yml", job(OUTSIDE, command)) == [
+        f"ci.yml: job tests, step 3 runs {program!r} after the probe, where only coverage.py,"
+        " pytest or a Python may run, so that nothing sets a variable for the tests"
+    ]
+
+
 def test_a_job_that_runs_no_tests_needs_no_probe() -> None:
     assert namespace_problems("ci.yml", job("scripts/verify-openspec.sh")) == []
 
@@ -808,6 +923,65 @@ def test_a_job_that_runs_no_tests_may_set_its_variables() -> None:
     workflow["jobs"]["tests"]["env"] = {"TZ": "UTC"}
     workflow["jobs"]["tests"]["steps"].insert(1, {"run": 'echo "TZ=UTC" >> "$GITHUB_ENV"'})
     assert variable_problems("ci.yml", workflow) == []
+
+
+def in_a_folder(where: str) -> dict[str, Any]:
+    """A job that runs the tests in their namespace after the probe, in a workflow whose
+    `defaults` give their steps a shell, where the workflow's or the job's `defaults`, the
+    tests' step or the step before it give the folder `tests` as the working directory."""
+    workflow = job(OUTSIDE, TESTS_IN_THE_NAMESPACE)
+    workflow["defaults"] = {"run": {"shell": "bash"}}
+    body = workflow["jobs"]["tests"]
+    if where == "workflow":
+        workflow["defaults"]["run"][WORKING_DIRECTORY] = "tests"
+    elif where == "job":
+        body["defaults"] = {"run": {WORKING_DIRECTORY: "tests"}}
+    else:
+        body["steps"][2 if where == "step" else 1][WORKING_DIRECTORY] = "tests"
+    return workflow
+
+
+@pytest.mark.parametrize(
+    ("where", "problem"),
+    [
+        (
+            "workflow",
+            "ci.yml gives every job's steps the working directory 'tests', which reaches each"
+            " step that runs pytest",
+        ),
+        (
+            "job",
+            "ci.yml: job tests gives its steps the working directory 'tests', which reaches each"
+            " of its steps that runs pytest",
+        ),
+        (
+            "step",
+            "ci.yml: job tests, step 3 runs pytest in the working directory 'tests', from which"
+            " pytest and coverage.py read their settings",
+        ),
+    ],
+)
+def test_a_working_directory_that_the_workflow_sets_for_a_step_that_runs_the_tests_is_named(
+    where: str, problem: str
+) -> None:
+    """pytest reads its settings from the folder in which it runs and from those above it, and
+    coverage.py from that folder alone, so a working directory could give the tests and the
+    gate another folder's settings while the step's command reads as written (R325, R328)."""
+    assert working_directory_problems("ci.yml", in_a_folder(where)) == [problem]
+
+
+def test_a_working_directory_that_reaches_no_step_that_runs_the_tests_passes() -> None:
+    """A step before the tests', a job that runs none, and `defaults` that give only a shell,
+    as each workflow's do here, leave the folder in which the tests run as it is."""
+    workflow = in_a_folder("before")
+    workflow["jobs"]["docs"] = {
+        "defaults": {"run": {WORKING_DIRECTORY: "docs"}},
+        "steps": [{"run": "scripts/verify-openspec.sh"}],
+    }
+    assert working_directory_problems("ci.yml", workflow) == []
+    untested = job("scripts/verify-openspec.sh")
+    untested["defaults"] = {"run": {WORKING_DIRECTORY: "docs"}}
+    assert working_directory_problems("ci.yml", untested) == []
 
 
 # --- Hypothesis ---------------------------------------------------------------------------

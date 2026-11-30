@@ -1,9 +1,10 @@
 """Every shell script that this repository writes passes the pinned ShellCheck.
 
 R327 in `project-standards`, design decision 27 of `add-pr-cost-calculator` and DR-331 give
-what these tests hold. The check runs only the binary that `scripts/install_shellcheck.py`
-wrote to `.tools/`, never one on the `PATH`, such as the one GitHub's runner carries, and
-fails where it is missing or gives another version. It runs it, with no configuration file
+what these tests hold. The check runs only the binary in `.tools/`, where
+`scripts/install_shellcheck.py` writes it, never one on the `PATH`, such as the one GitHub's
+runner carries, and fails where it is missing or gives another version: what else `.tools/`
+holds is trusted (T335). It runs it, with no configuration file
 and no options from the environment, over every shell script that this repository writes,
 found by its extension or its first line, outside the files that others write, such as the
 vendored copy of Superpowers, and the test of this repository names each script examined.
@@ -24,6 +25,7 @@ from conventions import EXECUTABLE, FILE, written_by_others
 from install_shellcheck import TOOLS
 from test_conventions import git, plant, tracked_entries
 from test_repository import ROOT
+from test_spec_form import tree
 
 # Each shell script that this repository writes, which the check examines (R327).
 SCRIPTS = [
@@ -32,21 +34,29 @@ SCRIPTS = [
     "scripts/verify-openspec.sh",
 ]
 # The extensions by which ShellCheck reads a file as a script of its shell, and the shells
-# that a script's first line may run, directly or through `env`.
+# that a script's first line may run, directly, through `env` or as an applet of `busybox`:
+# those that ShellCheck reads, and `mksh` and `zsh`, whose first lines it warns of, so that a
+# script of either fails the check rather than passing it unexamined.
 EXTENSIONS = (".sh", ".bash", ".bats", ".dash", ".ksh")
-SHELLS = frozenset({"sh", "bash", "bats", "dash", "ksh", "zsh"})
+SHELLS = frozenset(
+    {"sh", "ash", "bash", "bats", "dash", "ksh", "ksh88", "ksh93", "mksh", "oksh", "zsh"}
+)
 VERSION_LINE = re.compile(r"^version: (\S+)$", re.MULTILINE)
 # A finding as ShellCheck's format `gcc` gives it.
 FINDING = re.compile(
     r"^(?P<path>.+?):(?P<line>\d+):\d+: \w+: (?P<message>.*) \[(?P<code>SC\d+)\]$", re.MULTILINE
 )
-# A directive, as ShellCheck reads one: a comment whose text begins `shellcheck`, on a line of
-# its own or after the word that opens a block, giving pairs of a key and its value, and
-# after a second `#` what its writer says of it. A directive that turns a warning off gives
-# its reason there (T337). The check reads such a comment wherever a space or the line's
-# start comes before it, a string's text and a comment after a command among them, which
-# ShellCheck refuses: reading one more than ShellCheck reads fails the check, never passes it.
-DIRECTIVE = re.compile(r"(?:^|\s)#\s*shellcheck\s+(?P<pairs>[^#]*)(?:#(?P<reason>.*))?$")
+# A directive, as ShellCheck reads one: a comment whose text begins `shellcheck`, giving pairs
+# of a key and its value, and after a second `#` what its writer says of it, on a line of its
+# own or beside code, after the word that opens a block or straight after `;`, `&`, `(`, `$(`
+# or a case pattern's `)`. A directive that turns a warning off gives its reason there
+# (T337). The check reads one wherever `#` and `shellcheck` stand on a line, whatever comes
+# before them, a string's text and a comment after a command among them, which ShellCheck
+# refuses, and reads each one of a line, the reason of one ending where the next begins:
+# reading one more than ShellCheck reads fails the check, never passes it.
+DIRECTIVE = re.compile(
+    r"#\s*shellcheck\s+(?P<pairs>[^#]*)(?:#(?P<reason>(?:(?!#\s*shellcheck\s).)*))?"
+)
 # How long ShellCheck may take before the check stops it.
 TIMEOUT = 120
 # A script that ShellCheck warns of, with SC2086, which the check gives the binary with the
@@ -57,7 +67,7 @@ CANARY = "#!/bin/sh\necho $1\n"
 
 def is_shell_script(path: str, first_line: bytes) -> bool:
     """Whether a file is a shell script: its name ends in an extension of EXTENSIONS, or its
-    first line runs a shell, directly or through `env`."""
+    first line runs a shell, directly, through `env` or as an applet of `busybox`."""
     if path.endswith(EXTENSIONS):
         return True
     if not first_line.startswith(b"#!"):
@@ -65,6 +75,8 @@ def is_shell_script(path: str, first_line: bytes) -> bool:
     words = first_line[2:].decode("utf-8", "replace").split()
     if words and PurePosixPath(words[0]).name == "env":
         words = [word for word in words[1:] if not word.startswith("-")]
+    if words and PurePosixPath(words[0]).name == "busybox":
+        words = words[1:]
     return bool(words) and PurePosixPath(words[0]).name in SHELLS
 
 
@@ -150,29 +162,35 @@ def directive_problems(root: Path, scripts: list[str]) -> list[str]:
     for path in scripts:
         lines = (root / path).read_text(encoding="utf-8").splitlines()
         for number, line in enumerate(lines, 1):
-            found = DIRECTIVE.search(line)
-            if found is None:
-                continue
             at = f"{path}:{number}"
-            for pair in found["pairs"].split():
-                key, _, value = pair.partition("=")
-                if key == "extended-analysis" and value != "true":
-                    problems.append(
-                        f"{at}: a directive turns off ShellCheck's extended analysis, whose"
-                        " warnings no code names"
-                    )
-                if key != "disable":
-                    continue
-                codes = value.split(",")
-                if "all" in codes:
-                    problems.append(f"{at}: a directive turns every warning off")
-                elif any("-" in code for code in codes):
-                    problems.append(
-                        f"{at}: a directive turns off {value}, a range, rather than each"
-                        " warning by its code"
-                    )
-                elif not re.search(r"\w", found["reason"] or ""):
-                    problems.append(f"{at}: a directive turns off {value} with no reason beside it")
+            for found in DIRECTIVE.finditer(line):
+                problems += pair_problems(at, found)
+    return problems
+
+
+def pair_problems(at: str, found: re.Match[str]) -> list[str]:
+    """What a directive found at `at` turns off that the check refuses: every warning, a
+    range of them, ShellCheck's extended analysis, or a warning with no reason beside it."""
+    problems = []
+    for pair in found["pairs"].split():
+        key, _, value = pair.partition("=")
+        if key == "extended-analysis" and value != "true":
+            problems.append(
+                f"{at}: a directive turns off ShellCheck's extended analysis, whose"
+                " warnings no code names"
+            )
+        if key != "disable":
+            continue
+        codes = value.split(",")
+        if "all" in codes:
+            problems.append(f"{at}: a directive turns every warning off")
+        elif any("-" in code for code in codes):
+            problems.append(
+                f"{at}: a directive turns off {value}, a range, rather than each"
+                " warning by its code"
+            )
+        elif not re.search(r"\w", found["reason"] or ""):
+            problems.append(f"{at}: a directive turns off {value} with no reason beside it")
     return problems
 
 
@@ -314,6 +332,16 @@ def test_a_shell_script_is_found_by_its_extension_or_its_first_line(tmp_path: Pa
             "bin/e": "#!/usr/bin/env -S dash -e\necho e\n",
             "bin/f": "#!/usr/bin/env python3\nprint('f')\n",
             "bin/g": "#!/bin/bashful\necho g\n",
+            "bin/i": "#!/bin/ash\necho i\n",
+            "bin/j": "#!/usr/bin/env ash\necho j\n",
+            "bin/k": "#!/bin/ksh88\necho k\n",
+            "bin/l": "#!/bin/ksh93\necho l\n",
+            "bin/m": "#!/usr/bin/oksh\necho m\n",
+            "bin/n": "#!/bin/mksh\necho n\n",
+            "bin/o": "#!/bin/busybox sh\necho o\n",
+            "bin/p": "#!/usr/bin/env busybox sh\necho p\n",
+            "bin/q": "#!/bin/busybox\necho q\n",
+            "bin/r": "#!/bin/busybox httpd\necho r\n",
             "notes.txt": "A script starts with #!/bin/sh\n",
             "notes.shell": "echo not by its name\n",
             "vendor/superpowers/hooks/start.sh": "echo vendored\n",
@@ -332,6 +360,14 @@ def test_a_shell_script_is_found_by_its_extension_or_its_first_line(tmp_path: Pa
         "bin/d",
         "bin/e",
         "bin/h",
+        "bin/i",
+        "bin/j",
+        "bin/k",
+        "bin/l",
+        "bin/m",
+        "bin/n",
+        "bin/o",
+        "bin/p",
     ]
 
 
@@ -382,52 +418,61 @@ def test_a_tracked_link_or_submodule_is_not_read_as_a_script(tmp_path: Path) -> 
 def test_a_directive_that_turns_a_warning_off_without_its_reason_is_named(
     tmp_path: Path, line: str, problem: str
 ) -> None:
-    root = plant(tmp_path / "clone", {"run.sh": f"#!/bin/bash\n{line}\necho run\n"})
+    root = tree(tmp_path / "clone", {"run.sh": f"#!/bin/bash\n{line}\necho run\n"})
     assert directive_problems(root, ["run.sh"]) == [problem]
 
 
 def test_shellcheck_turns_warnings_off_by_the_directive_on_its_extended_analysis(
     tmp_path: Path,
 ) -> None:
+    # One run over the script as it is, which ShellCheck warns of, and with the directive,
+    # which it then does not.
     script = "#!/bin/bash\n{}exit 0\necho unreachable\n"
-    bare = plant(tmp_path / "bare", {"run.sh": script.format("")})
-    [problem] = shellcheck_problems(TOOLS, bare)
-    assert problem.startswith("run.sh:3: SC2317 ")
-    off = plant(
-        tmp_path / "off", {"run.sh": script.format("# shellcheck extended-analysis=false\n")}
+    root = plant(
+        tmp_path / "clone",
+        {
+            "bare.sh": script.format(""),
+            "off.sh": script.format("# shellcheck extended-analysis=false\n"),
+        },
     )
-    assert shellcheck_problems(TOOLS, off) == []
+    [problem] = shellcheck_problems(TOOLS, root)
+    assert problem.startswith("bare.sh:3: SC2317 ")
 
 
-# Where ShellCheck reads a directive beside the line of its own: in a comment after the word
-# that opens a block, on the same line, which turns its warnings off for the whole block.
-IN_A_BLOCK = [
-    '{ # shellcheck disable=CODES\n  rm -rf "$folder/"*\n}\n',
-    'if [ -n "$folder" ]; then # shellcheck disable=CODES\n  rm -rf "$folder/"*\nfi\n',
-    'while [ -n "$folder" ]; do # shellcheck disable=CODES\n'
-    '  rm -rf "$folder/"*\n  folder=\ndone\n',
-    'clean() { # shellcheck disable=CODES\n  rm -rf "$folder/"*\n}\nclean\n',
+# Where ShellCheck reads a directive beside code on its line, each `DIRECTIVE` here, which
+# turns its warnings off for the command after it: after the word that opens a block, after a
+# string whose text holds a directive, and straight after `;`, `&`, `(`, `$(` or a case
+# pattern's `)`, with no space before its `#`.
+BESIDE_CODE = [
+    '{ DIRECTIVE\n  rm -rf "$folder/"*\n}\n',
+    'if [ -n "$folder" ]; then DIRECTIVE\n  rm -rf "$folder/"*\nfi\n',
+    'while [ -n "$folder" ]; do DIRECTIVE\n  rm -rf "$folder/"*\n  folder=\ndone\n',
+    'clean() { DIRECTIVE\n  rm -rf "$folder/"*\n}\nclean\n',
+    'true;DIRECTIVE\nrm -rf "$folder/"*\n',
+    'true&DIRECTIVE\nrm -rf "$folder/"*\nwait\n',
+    '(DIRECTIVE\n  rm -rf "$folder/"*\n)\n',
+    'gone=$(DIRECTIVE\n  rm -rf "$folder/"*\n)\necho "$gone"\n',
+    'case "$folder" in ?*)DIRECTIVE\n  rm -rf "$folder/"*\n  ;;\nesac\n',
+    'if [ "$folder" != "x # shellcheck source=x # a note" ]; then DIRECTIVE\n'
+    '  rm -rf "$folder/"*\nfi\n',
 ]
 
 
-def in_a_block(block: str, codes: str) -> str:
-    return "#!/bin/bash\nfolder=$1\n" + block.replace("CODES", codes)
+def beside_code(block: str, codes: str | None) -> str:
+    """The script of a block, its directive turning off `codes`, or none where None."""
+    directive = "" if codes is None else f"# shellcheck disable={codes}"
+    return "#!/bin/bash\nfolder=$1\n" + block.replace("DIRECTIVE", directive)
 
 
-@pytest.mark.parametrize("block", IN_A_BLOCK)
-def test_shellcheck_reads_a_directive_after_the_word_that_opens_a_block(
-    tmp_path: Path, block: str
-) -> None:
-    bare = block.replace(" # shellcheck disable=CODES", "")
-    [problem] = shellcheck_problems(
-        TOOLS, plant(tmp_path / "bare", {"clean.sh": in_a_block(bare, "")})
-    )
-    assert problem.startswith("clean.sh:4: SC2115 ")
-    root = plant(tmp_path / "clone", {"clean.sh": in_a_block(block, "SC2115")})
-    assert shellcheck_problems(TOOLS, root) == []
+@pytest.mark.parametrize("block", BESIDE_CODE)
+def test_shellcheck_reads_a_directive_beside_code_on_its_line(tmp_path: Path, block: str) -> None:
+    # One run over the block with no directive, which ShellCheck warns of, and with one.
+    scripts = {"bare.sh": beside_code(block, None), "clean.sh": beside_code(block, "SC2115")}
+    [problem] = shellcheck_problems(TOOLS, plant(tmp_path / "clone", scripts))
+    assert problem.startswith("bare.sh:4: SC2115 ")
 
 
-@pytest.mark.parametrize("block", IN_A_BLOCK)
+@pytest.mark.parametrize("block", BESIDE_CODE)
 @pytest.mark.parametrize(
     ("codes", "problem"),
     [
@@ -435,19 +480,21 @@ def test_shellcheck_reads_a_directive_after_the_word_that_opens_a_block(
         ("all", "clean.sh:3: a directive turns every warning off"),
     ],
 )
-def test_a_directive_after_the_word_that_opens_a_block_is_named(
+def test_a_directive_beside_code_on_its_line_is_named(
     tmp_path: Path, block: str, codes: str, problem: str
 ) -> None:
-    root = plant(tmp_path / "clone", {"clean.sh": in_a_block(block, codes)})
+    root = tree(tmp_path / "clone", {"clean.sh": beside_code(block, codes)})
     assert directive_problems(root, ["clean.sh"]) == [problem]
 
 
-@pytest.mark.parametrize("block", IN_A_BLOCK)
-def test_a_directive_after_the_word_that_opens_a_block_with_its_reason_passes(
+@pytest.mark.parametrize("block", BESIDE_CODE)
+def test_a_directive_beside_code_on_its_line_with_its_reason_passes(
     tmp_path: Path, block: str
 ) -> None:
-    codes = "SC2115 # the folder is checked above"
-    root = plant(tmp_path / "clone", {"clean.sh": in_a_block(block, codes)})
+    root = tree(
+        tmp_path / "clone",
+        {"clean.sh": beside_code(block, "SC2115 # the folder is checked above")},
+    )
     assert directive_problems(root, ["clean.sh"]) == []
 
 
@@ -466,5 +513,5 @@ def test_a_directive_after_the_word_that_opens_a_block_with_its_reason_passes(
 def test_a_directive_with_its_reason_or_one_that_turns_nothing_off_passes(
     tmp_path: Path, line: str
 ) -> None:
-    root = plant(tmp_path / "clone", {"run.sh": f"#!/bin/bash\n{line}\necho run\n"})
+    root = tree(tmp_path / "clone", {"run.sh": f"#!/bin/bash\n{line}\necho run\n"})
     assert directive_problems(root, ["run.sh"]) == []

@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import itertools
 import json
+import os
 import re
 import subprocess
 import tomllib
@@ -97,6 +98,11 @@ def tracked_files() -> list[str]:
         ["git", "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True
     ).stdout.decode()
     return [p for p in out.split("\0") if p]
+
+
+def environment_without(prefix: str) -> dict[str, str]:
+    """This process's environment without the variables whose names begin with `prefix`."""
+    return {name: value for name, value in os.environ.items() if not name.startswith(prefix)}
 
 
 def test_every_required_file_exists() -> None:

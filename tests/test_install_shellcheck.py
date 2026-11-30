@@ -194,6 +194,24 @@ def test_a_file_whose_hash_differs_is_refused_and_nothing_written(tmp_path: Path
     assert not tools.exists()
 
 
+@pytest.mark.parametrize("name", ["planted.tar.xz", "planted.zip"])
+def test_a_file_whose_hash_differs_is_refused_before_it_is_read_as_an_archive(
+    tmp_path: Path, name: str
+) -> None:
+    """A file that no reader of archives could take, with a hash that differs, is refused for
+    its hash: the hash is checked first, so a file not known to be the release's reaches no
+    reader of archives (R329, T335)."""
+    tools = tmp_path / ".tools"
+    data = b"neither tar nor zip"
+    named = "0" * 64
+    planted = {("Linux", "x86_64"): Release(name, named, TAR_MEMBER)}
+    with pytest.raises(InstallError) as refused:
+        install("Linux", "x86_64", fetcher({name: data}), tools, planted)
+    found = hashlib.sha256(data).hexdigest()
+    assert str(refused.value) == f"{name} has the SHA-256 {found}, not {named}"
+    assert not tools.exists()
+
+
 @pytest.mark.parametrize(
     ("name", "archive"),
     [

@@ -31,12 +31,16 @@ cd "${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}" 
 # Claude Code stops the hook at the limit that .claude/settings.json gives it, and
 # a hook stopped there prints nothing; so each step runs only within the hook's
 # budget, which ends before that limit, and a step that runs out of it is stopped
-# and named like one that failed (DR-330). The hook stops it itself, with every
-# process of its session, rather than trust the system's `timeout` to, since one
-# left running would hold the hook's output open. A process that a shell without
-# job control starts in the background leads no process group, so setsid gives
-# the step, and the watch that stops it at the budget's end, a session of its own
-# whose ID is that process's, to stop whole.
+# and named like one that failed (DR-330). The hook stops it itself, rather than
+# trust the system's `timeout` to, since a process of the step left running would
+# hold the hook's output open: at the budget's end, the watch stops the step's
+# process group, and once the step's first process has ended, the hook stops every
+# process left in the step's session. A process that a shell without job control
+# starts in the background leads no process group, so setsid gives the step, and
+# the watch, a session of its own whose ID is that process's. A step can end before
+# its watch has its session, so the hook stops the watch by its process as well as
+# by its group. A process that starts a session of its own leaves the step's, and
+# the hook does not stop it.
 BUDGET=170
 within() {
   local left=$((BUDGET - SECONDS)) step watch status
@@ -47,8 +51,9 @@ within() {
   watch=$!
   wait "$step"
   status=$?
-  kill -s KILL -- "-$watch" 2>/dev/null
+  kill -s KILL -- "$watch" "-$watch" 2>/dev/null
   wait "$watch" 2>/dev/null
+  pkill -KILL -s "$step"
   return "$status"
 }
 

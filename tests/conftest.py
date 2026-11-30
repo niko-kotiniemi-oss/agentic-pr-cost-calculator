@@ -65,8 +65,9 @@ def sendmsg(self: socket.socket, buffers: Any, *rest: Any) -> int:
     return super(socket.socket, self).sendmsg(buffers, *rest)
 
 
-def looks_up(address: Any, *rest: Any, **options: Any) -> NoReturn:
-    refuse(f"looks up {named(address)}")
+def looks_up(*given: Any, **options: Any) -> NoReturn:
+    # The host or the address comes first, and `getaddrinfo` takes it by its name too.
+    refuse(f"looks up {named(given[0] if given else options.get('host'))}")
 
 
 # Each call that the guard takes the place of, by what holds it and its name. A TLS socket
@@ -94,8 +95,9 @@ def pytest_configure(config: pytest.Config) -> None:
 def pytest_runtest_makereport(
     item: pytest.Item, call: pytest.CallInfo[None]
 ) -> Generator[None, pytest.TestReport, pytest.TestReport]:
-    """Fails each phase of a test that reached for the network, after every other plugin,
-    such as the one that marks a test expected to fail, has made its report, and takes that
+    """Fails each phase of a test that reached for the network, after each plugin registered
+    before this file, such as the one that marks a test expected to fail, and each registered
+    after it whose wrapper is not `tryfirst` too, has made its report, and takes that
     mark off the report, since pytest counts no failure that keeps it in its exit code. What
     a test reached is named beside the reason that it failed for, where it failed already."""
     report = yield

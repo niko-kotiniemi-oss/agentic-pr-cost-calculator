@@ -9,12 +9,13 @@ holds nothing but its message, which where a step failed names each step that
 did and tells the agent to stop and tell the owner (DR-330). Claude Code stops
 the hook at the limit that its settings give it, and a hook stopped there prints
 nothing, so every step runs within a budget of the hook's own, under that limit,
-and one that runs out of it is stopped, with every process of its session, and
-named like one that failed. The hook stops it itself, whatever the system's
-`timeout` does, and leaves nothing running that holds its output open. These
-tests run the real hook, or a copy of it with another budget, with stand-in
-commands that record where they ran, and each that runs it fails where the
-hook's output stays open.
+and one that runs out of it is stopped and named like one that failed. Once a
+step ends, whether it ran out or not, the hook stops every process left in its
+session, whatever the system's `timeout` does, since one left running would hold
+the hook's output open; a process that starts a session of its own leaves the
+step's, and is not stopped. These tests run the real hook, or a copy of it with
+another budget, with stand-in commands that record where they ran, and each that
+runs it fails where the hook's output stays open.
 """
 
 from __future__ import annotations
@@ -22,12 +23,14 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
-import time
-from collections.abc import Sequence
+import sys
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import pytest
+from test_repository import claude_settings
 
 ROOT = Path(__file__).resolve().parents[1]
 HOOK = ROOT / ".claude" / "hooks" / "session-start.sh"
@@ -36,7 +39,7 @@ STAND_IN = """#!/bin/sh
 printf '%s %s\\n' "$(basename "$0") $*" "$PWD" >> "$STAND_IN_LOG"
 echo "$(basename "$0") printed this"
 case "|${STAND_IN_SLEEPS:-}|" in
-  *"|$(basename "$0") $*|"*) sleep 60 ;;
+  *"|$(basename "$0") $*|"*) eval "$STAND_IN_SLEEP" ;;
 esac
 case "|${STAND_IN_FAILS:-}|" in
   *"|$(basename "$0") $*|"*) exit 1 ;;
@@ -52,32 +55,37 @@ INSTALL_SHELLCHECK = "python3 -I scripts/install_shellcheck.py"
 INSTALL_LOCK = "pip install -q --require-hashes --only-binary :all: -r requirements-dev.txt"
 TOLD = "session-start: this hook did not install {}, so stop and tell the owner rather than"
 TOLD += " install another way"
-INSTALLS = [
-    "the vendored Superpowers plugin",
-    "the npm packages of package-lock.json",
-    "the Python development tools of requirements-dev.txt",
-    "ShellCheck by scripts/install_shellcheck.py",
-]
+# What the hook names for each install that failed, in the order in which it runs them.
+SUPERPOWERS = "the vendored Superpowers plugin"
+NPM_PACKAGES = "the npm packages of package-lock.json"
+PYTHON_TOOLS = "the Python development tools of requirements-dev.txt"
+SHELLCHECK = "ShellCheck by scripts/install_shellcheck.py"
+INSTALLS = [SUPERPOWERS, NPM_PACKAGES, PYTHON_TOOLS, SHELLCHECK]
 BUDGET = re.compile(r"^BUDGET=(?P<seconds>\d+)$", re.MULTILINE)
 # What the hook needs of Claude Code's limit after its budget: the time to stop the step
 # that runs and to print its message.
 MARGIN = 10
-# How long a test lets the hook's output stay open, which Claude Code waits for: far more
+# How long a test lets the hook's output stay open, which Claude Code may wait for: far more
 # than a run of the hook with stand-ins takes, and far less than the stand-in's sleep.
 ENDS_WITHIN = 30
-# A `timeout` that stops nothing: it runs its command, after its options and its duration.
-# On GitHub's runner of Ubuntu 26.04, the system's own left a process of a step that overran
-# the hook's budget running to its end.
-STOPS_NOTHING = """#!/bin/sh
-while [ "$#" -gt 0 ]; do
-  case "$1" in
-    -s | -k) shift 2 ;;
-    -*) shift ;;
-    *) break ;;
-  esac
-done
-shift
-exec "$@"
+# What a step that sleeps runs: a sleep in the step's own process group, or in a group of its
+# own that a shell with job control makes in the step's session; or a sleep that the step
+# leaves running, in either, when it ends. Each holds the hook's output open while it runs.
+SLEEPS = "sleep 60"
+SLEEPS_IN_A_GROUP_OF_ITS_OWN = "bash -c 'set -m; sleep 60 & wait'"
+LEAVES = "sleep 60 &"
+LEAVES_IN_A_GROUP_OF_ITS_OWN = "bash -c 'set -m; sleep 60 &'"
+# The folders of the system's own programs that the hook is given, after the stand-ins'.
+SYSTEM = "/usr/bin:/bin"
+# A `setsid` that is late to give the hook's watch of a step its session, as a busy machine
+# can be: the step has ended, and the hook stopped the watch, before the watch has a session
+# or a process group of its own. It writes each watch that it makes late to its log.
+LATE_FOR_THE_WATCH = """#!/bin/sh
+if [ "$1" = sh ]; then
+  printf '%s\\n' "$*" >> "{log}"
+  sleep 0.5
+fi
+exec "{setsid}" "$@"
 """
 
 
@@ -88,14 +96,24 @@ def run_hook(
     *,
     hook: Path = HOOK,
     sleeps: Sequence[str] = (),
+    sleep: str = SLEEPS,
     env_file: Path | None = None,
-    system_timeout: str | None = None,
+    system: Mapping[str, str] | None = None,
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    """Run the hook with stand-ins for its steps' commands, which log each run, and for
+    `timeout`, which the hook never calls, so that a call to it is logged too; `system` gives
+    stand-ins for other commands of the system by their names."""
+    if shutil.which("setsid", path=SYSTEM) is None:
+        pytest.skip(
+            "the hook starts each step with util-linux's setsid, which this system lacks, as"
+            " macOS does, while the hook runs only in Linux cloud sessions (B-027)"
+        )
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    stand_ins = dict.fromkeys(("claude", "npm", "python3"), STAND_IN)
-    if system_timeout is not None:
-        stand_ins["timeout"] = system_timeout
+    stand_ins = {
+        **dict.fromkeys(("claude", "npm", "python3", "timeout"), STAND_IN),
+        **(system or {}),
+    }
     for name, text in stand_ins.items():
         (bin_dir / name).write_text(text)
         (bin_dir / name).chmod(0o755)
@@ -103,21 +121,27 @@ def run_hook(
     started_in = tmp_path / "elsewhere"
     started_in.mkdir()
     env = {
-        "PATH": f"{bin_dir}:/usr/bin:/bin",
+        "PATH": f"{bin_dir}:{SYSTEM}",
         "CLAUDE_CODE_REMOTE": "true",
         "CLAUDE_PROJECT_DIR": str(project),
         "STAND_IN_LOG": str(log),
         "STAND_IN_FAILS": "|".join(fails),
         "STAND_IN_SLEEPS": "|".join(sleeps),
+        "STAND_IN_SLEEP": sleep,
         "HOME": os.environ.get("HOME", str(tmp_path)),
         **({"CLAUDE_ENV_FILE": str(env_file)} if env_file else {}),
     }
-    started = time.monotonic()
-    done = subprocess.run(
-        ["bash", str(hook)], cwd=started_in, env=env, capture_output=True, text=True
-    )
-    took = time.monotonic() - started
-    assert took < ENDS_WITHIN, f"the hook's output stayed open for {took:.0f} seconds"
+    try:
+        done = subprocess.run(
+            ["bash", str(hook)],
+            cwd=started_in,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=ENDS_WITHIN,
+        )
+    except subprocess.TimeoutExpired:
+        pytest.fail(f"the hook's output stayed open for {ENDS_WITHIN} seconds")
     ran = log.read_text().splitlines() if log.exists() else []
     return done, ran
 
@@ -133,6 +157,16 @@ def message(done: subprocess.CompletedProcess[str]) -> str:
     }
     assert isinstance(told, str)
     return told
+
+
+def test_a_system_with_no_setsid_skips_each_test_that_runs_the_hook(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The hook runs only in Linux cloud sessions, whose util-linux gives `setsid`, while a
+    # contributor on macOS, which has none, runs these tests too (B-027).
+    monkeypatch.setattr(sys.modules[__name__], "SYSTEM", str(tmp_path / "no-programs"))
+    with pytest.raises(pytest.skip.Exception, match="setsid"):
+        run_hook(tmp_path, tmp_path)
 
 
 def test_the_hook_runs_every_step_inside_the_project(tmp_path: Path) -> None:
@@ -157,12 +191,12 @@ def test_the_hook_runs_every_step_inside_the_project(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("fails", "named"),
     [
-        ("claude plugin marketplace add ./", "the vendored Superpowers plugin"),
-        ("claude plugin install superpowers@vendored", "the vendored Superpowers plugin"),
-        ("npm ci --ignore-scripts --no-audit --no-fund", "the npm packages of package-lock.json"),
-        ("python3 -m venv .venv", "the Python development tools of requirements-dev.txt"),
-        (INSTALL_LOCK, "the Python development tools of requirements-dev.txt"),
-        (INSTALL_SHELLCHECK, "ShellCheck by scripts/install_shellcheck.py"),
+        ("claude plugin marketplace add ./", SUPERPOWERS),
+        ("claude plugin install superpowers@vendored", SUPERPOWERS),
+        ("npm ci --ignore-scripts --no-audit --no-fund", NPM_PACKAGES),
+        ("python3 -m venv .venv", PYTHON_TOOLS),
+        (INSTALL_LOCK, PYTHON_TOOLS),
+        (INSTALL_SHELLCHECK, SHELLCHECK),
     ],
 )
 def test_a_failed_step_is_named_to_the_agent_and_every_other_step_still_runs(
@@ -183,9 +217,7 @@ def test_each_step_that_failed_is_named(tmp_path: Path) -> None:
         tmp_path, project, ["npm ci --ignore-scripts --no-audit --no-fund", INSTALL_SHELLCHECK]
     )
     assert done.returncode == 0, done.stderr
-    assert message(done) == TOLD.format(
-        "the npm packages of package-lock.json, nor ShellCheck by scripts/install_shellcheck.py"
-    )
+    assert message(done) == TOLD.format(f"{NPM_PACKAGES}, nor {SHELLCHECK}")
 
 
 def test_the_hook_runs_nothing_when_it_cannot_enter_the_project(tmp_path: Path) -> None:
@@ -205,7 +237,7 @@ def with_budget(tmp_path: Path, seconds: int) -> Path:
 
 
 def test_the_hook_s_budget_ends_before_claude_code_s_limit() -> None:
-    settings = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    settings = claude_settings()
     limits = [
         each.get("timeout")
         for group in settings["hooks"]["SessionStart"]
@@ -219,12 +251,14 @@ def test_the_hook_s_budget_ends_before_claude_code_s_limit() -> None:
 
 
 @pytest.mark.parametrize(
-    "system_timeout", [None, STOPS_NOTHING], ids=["the system's own", "one that stops nothing"]
+    "sleep",
+    [SLEEPS, SLEEPS_IN_A_GROUP_OF_ITS_OWN],
+    ids=["in the step's process group", "in a process group of its own"],
 )
 def test_a_step_that_overruns_the_budget_is_stopped_and_named_with_those_left(
-    tmp_path: Path, system_timeout: str | None
+    tmp_path: Path, sleep: str
 ) -> None:
-    """The stand-in's sleep, a process that the step started, holds the hook's output open
+    """The stand-in's sleep, a process of the step's session, holds the hook's output open
     until it is stopped, so `run_hook` fails where the hook leaves it running."""
     project = tmp_path / "project"
     project.mkdir()
@@ -233,11 +267,49 @@ def test_a_step_that_overruns_the_budget_is_stopped_and_named_with_those_left(
         project,
         hook=with_budget(tmp_path, 2),
         sleeps=["npm ci --ignore-scripts --no-audit --no-fund"],
-        system_timeout=system_timeout,
+        sleep=sleep,
     )
     assert done.returncode == 0, done.stderr
     assert message(done) == TOLD.format(", nor ".join(INSTALLS[1:]))
     assert [line.split()[0] for line in ran] == ["claude", "claude", "npm"]
+
+
+@pytest.mark.parametrize(
+    "left",
+    [LEAVES, LEAVES_IN_A_GROUP_OF_ITS_OWN],
+    ids=["in the step's process group", "in a process group of its own"],
+)
+def test_what_a_step_leaves_running_is_stopped_when_it_ends(tmp_path: Path, left: str) -> None:
+    """A step that passes within the budget but leaves a process of its session running, as a
+    tool's helper in the background can, would hold the hook's output open after it."""
+    project = tmp_path / "project"
+    project.mkdir()
+    done, ran = run_hook(
+        tmp_path, project, sleeps=["npm ci --ignore-scripts --no-audit --no-fund"], sleep=left
+    )
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == ""
+    assert len(ran) == 6, ran
+
+
+def test_a_watch_that_is_late_to_start_ends_with_its_step(tmp_path: Path) -> None:
+    """Where a step ends before its watch has a session of its own, the hook stops the watch
+    all the same, rather than wait out the budget and name every later step as failed."""
+    project = tmp_path / "project"
+    project.mkdir()
+    setsid = shutil.which("setsid")
+    assert setsid is not None, "the system has no setsid"
+    late = tmp_path / "late.log"
+    done, ran = run_hook(
+        tmp_path,
+        project,
+        hook=with_budget(tmp_path, 20),
+        system={"setsid": LATE_FOR_THE_WATCH.format(log=late, setsid=setsid)},
+    )
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == ""
+    assert len(ran) == 6, ran
+    assert late.exists(), "the stand-in setsid made no watch late"
 
 
 def test_every_step_runs_within_the_budget(tmp_path: Path) -> None:

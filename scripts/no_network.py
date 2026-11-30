@@ -3,7 +3,7 @@ network can be reached.
 
 R325 in `project-standards`, design decision 27 of `add-pr-cost-calculator` and DR-329 give
 what it does. It fails unless the loopback interface is the only one that it sees and a
-connection to each host from which CI's jobs install their tools fails, naming each
+connection to each host to which CI's jobs first connect to install their tools fails, naming each
 interface and host that it found, and otherwise says what it examined. CI runs it inside
 the tests' namespace before them, and outside it, where it must fail.
 
@@ -17,9 +17,10 @@ import socket
 import sys
 from collections.abc import Callable, Sequence
 
-# The hosts from which CI's jobs install their tools: the Python Package Index and the host
-# of its files, GitHub, which serves the actions and ShellCheck's release, and npm's
-# registry, from which a job installs OpenSpec before it runs the probe.
+# The hosts to which CI's jobs first connect to install their tools: the Python Package Index
+# and the host of its files, GitHub, which serves the actions and ShellCheck's release, whose
+# files it sends from a host of its own that the probe does not try, and npm's registry, from
+# which a job installs OpenSpec before it runs the probe.
 HOSTS = ("pypi.org", "files.pythonhosted.org", "github.com", "registry.npmjs.org")
 LOOPBACK = "lo"
 PORT = 443

@@ -23,11 +23,19 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from coverage.config import CoverageConfig
+from coverage.config import CoverageConfig, config_files_to_try
 from coverage.files import find_python_files
+from coverage.parser import PythonParser
 from coverage_copies import PROCESS_CONFIG, copy_problems, measured
-from test_no_network import NAMESPACE, PROBE, namespaced, variable_problems
-from test_repository import ROOT, load_workflow, tracked_files
+from test_no_network import (
+    NAMESPACE,
+    PROBE,
+    WORKING_DIRECTORY,
+    namespaced,
+    variable_problems,
+    working_directory_problems,
+)
+from test_repository import ROOT, environment_without, load_workflow, tracked_files
 from test_spec_form import tree
 
 # coverage.py's own patterns for a line and for a branch left out of coverage, the only ones
@@ -61,8 +69,10 @@ COVERAGE: dict[str, dict[str, Any]] = {
 # from no data, measures the tests and the processes that they start, combines what each
 # process measured, and fails below the threshold, naming each file and line that it missed.
 GATE = "coverage erase && coverage run -m pytest && coverage combine -q && coverage report"
-# The files from which coverage.py reads its settings before `pyproject.toml`'s.
-BEFORE_PYPROJECT = (".coveragerc", "setup.cfg", "tox.ini")
+# The files from which coverage.py reads its settings before `pyproject.toml`'s, and those of
+# them that are its own, which give it settings whatever they hold.
+BEFORE_PYPROJECT = (".coveragerc", ".coveragerc.toml", "setup.cfg", "tox.ini")
+OWN_FILES = {".coveragerc", ".coveragerc.toml"}
 COVERAGE_SECTION = re.compile(r"^\[coverage:", re.MULTILINE)
 # What follows a pattern that leaves a line or a branch out, where it gives its reason: the
 # pattern's word ends there, as `cover` in `coverage` does not, and a word follows before any
@@ -79,7 +89,7 @@ def gives_settings(path: Path) -> bool:
     """Whether coverage.py would read its settings from a file before `pyproject.toml`."""
     if not path.is_file():
         return False
-    if path.name == ".coveragerc":
+    if path.name in OWN_FILES:
         return True
     return bool(COVERAGE_SECTION.search(path.read_text(encoding="utf-8", errors="replace")))
 
@@ -168,6 +178,7 @@ def test_a_coverage_setting_that_departs_from_the_listed_ones_is_named(
     ("name", "text"),
     [
         (".coveragerc", "[run]\nbranch = true\n"),
+        (".coveragerc.toml", "[report]\nfail_under = 50\n"),
         ("setup.cfg", "[metadata]\nname = a\n\n[coverage:run]\nomit = scripts/*\n"),
         ("tox.ini", "[coverage:report]\nfail_under = 50\n"),
     ],
@@ -180,6 +191,20 @@ def test_a_file_that_coverage_reads_before_pyproject_is_named(
     assert settings_problems(root) == [
         f"{name} gives coverage.py settings, which it reads in place of pyproject.toml's"
     ]
+
+
+def test_the_files_read_before_pyproject_are_those_that_coverage_tries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The check reads each file from which coverage.py tries its settings before
+    `pyproject.toml`, as coverage.py itself lists them, and takes the ones that are coverage.py's
+    own as giving settings whatever they hold, so that a file that a release of coverage.py
+    adds fails this test until the check reads it (R328, T331)."""
+    monkeypatch.delenv("COVERAGE_RCFILE", raising=False)
+    tried = config_files_to_try(True)
+    names = [name for name, _, _ in tried]
+    assert BEFORE_PYPROJECT == tuple(names[: names.index("pyproject.toml")])
+    assert OWN_FILES == {name for name, own, _ in tried if own}
 
 
 def test_a_setup_file_with_no_coverage_settings_is_left_alone(tmp_path: Path) -> None:
@@ -265,59 +290,35 @@ def test_a_job_that_does_not_run_the_gate_as_it_is_is_named(
     assert gate_problems(doc) == problems
 
 
-def with_gate(**changes: Any) -> dict[str, Any]:
-    """CI's job `python` running the gate as it is, with a workflow's or the job's `env`, or
-    a step before the gate, as given."""
-    doc = python_job(namespaced(f"{PROBE} && {GATE}"))
-    job = doc["jobs"]["python"]
-    if "workflow_env" in changes:
-        doc["env"] = changes["workflow_env"]
-    if "job_env" in changes:
-        job["env"] = changes["job_env"]
-    if "before" in changes:
-        job["steps"].insert(1, {"run": changes["before"]})
-    return doc
-
-
-@pytest.mark.parametrize(
-    ("doc", "problems"),
-    [
-        (
-            python_job(namespaced(f"{PROBE} && {GATE}"), {"COVERAGE_RCFILE": "a.ini"}),
-            [
-                "ci.yml: job python, step 2 runs pytest with COVERAGE_RCFILE set, which may"
-                " change what the tests run"
-            ],
-        ),
-        (
-            with_gate(workflow_env={"COVERAGE_RCFILE": "ci/coverage.ini"}),
-            ["ci.yml sets COVERAGE_RCFILE for every job, which reaches each step that runs pytest"],
-        ),
-        (
-            with_gate(job_env={"COVERAGE_FORCE_CONFIG": "ci/coverage.ini", "TZ": "UTC"}),
-            [
-                "ci.yml: job python sets COVERAGE_FORCE_CONFIG, which reaches each of its steps"
-                " that runs pytest",
-                "ci.yml: job python sets TZ, which reaches each of its steps that runs pytest",
-            ],
-        ),
-        (
-            with_gate(before='echo "COVERAGE_RCFILE=ci/coverage.ini" >> "$GITHUB_ENV"'),
-            [
-                "ci.yml: job python, step 2 writes to GITHUB_ENV, from which GitHub sets the"
-                " later steps' variables"
-            ],
-        ),
-    ],
-)
-def test_a_variable_of_coverage_s_set_above_the_gate_s_step_is_named(
-    doc: dict[str, Any], problems: list[str]
-) -> None:
-    """A variable that a job or the workflow sets, or that a step before writes to the file
-    that GitHub reads into the job's later steps, reaches the gate's step as its own does:
-    the gate's step may set BASE_COMMIT alone, as every step of CI that runs the tests."""
+def test_a_variable_on_the_gate_s_own_step_is_named_by_the_check_of_the_tests_variables() -> None:
+    """The gate's step is one of the steps that run pytest whose variables the network guard's
+    check reads: it names any but BASE_COMMIT that the step, its job or its workflow sets,
+    and each step of its job that writes to a file from which GitHub sets the later steps'
+    variables or PATH, as its own tests show for each, while the check of the gate's command
+    leaves the step's variables alone. So a variable of coverage.py's, such as
+    COVERAGE_RCFILE, cannot change what the gate measures while its command reads as
+    written (R328, T331)."""
+    doc = python_job(namespaced(f"{PROBE} && {GATE}"), {"COVERAGE_RCFILE": "a.ini"})
     assert gate_problems(doc) == []
-    assert variable_problems("ci.yml", doc) == problems
+    assert variable_problems("ci.yml", doc) == [
+        "ci.yml: job python, step 2 runs pytest with COVERAGE_RCFILE set, which may change what"
+        " the tests run"
+    ]
+
+
+def test_the_gate_s_working_directory_is_named_by_the_check_of_the_tests_folders() -> None:
+    """coverage.py reads its settings from the folder in which it runs, so a working directory
+    on the gate's step would measure by another folder's settings, which the test of the
+    settings never reads. The gate's step is one of the steps that run pytest whose working
+    directory the network guard's check reads, as its own tests show for the step, the job and
+    the workflow, while the check of the gate's command leaves it alone (R328, T331)."""
+    doc = python_job(namespaced(f"{PROBE} && {GATE}"))
+    doc["jobs"]["python"]["steps"][1][WORKING_DIRECTORY] = "tests"
+    assert gate_problems(doc) == []
+    assert working_directory_problems("ci.yml", doc) == [
+        "ci.yml: job python, step 2 runs pytest in the working directory 'tests', from which"
+        " pytest and coverage.py read their settings"
+    ]
 
 
 # --- Lines left out ------------------------------------------------------------------------
@@ -325,9 +326,10 @@ def test_a_variable_of_coverage_s_set_above_the_gate_s_step_is_named(
 
 def reason_problems(root: Path) -> list[str]:
     """Each line of a file that the gate measures that leaves a line or a branch out of
-    coverage with no reason beside it, by its path and its line: each file of the measured
-    folders that Python runs, by its name or by its first line. Finding no such file is a
-    problem too, since the check would then have examined nothing."""
+    coverage with no reason beside it, or by a match that spans more than one line, by its
+    path and its line: each file of the measured folders that Python runs, by its name or by
+    its first line. The patterns are matched over the whole text, as coverage.py matches them.
+    Finding no such file is a problem too, since the check would then have examined nothing."""
     patterns = {
         "line": COVERAGE["report"]["exclude_lines"],
         "branch": COVERAGE["report"]["partial_branches"],
@@ -345,16 +347,21 @@ def reason_problems(root: Path) -> list[str]:
         ]
     problems = []
     for path in read:
-        lines = path.read_text(encoding="utf-8").splitlines()
-        for number, line in enumerate(lines, 1):
-            for kind, found in patterns.items():
-                for pattern in found:
-                    match = re.search(pattern, line)
-                    if match and not REASON.search(line[match.end() :]):
-                        problems.append(
-                            f"{path.relative_to(root).as_posix()}:{number}: leaves a {kind} out"
-                            " of coverage with no reason beside it"
-                        )
+        text = path.read_text(encoding="utf-8")
+        for kind, found in patterns.items():
+            for pattern in found:
+                for match in re.finditer(pattern, text, flags=re.MULTILINE):
+                    if "\n" in match[0]:
+                        why = "by a match of the pattern that spans more than one line"
+                    elif not REASON.search(text[match.end() :].partition("\n")[0]):
+                        why = "with no reason beside it"
+                    else:
+                        continue
+                    number = text.count("\n", 0, match.start()) + 1
+                    problems.append(
+                        f"{path.relative_to(root).as_posix()}:{number}: leaves a {kind} out of"
+                        f" coverage {why}"
+                    )
     return problems
 
 
@@ -442,6 +449,32 @@ def test_a_reason_after_the_pattern_s_word_is_a_reason(tmp_path: Path, line: str
     (tmp_path / "scripts").mkdir()
     (tmp_path / "scripts" / "a.py").write_text(f"x = 0\n{line}\n", encoding="utf-8")
     assert reason_problems(tmp_path) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "kind"),
+    [
+        ("if x:  # pragma\n    nocover = 1\n", "line"),
+        ("if x:  # pragma: no\n    branch = 1\n", "branch"),
+        ("if x:  # PRAGMA: NO\n\n    COVER = 1  # a reason beside the last line\n", "line"),
+    ],
+)
+def test_a_match_of_the_pattern_that_spans_lines_is_named(
+    tmp_path: Path, text: str, kind: str
+) -> None:
+    """coverage.py matches its patterns over a file's whole text, where the patterns'
+    whitespace matches the end of a line, and leaves out every line from the match's first to
+    its last: a comment can begin a match that the next line's code ends, so that no reason is
+    beside the lines that it leaves out (R328, T331)."""
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "a.py").write_text(f"x = 0\n{text}", encoding="utf-8")
+    pattern = COVERAGE["report"]["exclude_lines" if kind == "line" else "partial_branches"][0]
+    left_out = set(range(2, 2 + text.count("\n")))
+    assert PythonParser(text=f"x = 0\n{text}").lines_matching(pattern) == left_out
+    assert reason_problems(tmp_path) == [
+        f"scripts/a.py:2: leaves a {kind} out of coverage by a match of the pattern that spans"
+        " more than one line"
+    ]
 
 
 def test_a_tree_with_no_file_that_python_runs_fails_the_check_of_reasons(tmp_path: Path) -> None:
@@ -768,9 +801,7 @@ def gate(project: Path) -> subprocess.CompletedProcess[str]:
     """The gate's command, run by bash in a planted project with this Python's coverage.py
     and pytest, and with no variable of coverage.py's that this process was given, so that
     only the gate measures what runs there."""
-    environment = {
-        name: value for name, value in os.environ.items() if not name.startswith("COVERAGE_")
-    }
+    environment = environment_without("COVERAGE_")
     environment["PATH"] = os.pathsep.join([str(Path(sys.executable).parent), os.defpath])
     return subprocess.run(
         ["bash", "-c", GATE],
