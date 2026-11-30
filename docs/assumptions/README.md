@@ -39,6 +39,7 @@ The list puts first the assumptions behind the threats of highest impact, then, 
 - **A72.** A person adds the plugin on claude.ai by uploading a zip or by adding a GitHub repository as a marketplace, whose plugins then update from its default branch when the person checks for updates or turns on syncing, with nothing to accept. Impact 3, risk 6. Page: [Claude Code](claude-code.md).
 - **A27.** Tags and releases can be protected from change. Impact 3, risk 6. Page: [GitHub](github.md).
 - **A70.** A project's cloud thread starts in a folder that holds each of its clones directly inside it, and its machine pauses after a turn and resumes with its files. Impact 3, risk 6. Page: [Claude Code](claude-code.md).
+- **A31.** Upstream releases and lock files are what they claim to be. Impact 3, risk 6. Page: [Python, the development tools and prices](python-tools-and-prices.md).
 - **A18.** A merge into the default branch makes one push, and that push starts the adopter's calling workflow. Impact 3, risk 4. Page: [GitHub](github.md).
 - **A19.** A reusable workflow runs with its caller's context, and with only the token and the secrets that its caller gives it. Impact 3, risk 4. Page: [GitHub](github.md).
 - **A20.** Checkouts and GitHub's hosted runners are what the workflows expect. Impact 3, risk 4. Page: [GitHub](github.md).
@@ -55,7 +56,6 @@ The list puts first the assumptions behind the threats of highest impact, then, 
 - **A28.** GitHub, and this repository's place on it, stay as they are. Impact 3, risk 3. Page: [GitHub](github.md).
 - **A29.** Python's isolated mode and its start-up behave as the hook expects. Impact 3, risk 3. Page: [Python, the development tools and prices](python-tools-and-prices.md).
 - **A30.** Renovate proposes updates as it is configured to, and its wait catches bad releases. Impact 3, risk 3. Page: [Python, the development tools and prices](python-tools-and-prices.md).
-- **A31.** Upstream releases and lock files are what they claim to be. Impact 3, risk 3. Page: [Python, the development tools and prices](python-tools-and-prices.md).
 - **A32.** OpenSpec behaves as the checks expect. Impact 3, risk 3. Page: [Python, the development tools and prices](python-tools-and-prices.md).
 - **A34.** Maintainers review a pull request without checking out its branch where a session runs. Impact 3, risk 3. Page: [Adopters and people](adopters-and-people.md).
 - **A61.** A session that starts in a repository's folder runs the hooks that the repository's settings register, once the folder is trusted, unless it is a cloud thread of a project or a cloud session with several repositories. Impact 3, risk 6. Page: [Claude Code](claude-code.md).

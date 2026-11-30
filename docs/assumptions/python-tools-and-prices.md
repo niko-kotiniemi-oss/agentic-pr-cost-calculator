@@ -98,6 +98,53 @@ The assumptions about Python, about the development tools of this repository, an
 
 ## The development tools
 
+### A31. Upstream releases and lock files are what they claim to be.
+
+- **Rests on it:** R26, R34, R324, T28, T35, T63, T66, T329, T332, T333, T334, T335, T336, T338, T339, DR-041, DR-042, DR-068, DR-111, DR-126, DR-142, DR-328, DR-330, DR-331
+- **If it is wrong:** Code could come in through a pin, a lock or an install that passes every check, and run with the owner's credentials in sessions and CI (T28, T35, T63, T66). Only the owner's review of the diff would stop it. Writing the lock could run a package's build code with the writer's account (T338), and a tool's fix for a vulnerability could wait 14 days to enter the lock, or a package's new release, or a file added to one, enter it with no wait (T339).
+- **Fact:** A release tag in an upstream repository marks a release that its maintainers published honestly, so a pin that such a tag names can be trusted.
+  - **Relied on:** R34, T28, T35, T63, DR-041, DR-068, DR-142
+  - **Checked:** not yet: none will, since no test can tell an honest release from another; `add-pr-cost-calculator` task 1.15 checks that each pin names a tagged commit
+- **Fact:** The upstream Superpowers repository stays reachable, and its release tag is not moved or removed.
+  - **Relied on:** T35, DR-041
+  - **Checked:** not yet: none will, since no test may reach GitHub, though CI's comparison of the vendored tree with upstream fails where it does not hold
+- **Fact:** Dependencies drop support for older systems only in major versions.
+  - **Relied on:** R26, DR-111
+  - **Checked:** not yet: none will, since it is about what other projects release, though CI's job on Python 3.11 fails where an update drops that version
+- **Fact:** `npm ci` installs exactly the versions that `package-lock.json` holds.
+  - **Relied on:** T35, T66, DR-042, DR-126
+  - **Checked:** not yet: none will, since no task plans a test of it
+- **Fact:** pip with `--require-hashes` and `--only-binary :all:` installs only what the lock lists, at the listed hashes, and builds nothing, while a dependency that no lock holds resolves to its newest release at every install; with `--require-hashes` alone, pip installs the build dependencies of a package that it builds from its source distribution by name, with no hash.
+  - **Relied on:** T28, T66, T329, T332, T333, DR-042, DR-126, DR-328, DR-330
+  - **Checked:** tested: `tests/test_lock.py::test_a_package_that_the_lock_does_not_list_is_refused`, `tests/test_lock.py::test_a_package_whose_file_does_not_match_the_lock_is_refused`, `tests/test_lock.py::test_a_package_offered_only_as_its_source_is_not_built`, `tests/test_lock.py::test_a_package_that_no_lock_holds_installs_its_newest_release`, `tests/test_lock.py::test_with_hashes_alone_pip_installs_a_build_dependency_with_no_hash`
+- **Fact:** `uv pip compile` writes in the lock's header the flags that it was given, but not `--find-links` or `--quiet`, and none of the settings that it reads from a `[tool.uv]` table of `pyproject.toml`, a `uv.toml` or its variables; `no-emit-package` adds a note to the lock that names each package that it left out, while `no-deps` leaves out every package that the tools bring and writes no note.
+  - **Relied on:** T336
+  - **Checked:** tested: `tests/test_lock.py::test_the_locked_uv_leaves_a_package_out_under_a_setting_that_its_header_does_not_show`, `tests/test_lock.py::test_the_locked_uv_leaves_what_the_tools_bring_out_with_no_note_under_no_deps`
+- **Fact:** `uv pip compile` leaves `--index-url`, `--extra-index-url` and `--default-index` out of the lock's header unless it is given `--emit-index-url`, and `--upgrade` and `--upgrade-package` always, so that a lock written from another index, or with a package upgraded, shows only in the lock's diff.
+  - **Relied on:** T332, T339
+  - **Checked:** not yet: none will, since no task plans a test of it; on 2026-11-29 the locked uv 0.13.8 left each out of the header of a lock that it wrote from PyPI, and with `--emit-index-url` wrote `--default-index` and `--emit-index-url` in it
+- **Fact:** With no setting, `uv pip compile` installs the build backend of a package that an index offers only as its source and runs it to read the package's dependencies, before any install of the lock could refuse the source, while under `no-build = true` in `[tool.uv.pip]` it refuses to build the package and writes no lock.
+  - **Relied on:** R324, T338, DR-328
+  - **Checked:** tested: `tests/test_lock.py::test_the_locked_uv_runs_a_package_s_build_code_to_resolve_it_where_no_setting_stops_it`, `tests/test_lock.py::test_the_locked_uv_builds_no_package_to_resolve_it_under_the_repository_s_settings`
+- **Fact:** With no setting, `uv pip install` installs a package by its name alone, while under `require-hashes = true` in `[tool.uv.pip]` it installs a package only where a requirement gives its hash.
+  - **Relied on:** R324, T334, DR-330
+  - **Checked:** tested: `tests/test_lock.py::test_uv_pip_installs_a_package_that_gives_no_hash_where_no_setting_stops_it`, `tests/test_lock.py::test_uv_pip_installs_nothing_that_gives_no_hash_under_the_repository_s_settings`
+- **Fact:** `uv pip compile --exclude-newer` leaves out each file uploaded within its bound, by the upload time that the index gives for it, and `--exclude-newer-package` gives one package a bound of its own, so that an exemption up to a time lets in that package's files uploaded before it and leaves out one uploaded later, which an exemption by `false` lets in; writing a lock afresh, it takes each package's newest release that is old enough, so that an exemption reaches its own package and none that it brings.
+  - **Relied on:** R26, R324, T332, T339, DR-328
+  - **Checked:** tested: `tests/test_lock.py::test_the_locked_uv_holds_back_each_new_file_but_those_uploaded_before_an_exemption_s_time`
+- **Fact:** With a lock already written, `uv pip compile` keeps each package at the version that the lock gives, and the hashes that the lock gives for it, an exempted one too, unless `--upgrade` or `--upgrade-package` names it, and Renovate's update of a package in the lock gives `--upgrade-package` for it.
+  - **Relied on:** T339
+  - **Checked:** not yet: none will, since no task plans a test of it; uv 0.13.8's help gives `--upgrade-package` as ignoring the version in an existing output file, on 2026-11-29 the locked uv kept a planted package at the lock's version under its exemption and took its newer release with `--upgrade-package`, and Renovate's source on its main branch, read that day, adds `--upgrade-package` for each package in the lock that it updates; on 2026-11-30 the locked uv kept the hash of a planted file that a lock held though the bound left the file out, and left it out with `--upgrade-package`
+- **Fact:** PyPI's index gives the time at which each file of a release was uploaded, by which `uv pip compile --exclude-newer` dates each file.
+  - **Relied on:** T332, T339, DR-328
+  - **Checked:** not yet: none will, since no test may reach PyPI; on 2026-11-29 its index gave an upload time for each of the 657 files of PyYAML, those of 6.0.4 on 2026-11-20, and the locked uv 0.13.8 resolved `pyyaml` to 6.0.3 with `--exclude-newer=P14D` and to 6.0.4 without it; on 2026-11-30 it gave the 75 files of 6.0.4 times between 23:34:39 and 23:37:05 UTC on 2026-11-20, and the locked uv, with `--upgrade-package=pyyaml`, wrote 36 of their hashes with the package's bound at 23:36:00 UTC that day, and all 75 at 23:38:00 UTC
+- **Fact:** A file of ShellCheck's release on GitHub is the one that its maintainers built, and keeps the hash that it had when it was published; ShellCheck's release gives no checksum or signature of its own.
+  - **Relied on:** T335, DR-331
+  - **Checked:** not yet: none will, since no test may reach GitHub; on 2026-11-29 the SHA-256 of each 0.11.0 file for Linux and macOS on x86-64 and aarch64 and for Windows matched the one that `shellcheck-py` 0.11.0.1's `setup.cfg` gives
+- **Fact:** Windows 11 on ARM runs ShellCheck's Windows x86-64 binary by its own emulation.
+  - **Relied on:** DR-331
+  - **Checked:** not yet: none will, since no test here runs on Windows on ARM; `shellcheck-py` 0.11.0.1's `setup.cfg` gives Windows on ARM the same binary
+
 ### A22. The test tools can do what the testing decision records ask of them.
 
 - **Rests on it:** T4, T10, T43, T52, T331, DR-024, DR-084, DR-088, DR-092, DR-098, DR-136, DR-326, DR-327
@@ -159,53 +206,6 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** Renovate's `pip-compile` manager writes `requirements-dev.txt` again with the command that its header names, `uv pip compile` with its options included, in the folder that holds the lock, so that the lock keeps every supported Python, every system, the hashes, the bound and its exemptions, and uv reads `pyproject.toml` there.
   - **Relied on:** T329, T332, T338, T339, DR-328
   - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach; Renovate's source on its main branch, read on 2026-11-29, passes `--universal`, `--generate-hashes`, `--python-version`, `--exclude-newer` and `--exclude-newer-package` on in a `uv` header, runs the command in the folder of the lock where the header's `--output-file` names the lock alone, as here, and refuses an option that it does not list, `--no-build` and `--only-binary` among them, while which release the hosted app runs is not known here; its first update of the lock shows it, and the owner reads that diff before merging
-
-### A31. Upstream releases and lock files are what they claim to be.
-
-- **Rests on it:** R26, R34, R324, T28, T35, T63, T66, T329, T332, T333, T334, T335, T336, T338, T339, DR-041, DR-042, DR-068, DR-111, DR-126, DR-142, DR-328, DR-330, DR-331
-- **If it is wrong:** Code could come in through a pin, a lock or an install that passes every check, and run with the owner's credentials in sessions and CI (T28, T35, T63, T66). Only the owner's review of the diff would stop it. Writing the lock could run a package's build code with the writer's account (T338), and a tool's fix for a vulnerability could wait 14 days to enter the lock, or a package's new release, or a file added to one, enter it with no wait (T339).
-- **Fact:** A release tag in an upstream repository marks a release that its maintainers published honestly, so a pin that such a tag names can be trusted.
-  - **Relied on:** R34, T28, T35, T63, DR-041, DR-068, DR-142
-  - **Checked:** not yet: none will, since no test can tell an honest release from another; `add-pr-cost-calculator` task 1.15 checks that each pin names a tagged commit
-- **Fact:** The upstream Superpowers repository stays reachable, and its release tag is not moved or removed.
-  - **Relied on:** T35, DR-041
-  - **Checked:** not yet: none will, since no test may reach GitHub, though CI's comparison of the vendored tree with upstream fails where it does not hold
-- **Fact:** Dependencies drop support for older systems only in major versions.
-  - **Relied on:** R26, DR-111
-  - **Checked:** not yet: none will, since it is about what other projects release, though CI's job on Python 3.11 fails where an update drops that version
-- **Fact:** `npm ci` installs exactly the versions that `package-lock.json` holds.
-  - **Relied on:** T35, T66, DR-042, DR-126
-  - **Checked:** not yet: none will, since no task plans a test of it
-- **Fact:** pip with `--require-hashes` and `--only-binary :all:` installs only what the lock lists, at the listed hashes, and builds nothing, while a dependency that no lock holds resolves to its newest release at every install; with `--require-hashes` alone, pip installs the build dependencies of a package that it builds from its source distribution by name, with no hash.
-  - **Relied on:** T28, T66, T329, T332, T333, DR-042, DR-126, DR-328, DR-330
-  - **Checked:** tested: `tests/test_lock.py::test_a_package_that_the_lock_does_not_list_is_refused`, `tests/test_lock.py::test_a_package_whose_file_does_not_match_the_lock_is_refused`, `tests/test_lock.py::test_a_package_offered_only_as_its_source_is_not_built`, `tests/test_lock.py::test_a_package_that_no_lock_holds_installs_its_newest_release`, `tests/test_lock.py::test_with_hashes_alone_pip_installs_a_build_dependency_with_no_hash`
-- **Fact:** `uv pip compile` writes in the lock's header the flags that it was given, but not `--find-links` or `--quiet`, and none of the settings that it reads from a `[tool.uv]` table of `pyproject.toml`, a `uv.toml` or its variables; `no-emit-package` adds a note to the lock that names each package that it left out, while `no-deps` leaves out every package that the tools bring and writes no note.
-  - **Relied on:** T336
-  - **Checked:** tested: `tests/test_lock.py::test_the_locked_uv_leaves_a_package_out_under_a_setting_that_its_header_does_not_show`, `tests/test_lock.py::test_the_locked_uv_leaves_what_the_tools_bring_out_with_no_note_under_no_deps`
-- **Fact:** `uv pip compile` leaves `--index-url`, `--extra-index-url` and `--default-index` out of the lock's header unless it is given `--emit-index-url`, and `--upgrade` and `--upgrade-package` always, so that a lock written from another index, or with a package upgraded, shows only in the lock's diff.
-  - **Relied on:** T332, T339
-  - **Checked:** not yet: none will, since no task plans a test of it; on 2026-11-29 the locked uv 0.13.8 left each out of the header of a lock that it wrote from PyPI, and with `--emit-index-url` wrote `--default-index` and `--emit-index-url` in it
-- **Fact:** With no setting, `uv pip compile` installs the build backend of a package that an index offers only as its source and runs it to read the package's dependencies, before any install of the lock could refuse the source, while under `no-build = true` in `[tool.uv.pip]` it refuses to build the package and writes no lock.
-  - **Relied on:** R324, T338, DR-328
-  - **Checked:** tested: `tests/test_lock.py::test_the_locked_uv_runs_a_package_s_build_code_to_resolve_it_where_no_setting_stops_it`, `tests/test_lock.py::test_the_locked_uv_builds_no_package_to_resolve_it_under_the_repository_s_settings`
-- **Fact:** With no setting, `uv pip install` installs a package by its name alone, while under `require-hashes = true` in `[tool.uv.pip]` it installs a package only where a requirement gives its hash.
-  - **Relied on:** R324, T334, DR-330
-  - **Checked:** tested: `tests/test_lock.py::test_uv_pip_installs_a_package_that_gives_no_hash_where_no_setting_stops_it`, `tests/test_lock.py::test_uv_pip_installs_nothing_that_gives_no_hash_under_the_repository_s_settings`
-- **Fact:** `uv pip compile --exclude-newer` leaves out each file uploaded within its bound, by the upload time that the index gives for it, and `--exclude-newer-package` gives one package a bound of its own, so that an exemption up to a time lets in that package's files uploaded before it and leaves out one uploaded later, which an exemption by `false` lets in; writing a lock afresh, it takes each package's newest release that is old enough, so that an exemption reaches its own package and none that it brings.
-  - **Relied on:** R26, R324, T332, T339, DR-328
-  - **Checked:** tested: `tests/test_lock.py::test_the_locked_uv_holds_back_each_new_file_but_those_uploaded_before_an_exemption_s_time`
-- **Fact:** With a lock already written, `uv pip compile` keeps each package at the version that the lock gives, and the hashes that the lock gives for it, an exempted one too, unless `--upgrade` or `--upgrade-package` names it, and Renovate's update of a package in the lock gives `--upgrade-package` for it.
-  - **Relied on:** T339
-  - **Checked:** not yet: none will, since no task plans a test of it; uv 0.13.8's help gives `--upgrade-package` as ignoring the version in an existing output file, on 2026-11-29 the locked uv kept a planted package at the lock's version under its exemption and took its newer release with `--upgrade-package`, and Renovate's source on its main branch, read that day, adds `--upgrade-package` for each package in the lock that it updates; on 2026-11-30 the locked uv kept the hash of a planted file that a lock held though the bound left the file out, and left it out with `--upgrade-package`
-- **Fact:** PyPI's index gives the time at which each file of a release was uploaded, by which `uv pip compile --exclude-newer` dates each file.
-  - **Relied on:** T332, T339, DR-328
-  - **Checked:** not yet: none will, since no test may reach PyPI; on 2026-11-29 its index gave an upload time for each of the 657 files of PyYAML, those of 6.0.4 on 2026-11-20, and the locked uv 0.13.8 resolved `pyyaml` to 6.0.3 with `--exclude-newer=P14D` and to 6.0.4 without it; on 2026-11-30 it gave the 75 files of 6.0.4 times between 23:34:39 and 23:37:05 UTC on 2026-11-20, and the locked uv, with `--upgrade-package=pyyaml`, wrote 36 of their hashes with the package's bound at 23:36:00 UTC that day, and all 75 at 23:38:00 UTC
-- **Fact:** A file of ShellCheck's release on GitHub is the one that its maintainers built, and keeps the hash that it had when it was published; ShellCheck's release gives no checksum or signature of its own.
-  - **Relied on:** T335, DR-331
-  - **Checked:** not yet: none will, since no test may reach GitHub; on 2026-11-29 the SHA-256 of each 0.11.0 file for Linux and macOS on x86-64 and aarch64 and for Windows matched the one that `shellcheck-py` 0.11.0.1's `setup.cfg` gives
-- **Fact:** Windows 11 on ARM runs ShellCheck's Windows x86-64 binary by its own emulation.
-  - **Relied on:** DR-331
-  - **Checked:** not yet: none will, since no test here runs on Windows on ARM; `shellcheck-py` 0.11.0.1's `setup.cfg` gives Windows on ARM the same binary
 
 ### A32. OpenSpec behaves as the checks expect.
 
