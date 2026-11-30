@@ -46,7 +46,7 @@ None. This repository has no specs yet.
 
 ## How the outcome is validated
 
-Every capability is validated first by its scenarios. Task 1.3 traces each scenario to a test. Task 1.4 writes an acceptance test for each scenario whose code is still to be written, before that code, each seen to fail for its expected reason, and names in its test each scenario that a check already in place holds. The checks of design decision 8 then hold all the tool's code: full branch coverage and mutation testing (task 1.5), the network guard (task 1.6), property-based tests for its invariants, and end-to-end tests of the whole flow (task 4.5). Beyond those, each capability has its own:
+Every capability is validated first by its scenarios. Task 1.3 traces each scenario to a test. Task 1.4 writes an acceptance test for each scenario whose code is still to be written, before that code, each seen to fail for its expected reason, and names in its test each scenario that a check already in place holds. The checks of design decision 8 then hold all the tool's code: full branch coverage (task 1.5) and mutation testing (task 1.65), the network guard (task 1.6), property-based tests for its invariants, and end-to-end tests of the whole flow (task 4.5). Beyond those, each capability has its own:
 
 | Capability | Validated beyond its scenarios by |
 |---|---|

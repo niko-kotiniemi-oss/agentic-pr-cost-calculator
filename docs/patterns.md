@@ -185,7 +185,7 @@ The entries are read again at each assessment and before each release, and were 
 - **Anti-patterns:** Mutable references, recognised by an action named by a tag or a branch, or a pin whose comment names a tag that no longer points at it; pin the commit and check its comment. Installs without hash checking, recognised by a lock that holds no hashes; lock them (T66).
 - **Held by:** `tests/test_repository.py`, `tests/test_vendor_sync.py`, `renovate.json`, DR-041, DR-068, DR-126, `add-pr-cost-calculator` task 1.8 and `add-pr-cost-calculator` task 1.15.
 - **Rests on:** R34, DR-028, DR-041, DR-068, DR-126, T28, T66
-- **Where we stand:** Designed. Task 1.15 checks that each pin's comment names a tag that resolves to its commit (R34), and the Python side installs without hashes until task 1.8.
+- **Where we stand:** Designed. Task 1.15 checks that each pin's comment names a tag that resolves to its commit (R34), and the Python development tools install from a lock that gives the hashes of every package that they bring (R324).
 
 ### Releases come from a tag, with a bill of materials, built reproducibly
 
@@ -229,9 +229,9 @@ The entries are read again at each assessment and before each release, and were 
 - **Implications:** Each coverage exclusion, and each mutant marked as making no difference, carries its reason.
 - **Pattern:** Mutation testing. Source: Richard DeMillo, Richard Lipton and Frederick Sayward, Hints on Test Data Selection (1978).
 - **Anti-patterns:** Coverage as a target, recognised by tests written to reach a number; pair coverage with mutation testing. A vacuous pass, recognised by a check that passes when it read nothing; fail when nothing was examined.
-- **Held by:** DR-086, DR-087, DR-089 and `add-pr-cost-calculator` task 1.5.
-- **Rests on:** DR-086, DR-087, DR-089
-- **Where we stand:** Designed. The checks of the documentation already plant their defects, and the gates on the tool's code come with task 1.5.
+- **Held by:** DR-326, DR-327, DR-089, `add-pr-cost-calculator` task 1.5 and `add-pr-cost-calculator` task 1.65.
+- **Rests on:** DR-089, DR-326, DR-327
+- **Where we stand:** Designed. The checks of the documentation already plant their defects, task 1.5's gate keeps full branch coverage of the scripts and the skeleton, and the mutation gate comes with task 1.65.
 
 ### Invariants get property-based tests
 
@@ -253,7 +253,7 @@ The entries are read again at each assessment and before each release, and were 
 - **Anti-patterns:** A flaky test, recognised by a result that changes with the machine, the network or the clock; give the test everything that it reads. The ice-cream cone, recognised by more slow end-to-end tests than fast ones below them; keep the shape of Mike Cohn's test pyramid, from Succeeding with Agile (2009).
 - **Held by:** DR-090, `tests/test_git_lazy_fetch.py` and `add-pr-cost-calculator` task 1.6.
 - **Rests on:** DR-090, DR-092
-- **Where we stand:** Designed. The checks that exist already run without the network, and the network guard comes with task 1.6.
+- **Where we stand:** Followed. The guard in `tests/conftest.py` fails a test that reaches for the network, and CI runs the tests, and every process that they start, in a network namespace of their own (R325, DR-329).
 
 ### Figures are worked out by hand, from fixtures that match the real systems
 

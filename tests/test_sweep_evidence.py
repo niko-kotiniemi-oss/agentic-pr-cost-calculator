@@ -11,12 +11,15 @@ repository of its own and sees it reported, or a complete mapping pass.
 from __future__ import annotations
 
 import subprocess
+import sys
 from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
 import test_roadmap
 from sweep_evidence import MAPPING, cited, holds, main, normal, short, units
+
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "sweep_evidence.py"
 
 GIT_ENVIRONMENT = {
     **test_roadmap.GIT_ENVIRONMENT,
@@ -474,6 +477,34 @@ def test_a_mapping_out_of_its_form_is_reported(
     assert "the mapping is not in its form" in out
 
 
+@pytest.mark.parametrize(
+    ("broken", "line"),
+    [
+        (COMPLETE.replace("Old:\n\n~~~~text\nThe ledger keeps counts.\n~~~~\n\n", "", 1), 9),
+        (COMPLETE.replace("Clause, R12:", "Note:", 1), 15),
+        (COMPLETE + "### Entry\n\nOld:\n\n~~~~text\nA sentence.\n~~~~\n", 73),
+    ],
+    ids=[
+        "a first label other than Old",
+        "a label that an entry does not take",
+        "an entry with no clause",
+    ],
+)
+def test_an_entry_out_of_its_form_is_named_by_its_line(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    broken: str,
+    line: int,
+) -> None:
+    """By the line of a label that the entry cannot take there, or of the entry's heading
+    where the entry gives no clause."""
+    history(tmp_path, {"docs/page.md": SWEPT, MAPPING: broken})
+    code, out = run(tmp_path, monkeypatch, capsys)
+    assert code == 2
+    assert f"Cannot compare: the mapping is not in its form at line {line}.\n" in out
+
+
 def test_units_are_sentences_list_items_rows_headings_and_whole_fences() -> None:
     assert units(PAGE) == [
         "# Page",
@@ -509,6 +540,10 @@ def test_a_paragraph_runs_over_lines_and_splits_only_before_a_new_sentence() -> 
 def test_a_fence_in_a_list_item_and_a_tilde_fence_are_whole() -> None:
     text = "1. Step:\n\n   ```sh\n   run it\n   ```\n\n~~~\nx\n~~~\n"
     assert units(text) == ["1. Step:", "```sh\nrun it\n```", "~~~\nx\n~~~"]
+
+
+def test_a_fence_that_never_closes_runs_to_the_end_of_the_page() -> None:
+    assert units("Text.\n\n```sh\nrun it\n") == ["Text.", "```sh\nrun it\n"]
 
 
 def test_entries_for_a_file_that_did_not_change_are_reported(
@@ -594,6 +629,30 @@ def test_a_clause_that_the_old_unit_holds_twice_covers_its_second_place_too(
     history(tmp_path, {"docs/page.md": after, MAPPING: text}, {"docs/page.md": before})
     code, out = run(tmp_path, monkeypatch, capsys)
     assert code == 0, out
+
+
+@pytest.mark.parametrize(
+    ("place", "code", "problem"),
+    [("DR-001", 0, "No problems."), ("DR-999", 1, "DR-999 is not a record at HEAD")],
+)
+def test_a_clause_that_the_old_unit_holds_once_may_be_placed_twice(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    place: str,
+    code: int,
+    problem: str,
+) -> None:
+    """The old unit holds the clause though the first placing covers its one occurrence,
+    and the second placing is checked at its own place."""
+    once = "Clause, R12:\n\n~~~~text\nThe ledger keeps counts.\n~~~~\n\n"
+    twice = COMPLETE.replace(once, once + once.replace("R12", place), 1)
+    assert twice != COMPLETE
+    history(tmp_path, {"docs/page.md": SWEPT, MAPPING: twice})
+    found, out = run(tmp_path, monkeypatch, capsys)
+    assert found == code, out
+    assert problem in out
+    assert "the old unit does not hold the clause" not in out
 
 
 def test_a_base_file_that_git_cannot_read_makes_the_script_unable_to_compare(
@@ -1150,3 +1209,21 @@ def test_one_word_or_none_is_listed_apart_but_an_id_or_punctuation_in_the_new_un
 
 def test_an_id_inside_a_longer_word_cites_no_requirement_alone_or_in_a_range() -> None:
     assert cited("PR40, PR1 to R3, and R7 to R9") == {3, 7, 8, 9}
+
+
+@pytest.mark.parametrize(
+    ("text", "status", "said"),
+    [
+        (COMPLETE, 0, "\nNo problems.\n"),
+        (COMPLETE + "\n## docs/page.md\n", 2, "Cannot compare: the mapping is not in its form"),
+    ],
+)
+def test_the_script_run_as_a_process_of_its_own_exits_with_its_status(
+    tmp_path: Path, text: str, status: int, said: str
+) -> None:
+    history(tmp_path, {"docs/page.md": SWEPT, MAPPING: text})
+    done = subprocess.run(
+        [sys.executable, str(SCRIPT)], cwd=tmp_path, capture_output=True, text=True, check=False
+    )
+    assert done.returncode == status, done.stdout + done.stderr
+    assert said in done.stdout

@@ -309,6 +309,19 @@ def test_a_released_changelog_entry_is_not_read(tmp_path: Path) -> None:
     assert problems_in(root) == [f"docs/page.md:1: {CAPTURE_HOOK}"]
 
 
+def test_a_version_s_heading_inside_a_fence_of_the_changelog_ends_no_entry(
+    tmp_path: Path,
+) -> None:
+    """The lines after the fence stay in the unreleased entry, and are read."""
+    fence = "```text\n## [0.1.0] - 2026-01-01\n```\n"
+    text = PASSING[CHANGELOG].replace(
+        "- The tool.\n", f"- The tool.\n\n{fence}\n- The calculator, after the fence.\n"
+    )
+    assert problems_in(repository(tmp_path, {CHANGELOG: text})) == [
+        f'{CHANGELOG}:11: "The calculator" is a word to avoid; use "the tool"'
+    ]
+
+
 def test_a_word_to_avoid_in_code_is_left_as_written(tmp_path: Path) -> None:
     page = (
         "Set `the calculator` here, or ``a `capture hook` in double backticks``.\n"

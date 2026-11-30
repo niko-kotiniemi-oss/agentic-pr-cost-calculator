@@ -7,13 +7,15 @@ Transcripts here are written by the test, with values planted in every field. R2
 from __future__ import annotations
 
 import json
-import random
 import string
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 from test_repository import ROOT
 from test_skeleton_checks import shape_problems
 
@@ -135,24 +137,38 @@ def test_a_transcript_given_where_the_output_goes_is_never_written(tmp_path: Pat
     assert second.read_bytes() == before
 
 
-def random_value(rng: random.Random, depth: int) -> Any:
-    kind = rng.choice(
-        ["str", "int", "float", "bool", "none", "list", "dict"] if depth < 3 else ["str"]
+# The values that a transcript's fields are drawn from: a string of 12 letters and digits
+# after `v-`, a whole number from a million to a billion, a fraction from 7 to 8, a truth
+# value, nothing, and, up to three levels deep, lists of up to three values and objects of
+# up to four, whose keys are those of a transcript and `kk` with a digit.
+WORD = st.text(alphabet=string.ascii_letters + string.digits, min_size=12, max_size=12)
+KEYS = st.sampled_from(["message", "usage", "content"]) | st.integers(0, 9).map(
+    lambda digit: f"kk{digit}"
+)
+
+
+def values(depth: int) -> st.SearchStrategy[Any]:
+    word = WORD.map(lambda text: f"v-{text}")
+    if depth >= 3:
+        return word
+    inner = values(depth + 1)
+    return st.one_of(
+        word,
+        st.integers(10**6, 10**9),
+        st.floats(7, 8, exclude_max=True),
+        st.booleans(),
+        st.none(),
+        st.lists(inner, max_size=3),
+        st.dictionaries(KEYS, inner, max_size=4),
     )
-    if kind == "str":
-        return "v-" + "".join(rng.choices(string.ascii_letters + string.digits, k=12))
-    if kind == "int":
-        return rng.randint(10**6, 10**9)
-    if kind == "float":
-        return rng.random() + 7
-    if kind == "bool":
-        return rng.random() < 0.5
-    if kind == "none":
-        return None
-    if kind == "list":
-        return [random_value(rng, depth + 1) for _ in range(rng.randint(0, 3))]
-    names = ["message", "usage", "content", "kk" + str(rng.randint(0, 9))]
-    return {rng.choice(names): random_value(rng, depth + 1) for _ in range(rng.randint(0, 4))}
+
+
+# A transcript of one to six lines, each an object with `message` and `kk`, or any value.
+TRANSCRIPTS = st.lists(
+    st.fixed_dictionaries({"message": values(0), "kk": values(1)}) | values(0),
+    min_size=1,
+    max_size=6,
+)
 
 
 def all_values(value: Any) -> list[str]:
@@ -165,24 +181,19 @@ def all_values(value: Any) -> list[str]:
     )
 
 
-def test_no_value_of_any_random_transcript_reaches_the_shape(tmp_path: Path) -> None:
-    # A seeded search over random transcripts stands in for a property-based test until the
-    # build brings Hypothesis (design decision 8).
-    rng = random.Random(20261116)
-    for round_number in range(40):
-        lines = [
-            {"message": random_value(rng, 0), "kk": random_value(rng, 1)}
-            if rng.random() < 0.7
-            else random_value(rng, 0)
-            for _ in range(rng.randint(1, 6))
-        ]
-        transcript = write_transcript(tmp_path / f"r{round_number}.jsonl", lines)
-        out = tmp_path / f"r{round_number}.json"
-        done = record(transcript, out)
-        if done.returncode == 1:
-            assert not out.exists()
-            continue
-        text = out.read_text()
-        for value in all_values(lines):
-            assert value not in text, value
-        assert shape_problems(out, "random") == []
+@settings(max_examples=40, deadline=None)
+@given(lines=TRANSCRIPTS)
+def test_no_value_of_any_transcript_reaches_the_shape(
+    tmp_path_factory: pytest.TempPathFactory, lines: list[Any]
+) -> None:
+    folder = tmp_path_factory.mktemp("drawn")
+    transcript = write_transcript(folder / "transcript.jsonl", lines)
+    out = folder / "shape.json"
+    done = record(transcript, out)
+    if done.returncode == 1:
+        assert not out.exists()
+        return
+    text = out.read_text()
+    for value in all_values(lines):
+        assert value not in text, value
+    assert shape_problems(out, "drawn") == []

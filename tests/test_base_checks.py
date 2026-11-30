@@ -18,6 +18,7 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
+from coverage_copies import measured
 from test_vendor_sync import git, isolated
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -98,10 +99,12 @@ def run(case: Pull, **given: str) -> subprocess.CompletedProcess[str]:
         "GITHUB_REPOSITORY": REPOSITORY,
         **given,
     }
+    copy = case.base / "scripts" / "base_checks.py"
+    # The base's copy counts toward the script, once its text is the script's own (R328).
     return subprocess.run(
-        ["python3", "-I", str(case.base / "scripts" / "base_checks.py")],
+        ["python3", "-I", str(copy)],
         cwd=case.base,
-        env=environment,
+        env=measured(environment, {copy: SCRIPT}),
         capture_output=True,
         text=True,
     )
@@ -153,18 +156,18 @@ def test_a_pull_request_that_changes_the_root_marketplace_file_says_what_the_bas
 
 
 def loaded(case: Pull, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    """The base's copy of the script, loaded in this process with the environment that
-    `run` gives it, so that a test can stand in for its waits."""
+    """The script, loaded in this process with the environment that `run` gives it and its
+    root at the base's checkout, as the base's copy finds its own, so that a test can stand
+    in for its waits: from this repository's file, which coverage measures here (R328)."""
     for name in list(os.environ):
         monkeypatch.delenv(name)
     for name, value in isolated().items():
         monkeypatch.setenv(name, value)
-    spec = importlib.util.spec_from_file_location(
-        "base_checks", case.base / "scripts" / "base_checks.py"
-    )
+    spec = importlib.util.spec_from_file_location("base_checks", SCRIPT)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "ROOT", case.base.resolve())
     return module
 
 
@@ -237,6 +240,26 @@ def test_a_merge_commit_that_github_updates_during_a_wait_passes(
     status = module.main(environ(case), delays=(1.0,), sleep=github_catches_up)
     assert status == 0, capsys.readouterr().err
     assert "nothing in scope changed" in capsys.readouterr().out
+
+
+def test_a_merge_commit_whose_changes_git_cannot_list_fails_naming_git_s_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    case = pull(tmp_path, {"vendor/superpowers/LICENSE": "edited\n"})
+    module = loaded(case, monkeypatch)
+    real = module.git
+
+    def cannot_list(*args: str) -> subprocess.CompletedProcess[str]:
+        if args[0] == "diff-tree":
+            return subprocess.CompletedProcess(["git", *args], 128, "", "fatal: planted\n")
+        done: subprocess.CompletedProcess[str] = real(*args)
+        return done
+
+    monkeypatch.setattr(module, "git", cannot_list)
+    assert module.main(environ(case), delays=()) == 1
+    done = capsys.readouterr()
+    assert f"base checks: cannot list what {case.merge} changes: fatal: planted\n" in done.err
+    assert "ran the base's vendor check" not in done.out
 
 
 def test_the_job_turns_workflow_commands_off_while_it_runs(tmp_path: Path) -> None:

@@ -10,11 +10,12 @@ Thank you for helping. This page says how a change gets made here. The rules for
 ## Setting up
 
 ```sh
-python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+python3 -m venv .venv && .venv/bin/pip install --require-hashes --only-binary :all: -r requirements-dev.txt
+python3 -I scripts/install_shellcheck.py
 npm ci --ignore-scripts
 ```
 
-The tool supports Python 3.11 and later, so use Python 3.11 locally if you can: CI tests on 3.11 and on the newest release (R25). Node is needed only for the OpenSpec CLI, which is a development tool.
+The tool supports Python 3.11 and later, so use Python 3.11 locally if you can: CI tests on 3.11 and on the newest release (R25). On Windows on ARM, `pyyaml`, one of the development tools, has no wheel for Python 3.11, so set up there with a later release (DR-328). Node is needed only for the OpenSpec CLI, which is a development tool.
 
 Every checkout writes line feeds, whatever `core.autocrlf` says, and the checks read a file that your editor saves with Windows line endings as git will commit it (R276). A clone made with `core.autocrlf` set to `true` before the repository's attributes gave line feeds keeps a carriage return before each line feed in each file that no later checkout writes, and bash cannot run a script that holds one. Where the tests name such a script, stage it, delete it, check it out again and unstage it, as `git add --renormalize <path> && rm <path> && git checkout -- <path> && git reset -q -- <path>` does, which keeps an edit that you have not staged, or clone the repository again. Where `scripts/sync-superpowers.sh --check` names a vendored file that holds such a carriage return, run `scripts/sync-superpowers.sh`, or delete `vendor/superpowers/` and check it out again.
 
@@ -29,10 +30,11 @@ In a fork, the base commit's checks, `.github/workflows/base-checks.yml`, run on
 3. **Tests first.** Write the failing test, see it fail for the expected reason, then make it pass. Every change has positive and negative tests.
 4. **Documentation with the code.** Update [`docs/requirements.md`](docs/requirements.md), the feature's page in [`docs/features/`](docs/features/README.md) and [`docs/how-it-works.md`](docs/how-it-works.md) in the same pull request, and the backlog item and [`docs/roadmap.md`](docs/roadmap.md) when the change finishes, adds or moves one of its items, and add a line to `CHANGELOG.md` under `## [Unreleased]` for anything an adopter would notice.
 5. **Threats at implementation.** Before asking for review, read the threat model again against what you built, and update the ratings and answers.
-6. **Run the checks.** All of these must pass:
+6. **Run the checks.** All of these must pass. The tests run under the coverage gate, which fails below 100% of the lines and branches of `scripts/` and `skeleton/`, with the virtual environment's Python first on the `PATH`, as CI runs them with its job's, so that a script that a test runs as `python3` counts too (R328):
 
    ```sh
-   .venv/bin/pytest
+   . .venv/bin/activate
+   coverage erase && coverage run -m pytest && coverage combine -q && coverage report
    .venv/bin/ruff check . && .venv/bin/ruff format --check . && .venv/bin/mypy
    scripts/verify-openspec.sh
    ```

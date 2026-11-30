@@ -7,3 +7,7 @@ __pycache__/
 CLAUDE.local.md
 /.worktrees
 /.claude/worktrees
+.hypothesis/
+/.tools/
+/.coverage
+/.coverage.*

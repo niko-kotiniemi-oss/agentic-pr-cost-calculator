@@ -50,11 +50,32 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: ${{ matrix.python-version }}
-      - run: python -m pip install -r requirements-dev.txt
+      - run: |
+          python -m pip install --require-hashes --only-binary :all: -r requirements-dev.txt
+      # ShellCheck from its own release, refused unless its SHA-256 is the one
+      # that the script names, into `.tools/`, where the tests' check of the
+      # shell scripts runs it: before the tests' namespace, which has no
+      # network (R327, R329, DR-331).
+      - run: python -I scripts/install_shellcheck.py
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy
-      - run: pytest
+      # AppArmor's setting on GitHub's Ubuntu runner refuses a namespace of a
+      # user's own, which the tests' step below makes. The runner's user runs
+      # `sudo` with no password, as this step does, so lifting the setting on
+      # this runner, which holds this job alone, gives its processes nothing
+      # that they lacked (DR-329).
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # The probe that the tests' step runs first in its namespace, run here
+      # outside it, where the runner's network can be reached, so that it must
+      # fail: `!` turns its failure into this step's success (R325).
+      - run: "! python scripts/no_network.py"
+      # The tests, and every process that they start, in a network namespace of
+      # their own with no network, as the same user, after the probe there,
+      # which must pass for them to run (R325, DR-329), under the coverage gate,
+      # which fails below 100% of the lines and branches of the folders that
+      # `pyproject.toml` names (R328, DR-326).
+      - run: unshare --user --map-current-user --net -- bash -c 'python scripts/no_network.py && coverage erase && coverage run -m pytest && coverage combine -q && coverage report'
         env:
           # What the default branch held before this change: the pull request's
           # base commit, or the commit that a push to the default branch replaced.
@@ -98,13 +119,17 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version-file: .node-version
-      - run: python -m pip install -r requirements-dev.txt
+      - run: |
+          python -m pip install --require-hashes --only-binary :all: -r requirements-dev.txt
+      - run: python -I scripts/install_shellcheck.py
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: python scripts/windows_line_endings.py
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy
-      - run: pytest
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: "! python scripts/no_network.py"
+      - run: unshare --user --map-current-user --net -- bash -c 'python scripts/no_network.py && pytest'
         env:
           BASE_COMMIT: ${{ github.event.pull_request.base.sha || github.event.before }}
       - run: scripts/verify-openspec.sh

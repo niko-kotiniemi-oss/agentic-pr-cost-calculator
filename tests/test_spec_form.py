@@ -2143,6 +2143,25 @@ def test_the_comparison_exits_2_when_the_cli_does_not_run(
         assert err.startswith("verify-openspec: ") and err.count("\n") == 1, err
 
 
+@pytest.mark.parametrize(("name", "status"), [("agreeing", 0), ("fenced", 1)])
+def test_the_script_run_as_a_process_of_its_own_exits_with_its_status(
+    tmp_path: Path, name: str, status: int
+) -> None:
+    """As `scripts/verify-openspec.sh` runs it, in the folder whose specs it compares."""
+    cli = stand_in(tmp_path / "cli", calls_of(name))
+    root = tree(tmp_path / "tree", TREES[name])
+    done = subprocess.run(
+        [sys.executable, "-B", str(ROOT / "scripts" / "spec_form.py"), cli],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == status, done.stdout + done.stderr
+    printed = done.stderr if status else done.stdout
+    assert printed.startswith("verify-openspec: "), printed
+
+
 def test_no_line_of_a_spec_or_of_openspec_s_output_starts_a_line_of_the_comparison_s(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

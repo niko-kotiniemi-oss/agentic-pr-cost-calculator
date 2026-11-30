@@ -25,6 +25,40 @@ files = ["tests", "scripts", "skeleton"]
 module = ["yaml"]
 ignore_missing_imports = false
 
+[tool.uv.pip]
+# uv builds no package while it writes the lock, so that writing it runs no package's code:
+# every install of the lock takes wheels alone, and uv reads this setting wherever it runs in
+# this folder, Renovate's run among them, though the lock's header does not show it. And
+# `uv pip install` run in this folder installs only what a requirement gives the hash of, as
+# pip does in a session. A test refuses any other setting of uv's here (R324, T334, T336,
+# T338).
+no-build = true
+require-hashes = true
+
+[tool.coverage.run]
+# Every line and branch of the measured folders, counting each Python process that a measured
+# one starts, as a test's script is (R328, DR-326). The tool's package joins them once it
+# exists.
+branch = true
+source = ["scripts", "skeleton"]
+patch = ["subprocess"]
+parallel = true
+
+[tool.coverage.paths]
+# A copy of a script whose text is the script's own, which a test runs in the environment
+# that `tests/coverage_copies.py` gives, counts toward the script.
+scripts = ["scripts/", "*/scripts/"]
+skeleton = ["skeleton/", "*/skeleton/"]
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true
+skip_covered = true
+# coverage.py's own patterns for a line and a branch left out, each of whose uses gives its
+# reason beside it; its other default patterns would leave lines out with none (R328).
+exclude_lines = ['#\s*(pragma|PRAGMA)[:\s]?\s*(no|NO)\s*(cover|COVER)']
+partial_branches = ['#\s*(pragma|PRAGMA)[:\s]?\s*(no|NO)\s*(branch|BRANCH)']
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"

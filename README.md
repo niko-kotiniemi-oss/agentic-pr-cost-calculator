@@ -84,12 +84,15 @@ How to contribute is in [`CONTRIBUTING.md`](CONTRIBUTING.md), and the rules for 
 Setup for a local clone:
 
 ```sh
-python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+python3 -m venv .venv && .venv/bin/pip install --require-hashes --only-binary :all: -r requirements-dev.txt
+python3 -I scripts/install_shellcheck.py
 npm ci --ignore-scripts
 .venv/bin/pytest
 .venv/bin/ruff check . && .venv/bin/ruff format --check . && .venv/bin/mypy
 scripts/verify-openspec.sh
 ```
+
+On Windows on ARM, set up with a later release than Python 3.11, as `CONTRIBUTING.md` says.
 
 After this repository is renamed or moved to another owner, update `origin` in each clone with `git remote set-url origin <new address>`: GitHub forwards the old address only until someone else takes the name.
 

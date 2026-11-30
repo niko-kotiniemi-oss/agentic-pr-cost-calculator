@@ -335,6 +335,12 @@ The capability names the spec that holds the requirement. Each capability is one
 | R321 | non-functional | `project-standards` | Only the base commit's checks run on `pull_request_target`, and no workflow on `workflow_run` |
 | R322 | non-functional | `project-standards` | The guard of an agent's text for GitHub also ships as a plugin |
 | R323 | non-functional | `project-standards` | The base commit's checks read a path as a case-insensitive system writes it |
+| R324 | non-functional | `project-standards` | Every Python development tool is installed from a lock that gives each package's hashes |
+| R325 | non-functional | `project-standards` | No test and no process that it starts reaches the network |
+| R326 | non-functional | `project-standards` | Property-based tests are derandomised in CI |
+| R327 | non-functional | `project-standards` | Every shell script passes shellcheck |
+| R328 | non-functional | `project-standards` | The scripts and the skeleton keep full branch coverage |
+| R329 | non-functional | `project-standards` | ShellCheck is installed from its own release, pinned by each system's hash |
 
 IDs are stable: a requirement keeps its ID while it exists, and a new one takes the next free number, so the rows follow the order in which requirements were added rather than the order of the specs. A requirement that a later change removes leaves the table, and its ID is listed below with the change that removed it, never to be used again.
 

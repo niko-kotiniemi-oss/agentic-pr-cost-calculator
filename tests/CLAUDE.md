@@ -6,8 +6,8 @@ below the root and this file, and its concern Testing gives the principles that 
 records DR-084 to DR-093 and DR-109 are their long form.
 - Test everything that can be tested.
 - Positive and negative tests reach every boundary.
-- Invariants get property-based tests. The tool's code keeps 100% branch coverage and survives
-  mutation testing.
+- Invariants get property-based tests. The tool's code, `scripts/` and `skeleton/` keep 100%
+  branch coverage and survive mutation testing (DR-326, DR-327).
 - Tests never use the network: recorded responses stand in for APIs.
 - A check of the documentation compares it with a source that a machine reads, such as a spec, a
   workflow, a record or a file, and is added only where its kind of defect has reached the default

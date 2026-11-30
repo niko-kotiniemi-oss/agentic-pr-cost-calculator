@@ -45,14 +45,14 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "The Python that the project develops on stays at the oldest release that the tool supports, which .python-version holds and the pyenv manager alone reads, so Renovate proposes no newer one; CI also tests the newest release (DR-134, DR-265).",
+      "description": "The Python that the project develops on stays at the oldest release that the tool supports, which .python-version holds and the pyenv manager alone reads, so Renovate proposes no newer one; CI also tests the newest release (DR-134, DR-332).",
       "matchManagers": [
         "pyenv"
       ],
       "enabled": false
     },
     {
-      "description": "An update of OpenSpec or Superpowers changes files that steer agent sessions, so its pull request says how they are refreshed and that no agent session starts on its branch before the owner has read its refreshed diff (DR-265).",
+      "description": "An update of OpenSpec or Superpowers changes files that steer agent sessions, so its pull request says how they are refreshed and that no agent session starts on its branch before the owner has read its refreshed diff (DR-332).",
       "matchPackageNames": [
         "@fission-ai/openspec",
         "obra/superpowers"
@@ -73,6 +73,29 @@
         "repo=(?<depName>[^\\s]+)\\s+sha=(?<currentDigest>[a-f0-9]{40})\\s+tag=(?<currentValue>\\S+)"
       ],
       "datasourceTemplate": "github-tags"
+    },
+    {
+      "description": "scripts/install_shellcheck.py names the ShellCheck release that the check of the shell scripts runs, with the SHA-256 of each system's file, which the release gives nowhere. This proposes a newer release after the wait above; its pull request fails CI until the new release's hashes are written in the script by hand and compared with any other source that gives them (DR-331).",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^scripts/install_shellcheck\\.py$/"
+      ],
+      "matchStrings": [
+        "VERSION = \"(?<currentValue>[^\"]+)\""
+      ],
+      "depNameTemplate": "koalaman/shellcheck",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.+)$"
     }
-  ]
+  ],
+  "pip-compile": {
+    "description": "requirements-dev.txt is the lock that uv pip compile writes from requirements-dev.in for every supported Python and every system, with the hashes of each package's files. This manager reads the command in the lock's header and runs it again to write the lock when a tool that requirements-dev.in names is updated, so these patterns name the lock alone (DR-328, DR-332).",
+    "managerFilePatterns": [
+      "/^requirements-dev\\.txt$/"
+    ]
+  },
+  "pip_requirements": {
+    "description": "The plain manager would read the lock as plain requirements and propose each of its packages a second time, in a pull request that edits the lock outside uv pip compile, so it is off and the lock is left to the pip-compile manager, as Renovate's page on that manager advises (DR-332).",
+    "enabled": false
+  }
 }

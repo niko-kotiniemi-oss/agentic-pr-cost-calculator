@@ -129,6 +129,7 @@ from test_decisions import (
 )
 from test_decisions import record as decision_record
 from test_guide import reviewed
+from test_no_network import PROBE, TESTS_IN_THE_NAMESPACE, namespaced
 from test_repository import load_workflow, oldest_python, pyproject
 from test_roadmap import (
     isolated_environment,
@@ -2188,6 +2189,33 @@ def test_an_edit_not_yet_staged_is_read(tmp_path: Path) -> None:
     root = plant(tmp_path, {"page.md": planted_line("")})
     (root / "page.md").write_text(planted_line("\u00e9"), encoding="utf-8")
     assert character_problems(root) == [f"page.md:2:3{IN_TREE} holds {named(chr(0xE9))}{NOT_ASCII}"]
+
+
+@pytest.mark.parametrize("removed", ["the file", "its folder", "its folder, for a file"])
+def test_a_file_that_the_working_tree_no_longer_holds_is_read_as_the_index_holds_it(
+    tmp_path: Path, removed: str
+) -> None:
+    root = plant(tmp_path, {"docs/page.md": planted_line(chr(0xE9))})
+    (root / "docs" / "page.md").unlink()
+    if removed != "the file":
+        (root / "docs").rmdir()
+    if removed == "its folder, for a file":
+        (root / "docs").write_text("A file in the folder's place.\n", encoding="utf-8")
+    assert character_problems(root) == [f"docs/page.md:2:3 holds {named(chr(0xE9))}{NOT_ASCII}"]
+
+
+def test_a_file_that_a_pipe_replaces_once_it_was_looked_at_is_read_as_neither(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A pipe that takes a file's place after its kind was read and before it is opened, as
+    another process can put one there: it is opened without waiting for a writer, and is
+    read as neither a file nor a link."""
+    os.mkfifo(tmp_path / "page.md")
+    looked = conventions.kind_of
+    monkeypatch.setattr(
+        conventions, "kind_of", lambda path: "file" if path.name == "page.md" else looked(path)
+    )
+    assert in_working_tree(tmp_path, "page.md", {}) == ("other", b"")
 
 
 @pytest.mark.parametrize("version", ["index", "tree"])
@@ -4429,6 +4457,9 @@ CHECKS = (
     "scripts/verify-openspec.sh",
     "scripts/sync-superpowers.sh --check",
 )
+# The command by which the job runs each check: the tests run whole, in their network
+# namespace, after the probe there, which must pass for them to run (R325).
+CHECK_RUNS = {check: TESTS_IN_THE_NAMESPACE if check == "pytest" else check for check in CHECKS}
 
 
 def unneeded_job_problems(doc: Mapping[str, Any]) -> list[str]:
@@ -4457,9 +4488,9 @@ def windows_job_problems(doc: Mapping[str, Any]) -> list[str]:
         return [f"the job `{WINDOWS_JOB}` saves no file with Windows line endings"]
     after = runs[runs.index(SAVE_STEP) + 1 :]
     return [
-        f"the job `{WINDOWS_JOB}` does not run `{check}` after it saves the files"
+        f"the job `{WINDOWS_JOB}` does not run `{CHECK_RUNS[check]}` after it saves the files"
         for check in CHECKS
-        if check not in after
+        if CHECK_RUNS[check] not in after
     ]
 
 
@@ -4728,15 +4759,48 @@ def test_a_job_of_windows_line_endings_that_leaves_out_a_check_is_named() -> Non
             }
         }
 
-    assert windows_job_problems(steps(SAVE_STEP, *CHECKS)) == []
+    runs = [CHECK_RUNS[check] for check in CHECKS]
+    assert windows_job_problems(steps(SAVE_STEP, *runs)) == []
     assert windows_job_problems({"jobs": {}}) == [f"CI has no job `{WINDOWS_JOB}`"]
-    assert windows_job_problems(steps(*CHECKS)) == [
+    assert windows_job_problems(steps(*runs)) == [
         f"the job `{WINDOWS_JOB}` saves no file with Windows line endings"
     ]
-    assert windows_job_problems(steps("mypy", SAVE_STEP, *CHECKS[:2], *CHECKS[4:])) == [
+    assert windows_job_problems(steps("mypy", SAVE_STEP, *runs[:2], *runs[4:])) == [
         f"the job `{WINDOWS_JOB}` does not run `mypy` after it saves the files",
-        f"the job `{WINDOWS_JOB}` does not run `pytest` after it saves the files",
+        f"the job `{WINDOWS_JOB}` does not run `{TESTS_IN_THE_NAMESPACE}` after it saves the files",
     ]
+
+
+@pytest.mark.parametrize(
+    "inner",
+    [
+        f"{PROBE} && pytest || true",
+        f"{PROBE} && pytest tests/test_glossary.py",
+        f"{PROBE} && echo pytest",
+        f"{PROBE} && true || pytest",
+    ],
+)
+def test_the_tests_run_otherwise_than_as_the_whole_suite_after_the_probe_are_named(
+    inner: str,
+) -> None:
+    """The job runs every check on the files that it saved, the tests among them, all of them
+    and only where the probe passed in their network namespace, as R325 runs them (R276)."""
+    steps = [{"run": SAVE_STEP}, *({"run": CHECK_RUNS[check]} for check in CHECKS)]
+    steps[1 + CHECKS.index("pytest")] = {"run": namespaced(inner)}
+    doc: dict[str, Any] = {"jobs": {WINDOWS_JOB: {"steps": steps}}}
+    assert windows_job_problems(doc) == [
+        f"the job `{WINDOWS_JOB}` does not run `{TESTS_IN_THE_NAMESPACE}` after it saves the files"
+    ]
+
+
+def test_the_tests_run_in_their_network_namespace_count_as_the_tests_run() -> None:
+    steps = [{"run": SAVE_STEP}, *({"run": check} for check in CHECKS)]
+    doc: dict[str, Any] = {"jobs": {WINDOWS_JOB: {"steps": steps}}}
+    assert windows_job_problems(doc) == [
+        f"the job `{WINDOWS_JOB}` does not run `{TESTS_IN_THE_NAMESPACE}` after it saves the files"
+    ]
+    steps.append({"run": TESTS_IN_THE_NAMESPACE})
+    assert windows_job_problems(doc) == []
 
 
 def test_every_job_of_ci_is_one_that_a_merge_waits_for() -> None:

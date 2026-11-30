@@ -347,7 +347,7 @@ else
   copy="${work}/copy"
   materialise "$copy"
   for path in "${PATHS[@]}"; do
-    rm -rf "${DEST}/${path}"
+    rm -rf "${DEST:?}/${path:?}"
     case "$path" in */*) mkdir -p "${DEST}/${path%/*}" ;; esac
     mv "${copy}/${path}" "${DEST}/${path}"
   done

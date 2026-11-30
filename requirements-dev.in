@@ -1,0 +1,12 @@
+# The Python development tools, each at an exact version. `requirements-dev.txt` is the lock
+# that `uv pip compile` writes from this file, its header names the command, with every
+# package that these tools bring and the hashes of each one's files (DR-328). Renovate
+# proposes the tools' updates and writes the lock again, and every install reads the lock.
+coverage==7.17.3
+hypothesis==6.170.15
+mypy==2.4.1
+pytest==9.2.0
+pyyaml==6.0.4
+ruff==0.17.4
+types-PyYAML==6.0.12.20261103
+uv==0.13.8
