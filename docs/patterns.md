@@ -229,8 +229,8 @@ The entries are read again at each assessment and before each release, and were 
 - **Implications:** Each coverage exclusion, and each mutant marked as making no difference, carries its reason.
 - **Pattern:** Mutation testing. Source: Richard DeMillo, Richard Lipton and Frederick Sayward, Hints on Test Data Selection (1978).
 - **Anti-patterns:** Coverage as a target, recognised by tests written to reach a number; pair coverage with mutation testing. A vacuous pass, recognised by a check that passes when it read nothing; fail when nothing was examined.
-- **Held by:** DR-326, DR-327, DR-089, `add-pr-cost-calculator` task 1.5 and `add-pr-cost-calculator` task 1.65.
-- **Rests on:** DR-089, DR-326, DR-327
+- **Held by:** DR-326, DR-338, DR-089, `add-pr-cost-calculator` task 1.5 and `add-pr-cost-calculator` task 1.65.
+- **Rests on:** DR-089, DR-326, DR-338
 - **Where we stand:** Designed. The checks of the documentation already plant their defects, task 1.5's gate keeps full branch coverage of the scripts and the skeleton, and the mutation gate comes with task 1.65.
 
 ### Invariants get property-based tests

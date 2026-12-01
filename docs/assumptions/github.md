@@ -48,7 +48,7 @@ The assumptions about GitHub: this repository's settings there, and its workflow
 
 ## A8. Workflows and required checks run when the design expects them to.
 
-- **Rests on it:** R33, R129, R299, R321, T28, T35, T65, T70, T76, T320, DR-119, DR-243, DR-283, DR-320, DR-321, DR-322
+- **Rests on it:** R33, R129, R299, R321, T28, T35, T65, T70, T76, T320, T345, DR-119, DR-243, DR-283, DR-320, DR-321, DR-322, DR-337
 - **If it is wrong:** A failed, cancelled or skipped job might not block a merge, so the `ci` check would not stand for the jobs before it (T28, T35). A change of a pull request's base, title or body that sends no event, or whose event carries stale text, would go unchecked until the next event (T70, T65).
 - **Fact:** A required check that never runs never reports, so a pull request that requires it waits for good.
   - **Relied on:** DR-320, DR-322
@@ -60,7 +60,7 @@ The assumptions about GitHub: this repository's settings there, and its workflow
   - **Relied on:** R299, T320, DR-321, DR-322
   - **Checked:** documented: <https://docs.github.com/actions/how-tos/administer/control-workflow-execution>, read 2026-11-25
 - **Fact:** A job with `if: always()` runs even when a job that it needs has failed, so a last job that fails unless each job it needs succeeded can stand for all of them as the one required check.
-  - **Relied on:** T28, T35, DR-283, DR-320, DR-322
+  - **Relied on:** T28, T35, T345, DR-283, DR-320, DR-322, DR-337
   - **Checked:** not yet: none will, since no test may reach GitHub; `add-pr-cost-calculator` task 1.7 and `add-pr-cost-calculator` task 1.54 test only what this repository does with it
 - **Fact:** GitHub runs a pull request's CI again when the pull request is pushed to, not when its base branch moves on.
   - **Relied on:** T76, DR-119

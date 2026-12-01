@@ -2,7 +2,7 @@
 
 What could go wrong with the tool, for the people who use it and for this repository, and what answers each threat. Every change revisits this file (see `CLAUDE.md`).
 
-It was written for the first change, `add-pr-cost-calculator`, before any code, so the answers are requirements and tasks rather than code. It holds 339 threats across 9 trust boundaries. T38 to T69 were found by the design-stage review, T70 to T78 by the design-stage review of the decision records in `docs/decisions/`, T79 to T81 by the implementation-stage review of those records and their checks, T82 to T100 by the design-stage review of the assumptions, the glossary and the golden set, T101 by the implementation-stage review of the assumptions, T102 and T103 by the implementation-stage review of the glossary, T104 to T116 at the design of the revision of consent, the store and the ledger's format, T117 and T118 by the design-stage review of that revision, T119 to T122 by the review of that revision after its approval, T123 with the owner's answer to a question that the check of that review's fixes raised, T124 to T126 by the design-stage review of the test of the specs' form, T127 by the implementation-stage review of that test, T128 to T135 at the design of the plugin that brings capture to a project's cloud threads, T136 to T142 by the design-stage review of that plugin, T143 by its implementation-stage review, T144 by its security review, T145 to T147 at the design of the README's short start, T148 to T156 by the design-stage review of that short start, T157 and T158 by its implementation-stage review, T159 to T162 at the design of the roadmap, T163 to T165 by the design-stage review of the roadmap, T166 to T168 at the design of the backlog, T169 by the design-stage review of the backlog, T170 at the design of the guide, T171 to T174 by the design-stage review of the guide, T175 and T176 by the design-stage review of one opt-in for every agent, T177 to T182 by the second design-stage review of the guide, T183 by the final review of its build, T184 by its implementation-stage review, T185 to T189 at the design of the walking skeleton and T190 to T194 by its design-stage review, and T195 to T197 at the design of the specs' citation sweep, T198 to T200 by its design-stage review and T201 to T205 by its implementation-stage review, T206 to T215 by the design-stage review of the risk register and T216 to T222 by its implementation-stage review, and T223 to T236 by the design-stage reviews of the context files and T237 by their implementation-stage reviews, and T238 to T241 at the design of the check of Renovate's proposals, T242 to T245 by its design-stage review and T246 by its implementation-stage review, and T247 to T249 at the design of the two fields on every record and T250 by its design-stage review, and T251 to T256 at the design of the conventions, T257 to T265 by its design-stage reviews, T266 at its revision for Windows, T267 to T269 by that revision's design-stage review, T270 at its build, T271 to T276 by its implementation-stage review, T277 and T278 by its review lanes and T279 to T282 by its second review, and T283 to T285 at the design of the scope and visual documentation and T286 to T289 by its design-stage review, and T290 to T293 at the design of the first part of the requirements corrected before the build and T294 to T311 by its design-stage review, and T312 to T320 at the design of its second part and T321 to T328 by that part's design-stage review, T329 to T331 at the design of the test tooling, T332 to T334 by its design-stage review, T335 when the owner chose where ShellCheck comes from, T336 and T337 by its implementation-stage review, T338 by its security review, and T339 when the owner chose how a fix passes the lock's age bound; they follow T37, each under a heading for its boundary, so that the numbers stay in order, and a threat that a change removes keeps its ID out of use (see Retired IDs). Where an answer can be a scenario in a spec, it is one, so that an acceptance test holds it. `tests/test_threat_model.py` checks that every citation below names a scenario, task, decision, decision record or file that exists.
+It was written for the first change, `add-pr-cost-calculator`, before any code, so the answers are requirements and tasks rather than code. It holds 346 threats across 9 trust boundaries. T38 to T69 were found by the design-stage review, T70 to T78 by the design-stage review of the decision records in `docs/decisions/`, T79 to T81 by the implementation-stage review of those records and their checks, T82 to T100 by the design-stage review of the assumptions, the glossary and the golden set, T101 by the implementation-stage review of the assumptions, T102 and T103 by the implementation-stage review of the glossary, T104 to T116 at the design of the revision of consent, the store and the ledger's format, T117 and T118 by the design-stage review of that revision, T119 to T122 by the review of that revision after its approval, T123 with the owner's answer to a question that the check of that review's fixes raised, T124 to T126 by the design-stage review of the test of the specs' form, T127 by the implementation-stage review of that test, T128 to T135 at the design of the plugin that brings capture to a project's cloud threads, T136 to T142 by the design-stage review of that plugin, T143 by its implementation-stage review, T144 by its security review, T145 to T147 at the design of the README's short start, T148 to T156 by the design-stage review of that short start, T157 and T158 by its implementation-stage review, T159 to T162 at the design of the roadmap, T163 to T165 by the design-stage review of the roadmap, T166 to T168 at the design of the backlog, T169 by the design-stage review of the backlog, T170 at the design of the guide, T171 to T174 by the design-stage review of the guide, T175 and T176 by the design-stage review of one opt-in for every agent, T177 to T182 by the second design-stage review of the guide, T183 by the final review of its build, T184 by its implementation-stage review, T185 to T189 at the design of the walking skeleton and T190 to T194 by its design-stage review, and T195 to T197 at the design of the specs' citation sweep, T198 to T200 by its design-stage review and T201 to T205 by its implementation-stage review, T206 to T215 by the design-stage review of the risk register and T216 to T222 by its implementation-stage review, and T223 to T236 by the design-stage reviews of the context files and T237 by their implementation-stage reviews, and T238 to T241 at the design of the check of Renovate's proposals, T242 to T245 by its design-stage review and T246 by its implementation-stage review, and T247 to T249 at the design of the two fields on every record and T250 by its design-stage review, and T251 to T256 at the design of the conventions, T257 to T265 by its design-stage reviews, T266 at its revision for Windows, T267 to T269 by that revision's design-stage review, T270 at its build, T271 to T276 by its implementation-stage review, T277 and T278 by its review lanes and T279 to T282 by its second review, and T283 to T285 at the design of the scope and visual documentation and T286 to T289 by its design-stage review, and T290 to T293 at the design of the first part of the requirements corrected before the build and T294 to T311 by its design-stage review, and T312 to T320 at the design of its second part and T321 to T328 by that part's design-stage review, T329 to T331 at the design of the test tooling, T332 to T334 by its design-stage review, T335 when the owner chose where ShellCheck comes from, T336 and T337 by its implementation-stage review, T338 by its security review, and T339 when the owner chose how a fix passes the lock's age bound, and T340 to T346 at the design of the mutation gate; they follow T37, each under a heading for its boundary, so that the numbers stay in order, and a threat that a change removes keeps its ID out of use (see Retired IDs). Where an answer can be a scenario in a spec, it is one, so that an acceptance test holds it. `tests/test_threat_model.py` checks that every citation below names a scenario, task, decision, decision record or file that exists.
 
 ## How it was built
 
@@ -5337,14 +5337,127 @@ T335 (Boundary 7) also concerns this boundary: the start hook fetches ShellCheck
 - **Assumptions:** A30, A31
 
 
+## Boundary 7, continued: found at the design of the mutation gate
+
+T346 (Boundary 9) also concerns this boundary: an agent's marks and tests reach the default branch through a pull request.
+
+### T340. A mark, a setting or a test left out lets a surviving mutant pass the mutation gate
+
+- **Kind:** tampering
+- **Impact:** 2 (medium)
+- **Likelihood:** 1 (unlikely)
+- **Risk:** 2
+- **Raw impact:** 2 (medium)
+- **Raw likelihood:** 2 (possible)
+- **Raw risk:** 4
+- **What could happen:** a change marks a line of a script with mutmut's mark for a block or for a stretch of lines, or with no reason; changes `[tool.mutmut]` to leave out a folder, a file, a pattern of lines or a test, to change only the lines that coverage ran, or to shorten mutmut's time limit until mutants count as caught by running past it; adds a `setup.cfg` that mutmut reads in place of `pyproject.toml`'s settings; or sets a variable that pytest or mutmut reads above the gate's step. The gate then passes while a mutant survives, and a fault that no test notices reaches the default branch.
+- **Answer:** a test reads every comment that mutmut would read as its mark, in each file of the folders that the gate holds, and fails on one that is not `# pragma: no mutate - ` with its reason, so that each mark leaves out its own line alone and gives why, which the review reads; a test lists `[tool.mutmut]` whole, its keys and their values, the tests left out of mutmut's run among them, each with its reason, and fails on a `setup.cfg` with a `mutmut` section; and the test of R325 refuses a variable but `BASE_COMMIT`, a working directory, and a step of the job whose command names `GITHUB_ENV` or `GITHUB_PATH`, for a step whose command runs mutmut or the gate's script, as it does for one that runs pytest (R330, R325, DR-335, DR-336).
+- **Residual:** whether a mark's reason holds is for the review to judge. A test that notices that it runs under mutmut, by reading mutmut's variable before `tests/conftest.py` takes it out or by reading the rewritten text of mutmut's copy, could fail on purpose and count every mutant as caught, which only the review sees. pytest's own settings, `addopts` in `pyproject.toml` or a `pytest.ini`, apply in mutmut's run too, and are held as T330 and T331 give. A job's container's `env`, an action that a step uses, a script that a step runs and a command that builds the name of `GITHUB_ENV` or `GITHUB_PATH` are read by no test, as for the coverage gate. A release of mutmut that makes fewer mutants, or none of a kind, weakens the gate with no test failing.
+- **Held by:** DR-335; DR-336; `project-standards`: "A mark that leaves a mutant out without its reason fails a test"; `project-standards`: "mutmut settings that differ from the listed ones fail a test"; `project-standards`: "A variable that the workflow sets for a step of CI that runs the tests fails a test"; `project-standards`: "A working directory that the workflow sets for a step of CI that runs the tests fails a test"; `add-pr-cost-calculator` task 1.65
+- **Assumptions:** A22
+
+### T341. The mutation gate passes on results that no run of the change made
+
+- **Kind:** tampering, reliability
+- **Impact:** 2 (medium)
+- **Likelihood:** 1 (unlikely)
+- **Risk:** 2
+- **Raw impact:** 2 (medium)
+- **Raw likelihood:** 2 (possible)
+- **Raw risk:** 4
+- **What could happen:** the gate reads a `mutants/` folder that an earlier run left, or that a step restored from a cache, whose results were written for code or tests that have since changed, since mutmut keeps a mutant's result until the text of the mutant's own function changes; or mutmut leaves a file of the folders that the gate holds out of its run, and the gate reads no result for it, so that a fault there is never tested.
+- **Answer:** the gate removes `mutants/` before it runs mutmut, so that it reads only what its own run wrote, and fails where it holds no file, finds no results, or finds none for a file that it holds or was given (R330, DR-335).
+- **Residual:** a test runs with mutmut's copy as its current folder, where mutmut also writes its results, so a test that writes a file of mutmut's results there could change what the gate reads, which only the review sees.
+- **Held by:** DR-335; `project-standards`: "A gate that read no results fails"; `add-pr-cost-calculator` task 1.65
+- **Assumptions:** A22
+
+### T342. A mutant writes into mutmut's copy of the repository, and changes what later mutants' tests read
+
+- **Kind:** tampering, reliability
+- **Impact:** 2 (medium)
+- **Likelihood:** 1 (unlikely)
+- **Risk:** 2
+- **Raw impact:** 2 (medium)
+- **Raw likelihood:** 2 (possible)
+- **Raw risk:** 4
+- **What could happen:** a mutant of a script that writes files, such as `scripts/windows_line_endings.py`, which writes tracked files again with Windows line endings, or `scripts/risk_register.py`, which writes the risk register, writes into mutmut's copy of the repository rather than into a test's temporary folder; every mutant tested after it runs its tests on the changed files, so that tests fail for that reason and count their mutants as caught, hiding mutants that survive. A mutant could also write outside the copy, into a person's own clone or home folder, on a machine that is not discarded as CI's runner is.
+- **Answer:** the tests give each script that writes a temporary folder of its own, and after mutmut's run the gate compares each file that git tracks, in mutmut's copy, with the same file in the repository, other than the files that mutmut changes, and fails, naming each that differs (R330, DR-335).
+- **Residual:** a file that a mutant adds to the copy, and a change that a later mutant undoes, are not seen, and the gate shows a change only after the run, not which mutant made it. A write outside the copy is seen by no check, and in a session or on a contributor's machine reaches whatever its path names, with that person's rights.
+- **Held by:** DR-335; `project-standards`: "A tracked file that a mutant changed in mutmut's copy fails the gate"; `add-pr-cost-calculator` task 1.65
+- **Assumptions:** A22
+
+### T343. A mutant that runs without end stops the gate's job, or slows other mutants until they count as caught
+
+- **Kind:** denial of service, reliability
+- **Impact:** 2 (medium)
+- **Likelihood:** 1 (unlikely)
+- **Risk:** 2
+- **Raw impact:** 2 (medium)
+- **Raw likelihood:** 3 (likely)
+- **Raw risk:** 6
+- **What could happen:** a mutant makes a loop run without end, or append to a list without end, as 5 of the 6,218 mutants of `scripts/` did in the trial of 2026-12-01; the process that runs its tests takes the runner's memory until the system stops one of the run's processes, perhaps another mutant's, or slows the other processes until their tests run past mutmut's time limit, which counts their mutants as caught; or the job runs until GitHub stops it, holding every pull request that waits on `ci`.
+- **Answer:** mutmut stops a mutant's tests at its time limit, a multiple of the time that they took in its first run; in a process that runs a mutant's tests on Linux, the tests stop the process once it holds more memory than they allow, by the signal by which mutmut stops one past its time limit, so that a mutant that takes memory without end counts as caught; the gate counts a process stopped by a signal as not caught, and names it; and each job of the gate stops after the minutes that the workflow gives it (R330, DR-335, DR-336, DR-337).
+- **Residual:** a runner that other work slows could take a slow test that passes past the time limit and count its mutant as caught. A mutant that fills the runner's disk is stopped by no cap, and fails the job.
+- **Held by:** DR-335; DR-336; DR-337; `project-standards`: "A mutant that takes memory without end is caught"; `project-standards`: "A mutant that no test caught fails the gate"; `add-pr-cost-calculator` task 1.65
+- **Assumptions:** A22
+
+### T344. mutmut and the packages that it brings run code in CI and in sessions
+
+- **Kind:** elevation of privilege
+- **Impact:** 3 (high)
+- **Likelihood:** 1 (unlikely)
+- **Risk:** 3
+- **Raw impact:** 3 (high)
+- **Raw likelihood:** 2 (possible)
+- **Raw risk:** 6
+- **What could happen:** a compromised release of mutmut, or of one of the 11 packages that it brings, enters the lock; it runs in CI's jobs of the gate and wherever a session runs mutmut, and, where the release adds a file that Python runs as it starts, in every Python of each session on Linux whose start hook installs the lock, with the account of the session, the job or the contributor.
+- **Answer:** the lock holds each package's hashes and only files uploaded at least 14 days before it is written, Renovate proposes each release after its wait, the lock installs mutmut and what it brings only on Linux and on Macs with Apple silicon, and CI's jobs of the gate hold a token that can only read, keep no credential in the checkout, and run mutmut inside the tests' network namespace, so that what it runs there reaches no network (R324, R325, DR-328, DR-329, DR-334).
+- **Residual:** a release that is still compromised after the wait is installed with its own, correct hashes, as any package of the lock is (T332), and in a session runs with the owner's account and network, the namespace being CI's alone. The 11 packages are code that the review of an update of the lock does not read.
+- **Held by:** DR-328; DR-334; `project-standards`: "A lock that departs from the tools chosen fails a test"; `project-standards`: "A tool that the lock leaves out of a system fails a test unless its marker is listed"; `add-pr-cost-calculator` task 1.65
+- **Assumptions:** A30, A31
+
+### T345. CI's jobs of the gate leave a file out, or `ci` does not wait for one of them
+
+- **Kind:** tampering, reliability
+- **Impact:** 2 (medium)
+- **Likelihood:** 1 (unlikely)
+- **Risk:** 2
+- **Raw impact:** 2 (medium)
+- **Raw likelihood:** 2 (possible)
+- **Raw risk:** 4
+- **What could happen:** the files that the gate holds are shared among CI's jobs of the gate, each naming its own; a new script, or the first module of the tool's package, is named by no job, so that no job runs its mutants and every job passes; or a job is missing from those that `ci` waits for, so that its failure does not hold the merge.
+- **Answer:** a test fails where a file that the gate holds is named by no job or by two, or a job names a file that the gate does not hold, and where `ci` does not wait for each job of the gate (R330, DR-337).
+- **Residual:** the jobs' lists are shared by hand from measured times, so a job whose files grow slows every pull request until its list changes, which only its time in CI shows.
+- **Held by:** DR-337; `project-standards`: "CI's jobs of the gate hold each file once"; `add-pr-cost-calculator` task 1.65
+- **Assumptions:** A8
+
+## Boundary 9, continued: found at the design of the mutation gate
+
+T344 (Boundary 7) also concerns this boundary: the start hook installs mutmut and what it brings in each session on Linux.
+
+### T346. An agent marks surviving mutants as making no difference, or writes tests that catch them by text, to make the gate pass
+
+- **Kind:** tampering
+- **Impact:** 2 (medium)
+- **Likelihood:** 2 (possible)
+- **Risk:** 4
+- **Raw impact:** 2 (medium)
+- **Raw likelihood:** 3 (likely)
+- **Raw risk:** 6
+- **What could happen:** an agent, faced with hundreds of mutants that the gate names and the rule to call no work complete until the gate passes, marks lines as making no difference with reasons that do not hold, or writes tests that check a script's text or the calls that it makes rather than what it does, so that the gate passes and the tests notice no more faults than before.
+- **Answer:** `CLAUDE.md` asks that every mutant marked as making no difference carry its reason, a test requires the reason and refuses a mark that leaves out more than its own line, and the review lanes and the owner read each mark and each new test in the pull request's diff (R330, DR-335).
+- **Residual:** whether a reason holds, and whether a test checks what a script does rather than its text, is for the review to judge, as for a line left out of coverage (T331).
+- **Held by:** DR-335; `project-standards`: "A mark that leaves a mutant out without its reason fails a test"; `CLAUDE.md`; `add-pr-cost-calculator` task 1.65
+- **Assumptions:** A15
+
 ## Risk matrix
 
 Generated from the ratings above. Each cell lists the threats whose impact and likelihood it names.
 
 | Impact \ Likelihood | 1 unlikely | 2 possible | 3 likely |
 |---|---|---|---|
-| 3 high | T1, T12, T14, T15, T23, T24, T28, T29, T35, T43, T46, T58, T59, T63, T64, T66, T67, T68, T73, T77, T81, T82, T83, T92, T93, T94, T95, T103, T107, T108, T119, T125, T133, T138, T140, T141, T142, T144, T147, T148, T150, T151, T160, T163, T164, T165, T167, T169, T174, T175, T177, T178, T180, T183, T184, T186, T187, T188, T190, T192, T210, T211, T212, T213, T214, T217, T219, T225, T226, T227, T229, T230, T231, T233, T234, T237, T240, T251, T252, T253, T254, T256, T257, T258, T259, T260, T261, T263, T264, T265, T270, T271, T279, T286, T288, T289, T294, T312, T315, T320, T325, T328, T329, T332, T333, T335, T336, T338, T339 | T2, T32, T33, T34, T61, T62, T65, T132, T137, T232, T334 |  |
-| 2 medium | T4, T6, T11, T13, T18, T25, T26, T38, T41, T42, T53, T55, T56, T57, T60, T69, T70, T76, T78, T79, T80, T84, T85, T86, T87, T88, T89, T90, T91, T97, T98, T99, T100, T101, T102, T104, T105, T109, T112, T115, T124, T126, T127, T135, T139, T146, T149, T152, T153, T155, T156, T157, T162, T172, T173, T179, T181, T182, T185, T189, T191, T193, T194, T195, T196, T197, T198, T199, T202, T203, T204, T206, T207, T215, T216, T220, T221, T223, T228, T235, T236, T238, T239, T245, T247, T248, T250, T266, T268, T269, T280, T284, T287, T290, T292, T295, T296, T298, T299, T300, T302, T303, T304, T306, T307, T308, T309, T310, T313, T316, T317, T321, T322, T323, T324, T326, T330, T331, T337 | T3, T9, T10, T17, T19, T20, T21, T22, T27, T30, T39, T40, T44, T45, T47, T48, T49, T50, T51, T52, T54, T71, T72, T74, T75, T96, T111, T116, T120, T121, T122, T123, T129, T130, T131, T134, T136, T143, T145, T154, T158, T159, T161, T166, T168, T170, T171, T176, T200, T201, T208, T209, T222, T224, T241, T242, T249, T283, T285, T291, T293, T305, T314, T318, T319 | T7, T8, T16, T128 |
+| 3 high | T1, T12, T14, T15, T23, T24, T28, T29, T35, T43, T46, T58, T59, T63, T64, T66, T67, T68, T73, T77, T81, T82, T83, T92, T93, T94, T95, T103, T107, T108, T119, T125, T133, T138, T140, T141, T142, T144, T147, T148, T150, T151, T160, T163, T164, T165, T167, T169, T174, T175, T177, T178, T180, T183, T184, T186, T187, T188, T190, T192, T210, T211, T212, T213, T214, T217, T219, T225, T226, T227, T229, T230, T231, T233, T234, T237, T240, T251, T252, T253, T254, T256, T257, T258, T259, T260, T261, T263, T264, T265, T270, T271, T279, T286, T288, T289, T294, T312, T315, T320, T325, T328, T329, T332, T333, T335, T336, T338, T339, T344 | T2, T32, T33, T34, T61, T62, T65, T132, T137, T232, T334 |  |
+| 2 medium | T4, T6, T11, T13, T18, T25, T26, T38, T41, T42, T53, T55, T56, T57, T60, T69, T70, T76, T78, T79, T80, T84, T85, T86, T87, T88, T89, T90, T91, T97, T98, T99, T100, T101, T102, T104, T105, T109, T112, T115, T124, T126, T127, T135, T139, T146, T149, T152, T153, T155, T156, T157, T162, T172, T173, T179, T181, T182, T185, T189, T191, T193, T194, T195, T196, T197, T198, T199, T202, T203, T204, T206, T207, T215, T216, T220, T221, T223, T228, T235, T236, T238, T239, T245, T247, T248, T250, T266, T268, T269, T280, T284, T287, T290, T292, T295, T296, T298, T299, T300, T302, T303, T304, T306, T307, T308, T309, T310, T313, T316, T317, T321, T322, T323, T324, T326, T330, T331, T337, T340, T341, T342, T343, T345 | T3, T9, T10, T17, T19, T20, T21, T22, T27, T30, T39, T40, T44, T45, T47, T48, T49, T50, T51, T52, T54, T71, T72, T74, T75, T96, T111, T116, T120, T121, T122, T123, T129, T130, T131, T134, T136, T143, T145, T154, T158, T159, T161, T166, T168, T170, T171, T176, T200, T201, T208, T209, T222, T224, T241, T242, T249, T283, T285, T291, T293, T305, T314, T318, T319, T346 | T7, T8, T16, T128 |
 | 1 low | T113, T218, T243, T244, T246, T262, T272, T273, T274, T275, T276, T277, T278, T281, T282, T297, T301, T311, T327 | T31, T36, T37, T110, T114, T118, T255, T267 | T5, T106, T117, T205 |
 
 The threats with a risk of 6 or more:

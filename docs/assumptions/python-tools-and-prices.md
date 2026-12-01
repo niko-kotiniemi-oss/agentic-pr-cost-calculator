@@ -100,7 +100,7 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A31. Upstream releases and lock files are what they claim to be.
 
-- **Rests on it:** R26, R34, R324, T28, T35, T63, T66, T329, T332, T333, T334, T335, T336, T338, T339, DR-041, DR-042, DR-068, DR-111, DR-126, DR-142, DR-328, DR-330, DR-331
+- **Rests on it:** R26, R34, R324, T28, T35, T63, T66, T329, T332, T333, T334, T335, T336, T338, T339, T344, DR-041, DR-042, DR-068, DR-111, DR-126, DR-142, DR-328, DR-330, DR-331, DR-334
 - **If it is wrong:** Code could come in through a pin, a lock or an install that passes every check, and run with the owner's credentials in sessions and CI (T28, T35, T63, T66). Only the owner's review of the diff would stop it. Writing the lock could run a package's build code with the writer's account (T338), and a tool's fix for a vulnerability could wait 14 days to enter the lock, or a package's new release, or a file added to one, enter it with no wait (T339).
 - **Fact:** A release tag in an upstream repository marks a release that its maintainers published honestly, so a pin that such a tag names can be trusted.
   - **Relied on:** R34, T28, T35, T63, DR-041, DR-068, DR-142
@@ -115,7 +115,7 @@ The assumptions about Python, about the development tools of this repository, an
   - **Relied on:** T35, T66, DR-042, DR-126
   - **Checked:** not yet: none will, since no task plans a test of it
 - **Fact:** pip with `--require-hashes` and `--only-binary :all:` installs only what the lock lists, at the listed hashes, and builds nothing, while a dependency that no lock holds resolves to its newest release at every install; with `--require-hashes` alone, pip installs the build dependencies of a package that it builds from its source distribution by name, with no hash.
-  - **Relied on:** T28, T66, T329, T332, T333, DR-042, DR-126, DR-328, DR-330
+  - **Relied on:** T28, T66, T329, T332, T333, T344, DR-042, DR-126, DR-328, DR-330, DR-334
   - **Checked:** tested: `tests/test_lock.py::test_a_package_that_the_lock_does_not_list_is_refused`, `tests/test_lock.py::test_a_package_whose_file_does_not_match_the_lock_is_refused`, `tests/test_lock.py::test_a_package_offered_only_as_its_source_is_not_built`, `tests/test_lock.py::test_a_package_that_no_lock_holds_installs_its_newest_release`, `tests/test_lock.py::test_with_hashes_alone_pip_installs_a_build_dependency_with_no_hash`
 - **Fact:** `uv pip compile` writes in the lock's header the flags that it was given, but not `--find-links` or `--quiet`, and none of the settings that it reads from a `[tool.uv]` table of `pyproject.toml`, a `uv.toml` or its variables; `no-emit-package` adds a note to the lock that names each package that it left out, while `no-deps` leaves out every package that the tools bring and writes no note.
   - **Relied on:** T336
@@ -130,7 +130,7 @@ The assumptions about Python, about the development tools of this repository, an
   - **Relied on:** R324, T334, DR-330
   - **Checked:** tested: `tests/test_lock.py::test_uv_pip_installs_a_package_that_gives_no_hash_where_no_setting_stops_it`, `tests/test_lock.py::test_uv_pip_installs_nothing_that_gives_no_hash_under_the_repository_s_settings`
 - **Fact:** `uv pip compile --exclude-newer` leaves out each file uploaded within its bound, by the upload time that the index gives for it, and `--exclude-newer-package` gives one package a bound of its own, so that an exemption up to a time lets in that package's files uploaded before it and leaves out one uploaded later, which an exemption by `false` lets in; writing a lock afresh, it takes each package's newest release that is old enough, so that an exemption reaches its own package and none that it brings.
-  - **Relied on:** R26, R324, T332, T339, DR-328
+  - **Relied on:** R26, R324, T332, T339, T344, DR-328
   - **Checked:** tested: `tests/test_lock.py::test_the_locked_uv_holds_back_each_new_file_but_those_uploaded_before_an_exemption_s_time`
 - **Fact:** With a lock already written, `uv pip compile` keeps each package at the version that the lock gives, and the hashes that the lock gives for it, an exempted one too, unless `--upgrade` or `--upgrade-package` names it, and Renovate's update of a package in the lock gives `--upgrade-package` for it.
   - **Relied on:** T339
@@ -144,10 +144,13 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** Windows 11 on ARM runs ShellCheck's Windows x86-64 binary by its own emulation.
   - **Relied on:** DR-331
   - **Checked:** not yet: none will, since no test here runs on Windows on ARM; `shellcheck-py` 0.11.0.1's `setup.cfg` gives Windows on ARM the same binary
+- **Fact:** `uv pip compile --universal` gives a requirement's marker to each package that only that requirement brings, so that pip installs none of them where the marker is false, and installs every other package of the lock as before.
+  - **Relied on:** T344, DR-334
+  - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it, by the test of the lock's form; on 2026-12-01, a lock written so with `mutmut==3.8.1` and its marker gave the marker to mutmut and to each of the 11 packages that only mutmut brings
 
 ### A22. The test tools can do what the testing decision records ask of them.
 
-- **Rests on it:** T4, T10, T43, T52, T331, DR-024, DR-084, DR-088, DR-092, DR-098, DR-136, DR-326, DR-327
+- **Rests on it:** R330, T4, T10, T43, T52, T331, T340, T341, T342, T343, DR-024, DR-084, DR-088, DR-092, DR-098, DR-136, DR-326, DR-334, DR-335, DR-336, DR-337, DR-338
 - **If it is wrong:** A secret scanner that refuses a ledger file would fail the agent's commit and push it toward `--no-verify` (T10, T43). Expected failures, coverage, mutation or property tests that cannot do what the decision records ask would leave CI green without meaning it, and weaken the answers to T4 and T52.
 - **Fact:** detect-secrets, with its default plugins and filters, raises no finding on a hexadecimal hash whose key ends in `_id`, though it flags such a hash elsewhere.
   - **Relied on:** T10, T43, DR-136
@@ -162,8 +165,29 @@ The assumptions about Python, about the development tools of this repository, an
   - **Relied on:** T331
   - **Checked:** tested: `tests/test_coverage.py::test_the_gate_reports_no_file_that_coverage_would_not_find_and_passes`
 - **Fact:** mutmut's gate, which fails CI on a surviving mutant, runs in a time that CI can afford.
-  - **Relied on:** DR-327
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it in part
+  - **Relied on:** DR-337, DR-338
+  - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it, by the times of the gate's jobs in CI; in the trial of 2026-12-01 on 043938e, on a machine with 4 processors, the mutants of `scripts/` took 153.2 minutes of a process's time, which DR-337 shares among four jobs estimated at 12.0 to 17.2 minutes each once every mutant is caught, and a run of the mutants of `scripts/wording.py` alone took 17.5 minutes, against 16.3 estimated from the trial's times
+- **Fact:** `mutmut run` exits with 0 whatever its mutants did, and writes each file's results to `mutants/<file>.meta`, a JSON file whose `exit_code_by_key` gives each mutant the exit status of the process that ran its tests, or `null` where it was not checked.
+  - **Relied on:** R330, T341, DR-335
+  - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it; read in mutmut 3.8.1's source on 2026-12-01, and its run of that day over 043938e exited with 0 while 517 mutants of `scripts/` survived
+- **Fact:** mutmut makes its copy of the repository, `mutants/`, once in each run, before its first mutant, and runs every mutant's tests in it without restoring it, so that a file that one mutant's tests write there stays for the tests of the mutants after it.
+  - **Relied on:** T342, DR-335
+  - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it, by the test of the gate's comparison of mutmut's copy; read in mutmut 3.8.1's source on 2026-12-01
+- **Fact:** mutmut reads as its mark any comment that holds both `# pragma:` and `no mutate`, and leaves out a whole block where the mark goes on with `block`, every line from a mark that goes on with `start` to one that goes on with `end`, and one line for any other mark.
+  - **Relied on:** R330, T340, DR-335
+  - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it; read in mutmut 3.8.1's source on 2026-12-01
+- **Fact:** mutmut reads its settings from `[tool.mutmut]` in `pyproject.toml`, and from a `[mutmut]` section of `setup.cfg` where `pyproject.toml` has no such table, and has no setting that caps the memory of a mutant's process.
+  - **Relied on:** T340, DR-335, DR-336
+  - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it; read in mutmut 3.8.1's source on 2026-12-01
+- **Fact:** mutmut changes only code inside functions and methods, so a module's own lines, such as a constant's value, have no mutants.
+  - **Relied on:** DR-335
+  - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it; in the trial of 2026-12-01, each of the 7,736 mutants that mutmut 3.8.1 made of `scripts/` and `skeleton/` was named for a function or a method
+- **Fact:** mutmut 3.8.1 stops as it starts on Windows, and libcst 1.9.0, which it needs, has no wheel for macOS on x86-64.
+  - **Relied on:** DR-334
+  - **Checked:** not yet: none will, since no test here runs on Windows or on a Mac with an Intel processor; read in mutmut 3.8.1's source and on PyPI on 2026-12-01
+- **Fact:** On Linux, a thread of a process that reads the process's resident memory from `/proc/self/statm` can stop the process by SIGXCPU before the system stops a process for lack of memory, and mutmut counts a mutant whose process SIGXCPU stopped as one that ran past its time limit.
+  - **Relied on:** T343, DR-336
+  - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it; on 2026-12-01, with a process's resident memory so bounded at 2 GiB, mutmut 3.8.1 ran again the 5 mutants of `scripts/` that the system had stopped in the trial, and each ended by SIGXCPU, which mutmut counted as past its time limit, in 1.7 to 9.2 seconds, while 16 others that the trial had caught or that had survived kept their results
 - **Fact:** Hypothesis can run derandomised, so that a run repeats exactly.
   - **Relied on:** DR-088
   - **Checked:** tested: `tests/test_no_network.py::test_a_property_test_draws_the_same_examples_in_each_run_of_ci`
@@ -176,13 +200,13 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A30. Renovate proposes updates as it is configured to, and its wait catches bad releases.
 
-- **Rests on it:** R26, T28, T35, T64, T66, T231, T245, T329, T332, T335, T338, T339, DR-028, DR-041, DR-111, DR-145, DR-328, DR-331
+- **Rests on it:** R26, T28, T35, T64, T66, T231, T245, T329, T332, T335, T338, T339, T344, DR-028, DR-041, DR-111, DR-145, DR-328, DR-331, DR-334
 - **If it is wrong:** Updates and vulnerability fixes would stop, arrive before anyone could find a problem in them, or open without the owner's approval (T28, T64, T66), and a malicious release that stays unnoticed past the wait would be proposed like any other, with the owner's review of its diff as the last defence (T35). A configuration that the test reads as merging nothing, or a preset that the test lists, could still let Renovate merge its own pull requests (T231).
 - **Fact:** Renovate is installed on the repository and runs.
   - **Relied on:** R26, T28, DR-028, DR-111, DR-145
   - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach; the daily check of R263, outside the tests, warns the owner when it stops proposing updates, and on 2026-11-20 a run of it started by hand, as at 2026-12-20, failed and the owner confirmed that GitHub's notice of the failed run reached them
 - **Fact:** Renovate waits 14 days after a release before it proposes an update that it can date, and proposes at once an update that it cannot date.
-  - **Relied on:** R26, T28, T66, T335, DR-028, DR-331
+  - **Relied on:** R26, T28, T66, T335, T344, DR-028, DR-331
   - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach
 - **Fact:** Renovate holds a major update on its dependency dashboard, and opens no pull request for it until the owner approves it there.
   - **Relied on:** R26, T64, DR-111
@@ -201,11 +225,14 @@ The assumptions about Python, about the development tools of this repository, an
   - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach
   - **Handled by:** `tests/test_repository.py::test_renovate_reads_the_vendored_lock`
 - **Fact:** A compromised release is found, and withdrawn, within the 14 days that Renovate waits.
-  - **Relied on:** R26, T28, T66, DR-028
+  - **Relied on:** R26, T28, T66, T344, DR-028
   - **Checked:** not yet: none will, since it is about what other people find in their releases, which no test may reach
 - **Fact:** Renovate's `pip-compile` manager writes `requirements-dev.txt` again with the command that its header names, `uv pip compile` with its options included, in the folder that holds the lock, so that the lock keeps every supported Python, every system, the hashes, the bound and its exemptions, and uv reads `pyproject.toml` there.
   - **Relied on:** T329, T332, T338, T339, DR-328
   - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach; Renovate's source on its main branch, read on 2026-11-29, passes `--universal`, `--generate-hashes`, `--python-version`, `--exclude-newer` and `--exclude-newer-package` on in a `uv` header, runs the command in the folder of the lock where the header's `--output-file` names the lock alone, as here, and refuses an option that it does not list, `--no-build` and `--only-binary` among them, while which release the hosted app runs is not known here; its first update of the lock shows it, and the owner reads that diff before merging
+- **Fact:** Renovate's parser of a requirements file drops a line's markers, everything after its `;`, before it reads the package and its version, so it proposes a tool's releases whatever marker the tool's line carries.
+  - **Relied on:** DR-334
+  - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach; Renovate's source on its main branch, read on 2026-12-01, splits each line of a requirements file at its first `;` and reads the package from the part before it
 
 ### A32. OpenSpec behaves as the checks expect.
 

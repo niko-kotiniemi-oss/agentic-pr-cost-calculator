@@ -101,7 +101,7 @@
 - **Task 1.5, the defaults left out.** coverage.py's default `exclude_lines` also leaves out lines by patterns that need no reason, such as a line that holds only `...` and an `if TYPE_CHECKING:` block, so the settings give its pattern of `pragma: no cover` alone, and `partial_branches` its pattern of `pragma: no branch` alone.
 - **Task 1.5, the `PATH`.** Some tests run a script as `python3` from the `PATH`, as its workflow or hook does, so the gate counts its lines only where that Python has coverage.py, as the job's Python has in CI; `CONTRIBUTING.md` runs the gate with the virtual environment's Python first on the `PATH`.
 - **Task 1.5, CI's comment.** No file under `.github/` may name the walking skeleton (R234), so the comment on CI's gate names the measured folders as those that `pyproject.toml` names.
-- **Task 1.5, task 1.65's citations.** The proposal named task 1.5 for mutation testing, and an assumption named it to check mutmut's time, which DR-327 moved to task 1.65; both now name task 1.65.
+- **Task 1.5, task 1.65's citations.** The proposal named task 1.5 for mutation testing, and an assumption named it to check mutmut's time, which belong to task 1.65 (DR-338); both now name task 1.65.
 
 ## What the reviews of the build found
 

@@ -341,6 +341,7 @@ The capability names the spec that holds the requirement. Each capability is one
 | R327 | non-functional | `project-standards` | Every shell script passes shellcheck |
 | R328 | non-functional | `project-standards` | The scripts and the skeleton keep full branch coverage |
 | R329 | non-functional | `project-standards` | ShellCheck is installed from its own release, pinned by each system's hash |
+| R330 | non-functional | `project-standards` | The scripts survive mutation testing |
 
 IDs are stable: a requirement keeps its ID while it exists, and a new one takes the next free number, so the rows follow the order in which requirements were added rather than the order of the specs. A requirement that a later change removes leaves the table, and its ID is listed below with the change that removed it, never to be used again.
 
