@@ -150,7 +150,7 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A22. The test tools can do what the testing decision records ask of them.
 
-- **Rests on it:** R330, T4, T10, T43, T52, T331, T340, T341, T342, T343, DR-024, DR-084, DR-088, DR-092, DR-098, DR-136, DR-326, DR-334, DR-335, DR-336, DR-337, DR-338
+- **Rests on it:** R330, R331, T4, T10, T43, T52, T331, T340, T341, T342, T343, T344, T347, T348, DR-024, DR-084, DR-088, DR-092, DR-098, DR-136, DR-326, DR-334, DR-335, DR-336, DR-337, DR-338
 - **If it is wrong:** A secret scanner that refuses a ledger file would fail the agent's commit and push it toward `--no-verify` (T10, T43). Expected failures, coverage, mutation or property tests that cannot do what the decision records ask would leave CI green without meaning it, and weaken the answers to T4 and T52.
 - **Fact:** detect-secrets, with its default plugins and filters, raises no finding on a hexadecimal hash whose key ends in `_id`, though it flags such a hash elsewhere.
   - **Relied on:** T10, T43, DR-136
@@ -170,15 +170,27 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** `mutmut run` exits with 0 whatever its mutants did, and writes each file's results to `mutants/<file>.meta`, a JSON file whose `exit_code_by_key` gives each mutant the exit status of the process that ran its tests, or `null` where it was not checked.
   - **Relied on:** R330, T341, DR-335
   - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it; read in mutmut 3.8.1's source on 2026-12-01, and its run of that day over 043938e exited with 0 while 517 mutants of `scripts/` survived
+- **Fact:** mutmut counts as caught a mutant whose process ends with 3, where pytest stops on an internal error, as it counts one that ends with 1, where a test failed.
+  - **Relied on:** T340, DR-335
+  - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it, by the gate's run over a planted project whose tests stop so in a mutant's process alone; read in mutmut 3.8.1's source on 2026-12-01
+- **Fact:** A mutant's process ends with 1, as where a test failed, also where pytest finds no test of a name that mutmut's first run recorded.
+  - **Relied on:** T340, DR-335
+  - **Checked:** not yet: none will, since nothing here acts on it but what T340 leaves to the review; read in mutmut 3.8.1's source on 2026-12-01
 - **Fact:** mutmut makes its copy of the repository, `mutants/`, once in each run, before its first mutant, and runs every mutant's tests in it without restoring it, so that a file that one mutant's tests write there stays for the tests of the mutants after it.
   - **Relied on:** T342, DR-335
   - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it, by the test of the gate's comparison of mutmut's copy; read in mutmut 3.8.1's source on 2026-12-01
-- **Fact:** mutmut reads as its mark any comment that holds both `# pragma:` and `no mutate`, and leaves out a whole block where the mark goes on with `block`, every line from a mark that goes on with `start` to one that goes on with `end`, and one line for any other mark.
+- **Fact:** mutmut reads as its mark any comment that holds both `# pragma:` and `no mutate`, and leaves out a whole block where the mark goes on with `block`, every line from a mark that goes on with `start` to one that goes on with `end`, and, for any other mark, each change of a part of the code that begins on its line and each change that removes such a part, so that a mark on the first line of a statement that runs onto the lines below, on a `match` statement or on one of its cases leaves out changes of those lines too.
   - **Relied on:** R330, T340, DR-335
   - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it; read in mutmut 3.8.1's source on 2026-12-01
+- **Fact:** mutmut copies each file that `also_copy` names where the folder that holds it exists, and each folder that it names whole, with the files that git does not track, passes over a name that does not exist, and leaves its copy, `mutants/`, in the working tree after its run.
+  - **Relied on:** T348, DR-335, DR-336
+  - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it, by the test of `also_copy` against what git tracks and the gate's run over a planted project; read in mutmut 3.8.1's source on 2026-12-01, and its trial of that day left its copy in the working tree
 - **Fact:** mutmut reads its settings from `[tool.mutmut]` in `pyproject.toml`, and from a `[mutmut]` section of `setup.cfg` where `pyproject.toml` has no such table, and has no setting that caps the memory of a mutant's process.
   - **Relied on:** T340, DR-335, DR-336
   - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it; read in mutmut 3.8.1's source on 2026-12-01
+- **Fact:** mutmut makes no mutant of a function or a method that carries a decorator other than a lone `staticmethod` or `classmethod`, of one named `__getattribute__`, `__setattr__` or `__new__`, or of an enum's `__init__` or `_generate_next_value_`, and inside a function it changes no call to `len` or `isinstance`, no type annotation and no default value other than a name, a number or a string.
+  - **Relied on:** R330, T347, DR-335
+  - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it, by the gate's run over a planted project that holds such a function; read in mutmut 3.8.1's source on 2026-12-01, and at 043938e 3 of the 191 functions and methods of `scripts/`, at the top level or in a top-level class, carry such a decorator
 - **Fact:** mutmut changes only code inside functions and methods, so a module's own lines, such as a constant's value, have no mutants.
   - **Relied on:** DR-335
   - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it; in the trial of 2026-12-01, each of the 7,736 mutants that mutmut 3.8.1 made of `scripts/` and `skeleton/` was named for a function or a method
@@ -188,6 +200,12 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** On Linux, a thread of a process that reads the process's resident memory from `/proc/self/statm` can stop the process by SIGXCPU before the system stops a process for lack of memory, and mutmut counts a mutant whose process SIGXCPU stopped as one that ran past its time limit.
   - **Relied on:** T343, DR-336
   - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it; on 2026-12-01, with a process's resident memory so bounded at 2 GiB, mutmut 3.8.1 ran again the 5 mutants of `scripts/` that the system had stopped in the trial, and each ended by SIGXCPU, which mutmut counted as past its time limit, in 1.7 to 9.2 seconds, while 16 others that the trial had caught or that had survived kept their results
+- **Fact:** A process that mutmut 3.8.1 starts to run a mutant's tests is forked from mutmut's own, so it begins holding the memory that mutmut's process held.
+  - **Relied on:** T343, DR-336
+  - **Checked:** not yet: none will, since the test of the memory bound plants a process that starts large rather than run mutmut's; read in mutmut 3.8.1's source on 2026-12-01, where its default `process_isolation`, `fork`, starts each with `os.fork()`
+- **Fact:** pytest loads the plugin of each installed package that registers one under the `pytest11` entry point, that of platformdirs among the packages that only mutmut brings, unless `-p no:` and the plugin's name turns it off.
+  - **Relied on:** R331, T344, DR-334
+  - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it, by the test of the plugins that pytest loads; on 2026-12-01 the packages that mutmut 3.8.1 brings registered one plugin, platformdirs 4.14.5's, beside Hypothesis's
 - **Fact:** Hypothesis can run derandomised, so that a run repeats exactly.
   - **Relied on:** DR-088
   - **Checked:** tested: `tests/test_no_network.py::test_a_property_test_draws_the_same_examples_in_each_run_of_ci`

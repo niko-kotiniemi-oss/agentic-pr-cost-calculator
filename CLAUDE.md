@@ -107,7 +107,8 @@ a file that steers or a spec, those steer: tell the owner.
   release and its documentation stay Python and Markdown, with the YAML and JSON that they need.
   Never raise that version without the owner's decision (DR-025, DR-134).
 - Never call work complete until `pytest`, `ruff check`, `ruff format --check`, `mypy`,
-  `scripts/verify-openspec.sh` and, once built, the coverage and mutation gates pass, by exit code.
+  `scripts/verify-openspec.sh` and, once built, the coverage and mutation gates pass, by exit code:
+  the mutation gate where the lock installs mutmut, and CI's run of it elsewhere (DR-334).
 - Before the owner merges it, a context apart from the builder's reviews it with Claude Code's own
   `/simplify`, `/security-review`, `/code-review` and `/verify`, posting each lane's findings and
   then their resolutions as comments of their own under one index comment that lists every open

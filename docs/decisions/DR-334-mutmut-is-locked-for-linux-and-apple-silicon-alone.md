@@ -5,18 +5,18 @@
 - **Reversibility:** reversible
 - **Status:** accepted
 - **Decided by:** the change `add-pr-cost-calculator`
-- **Requirements:** R324, R330
-- **Threats:** T344
+- **Requirements:** R324, R330, R331
+- **Threats:** T334, T344
 - **Replaces:** none
 - **Closed by:** none
 
 ## Context
 
-The mutation gate of R330 runs mutmut, and the development lock of DR-328 is written for every supported Python and every system and installed with pip's `--only-binary :all:`, which builds nothing. Read on 2026-12-01: mutmut 3.8.1, uploaded on 2026-10-28, stops as it starts on Windows and asks for the Windows Subsystem for Linux; libcst 1.9.0, which it needs, has wheels for Linux on x86-64 and on aarch64, for macOS on ARM and for Windows, and none for macOS on x86-64, so pip cannot install it on a Mac with an Intel processor without building it; and setproctitle 1.3.8, which mutmut also needs, has no wheel for Windows on ARM. mutmut brings 11 packages that the lock did not hold: click, libcst, linkify-it-py, markdown-it-py, mdit-py-plugins, mdurl, platformdirs, pyyaml-ft, on Python 3.13 alone, rich, setproctitle and textual. mutmut 3.9.0 was uploaded on 2026-11-28, within the 14 days that DR-328 waits.
+The mutation gate of R330 runs mutmut, and the development lock of DR-328 is written for every supported Python and every system and installed with pip's `--only-binary :all:`, which builds nothing. Read on 2026-12-01: mutmut 3.8.1, uploaded on 2026-10-28, stops as it starts on Windows and asks for the Windows Subsystem for Linux; libcst 1.9.0, which it needs, has wheels for Linux on x86-64 and on aarch64, for macOS on ARM and for Windows, and none for macOS on x86-64, so pip cannot install it on a Mac with an Intel processor without building it; and setproctitle 1.3.8, which mutmut also needs, has no wheel for Windows on ARM. mutmut brings 11 packages that the lock did not hold: click, libcst, linkify-it-py, markdown-it-py, mdit-py-plugins, mdurl, platformdirs, pyyaml-ft, on Python 3.13 alone, rich, setproctitle and textual. One of them, platformdirs 4.14.5, registers a plugin that pytest loads in every run of the tests where it is installed, as a run on 2026-12-01 showed, beside Hypothesis's. mutmut 3.9.0 was uploaded on 2026-11-28, within the 14 days that DR-328 waits. On 2026-12-01, in a cloud session, the start hook's install of the lock into a fresh environment, with no cache of pip's, took 8.0 to 20.3 seconds with the lock of 043938e and 9.3 to 9.5 seconds with mutmut's packages in it, three runs each, against the 170 seconds that the hook gives itself.
 
 ## Decision
 
-`requirements-dev.in` names `mutmut==3.8.1 ; sys_platform == 'linux' or (sys_platform == 'darwin' and platform_machine == 'arm64')`, and `uv pip compile --universal` gives that marker to mutmut and to each package that only mutmut brings, so that pip installs them on Linux and on Macs with Apple silicon and leaves them out elsewhere, while every other package of the lock installs everywhere as before. A test lists this marker as the one that a tool may carry, for mutmut alone, and fails on any other. Where the gate's script runs on another system, it fails and says that mutmut does not run there, why, and that CI runs it on Linux, and the setups that the README and `CONTRIBUTING.md` give say the same, as backlog item B-027 asks of a check that cannot run on a system.
+`requirements-dev.in` names `mutmut==3.8.1 ; sys_platform == 'linux' or (sys_platform == 'darwin' and platform_machine == 'arm64')`, and `uv pip compile --universal` gives that marker to mutmut and to each package that only mutmut brings, so that pip installs them on Linux and on Macs with Apple silicon and leaves them out elsewhere, while every other package of the lock installs everywhere as before. A test lists this marker as the one that a tool may carry, for mutmut alone, and fails on any other. pytest's options in `pyproject.toml` turn off the plugin of platformdirs, by `-p no:platformdirs`, and a test lists the plugins that pytest loads from the packages that are installed, Hypothesis's alone, and fails on any other, so that no package that only mutmut brings runs in every run of the tests (R331). Where the gate's script runs on another system, it fails and says that mutmut does not run there, why, that CI runs it on Linux, and that mutmut is not to be installed there another way, and the setups that the README and `CONTRIBUTING.md` give say the same, as backlog item B-027 asks of a check that cannot run on a system. `CLAUDE.md` asks that the mutation gate pass before work is called complete where the lock installs mutmut, and CI's run of it elsewhere.
 
 ## Alternatives
 
@@ -27,10 +27,10 @@ The mutation gate of R330 runs mutmut, and the development lock of DR-328 is wri
 
 ## Consequences
 
-- Contributors on Windows and on Macs with an Intel processor run every check but the mutation gate, which CI runs for them on each pull request.
+- Contributors on Windows and on Macs with an Intel processor run every check but the mutation gate, which CI runs for them on each pull request, so that no session there has a reason to install mutmut around the lock (T334).
 - Renovate's parser of a requirements file, read on 2026-12-01, drops a line's markers before it reads the package and its version, so Renovate proposes mutmut's releases as it does every other tool's.
 - `tests/test_lock.py` and the daily check of Renovate's proposals (R263), which read the tools from `requirements-dev.in`, read a tool's line with its marker.
-- The 11 packages run wherever mutmut runs, in CI's jobs of the gate and in sessions that run it, and are installed in every session on Linux whose start hook installs the lock (T344).
+- The 11 packages are installed wherever the lock is installed on Linux or on a Mac with Apple silicon: in each session on Linux, whether its start hook or the README's setup installs the lock, on contributors' machines, and in each of CI's jobs on Linux, those that run the tests and the check of Windows line endings among them, outside the tests' network namespace. They run where mutmut runs, and a file that a release of one of them added for Python to run as it starts would run in every Python there; pytest loads none of their plugins (T344).
 
 ## Scope
 
@@ -38,4 +38,4 @@ This covers which systems install mutmut. What the gate does with mutmut's resul
 
 ## What reversing it would change
 
-How hard it is to reverse: reversible. The line of `requirements-dev.in`, the lock, the test of the lock's form, the gate's message on another system, and the README's and `CONTRIBUTING.md`'s setups would change.
+How hard it is to reverse: reversible. The line of `requirements-dev.in`, the lock, the test of the lock's form, pytest's options and the test of its plugins, the gate's message on another system, the README's and `CONTRIBUTING.md`'s setups and `CLAUDE.md`'s rule on calling work complete would change.

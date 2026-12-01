@@ -62,6 +62,9 @@ The assumptions about GitHub: this repository's settings there, and its workflow
 - **Fact:** A job with `if: always()` runs even when a job that it needs has failed, so a last job that fails unless each job it needs succeeded can stand for all of them as the one required check.
   - **Relied on:** T28, T35, T345, DR-283, DR-320, DR-322, DR-337
   - **Checked:** not yet: none will, since no test may reach GitHub; `add-pr-cost-calculator` task 1.7 and `add-pr-cost-calculator` task 1.54 test only what this repository does with it
+- **Fact:** A workflow whose `concurrency` group gives `cancel-in-progress: true` cancels the run of that group in progress when another run of it starts.
+  - **Relied on:** T70, DR-337
+  - **Checked:** not yet: none will, since no test may reach GitHub; `add-pr-cost-calculator` task 1.65 tests only what this repository does with it
 - **Fact:** GitHub runs a pull request's CI again when the pull request is pushed to, not when its base branch moves on.
   - **Relied on:** T76, DR-119
   - **Checked:** not yet: none will, since no test may reach GitHub
