@@ -2,7 +2,7 @@
 # that `uv pip compile` writes from this file, its header names the command, with every
 # package that these tools bring and the hashes of each one's files (DR-328). Renovate
 # proposes the tools' updates and writes the lock again, and every install reads the lock.
-coverage==7.17.3
+coverage==7.17.4
 hypothesis==6.170.15
 mypy==2.4.1
 pytest==9.2.0
