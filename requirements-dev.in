@@ -9,4 +9,4 @@ pytest==9.2.0
 pyyaml==6.0.4
 ruff==0.17.4
 types-PyYAML==6.0.12.20261103
-uv==0.13.8
+uv==0.13.10
