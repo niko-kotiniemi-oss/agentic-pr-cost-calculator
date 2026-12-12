@@ -3,7 +3,7 @@
 # package that these tools bring and the hashes of each one's files (DR-328). Renovate
 # proposes the tools' updates and writes the lock again, and every install reads the lock.
 coverage==7.17.3
-hypothesis==6.170.15
+hypothesis==6.170.23
 mypy==2.4.1
 pytest==9.2.0
 pyyaml==6.0.4
