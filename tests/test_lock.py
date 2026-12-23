@@ -21,7 +21,7 @@ import sys
 import tarfile
 import tomllib
 import zipfile
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -66,6 +66,18 @@ UTC_TIME = "%Y-%m-%dT%H:%M:%SZ"
 UTC_FORM = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
 PACKAGE = re.compile(r"(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)==(?P<version>[A-Za-z0-9.+!_-]+)")
 MARKER = re.compile(r" ; \S.*")
+# The one marker that a tool may carry in `requirements-dev.in`, by the tool's normal name:
+# where it does not hold, the lock leaves the tool out, so that no check there can run it.
+# mutmut needs a package with no wheel for a Mac with an Intel processor, and nothing has run
+# this repository's tests under it on Windows (DR-334).
+MARKERS = {
+    "mutmut": "sys_platform == 'linux' or"
+    " (sys_platform == 'darwin' and platform_machine == 'arm64')"
+}
+# The packages whose pytest plugins every run of the tests with this repository's settings
+# loads. pytest loads the plugin of each installed package that registers one, a package that
+# only a tool brings among them, unless its options turn that plugin off (R331, DR-334).
+PLUGINS = {"hypothesis"}
 HASH = re.compile(r"--hash=sha256:[0-9a-f]{64}")
 # The setups and the steps of CI that install the development tools: each must install
 # the lock with INSTALL.
@@ -138,8 +150,9 @@ def entries(lock: str) -> list[str]:
 
 def tool_pins(tools: str) -> tuple[dict[str, tuple[str, str]], list[str]]:
     """The tools that `requirements-dev.in` names, by their normal names, with each one's
-    name as written and its version, and the problems of each line that is not one. A tool
-    is read as the daily check of the tools reads it, at a version of digits and dots."""
+    name as written and its version, and the problems of each line that is not one, or that
+    gives a tool another marker than MARKERS does, or none where it gives one. A tool is read
+    as the daily check of the tools reads it, at a version of digits and dots."""
     pins: dict[str, tuple[str, str]] = {}
     problems = []
     for number, line in enumerate(tools.splitlines(), 1):
@@ -150,8 +163,19 @@ def tool_pins(tools: str) -> tuple[dict[str, tuple[str, str]], list[str]]:
         if pinned is None:
             problems.append(f"{TOOLS}:{number} is not a tool at an exact version: {text!r}")
             continue
-        pins[normal(pinned["name"], "pypi")] = (pinned["name"], pinned["version"])
+        name, marker = pinned["name"], pinned["marker"]
+        listed = MARKERS.get(normal(name, "pypi"))
+        if marker != listed:
+            problems.append(
+                f"{TOOLS}:{number} gives {name} {shown(marker)}, where this test lists"
+                f" {shown(listed)} for it"
+            )
+        pins[normal(name, "pypi")] = (name, pinned["version"])
     return pins, problems
+
+
+def shown(marker: str | None) -> str:
+    return "no marker" if marker is None else f"the marker {marker!r}"
 
 
 def utc_time(text: str) -> datetime | None:
@@ -663,6 +687,53 @@ def test_a_lock_that_departs_from_the_tools_chosen_is_named(
     assert problem in lock_problems(lock, tools)
 
 
+MUTMUT = MARKERS["mutmut"]
+# The lock's line of mutmut, whose marker uv writes in an order of its own.
+MUTMUT_LOCKED = (
+    "mutmut==3.10.0 ; (platform_machine == 'arm64' and sys_platform == 'darwin') or"
+    f" sys_platform == 'linux' \\\n    {A}\n"
+)
+
+
+def test_a_tool_under_the_marker_that_the_test_lists_for_it_passes() -> None:
+    tools = f"{TWO_TOOLS}mutmut==3.10.0 ; {MUTMUT}\n"
+    assert lock_problems(planted(*PACKAGES, MUTMUT_LOCKED), tools) == []
+
+
+@pytest.mark.parametrize(
+    ("line", "problem"),
+    [
+        (
+            "Mutmut==3.10.0",
+            f"{TOOLS}:4 gives Mutmut no marker, where this test lists the marker {MUTMUT!r} for it",
+        ),
+        (
+            "mutmut==3.10.0 ; sys_platform == 'linux'",
+            f"{TOOLS}:4 gives mutmut the marker \"sys_platform == 'linux'\", where this test"
+            f" lists the marker {MUTMUT!r} for it",
+        ),
+        (
+            f"mutmut-extras==3.10.0 ; {MUTMUT}",
+            f"{TOOLS}:4 gives mutmut-extras the marker {MUTMUT!r}, where this test lists no"
+            " marker for it",
+        ),
+        (
+            "ruff==0.17.4; python_version >= '3.12'",
+            f"{TOOLS}:4 gives ruff the marker \"python_version >= '3.12'\", where this test"
+            " lists no marker for it",
+        ),
+    ],
+)
+def test_a_tool_that_the_lock_leaves_out_of_a_system_by_a_marker_not_listed_is_named(
+    line: str, problem: str
+) -> None:
+    # A tool with a marker is installed on some systems or Pythons alone, so that a check that
+    # it makes would not run on the others, which nothing else shows (R324, DR-334).
+    name, _, version = line.partition("==")
+    locked = f"{name}=={version.split(';')[0].strip()} {A}\n"
+    assert lock_problems(planted(*PACKAGES, locked), f"{TWO_TOOLS}{line}\n") == [problem]
+
+
 EXEMPTIONS = exempting("mypy", "uv")
 
 
@@ -1015,6 +1086,66 @@ def test_an_install_that_does_not_require_hashes_and_wheels_is_named(
 )
 def test_an_install_of_the_lock_with_both_flags_passes(line: str) -> None:
     assert install_problems(line + "\n", "ci.yml") == []
+
+
+# --- The plugins that pytest loads ------------------------------------------------------
+
+
+def plugin_problems(loaded: Iterable[tuple[Any, Any]]) -> list[str]:
+    """Each plugin that pytest loaded from an installed package that PLUGINS does not list,
+    named with its package, given the plugins and their packages as pytest lists them; and
+    each package of PLUGINS whose plugin it did not load."""
+    named = {(package.metadata["Name"], plugin.__name__) for plugin, package in loaded}
+    problems = [
+        f"pytest loads {plugin}, a plugin of the package {package}, which this test does not list"
+        for package, plugin in sorted(named)
+        if normal(package, "pypi") not in PLUGINS
+    ]
+    missing = PLUGINS - {normal(package, "pypi") for package, _ in named}
+    return problems + [f"pytest loads no plugin of the package {name}" for name in sorted(missing)]
+
+
+def test_pytest_loads_from_the_installed_packages_the_listed_plugins_alone(
+    request: pytest.FixtureRequest,
+) -> None:
+    """In this run, with this repository's settings, among them the option that turns off the
+    plugin of platformdirs, which mutmut brings (R331, T344)."""
+    assert plugin_problems(request.config.pluginmanager.list_plugin_distinfo()) == []
+
+
+def test_a_plugin_that_another_installed_package_registers_is_named(tmp_path: Path) -> None:
+    """The test above, run by pytest in a process of its own with this repository's settings
+    and a planted package on its path that registers a plugin."""
+    tree(
+        tmp_path,
+        {
+            "plantedplugin.py": "",
+            "planted_plugin-1.0.dist-info/METADATA": (
+                "Metadata-Version: 2.1\nName: planted-plugin\nVersion: 1.0\n"
+            ),
+            "planted_plugin-1.0.dist-info/entry_points.txt": (
+                "[pytest11]\nplanted = plantedplugin\n"
+            ),
+        },
+    )
+    test = test_pytest_loads_from_the_installed_packages_the_listed_plugins_alone.__name__
+    done = subprocess.run(
+        [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", f"tests/test_lock.py::{test}"],
+        cwd=ROOT,
+        env={**environment_without("PYTEST"), "PYTHONPATH": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert (
+        "pytest loads plantedplugin, a plugin of the package planted-plugin, which this test does"
+        " not list"
+    ) in done.stdout
+
+
+def test_a_listed_plugin_that_pytest_does_not_load_is_named() -> None:
+    assert plugin_problems([]) == ["pytest loads no plugin of the package hypothesis"]
 
 
 # --- uv's own settings -----------------------------------------------------------------
@@ -1399,6 +1530,39 @@ def test_a_package_that_matches_the_lock_installs(tmp_path: Path, packages: Path
     done = pip(packages, tmp_path / "target", *INSTALL, "-r", str(lock))
     assert done.returncode == 0, done.stderr
     assert (tmp_path / "target" / "plantedtool" / "__init__.py").is_file()
+
+
+def test_a_tool_s_marker_goes_to_what_it_alone_brings_and_leaves_them_out_where_it_is_false(
+    tmp_path: Path, packages: Path
+) -> None:
+    """The locked uv, resolving for every system at once as the lock's header has it, gives a
+    tool's marker to each package that only that tool brings, and pip installs none of them
+    where the marker does not hold, and every other package as before (DR-334)."""
+    marker = f"sys_platform {'!=' if sys.platform == 'win32' else '=='} 'win32'"
+    make_wheel(packages, "everywhere", "1.0", ["shared"])
+    make_wheel(packages, "elsewhere", "1.0", ["shared", "brought"])
+    make_wheel(packages, "shared", "1.0")
+    make_wheel(packages, "brought", "1.0")
+    tools = f"everywhere==1.0\nelsewhere==1.0 ; {marker}\n"
+    project = uv_project(tmp_path, "", tools)
+    written = uv_pip(
+        project, "compile", "--universal", "--no-index", "--find-links", str(packages), *COMPILED
+    )
+    assert written.returncode == 0, written.stderr
+    lock = project / "lock.txt"
+    pinned = re.findall(r"^(\w+)==1\.0(?: ; (.+))? \\$", lock.read_text(encoding="utf-8"), re.M)
+    assert dict(pinned) == {
+        "everywhere": "",
+        "shared": "",
+        "elsewhere": marker,
+        "brought": marker,
+    }
+    done = pip(packages, tmp_path / "target", *INSTALL, "-r", str(lock))
+    assert done.returncode == 0, done.stderr
+    assert sorted(path.name for path in (tmp_path / "target").glob("*.dist-info")) == [
+        "everywhere-1.0.dist-info",
+        "shared-1.0.dist-info",
+    ]
 
 
 def test_a_package_whose_file_does_not_match_the_lock_is_refused(

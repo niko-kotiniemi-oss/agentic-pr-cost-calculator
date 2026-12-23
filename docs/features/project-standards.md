@@ -83,8 +83,8 @@ This feature is validated first by its spec's scenarios: each whose code is stil
 The design's risks that concern this feature and are not on the roadmap, each with what it means:
 
 - **Mutation testing takes time in CI**: each push, and each edit of a pull request's title or description, waits for the slowest of the gate's four jobs, estimated from the trial at 12.0 to 17.2 minutes of mutmut's run, so the jobs' files are shared again when one grows well past the others.
-- **mutmut leaves some code without mutants**: a module's own lines, such as a constant's value, a function under most decorators, and a few kinds of code inside a function are never mutated, so only the tests that coverage and the review hold catch a fault there, and a test lists each function left out whole with its reason.
-- **mutmut does not run on Windows or on a Mac with an Intel processor**: a contributor there cannot run the gate, so CI runs it on Linux for each pull request, and its log shows the change that each mutant not caught makes.
+- **mutmut leaves some code without mutants**: a module's own lines, such as a constant's value, a function under most decorators, and a few kinds of code inside a function are never mutated, so only the tests that coverage and the review hold catch a fault there, and the gate names each function left out whole unless its line gives the reason.
+- **The mutation gate does not run on Windows or on a Mac with an Intel processor**: a contributor there cannot run the gate, so CI runs it on Linux for each pull request, and its log shows the change that each mutant not caught makes.
 - **A rewording changes what a requirement, a scenario, `CLAUDE.md`, a threat's answer or an instruction to adopters says**: a rewording could change what a rule says, so it changes no text that it must not.
 - **An assumption's check claims more than was checked**: a check could claim more than it showed, so each one names what holds it.
 - **A golden figure is changed to agree with a defect**: a defect could be hidden as an expected figure, so a golden figure changes only beside the spec that changed it.

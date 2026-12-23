@@ -3118,10 +3118,10 @@ mutmut SHALL change the code of `scripts/`, and of the tool's package once it ex
 - **WHEN** a comment in a file that the gate holds is one that mutmut reads as its mark, any comment that holds both `# pragma:` and `no mutate`, and is not `# pragma: no mutate - ` followed by its reason, marks a block, a start or an end, or stands on a line that is not a whole logical line of Python, or that begins a `match` statement or one of its cases, each of which leaves out changes beyond the mark's own line
 - **THEN** a test fails and names the file and the line
 
-#### Scenario: A function that mutmut leaves out without its reason fails a test
+#### Scenario: A function that mutmut leaves out without its reason fails the gate
 
-- **WHEN** a function or a method of a file that the gate holds carries a decorator other than a lone `staticmethod` or `classmethod`, is named `__getattribute__`, `__setattr__` or `__new__`, or is an enum's `__init__` or `_generate_next_value_`, of none of which mutmut makes a mutant, and the test does not list it with its reason
-- **THEN** a test fails and names the file, the line and the function
+- **WHEN** mutmut makes no mutant on the lines of a function or a method of a file that the gate ran, one inside another among them, whatever leaves it out, such as a decorator, its name, its place, a call to `len` around all of its code, or a file that mutmut's parser cannot read, and the function's `def` line carries no mark with its reason
+- **THEN** the gate fails and names the file, the line and the function
 
 #### Scenario: mutmut settings that differ from the listed ones fail a test
 
@@ -3146,7 +3146,7 @@ mutmut SHALL change the code of `scripts/`, and of the tool's package once it ex
 #### Scenario: The gate says where it cannot run
 
 - **WHEN** the gate runs on Windows, or on a Mac with an Intel processor, where the lock does not install mutmut
-- **THEN** it fails, and says that mutmut does not run there, why, that CI runs it on Linux, and that mutmut is not to be installed there another way
+- **THEN** it fails, and says that it does not run there, why, that CI runs it on Linux, and that mutmut is not to be installed there another way
 
 ### Requirement: The tests load only the pytest plugins that their test lists
 

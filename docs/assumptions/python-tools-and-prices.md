@@ -146,7 +146,7 @@ The assumptions about Python, about the development tools of this repository, an
   - **Checked:** not yet: none will, since no test here runs on Windows on ARM; `shellcheck-py` 0.11.0.1's `setup.cfg` gives Windows on ARM the same binary
 - **Fact:** `uv pip compile --universal` gives a requirement's marker to each package that only that requirement brings, so that pip installs none of them where the marker is false, and installs every other package of the lock as before.
   - **Relied on:** T344, DR-334
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it, by the test of the lock's form; on 2026-12-01, a lock written so with `mutmut==3.8.1` and its marker gave the marker to mutmut and to each of the 11 packages that only mutmut brings
+  - **Checked:** tested: `tests/test_lock.py::test_a_tool_s_marker_goes_to_what_it_alone_brings_and_leaves_them_out_where_it_is_false`
 
 ### A22. The test tools can do what the testing decision records ask of them.
 
@@ -166,46 +166,52 @@ The assumptions about Python, about the development tools of this repository, an
   - **Checked:** tested: `tests/test_coverage.py::test_the_gate_reports_no_file_that_coverage_would_not_find_and_passes`
 - **Fact:** mutmut's gate, which fails CI on a surviving mutant, runs in a time that CI can afford.
   - **Relied on:** DR-337, DR-338
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it, by the times of the gate's jobs in CI; in the trial of 2026-12-01 on 043938e, on a machine with 4 processors, the mutants of `scripts/` took 153.2 minutes of a process's time, which DR-337 shares among four jobs estimated at 12.0 to 17.2 minutes each once every mutant is caught, and a run of the mutants of `scripts/wording.py` alone took 17.5 minutes, against 16.3 estimated from the trial's times
-- **Fact:** `mutmut run` exits with 0 whatever its mutants did, and writes each file's results to `mutants/<file>.meta`, a JSON file whose `exit_code_by_key` gives each mutant the exit status of the process that ran its tests, or `null` where it was not checked.
+  - **Checked:** not yet: `add-pr-cost-calculator` task 1.68 checks it, by the times of the gate's four jobs in CI; in the trial of 2026-12-01 on 043938e, on a machine with 4 processors, the mutants of `scripts/` took 153.2 minutes of a process's time, which DR-337 shares among four jobs estimated at 12.0 to 17.2 minutes each once every mutant is caught, and a run of the mutants of `scripts/wording.py` alone took 17.5 minutes, against 16.3 estimated from the trial's times
+- **Fact:** `mutmut run` exits with 0 whatever its mutants did, and writes each file's results to `mutants/<file>.meta`, a JSON file whose `exit_code_by_key` gives each mutant the exit status of the process that ran its tests, or `null` where it was not run, and whose `source_span_by_key` gives the lines of the file that each mutant changes.
   - **Relied on:** R330, T341, DR-335
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it; read in mutmut 3.8.1's source on 2026-12-01, and its run of that day over 043938e exited with 0 while 517 mutants of `scripts/` survived
+  - **Checked:** tested: `tests/test_mutmut.py::test_mutmut_gives_the_status_that_each_mutant_s_process_ended_with`, `tests/test_mutmut.py::test_mutmut_gives_the_lines_of_the_file_that_each_mutant_changes`
 - **Fact:** mutmut counts as caught a mutant whose process ends with 3, where pytest stops on an internal error, as it counts one that ends with 1, where a test failed.
   - **Relied on:** T340, DR-335
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it, by the gate's run over a planted project whose tests stop so in a mutant's process alone; read in mutmut 3.8.1's source on 2026-12-01
-- **Fact:** A mutant's process ends with 1, as where a test failed, also where pytest finds no test of a name that mutmut's first run recorded.
+  - **Checked:** tested: `tests/test_mutmut.py::test_mutmut_gives_the_status_that_each_mutant_s_process_ended_with`, `tests/test_mutation_gate.py::test_an_internal_error_of_pytest_s_in_a_mutant_s_process_alone_fails_the_gate`
+- **Fact:** A mutant's process ends with 35, which mutmut calls suspicious and does not count as caught, where pytest finds no test of a name that mutmut's first run recorded.
   - **Relied on:** T340, DR-335
-  - **Checked:** not yet: none will, since nothing here acts on it but what T340 leaves to the review; read in mutmut 3.8.1's source on 2026-12-01
+  - **Checked:** tested: `tests/test_mutmut.py::test_mutmut_gives_the_status_that_each_mutant_s_process_ended_with`
 - **Fact:** mutmut makes its copy of the repository, `mutants/`, once in each run, before its first mutant, and runs every mutant's tests in it without restoring it, so that a file that one mutant's tests write there stays for the tests of the mutants after it.
   - **Relied on:** T342, DR-335
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it, by the test of the gate's comparison of mutmut's copy; read in mutmut 3.8.1's source on 2026-12-01
-- **Fact:** mutmut reads as its mark any comment that holds both `# pragma:` and `no mutate`, and leaves out a whole block where the mark goes on with `block`, every line from a mark that goes on with `start` to one that goes on with `end`, and, for any other mark, each change of a part of the code that begins on its line and each change that removes such a part, so that a mark on the first line of a statement that runs onto the lines below, on a `match` statement or on one of its cases leaves out changes of those lines too.
+  - **Checked:** tested: `tests/test_mutmut.py::test_a_file_that_a_mutant_s_tests_change_in_the_copy_stays_for_the_next_ones`
+- **Fact:** mutmut reads as its mark any comment that holds both `# pragma:` and `no mutate`. A mark that the test of marks passes leaves out the changes of its own line alone, while one whose next word is `block`, one whose next word is `start` up to one whose next word is `end`, and one on a line of a statement that runs over more than one, of a `match` statement or of one of its cases leave out changes of other lines too.
   - **Relied on:** R330, T340, DR-335
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it; read in mutmut 3.8.1's source on 2026-12-01
-- **Fact:** mutmut copies each file that `also_copy` names where the folder that holds it exists, and each folder that it names whole, with the files that git does not track, passes over a name that does not exist, and leaves its copy, `mutants/`, in the working tree after its run.
+  - **Checked:** tested: `tests/test_mutmut.py::test_mutmut_reads_as_its_mark_the_comments_that_the_test_of_marks_reads`, `tests/test_mutmut.py::test_a_mark_that_the_test_of_marks_passes_leaves_out_the_changes_of_its_line_alone`, `tests/test_mutmut.py::test_a_mark_that_the_test_of_marks_refuses_leaves_out_changes_of_other_lines`
+- **Fact:** mutmut copies each folder that `also_copy` names whole, with the files that git does not track, and each file that it names into the folder that the copy holds by then, passes over a name that does not exist, and leaves its copy, `mutants/`, in the working tree after its run.
   - **Relied on:** T348, DR-335, DR-336
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it, by the test of `also_copy` against what git tracks and the gate's run over a planted project; read in mutmut 3.8.1's source on 2026-12-01, and its trial of that day left its copy in the working tree
-- **Fact:** mutmut reads its settings from `[tool.mutmut]` in `pyproject.toml`, and from a `[mutmut]` section of `setup.cfg` where `pyproject.toml` has no such table, and has no setting that caps the memory of a mutant's process.
+  - **Checked:** tested: `tests/test_mutmut.py::test_the_copy_holds_what_also_copy_names_and_the_whole_of_each_folder`
+- **Fact:** mutmut reads its settings from `[tool.mutmut]` in `pyproject.toml` alone where that table is there, and from a `[mutmut]` section of `setup.cfg` where it is not.
   - **Relied on:** T340, DR-335, DR-336
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it; read in mutmut 3.8.1's source on 2026-12-01
-- **Fact:** mutmut makes no mutant of a function or a method that carries a decorator other than a lone `staticmethod` or `classmethod`, of one named `__getattribute__`, `__setattr__` or `__new__`, or of an enum's `__init__` or `_generate_next_value_`, and inside a function it changes no call to `len` or `isinstance`, no type annotation and no default value other than a name, a number or a string.
+  - **Checked:** tested: `tests/test_mutmut.py::test_mutmut_reads_setup_cfg_only_where_pyproject_toml_gives_it_no_settings`
+- **Fact:** mutmut 3.10.0 has no setting that caps the memory of a mutant's process.
+  - **Relied on:** DR-336
+  - **Checked:** not yet: none will, since no run shows that a setting is not there; read in mutmut 3.10.0's source on 2026-12-23
+- **Fact:** mutmut makes no mutant of a function or a method that carries a decorator other than a lone `staticmethod` or `classmethod`, that is named `__getattribute__`, `__setattr__` or `__new__`, that is an enum's `__init__` or `_generate_next_value_`, that belongs to a class with `typing.Protocol` among its bases, or that stands, outside every function, in a nested class, an `if` or a `try`, and none in a file that its parser cannot read; inside a function it changes no call to `len` or `isinstance`, with what the call is given, no type annotation and no default value other than a name, a number or a string; and its results name none of what it leaves out.
   - **Relied on:** R330, T347, DR-335
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it, by the gate's run over a planted project that holds such a function; read in mutmut 3.8.1's source on 2026-12-01, and at 043938e 3 of the 191 functions and methods of `scripts/`, at the top level or in a top-level class, carry such a decorator
+  - **Checked:** tested: `tests/test_mutmut.py::test_mutmut_makes_mutants_of_the_listed_kinds_of_function_alone`, `tests/test_mutmut.py::test_mutmut_gives_no_mutant_of_a_file_that_it_cannot_read`
 - **Fact:** mutmut changes only code inside functions and methods, so a module's own lines, such as a constant's value, have no mutants.
   - **Relied on:** DR-335
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it; in the trial of 2026-12-01, each of the 7,736 mutants that mutmut 3.8.1 made of `scripts/` and `skeleton/` was named for a function or a method
-- **Fact:** mutmut 3.8.1 stops as it starts on Windows, and libcst 1.9.0, which it needs, has no wheel for macOS on x86-64.
+  - **Checked:** tested: `tests/test_mutmut.py::test_mutmut_makes_no_mutant_of_a_line_outside_every_function`
+- **Fact:** mutmut 3.10.0 tests each mutant on Windows in a Python that it starts afresh, whose elapsed time alone it limits; and of the packages that it needs, libcst 1.9.0 has no wheel for macOS on x86-64, and setproctitle 1.3.8 none for Windows on ARM.
   - **Relied on:** DR-334
-  - **Checked:** not yet: none will, since no test here runs on Windows or on a Mac with an Intel processor; read in mutmut 3.8.1's source and on PyPI on 2026-12-01
+  - **Checked:** not yet: none will, since no test here runs on Windows or on a Mac with an Intel processor; read in mutmut 3.10.0's source and on PyPI on 2026-12-23
 - **Fact:** On Linux, a thread of a process that reads the process's resident memory from `/proc/self/statm` can stop the process by SIGXCPU before the system stops a process for lack of memory, and mutmut counts a mutant whose process SIGXCPU stopped as one that ran past its time limit.
   - **Relied on:** T343, DR-336
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it; on 2026-12-01, with a process's resident memory so bounded at 2 GiB, mutmut 3.8.1 ran again the 5 mutants of `scripts/` that the system had stopped in the trial, and each ended by SIGXCPU, which mutmut counted as past its time limit, in 1.7 to 9.2 seconds, while 16 others that the trial had caught or that had survived kept their results
-- **Fact:** A process that mutmut 3.8.1 starts to run a mutant's tests is forked from mutmut's own, so it begins holding the memory that mutmut's process held.
+  - **Checked:** tested: `tests/test_under_mutmut.py::test_a_mutant_that_takes_memory_without_end_is_stopped_by_the_time_limit_s_signal`, `tests/test_mutmut.py::test_mutmut_gives_the_status_that_each_mutant_s_process_ended_with`
+- **Fact:** A process that mutmut starts on Linux or macOS to run a mutant's tests is forked from mutmut's own, so it begins holding the memory that mutmut's process held.
   - **Relied on:** T343, DR-336
-  - **Checked:** not yet: none will, since the test of the memory bound plants a process that starts large rather than run mutmut's; read in mutmut 3.8.1's source on 2026-12-01, where its default `process_isolation`, `fork`, starts each with `os.fork()`
+  - **Checked:** tested: `tests/test_mutmut.py::test_a_mutant_s_process_begins_with_what_mutmut_s_own_process_held`
+- **Fact:** A session of pytest's leaves the files that its tests wrote in their temporary folders, and with `tmp_path_retention_policy=failed` one whose tests all pass leaves none.
+  - **Relied on:** T343, DR-336
+  - **Checked:** tested: `tests/test_mutation.py::test_a_session_of_mutmut_s_leaves_no_folder_for_a_mutant_s_process_to_remove`
 - **Fact:** pytest loads the plugin of each installed package that registers one under the `pytest11` entry point, that of platformdirs among the packages that only mutmut brings, unless `-p no:` and the plugin's name turns it off.
   - **Relied on:** R331, T344, DR-334
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.65 checks it, by the test of the plugins that pytest loads; on 2026-12-01 the packages that mutmut 3.8.1 brings registered one plugin, platformdirs 4.14.5's, beside Hypothesis's
+  - **Checked:** tested: `tests/test_lock.py::test_a_plugin_that_another_installed_package_registers_is_named`, `tests/test_lock.py::test_pytest_loads_from_the_installed_packages_the_listed_plugins_alone`
 - **Fact:** Hypothesis can run derandomised, so that a run repeats exactly.
   - **Relied on:** DR-088
   - **Checked:** tested: `tests/test_no_network.py::test_a_property_test_draws_the_same_examples_in_each_run_of_ci`

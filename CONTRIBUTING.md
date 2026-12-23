@@ -39,6 +39,8 @@ In a fork, the base commit's checks, `.github/workflows/base-checks.yml`, run on
    scripts/verify-openspec.sh
    ```
 
+   On Linux or a Mac with Apple silicon, run the mutation gate as well, over each script that you changed, as `python scripts/mutation_gate.py scripts/wording.py` does for one. It puts one small fault at a time into the script, with mutmut, and fails on each that no test catches (R330). The lock installs mutmut on those systems alone, so on any other read the log of CI's jobs of the gate, which run it on Linux for each pull request, and do not install mutmut another way (DR-334).
+
 7. **Open the pull request** with the template, and keep it to one change.
 
 ## What a pull request may not contain

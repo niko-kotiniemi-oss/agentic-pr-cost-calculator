@@ -30,6 +30,13 @@ defaults:
 permissions:
   contents: read
 
+# A push to a pull request, or an edit of it, cancels the run that it replaces,
+# so that the runs of the mutation gate do not pile up. Each push to the default
+# branch has a group of its own, which nothing cancels (DR-337).
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   python:
     runs-on: ubuntu-latest
@@ -79,6 +86,35 @@ jobs:
         env:
           # What the default branch held before this change: the pull request's
           # base commit, or the commit that a push to the default branch replaced.
+          BASE_COMMIT: ${{ github.event.pull_request.base.sha || github.event.before }}
+
+  # The mutation gate, which runs the tests over each small fault, a mutant, that
+  # mutmut plants in the scripts, and fails on each that no test caught, naming
+  # it and showing the change that it makes (R330, DR-335). Its jobs share the
+  # files that the gate holds by the time that their mutants take, and a test
+  # fails where a file has no job or two, or where a job may run for more than an
+  # hour (DR-337). This is the first of four: each of tasks 1.66 to 1.68 brings
+  # the next, with the files that it takes off the list of those that the gate
+  # does not hold yet (DR-339).
+  mutation-1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+      - run: |
+          python -m pip install --require-hashes --only-binary :all: -r requirements-dev.txt
+      - run: python -I scripts/install_shellcheck.py
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: "! python scripts/no_network.py"
+      # mutmut runs the tests, so they run in their namespace here too (R325).
+      - run: unshare --user --map-current-user --net -- bash -c 'python scripts/no_network.py && python scripts/mutation_gate.py scripts/wording.py scripts/printable_log.py scripts/no_network.py scripts/mutation_gate.py'
+        env:
           BASE_COMMIT: ${{ github.event.pull_request.base.sha || github.event.before }}
 
   openspec:
@@ -141,7 +177,7 @@ jobs:
   # its last step reads what each job gave (R276).
   ci:
     if: always()
-    needs: [python, openspec, vendor, windows-line-endings]
+    needs: [python, mutation-1, openspec, vendor, windows-line-endings]
     runs-on: ubuntu-latest
     steps:
       # The shell's filter is a file of the repository.

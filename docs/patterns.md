@@ -231,7 +231,7 @@ The entries are read again at each assessment and before each release, and were 
 - **Anti-patterns:** Coverage as a target, recognised by tests written to reach a number; pair coverage with mutation testing. A vacuous pass, recognised by a check that passes when it read nothing; fail when nothing was examined.
 - **Held by:** DR-326, DR-338, DR-089, `add-pr-cost-calculator` task 1.5 and `add-pr-cost-calculator` task 1.65.
 - **Rests on:** DR-089, DR-326, DR-338
-- **Where we stand:** Designed. The checks of the documentation already plant their defects, task 1.5's gate keeps full branch coverage of the scripts and the skeleton, and the mutation gate comes with task 1.65.
+- **Where we stand:** Designed. The checks of the documentation already plant their defects, task 1.5's gate keeps full branch coverage of the scripts and the skeleton, and the mutation gate holds the first of the scripts with task 1.65, and the rest with tasks 1.66 to 1.68.
 
 ### Invariants get property-based tests
 

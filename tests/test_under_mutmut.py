@@ -1,0 +1,151 @@
+"""The tests run under mutmut as they run alone.
+
+R330 in `project-standards`, design decision 28 of `add-pr-cost-calculator` and DR-336 give
+what these tests hold. mutmut runs this repository's tests from a copy of it, one pytest
+session after another in its own process, and then the tests that reach each mutant in a
+process of the mutant's own. `tests/conftest.py` gives a script one module under both of its
+names, so that a mutant that mutmut switches on in one runs in the other, and bounds the
+memory of a process that runs a mutant's tests. The planted runs below are processes of their
+own, with a copy of this folder's conftest whose bound is lower.
+"""
+
+from __future__ import annotations
+
+import importlib
+import os
+import signal
+import subprocess
+import sys
+from pathlib import Path
+
+import conftest
+import pytest
+from test_repository import ROOT
+from test_spec_form import tree
+
+SCRIPTS = sorted(
+    path.relative_to(ROOT)
+    for folder in ("scripts", "skeleton")
+    for path in ROOT.glob(f"{folder}/*.py")
+)
+MUTANT = "scripts.wording.x_width__mutmut_1"
+# The bound in the planted runs, in place of the one that this repository's tests run under.
+PLANTED_BOUND = 64 * 1024**2
+
+
+# --- One module under both names ----------------------------------------------------------
+
+
+def test_the_scripts_are_found() -> None:
+    assert Path("scripts/wording.py") in SCRIPTS
+    assert Path("skeleton/report.py") in SCRIPTS
+
+
+@pytest.mark.parametrize("path", SCRIPTS, ids=str)
+def test_a_script_is_one_module_under_its_bare_name_and_its_folder_s(path: Path) -> None:
+    bare = importlib.import_module(path.stem)
+    assert bare is importlib.import_module(f"{path.parent}.{path.stem}")
+    assert bare.__name__ == f"{path.parent}.{path.stem}"
+    assert Path(str(bare.__file__)) == ROOT / path
+
+
+@pytest.mark.parametrize("first", ["wording", "scripts.wording"])
+def test_a_script_is_one_module_whichever_name_is_imported_first(
+    monkeypatch: pytest.MonkeyPatch, first: str
+) -> None:
+    before = importlib.import_module("wording")
+    monkeypatch.setattr(sys.modules["scripts"], "wording", before)
+    for name in ("wording", "scripts.wording"):
+        monkeypatch.delitem(sys.modules, name)
+    again = importlib.import_module(first)
+    assert again is not before
+    assert importlib.import_module("wording") is again
+    assert importlib.import_module("scripts.wording") is again
+
+
+def test_a_module_that_is_no_script_keeps_its_own_finder() -> None:
+    assert conftest.ByFolder().find_spec("json", None) is None
+    assert conftest.ByFolder().find_spec("scripts.wording", None) is None
+
+
+# --- Each session its own guard -----------------------------------------------------------
+
+
+def test_the_guard_s_own_test_passes_in_a_second_session_of_one_process() -> None:
+    """As mutmut runs it: pytest loads this folder's conftest again in each session, while a
+    test module keeps what it imported in the first."""
+    test = "tests/test_no_network.py::test_the_guard_is_on_in_the_process_that_runs_these_tests"
+    code = (
+        "import pytest\n"
+        f"runs = [int(pytest.main(['-p', 'no:cacheprovider', {test!r}])) for _ in range(2)]\n"
+        "print('runs', runs)\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, check=False
+    )
+    assert "runs [0, 0]" in done.stdout, done.stdout + done.stderr
+
+
+# --- The memory bound ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("environ", "system", "bounded"),
+    [
+        ({"MUTANT_UNDER_TEST": MUTANT}, "linux", True),
+        ({"MUTANT_UNDER_TEST": MUTANT}, "darwin", False),
+        ({"MUTANT_UNDER_TEST": "stats"}, "linux", False),
+        ({"MUTANT_UNDER_TEST": ""}, "linux", False),
+        ({}, "linux", False),
+    ],
+)
+def test_the_memory_of_a_process_that_runs_a_mutant_s_tests_on_linux_alone_is_bounded(
+    environ: dict[str, str], system: str, bounded: bool
+) -> None:
+    assert conftest.runs_a_mutant(environ, system) is bounded
+
+
+def bounded_run(tmp_path: Path, test: str, held: int = 0) -> int:
+    """How a process ends that holds `held` bytes and then runs a planted test, as a mutant's
+    process does: under this folder's conftest, with the bound lower."""
+    if sys.platform != "linux":
+        pytest.skip("the bound reads /proc, which Linux alone has (DR-336)")
+    text = Path(str(conftest.__file__)).read_text(encoding="utf-8")
+    bound = "MEMORY_BOUND = 2 * 1024**3\n"
+    assert text.count(bound) == 1
+    tree(
+        tmp_path,
+        {
+            "tests/conftest.py": text.replace(bound, f"MEMORY_BOUND = {PLANTED_BOUND}\n"),
+            "tests/test_planted.py": test,
+        },
+    )
+    code = (
+        "import sys, pytest\n"
+        f"held = bytearray(b'x') * {held}\n"
+        "sys.exit(int(pytest.main(['-p', 'no:cacheprovider', 'tests'])))\n"
+    )
+    return subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=tmp_path,
+        env={**os.environ, "MUTANT_UNDER_TEST": MUTANT},
+        capture_output=True,
+        check=False,
+        timeout=60,
+    ).returncode
+
+
+def test_a_mutant_that_takes_memory_without_end_is_stopped_by_the_time_limit_s_signal(
+    tmp_path: Path,
+) -> None:
+    endless = "def test_endless():\n    held = []\n    while True:\n        held.append(held)\n"
+    assert bounded_run(tmp_path, endless) == -signal.SIGXCPU
+
+
+def test_a_mutant_s_process_that_starts_above_the_bound_ends_by_its_test_s_failure(
+    tmp_path: Path,
+) -> None:
+    # The process holds twice the bound before its session starts, as one that mutmut starts
+    # holds what mutmut's own process did, and its test gives the watch time to look again.
+    failing = "import time\n\n\ndef test_fails():\n    time.sleep(0.5)\n    assert False\n"
+    assert bounded_run(tmp_path, failing, held=2 * PLANTED_BOUND) == pytest.ExitCode.TESTS_FAILED

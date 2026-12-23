@@ -16,6 +16,7 @@ import os
 import re
 import runpy
 import socket
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -24,10 +25,10 @@ from urllib.parse import urlsplit
 import install_shellcheck
 import no_network
 import pytest
-from conftest import GUARDS, hypothesis_profile, named
+from conftest import hypothesis_profile, named
 from hypothesis import settings
 from test_documentation import workflows
-from test_repository import ROOT, load_workflow, unique_keys
+from test_repository import ROOT, RUNS_TESTS, load_workflow, unique_keys
 
 pytest_plugins = ("pytester",)
 
@@ -35,6 +36,9 @@ CONFTEST = Path(__file__).with_name("conftest.py")
 PROBE = "python scripts/no_network.py"
 # The step that runs the probe outside the namespace and fails where the probe passes there.
 OUTSIDE = f"! {PROBE}"
+# The command by which CI runs the mutation gate, whose script runs mutmut, which runs pytest;
+# the files that it runs follow (R330).
+GATE = "python scripts/mutation_gate.py"
 # The command by which CI runs the tests in a network namespace of their own, which the
 # commands that it runs there follow, quoted.
 UNSHARE = "unshare --user --map-current-user --net -- bash -c"
@@ -46,13 +50,14 @@ def namespaced(inner: str) -> str:
     return f"{UNSHARE} '{inner}'"
 
 
-# A command that names pytest, by either of the names that it installs, and so may run it.
-RUNS_PYTEST = re.compile(r"(?<![\w.-])py\.?test(?![\w.-])")
 # A shell's operators and substitutions, by which a command after the probe could run the
 # tests where the probe failed, run them in the background, or run something in their place.
 SHELL_SIGNS = re.compile(r"[|;&<>`\n]|\$\(")
-# A command whose program is pytest, by its name or as a module that a Python runs.
-RUNS_AS_PROGRAM = re.compile(r"^(?:\S*/)?py\.?test(?:\s|$)|\s-m\s+py\.?test(?:\s|$)")
+# A command whose program is pytest or mutmut, by its name or as a module that a Python runs, or
+# the mutation gate's script.
+RUNS_AS_PROGRAM = re.compile(
+    r"(?:^(?:\S*/)?|\s-m\s+)(?:py\.?test|mutmut)(?:\s|$)|^" + re.escape(GATE) + r"(?:\s|$)"
+)
 # The programs that a step may run after the probe in the namespace: coverage.py, pytest and a
 # Python. Any other, an assignment, `env` or `export` among them, could set a variable for
 # the tests, as PYTEST_ADDOPTS, while the step's command reads as written (R325).
@@ -519,7 +524,7 @@ def pytest_steps(workflow: Any) -> list[tuple[str, int, str, list[str]]]:
         runs = [step.get("run") if isinstance(step, dict) else None for step in steps or []]
         commands = [run.strip() if isinstance(run, str) else "" for run in runs]
         for number, command in enumerate(commands, 1):
-            if RUNS_PYTEST.search(command):
+            if RUNS_TESTS.search(command):
                 found.append((str(job), number, command, commands[: number - 1]))
     return found
 
@@ -806,6 +811,16 @@ def job(*runs: str) -> dict[str, Any]:
                 namespaced(f"{PROBE} && pytest &"),
                 namespaced(f"{PROBE} && pytest | tee log"),
                 namespaced(f"{PROBE} && pytest $(cat args)"),
+                # mutmut runs pytest, and the mutation gate's script runs mutmut (R330).
+                "mutmut run",
+                ".venv/bin/mutmut run 'scripts.wording.*'",
+                f"{GATE} scripts/wording.py",
+                "python3 -m scripts.mutation_gate",
+                namespaced(f"{GATE} scripts/wording.py"),
+                namespaced(f"{PROBE} && {GATE} scripts/wording.py || true"),
+                namespaced(f"{PROBE} && echo mutmut"),
+                namespaced(f"{PROBE} && echo {GATE}"),
+                namespaced(f"{PROBE} && env PYTEST_ADDOPTS=--noconftest {GATE}"),
             )
         ),
     ],
@@ -824,6 +839,8 @@ def test_a_step_that_runs_the_tests_outside_the_namespace_is_named(
         namespaced(f"{PROBE} && coverage run -m pytest && coverage report"),
         namespaced(f"{PROBE} && py.test -q"),
         namespaced(f"{PROBE} && pytest tests/test_glossary.py"),
+        namespaced(f"{PROBE} && {GATE} scripts/wording.py scripts/no_network.py"),
+        namespaced(f"{PROBE} && {GATE}"),
     ],
 )
 def test_the_tests_in_the_namespace_after_the_probe_pass(command: str) -> None:
@@ -838,6 +855,7 @@ def test_the_tests_in_the_namespace_after_the_probe_pass(command: str) -> None:
         ("export PYTEST_ADDOPTS=--noconftest && pytest", "export"),
         ("pytest && cd tests && pytest", "cd"),
         ("X=--noconftest/pytest python -m pytest", "X=--noconftest/pytest"),
+        ("mutmut run", "mutmut"),
     ],
 )
 def test_a_program_after_the_probe_but_the_tests_own_is_named(after: str, program: str) -> None:
@@ -911,6 +929,21 @@ def test_a_variable_that_the_workflow_sets_for_a_step_that_runs_the_tests_is_nam
     """A variable that the workflow or the job sets, or that a step before writes to the file
     that GitHub reads into the job's later steps, reaches the tests' step as its own does."""
     assert variable_problems("ci.yml", workflow) == problems
+
+
+def test_a_variable_or_a_folder_that_is_set_for_a_step_of_the_mutation_gate_is_named() -> None:
+    workflow = job(OUTSIDE, namespaced(f"{PROBE} && {GATE} scripts/wording.py"))
+    step = workflow["jobs"]["tests"]["steps"][2]
+    step["env"] = {"BASE_COMMIT": "0123", "PYTEST_ADDOPTS": "--noconftest"}
+    step[WORKING_DIRECTORY] = "tests"
+    assert variable_problems("ci.yml", workflow) == [
+        "ci.yml: job tests, step 3 runs pytest with PYTEST_ADDOPTS set, which may change what the"
+        " tests run"
+    ]
+    assert working_directory_problems("ci.yml", workflow) == [
+        "ci.yml: job tests, step 3 runs pytest in the working directory 'tests', from which"
+        " pytest and coverage.py read their settings"
+    ]
 
 
 def test_the_base_commit_alone_on_the_step_that_runs_the_tests_passes() -> None:
@@ -1038,9 +1071,12 @@ def test_the_loaded_profile_is_the_one_that_the_environment_gives() -> None:
 
 
 def test_the_guard_is_on_in_the_process_that_runs_these_tests() -> None:
-    assert GUARDS, "the guard wraps nothing"
-    assert [name for owner, name, guard in GUARDS if getattr(owner, name) is not guard] == []
-    assert {name for _, name, _ in GUARDS} == {
+    # The guard of this session: pytest loads the conftest again in each session of a process,
+    # as mutmut runs several in one, while this module keeps what it imported in the first.
+    guards = sys.modules["conftest"].GUARDS
+    assert guards, "the guard wraps nothing"
+    assert [name for owner, name, guard in guards if getattr(owner, name) is not guard] == []
+    assert {name for _, name, _ in guards} == {
         "connect",
         "connect_ex",
         "sendto",
@@ -1051,4 +1087,4 @@ def test_the_guard_is_on_in_the_process_that_runs_these_tests() -> None:
         "gethostbyaddr",
         "getnameinfo",
     }
-    assert [owner for owner, _, _ in GUARDS if owner not in (socket, socket.socket)] == []
+    assert [owner for owner, _, _ in guards if owner not in (socket, socket.socket)] == []

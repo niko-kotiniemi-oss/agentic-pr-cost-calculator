@@ -1,5 +1,6 @@
-"""What every test here runs under: a guard that fails a test which reaches for the network,
-and the Hypothesis profile that CI loads.
+"""What every test here runs under: one module for each script under both of its names, a
+guard that fails a test which reaches for the network, the Hypothesis profile that CI loads,
+and a bound on the memory of a process that runs a mutant's tests.
 
 R325 and R326 in `project-standards`, design decision 27 of `add-pr-cost-calculator` and
 DR-329 give what this file holds. From `pytest_configure` on, the socket module's calls
@@ -13,17 +14,57 @@ Hypothesis registers a profile named `ci` itself, which derandomises every prope
 test and keeps no database of examples. This file loads it where the variable `CI` is
 `true`, as GitHub sets it, and Hypothesis's default profile elsewhere, whatever else
 Hypothesis reads to guess that it runs in CI (R326).
+
+R330, design decision 28 and DR-336 give what this file does for mutmut, which runs these
+tests from a copy of the repository, in a process of its own for each mutant. A test imports
+a script by its bare name, such as `wording`, while mutmut switches a mutant on only in the
+module that the script's path names, `scripts.wording`, so the bare name gives that module
+here, in every run. And a process that runs a mutant's tests stops once it holds more memory
+than MEMORY_BOUND above what it held when its session started.
 """
 
 from __future__ import annotations
 
+import importlib
 import os
+import signal
 import socket
+import sys
+import threading
+import time
 from collections.abc import Callable, Generator, Mapping
+from importlib.abc import Loader, MetaPathFinder
+from importlib.machinery import ModuleSpec
+from pathlib import Path
+from types import ModuleType
 from typing import Any, NoReturn
 
 import pytest
 from hypothesis import settings
+
+# The folder of each script, and of each module of the walking skeleton, by its bare name.
+FOLDERS = {
+    path.stem: folder
+    for folder in ("scripts", "skeleton")
+    for path in (Path(__file__).resolve().parents[1] / folder).glob("*.py")
+}
+
+
+class ByFolder(MetaPathFinder, Loader):
+    """Gives a script that is imported by its bare name the module of its folder's name."""
+
+    def find_spec(
+        self, fullname: str, path: object, target: ModuleType | None = None
+    ) -> ModuleSpec | None:
+        return ModuleSpec(fullname, self) if fullname in FOLDERS else None
+
+    def exec_module(self, module: ModuleType) -> None:
+        # What `import` gives is what stands in `sys.modules` once this returns.
+        name = module.__name__
+        sys.modules[name] = importlib.import_module(f"{FOLDERS[name]}.{name}")
+
+
+sys.meta_path.insert(0, ByFolder())
 
 
 class NetworkRefusedError(OSError):
@@ -123,3 +164,35 @@ def hypothesis_profile(environ: Mapping[str, str]) -> str:
 
 
 settings.load_profile(hypothesis_profile(os.environ))
+
+
+# How much memory a process that runs a mutant's tests may take beyond what it held when its
+# session started, when it already holds what mutmut's own process did.
+MEMORY_BOUND = 2 * 1024**3
+
+
+def runs_a_mutant(environ: Mapping[str, str], system: str) -> bool:
+    """Whether this process runs a mutant's tests, as the variable that mutmut sets says, on
+    Linux, whose `/proc` gives what a process holds."""
+    return system == "linux" and "__mutmut_" in environ.get("MUTANT_UNDER_TEST", "")
+
+
+def resident() -> int:
+    """How many bytes of memory this process holds."""
+    pages = Path("/proc/self/statm").read_text(encoding="ascii").split()[1]
+    return int(pages) * os.sysconf("SC_PAGE_SIZE")
+
+
+def stop_past(limit: int) -> None:
+    """Stop this process once it holds more than `limit` bytes of memory, by the signal by
+    which mutmut stops one whose tests run past its time limit, so that a mutant that takes
+    memory without end counts as caught, and leaves the run's other processes theirs."""
+    while resident() <= limit:
+        time.sleep(0.05)
+    os.kill(os.getpid(), signal.SIGXCPU)
+
+
+def pytest_sessionstart() -> None:
+    if runs_a_mutant(os.environ, sys.platform):
+        limit = resident() + MEMORY_BOUND
+        threading.Thread(target=stop_past, args=(limit,), daemon=True).start()

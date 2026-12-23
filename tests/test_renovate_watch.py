@@ -182,6 +182,19 @@ def test_the_pins_are_read_from_both_files(tmp_path: Path) -> None:
     ]
 
 
+@pytest.mark.parametrize("marker", [" ; sys_platform == 'linux'", "; sys_platform=='linux'  # why"])
+def test_a_tool_that_the_lock_installs_on_some_systems_alone_is_a_pin_too(
+    tmp_path: Path, marker: str
+) -> None:
+    # Renovate proposes such a tool's updates as it does every other tool's (DR-334).
+    root = tree(tmp_path, f"mypy==2.4.0\nmutmut==3.10.0{marker}\nuv==0.13.8\n")
+    assert watch.pins(root) == [
+        watch.Pin("mypy", "2.4.0", "pypi"),
+        watch.Pin("mutmut", "3.10.0", "pypi"),
+        watch.Pin("uv", "0.13.8", "pypi"),
+    ]
+
+
 def test_a_package_s_runtime_dependencies_are_pins_too(tmp_path: Path) -> None:
     root = tree(tmp_path, "mypy==2.4.0\n", {"a": "1.0.0"}, {"b": "2.0.0"})
     assert [pin.name for pin in watch.pins(root)] == ["mypy", "a", "b"]
@@ -217,7 +230,9 @@ def test_this_repository_s_pins_are_read() -> None:
         "mypy>=2.4.0",
         "mypy",
         "-r other.txt",
-        "mypy==2.4.0; python_version<'3.12'",
+        "mypy==2.4.0 python_version<'3.12'",
+        "mypy==2.4.0 ;",
+        "mypy==2.* ; python_version<'3.12'",
         "mypy==2.*",
         "mypy==2.4.0 --hash=sha256:00",
         "mypy==\uff12.4.0",
