@@ -150,7 +150,7 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A22. The test tools can do what the testing decision records ask of them.
 
-- **Rests on it:** R330, R331, T4, T10, T43, T52, T331, T340, T341, T342, T343, T344, T347, T348, DR-024, DR-084, DR-088, DR-092, DR-098, DR-136, DR-326, DR-334, DR-335, DR-336, DR-337, DR-338
+- **Rests on it:** R330, R331, T4, T10, T43, T52, T331, T340, T341, T342, T343, T344, T347, T348, T349, DR-024, DR-084, DR-088, DR-092, DR-098, DR-136, DR-326, DR-334, DR-335, DR-336, DR-337, DR-338
 - **If it is wrong:** A secret scanner that refuses a ledger file would fail the agent's commit and push it toward `--no-verify` (T10, T43). Expected failures, coverage, mutation or property tests that cannot do what the decision records ask would leave CI green without meaning it, and weaken the answers to T4 and T52.
 - **Fact:** detect-secrets, with its default plugins and filters, raises no finding on a hexadecimal hash whose key ends in `_id`, though it flags such a hash elsewhere.
   - **Relied on:** T10, T43, DR-136
@@ -191,7 +191,7 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** mutmut 3.10.0 has no setting that caps the memory of a mutant's process.
   - **Relied on:** DR-336
   - **Checked:** not yet: none will, since no run shows that a setting is not there; read in mutmut 3.10.0's source on 2026-12-23
-- **Fact:** mutmut makes no mutant of a function or a method that carries a decorator other than a lone `staticmethod` or `classmethod`, that is named `__getattribute__`, `__setattr__` or `__new__`, that is an enum's `__init__` or `_generate_next_value_`, that belongs to a class with `typing.Protocol` among its bases, or that stands, outside every function, in a nested class, an `if` or a `try`, and none in a file that its parser cannot read; inside a function it changes no call to `len` or `isinstance`, with what the call is given, no type annotation and no default value other than a name, a number or a string; and its results name none of what it leaves out.
+- **Fact:** mutmut makes no mutant of a function or a method that carries a decorator other than a lone `staticmethod` or `classmethod`, that is named `__getattribute__`, `__setattr__` or `__new__`, that is an enum's `__init__` or `_generate_next_value_`, that belongs to a class with `typing.Protocol` among its bases, or that stands, outside every function, in a nested class, an `if` or a `try`, and none in a file that its parser cannot read; inside a function it changes no call to `len` or `isinstance`, with what the call is given, no type annotation, no text of a formatted string or of one in triple quotes, and no default value other than a name, a number or a string; and its results name none of what it leaves out.
   - **Relied on:** R330, T347, DR-335
   - **Checked:** tested: `tests/test_mutmut.py::test_mutmut_makes_mutants_of_the_listed_kinds_of_function_alone`, `tests/test_mutmut.py::test_mutmut_gives_no_mutant_of_a_file_that_it_cannot_read`
 - **Fact:** mutmut changes only code inside functions and methods, so a module's own lines, such as a constant's value, have no mutants.
@@ -206,6 +206,15 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** A process that mutmut starts on Linux or macOS to run a mutant's tests is forked from mutmut's own, so it begins holding the memory that mutmut's process held.
   - **Relied on:** T343, DR-336
   - **Checked:** tested: `tests/test_mutmut.py::test_a_mutant_s_process_begins_with_what_mutmut_s_own_process_held`
+- **Fact:** Each function that mutmut changes runs as the script gives it in a process whose `MUTANT_UNDER_TEST` holds a name that no mutant has, whoever starts the process.
+  - **Relied on:** T349, DR-335
+  - **Checked:** tested: `tests/test_mutation_gate.py::test_the_gate_passes_once_a_test_checks_what_the_function_returns`
+- **Fact:** mutmut 3.10.0 runs as many mutants' processes at once as the machine has processors, unless it is given another number.
+  - **Relied on:** T349, DR-335, DR-336
+  - **Checked:** not yet: none will, since no test counts the processes that mutmut runs at once; read in mutmut 3.10.0's source on 2026-12-23
+- **Fact:** pytest makes a session's temporary folders below the folder that `PYTEST_DEBUG_TEMPROOT` names, and as the session ends removes there those of the user's sessions before the last three, and none elsewhere.
+  - **Relied on:** T343, DR-336
+  - **Checked:** tested: `tests/test_under_mutmut.py::test_another_process_s_temporary_folder_is_pytest_s`, `tests/test_under_mutmut.py::test_a_mutant_s_process_uses_a_temporary_folder_of_its_own_and_leaves_the_others`
 - **Fact:** A session of pytest's leaves the files that its tests wrote in their temporary folders, and with `tmp_path_retention_policy=failed` one whose tests all pass leaves none.
   - **Relied on:** T343, DR-336
   - **Checked:** tested: `tests/test_mutation.py::test_a_session_of_mutmut_s_leaves_no_folder_for_a_mutant_s_process_to_remove`

@@ -29,10 +29,11 @@ from typing import Any
 import conftest
 import mutation_gate
 import pytest
-from test_coverage import ci_workflow
+from conventions import written_by_others
+from test_coverage import ci_workflow, runs_as_python
 from test_no_network import GATE, OUTSIDE, PROBE, after_the_probe, job, namespaced, pytest_steps
 from test_repository import ROOT, tracked_files
-from test_roadmap import BUILD_CHANGE, CHANGE_TASKS, tasks
+from test_roadmap import BUILD_CHANGE, CHANGE_TASKS
 from test_spec_form import tree
 
 # The folders whose code mutmut changes; the tool's package joins them once it exists (DR-338).
@@ -343,26 +344,73 @@ def test_every_mark_of_a_file_is_named() -> None:
     ]
 
 
-# --- The files that wait for a later task -------------------------------------------------
+# --- The files that the gate leaves out ---------------------------------------------------
+
+# The folders whose Python the gate leaves out: the tests, which it runs, and the walking
+# skeleton, which the coverage gate alone holds (DR-338).
+NOT_HELD = ("tests", "skeleton")
+
+
+def unheld(root: Path, tracked: Sequence[str]) -> list[str]:
+    """Each file that Python runs, by its name or its first line, that git tracks, that this
+    repository writes outside the folders of NOT_HELD, and that mutmut does not change."""
+    changed = mutation_gate.changed_files(root)
+    return [
+        f"mutmut does not change {path}, which Python runs: name its folder in source_paths, or"
+        " end its name in .py"
+        for path in tracked
+        if path.split("/")[0] not in NOT_HELD
+        and path not in changed
+        and not written_by_others(path)
+        and runs_as_python(root / path)
+    ]
+
+
+def test_every_python_file_but_the_tests_and_the_skeleton_is_one_that_mutmut_changes() -> None:
+    assert unheld(ROOT, tracked_files()) == []
+
+
+@pytest.mark.parametrize(
+    ("path", "text", "named"),
+    [
+        ("pr_cost/report.py", "A = 1\n", True),
+        ("report.py", "A = 1\n", True),
+        ("scripts/report", "#!/usr/bin/env python3\nA = 1\n", True),
+        ("scripts/report.py", "A = 1\n", False),
+        ("tests/test_report.py", "A = 1\n", False),
+        ("skeleton/report.py", "A = 1\n", False),
+        ("vendor/superpowers/report.py", "A = 1\n", False),
+        ("docs/report.md", "A page.\n", False),
+        ("scripts/report.sh", "#!/bin/sh\n", False),
+    ],
+)
+def test_a_python_file_that_the_gate_would_never_run_is_named(
+    tmp_path: Path, path: str, text: str, named: bool
+) -> None:
+    root = planted(tmp_path, {}, {path: text})
+    assert [problem.split(",")[0] for problem in unheld(root, ["pyproject.toml", path])] == (
+        [f"mutmut does not change {path}"] if named else []
+    )
+
+
+# A task that is still to do, by its number and its text.
+TO_DO = re.compile(r"^- \[ \] ([0-9.]+) (.*)$", re.MULTILINE)
 
 
 def later_problems(root: Path, later: Mapping[str, str]) -> list[str]:
     """Each file that the gate leaves for a later task and that mutmut does not change, and
-    each whose task the build's change does not give, or gives as done."""
+    each that no task of that number that the build's change has still to do names."""
     changed = mutation_gate.changed_files(root)
-    to_do = {
-        number
-        for (change, number), done in tasks(root).items()
-        if change == BUILD_CHANGE and not done
-    }
+    to_do = dict(TO_DO.findall((root / CHANGE_TASKS).read_text(encoding="utf-8")))
     return [
         f"the gate leaves {path} for a later task, and mutmut changes no such file"
         for path in later
         if path not in changed
     ] + [
-        f"the gate leaves {path} for task {number}, which {BUILD_CHANGE} has not still to do"
+        f"the gate leaves {path} for task {number}, and {BUILD_CHANGE} has no such task still to"
+        " do that names it"
         for path, number in later.items()
-        if number not in to_do
+        if f"`{path}`" not in to_do.get(number, "")
     ]
 
 
@@ -379,19 +427,15 @@ def test_each_file_that_the_gate_does_not_hold_yet_waits_for_a_task_that_is_stil
             {"scripts/b.py": "1.2"},
             ["the gate leaves scripts/b.py for a later task, and mutmut changes no such file"],
         ),
-        (
-            {"scripts/a.py": "1.1"},
-            [
-                "the gate leaves scripts/a.py for task 1.1, which add-pr-cost-calculator has not"
-                " still to do"
-            ],
-        ),
-        (
-            {"scripts/a.py": "1.3"},
-            [
-                "the gate leaves scripts/a.py for task 1.3, which add-pr-cost-calculator has not"
-                " still to do"
-            ],
+        *(
+            (
+                {"scripts/a.py": number},
+                [
+                    f"the gate leaves scripts/a.py for task {number}, and add-pr-cost-calculator"
+                    " has no such task still to do that names it"
+                ],
+            )
+            for number in ("1.1", "1.3", "1.4")
         ),
     ],
 )
@@ -402,8 +446,12 @@ def test_a_file_that_waits_for_no_task_or_is_not_there_is_named(
         planted(tmp_path, {}),
         {
             "scripts/a.py": "A = 1\n",
-            CHANGE_TASKS: "- [x] 1.1 Done\n- [ ] 1.2 To do\n",
-            "openspec/changes/other/tasks.md": "- [ ] 1.3 Another change's\n",
+            CHANGE_TASKS: (
+                "- [x] 1.1 Done, `scripts/a.py`\n"
+                "- [ ] 1.2 To do, `scripts/a.py` and `scripts/b.py`\n"
+                "- [ ] 1.4 To do, `scripts/a.pyx`\n"
+            ),
+            "openspec/changes/other/tasks.md": "- [ ] 1.3 Another change's, `scripts/a.py`\n",
         },
     )
     assert later_problems(root, later) == problems

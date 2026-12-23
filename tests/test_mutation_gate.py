@@ -1,19 +1,21 @@
 """The mutation gate's script: `scripts/mutation_gate.py`, which runs mutmut and decides.
 
 R330 in `project-standards`, design decision 28 of `add-pr-cost-calculator`, DR-334 and DR-335
-give what these tests hold. In most of them a stand-in takes mutmut's place in this process,
-where mutmut can change the gate's own code in its turn. The last ones run the gate with the
-real mutmut, in processes of their own, over a planted project that holds this repository's
-settings of mutmut's and its `tests/conftest.py`.
+give what these tests hold. In most of them a stand-in takes the places of mutmut and pytest in
+this process, where mutmut can change the gate's own code in its turn. The last ones run the
+gate with the real ones, in processes of their own, over a planted project that holds this
+repository's settings of mutmut's and its `tests/conftest.py`.
 """
 
 from __future__ import annotations
 
+import io
 import json
 import platform
 import shutil
 import subprocess
 import sys
+import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -38,6 +40,9 @@ FILES = {
 }
 RUNS = "mutmut runs over scripts/a.py, which can take minutes"
 PASSES = "a test caught each mutant"
+# The test that catches a mutant, and what the gate says before one such test runs again.
+TEST = "tests/test_a.py::test_one"
+AGAIN = "tests that caught a mutant: 1, which run again with no mutant on"
 
 
 def project(root: Path, files: Mapping[str, str] = FILES) -> Path:
@@ -50,29 +55,44 @@ def project(root: Path, files: Mapping[str, str] = FILES) -> Path:
 
 @dataclass
 class StandIn:
-    """What takes mutmut's place: it copies the project into `mutants/` as mutmut does, writes
-    there what became of each mutant and its line, for each file, and keeps what it was asked.
-    `then` changes that copy as a mutant's test could."""
+    """What takes mutmut's place, and pytest's. As mutmut, it copies the project into `mutants/`,
+    writes there what became of each mutant and its line, for each file, and the test that
+    caught each, which is TEST unless `caught_by` gives another, or None for no test's name.
+    `then` changes that copy as a mutant's test could. As pytest, it ends as `ends` gives for the
+    tests that it is given. It keeps what it was asked, and where pytest ran."""
 
     results: Mapping[str, Mapping[str, tuple[int | None, int]]]
     status: int = 0
     prints: str = ""
     then: Callable[[Path], object] = lambda copy: None
+    caught_by: Mapping[str, str | None] = field(default_factory=dict)
+    ends: Callable[[Sequence[str]], tuple[int, str]] = lambda tests: (0, "passed\n")
     asked: list[list[str]] = field(default_factory=list)
+    ran: list[tuple[list[str], Path]] = field(default_factory=list)
 
     def __call__(self, arguments: Sequence[str], root: Path) -> tuple[int, str]:
         self.asked.append([*arguments])
         if arguments[0] == "show":
             return 0, f"# {arguments[1]}\n-    return 1\n+    return 2\n"
         # Like mutmut's own copy of a file, this fails nothing where the copy is there already,
-        # so the assertion does.
+        # so the assertion does: the gate leaves it only the folder of the tests' names.
         copy = root / "mutants"
-        assert not copy.exists(), "an earlier run's copy is there"
-        shutil.copytree(root, copy, ignore=shutil.ignore_patterns(".git"))
+        assert [*copy.rglob("*")] == [copy / "caught-by"], "an earlier run's copy is there"
+        shutil.copytree(
+            root, copy, ignore=shutil.ignore_patterns(".git", "mutants"), dirs_exist_ok=True
+        )
         for name, mutants in self.results.items():
+            tests = {mutant: TEST for mutant, (status, _) in mutants.items() if status == 1}
+            for mutant, test in {**tests, **self.caught_by}.items():
+                if test is not None:
+                    tree(copy, {f"caught-by/{mutant}": test})
             tree(copy, {f"{name}.meta": written(mutants)})
         self.then(copy)
         return self.status, self.prints
+
+    def pytest(self, tests: Sequence[str], copy: Path) -> tuple[int, str]:
+        self.ran.append(([*tests], copy))
+        return self.ends(tests)
 
 
 def written(mutants: Mapping[str, tuple[int | None, int]]) -> str:
@@ -97,11 +117,11 @@ Gate = Callable[..., tuple[int, list[str]]]
 @pytest.fixture
 def gate(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Gate:
     """The gate's exit status and the lines that it prints, run in this process at a project's
-    root with a stand-in for mutmut."""
+    root with a stand-in for mutmut and pytest."""
 
     def run(root: Path, stand_in: StandIn, *files: str) -> tuple[int, list[str]]:
         monkeypatch.chdir(root)
-        status = mutation_gate.main(files, stand_in)
+        status = mutation_gate.main(files, stand_in, stand_in.pytest)
         printed = capsys.readouterr()
         assert printed.err == ""
         return status, printed.out.splitlines()
@@ -118,7 +138,10 @@ def said(*lines: str) -> list[str]:
 
 def test_the_gate_passes_where_a_test_caught_each_mutant(tmp_path: Path, gate: Gate) -> None:
     stand_in = StandIn(CAUGHT)
-    assert gate(project(tmp_path), stand_in) == (0, said(RUNS, f"mutants of {A}: 1", PASSES))
+    assert gate(project(tmp_path), stand_in) == (
+        0,
+        said(RUNS, f"mutants of {A}: 1", AGAIN, PASSES),
+    )
     assert stand_in.asked == [["run", "scripts.a.*"]]
 
 
@@ -149,7 +172,7 @@ def test_a_mutant_that_no_test_caught_fails_the_gate_which_names_it_and_shows_it
     assert gate(project(tmp_path), stand_in) == (
         1,
         [
-            *said(RUNS, f"mutants of {A}: 2", f"{MUTANT} {became}"),
+            *said(RUNS, f"mutants of {A}: 2", AGAIN, f"{MUTANT} {became}"),
             f"# {MUTANT}",
             "-    return 1",
             "+    return 2",
@@ -174,11 +197,125 @@ def test_a_mutant_that_the_time_limit_stopped_is_named_with_its_time_and_passes(
     )
 
 
+# --- The tests that caught them -----------------------------------------------------------
+
+# Two more mutants and the tests that caught them, the second by a name that holds a space.
+THREE = {
+    A: {MUTANT: (1, 2), "scripts.a.x_one__mutmut_2": (1, 2), "scripts.a.x_one__mutmut_3": (1, 2)}
+}
+SECOND = "tests/test_b.py::test_two[a b]"
+
+
+def test_each_test_that_caught_a_mutant_runs_again_in_the_copy_once_in_each_order(
+    tmp_path: Path, gate: Gate, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Twice for each processor, once in the order of their names and once in the reverse."""
+    monkeypatch.setattr(mutation_gate, "cpu_count", lambda: 3)
+    root = project(tmp_path)
+    stand_in = StandIn(THREE, caught_by={MUTANT: SECOND})
+    status, lines = gate(root, stand_in)
+    assert (status, lines[2:]) == (
+        0,
+        said("tests that caught a mutant: 2, which run again with no mutant on", PASSES),
+    )
+    ways = [([TEST, SECOND], root / "mutants"), ([SECOND, TEST], root / "mutants")]
+    assert sorted(stand_in.ran) == sorted(ways * 3)
+
+
+def test_the_tests_run_again_all_at_once(
+    tmp_path: Path, gate: Gate, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """More of them than the processes that a pool starts by itself, which is 32 at most."""
+    monkeypatch.setattr(mutation_gate, "cpu_count", lambda: 17)
+    together = threading.Barrier(34, timeout=10)
+
+    def ends(tests: Sequence[str]) -> tuple[int, str]:
+        together.wait()
+        return 0, ""
+
+    stand_in = StandIn(CAUGHT, ends=ends)
+    assert gate(project(tmp_path), stand_in)[0] == 0
+    assert len(stand_in.ran) == 34
+
+
+@pytest.mark.parametrize("ended", [1, 2, 3, 4, 5, -9])
+def test_a_test_that_fails_with_no_mutant_on_fails_the_gate_which_shows_pytest_s_words(
+    tmp_path: Path, gate: Gate, monkeypatch: pytest.MonkeyPatch, ended: int
+) -> None:
+    """One that fails only after another here, so that half of the runs show it."""
+    monkeypatch.setattr(mutation_gate, "cpu_count", lambda: 2)
+    prints = f"FAILED {SECOND}\n1 failed, 1 passed"
+
+    def ends(tests: Sequence[str]) -> tuple[int, str]:
+        return (ended, prints) if tests[0] == TEST else (0, "2 passed")
+
+    stand_in = StandIn(THREE, caught_by={MUTANT: SECOND}, ends=ends)
+    status, lines = gate(project(tmp_path), stand_in)
+    assert (status, lines[3:]) == (
+        1,
+        [
+            "mutation-gate: a test that caught a mutant also fails with no mutant on, in 2 of 4"
+            " runs, so what it caught may have survived. What pytest printed in the first of them:",
+            f"FAILED {SECOND}",
+            "1 failed, 1 passed",
+        ],
+    )
+
+
+@pytest.mark.parametrize("test", [None, ""], ids=["no name", "an empty name"])
+def test_a_caught_mutant_whose_test_is_not_named_fails_the_gate(
+    tmp_path: Path, gate: Gate, test: str | None
+) -> None:
+    """The gate would run no test again for it, or, given an empty name, every test."""
+    stand_in = StandIn(THREE, caught_by={MUTANT: test, "scripts.a.x_one__mutmut_2": SECOND})
+    status, lines = gate(project(tmp_path), stand_in)
+    assert (status, lines[3:]) == (
+        1,
+        said(
+            f"{MUTANT} was caught by a test that tests/conftest.py did not name, so the gate cannot"
+            " tell whether that test also fails with no mutant on"
+        ),
+    )
+    assert {tuple(sorted(tests)) for tests, _ in stand_in.ran} == {(TEST, SECOND)}
+
+
+@pytest.mark.parametrize("status", [0, 3, 35, -24, None])
+def test_no_test_runs_again_where_none_caught_a_mutant_by_failing(
+    tmp_path: Path, gate: Gate, status: int | None
+) -> None:
+    """pytest given no test would run every one. Such a mutant's process can have named one, as a
+    session of pytest's own that a test starts does for a test that is meant to fail."""
+    stand_in = StandIn({A: {MUTANT: (status, 2)}}, caught_by={MUTANT: TEST})
+    lines = gate(project(tmp_path), stand_in)[1]
+    assert "run again" not in "\n".join(lines)
+    assert stand_in.ran == []
+
+
+# --- What it prints -----------------------------------------------------------------------
+
+
 def test_what_the_gate_prints_holds_printable_ascii_alone(tmp_path: Path, gate: Gate) -> None:
     status, lines = gate(project(tmp_path), StandIn({A: {"scripts.a.\u202ex\u01c1": (0, 2)}}))
     assert status == 1
     assert "scripts.a.U+202ExU+01C1 survived the tests that reach it" in lines[2]
     assert all(line.isascii() and line.isprintable() for line in lines)
+
+
+def test_the_gate_s_words_reach_the_log_before_mutmut_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A job that is stopped in the middle of a run has said which files it ran."""
+    log = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
+    monkeypatch.chdir(project(tmp_path))
+    monkeypatch.setattr(sys, "stdout", log)
+    before = []
+
+    def call(arguments: Sequence[str], root: Path) -> tuple[int, str]:
+        before.append(log.buffer.getvalue())
+        return 1, ""
+
+    assert mutation_gate.main([], call) == 1
+    assert before == [f"mutation-gate: {RUNS}\n".encode()]
 
 
 # --- The files that it holds --------------------------------------------------------------
@@ -192,8 +329,21 @@ def test_the_gate_runs_every_python_file_of_the_folders_that_mutmut_changes(
 ) -> None:
     stand_in = StandIn(CAUGHT_TWO)
     status, lines = gate(project(tmp_path, TWO), stand_in)
-    assert (status, lines[1:3]) == (0, said(f"mutants of {A}: 1", "mutants of scripts/sub/c.py: 1"))
+    assert (status, lines[1:]) == (
+        0,
+        said(f"mutants of {A}: 1", "mutants of scripts/sub/c.py: 1", AGAIN, PASSES),
+    )
     assert stand_in.asked == [["run", "scripts.a.*", "scripts.sub.c.*"]]
+
+
+@pytest.mark.parametrize("survivor", CAUGHT_TWO)
+def test_a_mutant_that_no_test_caught_in_one_file_fails_the_gate_whichever_file_it_is(
+    tmp_path: Path, gate: Gate, survivor: str
+) -> None:
+    (name,) = CAUGHT_TWO[survivor]
+    stand_in = StandIn({**CAUGHT_TWO, survivor: {name: (0, 2)}})
+    status, lines = gate(project(tmp_path, TWO), stand_in)
+    assert (status, lines[4]) == (1, f"mutation-gate: {name} survived the tests that reach it")
 
 
 def test_the_gate_runs_only_the_files_that_it_is_given(tmp_path: Path, gate: Gate) -> None:
@@ -262,6 +412,7 @@ def test_a_file_with_no_results_fails_the_gate_which_names_it(tmp_path: Path, ga
         said(
             "mutmut runs over scripts/a.py, scripts/sub/c.py, which can take minutes",
             f"mutants of {A}: 1",
+            AGAIN,
             "mutmut wrote no results for scripts/sub/c.py",
         ),
     )
@@ -272,7 +423,7 @@ def test_results_that_hold_no_mutant_pass_for_a_file_with_no_function(
 ) -> None:
     files = {**FILES, "scripts/c.py": "C = 1\n"}
     status, lines = gate(project(tmp_path, files), StandIn({**CAUGHT, "scripts/c.py": {}}))
-    assert (status, lines[2:]) == (0, said("mutants of scripts/c.py: 0", PASSES))
+    assert (status, lines[2:]) == (0, said("mutants of scripts/c.py: 0", AGAIN, PASSES))
 
 
 def test_the_gate_fails_where_mutmut_stops_and_gives_its_words_without_its_progress(
@@ -364,8 +515,41 @@ def test_a_tracked_file_that_a_mutant_changed_in_the_copy_fails_the_gate(
         said(
             RUNS,
             f"mutants of {A}: 1",
+            AGAIN,
             f"{path} differs in mutmut's copy from the repository's own: a test or a mutant wrote"
-            " there, which can change what every later mutant's tests read",
+            " there, which can change what every later mutant's tests read, or the repository's own"
+            " changed while the gate ran",
+        ),
+    )
+
+
+def edited(text: str | None) -> Callable[[Path], object]:
+    """What a person does to the script in their own clone while mutmut runs."""
+
+    def edit(copy: Path) -> None:
+        script = copy.parent / A
+        if text is None:
+            script.unlink()
+        else:
+            script.write_text(text, encoding="utf-8")
+
+    return edit
+
+
+@pytest.mark.parametrize(
+    "text", ["def one():\n    return 3\n", "def one(:\n", None], ids=["edited", "broken", "removed"]
+)
+def test_a_script_that_changed_while_the_gate_ran_fails_the_gate(
+    tmp_path: Path, gate: Gate, text: str | None
+) -> None:
+    assert gate(project(tmp_path), StandIn(CAUGHT, then=edited(text))) == (
+        1,
+        said(
+            RUNS,
+            f"mutants of {A}: 1",
+            AGAIN,
+            f"{A} changed while the gate ran, so its results are those of another text: run the"
+            " gate again",
         ),
     )
 
@@ -431,6 +615,7 @@ def test_a_function_that_mutmut_left_out_with_no_reason_fails_the_gate(
         said(
             RUNS,
             f"mutants of {A}: 1",
+            AGAIN,
             f"{A}:5: mutmut makes no mutant of two, and its def line gives no reason as"
             " '# pragma: no mutate - REASON'",
         ),
@@ -479,6 +664,22 @@ def test_the_gate_says_why_it_does_not_run_somewhere_and_what_to_do() -> None:
     assert "do not install mutmut another way" in mutation_gate.NOT_HERE
 
 
+def test_the_gate_says_that_the_lock_installs_mutmut_where_none_stands_beside_this_python(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(project(tmp_path / "project"))
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "python"))
+    assert mutation_gate.main([]) == 1
+    printed = capsys.readouterr()
+    assert (printed.out.splitlines(), printed.err) == (
+        said(RUNS, mutation_gate.NOT_INSTALLED),
+        "",
+    )
+    assert "--require-hashes --only-binary :all: -r requirements-dev.txt" in printed.out
+    assert "do not install mutmut another way" in printed.out
+
+
 @pytest.mark.parametrize("dot_git", ["gitdir: elsewhere/.git/worktrees/a\n", None])
 def test_the_gate_refuses_a_linked_worktree_and_a_folder_that_is_no_repository_s_root(
     tmp_path: Path, gate: Gate, dot_git: str | None
@@ -518,7 +719,7 @@ def test_the_gate_reads_the_repository_that_it_is_given_wherever_it_runs(
         asked_at.append(at)
         return stand_in(arguments, at)
 
-    (problem,) = mutation_gate.gate(root, [], call)
+    (problem,) = mutation_gate.gate(root, [], call, stand_in.pytest)
     assert problem.startswith(f"{MUTANT} survived the tests that reach it\n")
     assert asked_at == [root, root]
 
@@ -534,6 +735,53 @@ def test_mutmut_is_the_one_beside_this_python_and_gives_all_that_it_printed(
         3,
         f"{(tmp_path / 'root').resolve()}\nshow a b\n\ufffd",
     )
+
+
+def test_mutmut_runs_with_a_temporary_folder_of_its_own_that_goes_when_it_ends(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = '#!/bin/sh\necho "$PYTEST_DEBUG_TEMPROOT $KEPT"\ntouch "$PYTEST_DEBUG_TEMPROOT/left"\n'
+    tree(tmp_path, {"bin/mutmut": script, "a person's/pytest-of-a/pytest-0/kept": ""})
+    (tmp_path / "bin" / "mutmut").chmod(0o755)
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "bin" / "python"))
+    monkeypatch.setenv("PYTEST_DEBUG_TEMPROOT", str(tmp_path / "a person's"))
+    monkeypatch.setenv("KEPT", "kept")
+    folders = []
+    for _ in range(2):
+        status, printed = mutation_gate.mutmut(["run"], tmp_path)
+        given, kept = printed.rstrip("\n").rsplit(" ", 1)
+        assert (status, kept) == (0, "kept")
+        folders.append(Path(given))
+    assert folders[0] != folders[1]
+    for folder in folders:
+        assert folder.is_absolute() and not folder.is_relative_to(tmp_path)
+        assert not folder.exists()
+    assert (tmp_path / "a person's/pytest-of-a/pytest-0/kept").is_file()
+
+
+def test_pytest_runs_the_tests_that_it_is_given_as_a_mutant_s_process_does_with_no_mutant_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    says = (
+        "import os\nfrom pathlib import Path\n\n\n"
+        "def test_says(tmp_path):\n"
+        "    print(os.environ['MUTANT_UNDER_TEST'], Path.cwd(), tmp_path, os.environ['KEPT'])\n"
+        "    assert False\n\n\n"
+        "def test_passes():\n    pass\n\n\n"
+        "def test_is_not_run():\n    raise SystemExit(9)\n"
+    )
+    root = tree(tmp_path / "copy", {"tests/test_says.py": says})
+    monkeypatch.setenv("KEPT", "kept")
+    failed = mutation_gate.pytest(
+        ["tests/test_says.py::test_says", "tests/test_says.py::test_passes"], root
+    )
+    assert (failed[0], "1 failed, 1 passed" in failed[1]) == (1, True), failed[1]
+    (words,) = [line.split() for line in failed[1].splitlines() if line.endswith(" kept")]
+    assert words[:2] == ["none__mutmut_0", str(root.resolve())]
+    assert not Path(words[2]).is_relative_to(tmp_path) and not Path(words[2]).exists()
+    assert sorted(path.name for path in root.iterdir()) == ["tests"]
+    status, prints = mutation_gate.pytest(["tests/test_says.py::test_passes"], root)
+    assert (status, "1 passed" in prints) == (0, True), prints
 
 
 # --- With the real mutmut -----------------------------------------------------------------
@@ -571,6 +819,9 @@ def test_kept():
     assert planted.kept(2) == 4
 """
 STRONG = planted(WEAK, "    planted.raised(1)\n", "    assert planted.raised(1) == 2\n")
+MARKED = planted(
+    SCRIPT, "def kept(number):\n", "def kept(number):  # pragma: no mutate - a cache holds it\n"
+)
 
 
 def planted_project(root: Path, files: Mapping[str, str]) -> Path:
@@ -629,13 +880,29 @@ def test_the_gate_fails_on_a_planted_surviving_mutant_whatever_an_earlier_run_le
 
 
 def test_the_gate_passes_once_a_test_checks_what_the_function_returns(tmp_path: Path) -> None:
-    script = planted(
-        SCRIPT, "def kept(number):\n", "def kept(number):  # pragma: no mutate - a cache holds it\n"
-    )
-    root = planted_project(tmp_path, {PLANTED: script, "tests/test_planted.py": STRONG})
+    root = planted_project(tmp_path, {PLANTED: MARKED, "tests/test_planted.py": STRONG})
     status, printed = real_gate(root)
     assert status == 0, printed
     assert printed.endswith(f"mutation-gate: {PASSES}\n")
+
+
+def test_a_test_that_fails_in_each_mutant_s_process_whatever_the_mutant_fails_the_gate(
+    tmp_path: Path,
+) -> None:
+    """It passes where mutmut runs the tests before its first mutant, and is the only test that
+    fails on the mutants of a function whose own test checks nothing."""
+    by_itself = (
+        "\n\ndef test_that_fails_by_itself():\n"
+        "    planted.raised(1)\n"
+        "    assert '__mutmut_' not in os.environ['MUTANT_UNDER_TEST']\n"
+    )
+    tests = planted(WEAK, "import planted\n", "import os\n\nimport planted\n") + by_itself
+    root = planted_project(tmp_path, {PLANTED: MARKED, "tests/test_planted.py": tests})
+    status, printed = real_gate(root)
+    assert status == 1, printed
+    assert "survived the tests that reach it" not in printed
+    assert "a test that caught a mutant also fails with no mutant on, in " in printed
+    assert "FAILED tests/test_planted.py::test_that_fails_by_itself - " in printed
 
 
 def test_an_internal_error_of_pytest_s_in_a_mutant_s_process_alone_fails_the_gate(

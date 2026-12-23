@@ -3076,12 +3076,22 @@ The tests SHALL run every line and branch of `scripts/` and `skeleton/`, and of 
 
 ### Requirement: The scripts survive mutation testing
 
-mutmut SHALL change the code of `scripts/`, and of the tool's package once it exists, one small fault at a time, with the settings that its test lists, and CI SHALL fail on each such change, a mutant, that no test caught, naming it and showing it; a mutant is caught where a test that reaches its code fails or runs past mutmut's time limit, each line marked as making no difference and each function that mutmut leaves out SHALL have its reason, and the gate SHALL leave no copy behind.
+mutmut SHALL change the code of `scripts/`, and of the tool's package once it exists, one small fault at a time, with the settings that its test lists, and CI SHALL fail on each such change, a mutant, that no test caught, naming and showing it; a test catches a mutant by failing on it, and passing with none on, or by running past mutmut's time limit, each line marked as making no difference and each function that mutmut leaves out SHALL have its reason, and the gate SHALL leave no copy behind.
 
 #### Scenario: A mutant that no test caught fails the gate
 
 - **WHEN** a mutant of a file that the gate holds passes every test that reaches its code, is reached by no test, or ends other than by a test's failure or mutmut's time limit, as one left unchecked, skipped, stopped by a signal, caught by a type check or ended by pytest's internal error does, or with a result that the gate does not know
 - **THEN** the gate fails and names each such mutant and what became of it, the log of CI's job shows the change that each makes, and the gate names, without failing on them, the mutants that mutmut's time limit caught, with how long their tests took
+
+#### Scenario: A test that fails with no mutant on fails the gate
+
+- **WHEN** once mutmut has run, the gate runs the tests that caught a mutant by failing again with no mutant on, twice for each processor and all at once, in one order and in its reverse, and one of these runs does not pass, as where a test fails by itself on a busy machine, or passes only after another
+- **THEN** the gate fails and shows what pytest printed, which names the test, since what that test caught may have survived
+
+#### Scenario: A mutant caught by a test that nothing names fails the gate
+
+- **WHEN** mutmut gives a mutant as caught by a test's failure, and `tests/conftest.py` named no test in that mutant's process
+- **THEN** the gate fails and names the mutant, since it cannot run the test again
 
 #### Scenario: A gate that read no results fails
 
@@ -3092,6 +3102,16 @@ mutmut SHALL change the code of `scripts/`, and of the tool's package once it ex
 
 - **WHEN** mutmut's copy of the repository already holds an earlier run's results, such as a planted file of results that gives a planted surviving mutant as caught
 - **THEN** the gate removes the copy before mutmut runs, and fails on that mutant
+
+#### Scenario: A file that changed while the gate ran fails the gate
+
+- **WHEN** a file that the gate ran holds something else when mutmut's run ends than when it began
+- **THEN** the gate fails and names the file, since its results are those of another text
+
+#### Scenario: The gate's run shares no temporary folder
+
+- **WHEN** a person's earlier runs of the tests left temporary folders, which pytest removes as a later session ends, or the processes of two mutants use pytest's temporary folder at once
+- **THEN** mutmut's run uses a temporary folder of the gate's own, which goes when the run ends, and each mutant's process one of its own below it, so that none spends its time limit on removing another's folders or fails on one that another removes, and a person's folders stay
 
 #### Scenario: The gate leaves no copy behind
 
@@ -3138,6 +3158,11 @@ mutmut SHALL change the code of `scripts/`, and of the tool's package once it ex
 - **WHEN** the files that the gate holds are shared among CI's jobs of the gate, each of which names its own
 - **THEN** a test fails and names the file where a file that the gate holds is named by no job or by two, or a job names a file that the gate does not hold, and names the job where a job of the gate sets no `timeout-minutes`, or more than 60
 
+#### Scenario: A Python file that the gate leaves out unseen fails a test
+
+- **WHEN** git tracks a file that Python runs, by its name or its first line, that this repository writes outside the tests and the walking skeleton and that mutmut does not change, such as the first module of the tool's package, or the gate's list of the files that it does not hold yet gives a file for a task that is not still to do, or whose text does not name the file
+- **THEN** a test fails and names the file
+
 #### Scenario: The gate fails on a planted surviving mutant
 
 - **WHEN** mutmut and the gate run, with the repository's mutmut settings and its `tests/conftest.py` beside the planted tests, over a planted project whose test runs a function without checking what it returns
@@ -3145,8 +3170,8 @@ mutmut SHALL change the code of `scripts/`, and of the tool's package once it ex
 
 #### Scenario: The gate says where it cannot run
 
-- **WHEN** the gate runs on Windows, or on a Mac with an Intel processor, where the lock does not install mutmut
-- **THEN** it fails, and says that it does not run there, why, that CI runs it on Linux, and that mutmut is not to be installed there another way
+- **WHEN** the gate runs on Windows, or on a Mac with an Intel processor, where the lock does not install mutmut, or on another system with a Python beside which there is no mutmut, as where the lock is not installed
+- **THEN** it fails, and says that it does not run on such a system, why, and that CI runs it on Linux, or that the lock installs mutmut, and in each case that mutmut is not to be installed another way
 
 ### Requirement: The tests load only the pytest plugins that their test lists
 

@@ -231,6 +231,11 @@ def test_a_command_that_a_signal_stops_exits_with_128_and_the_signal_s_number(
     assert (run.returncode, run.stderr) == (128 + int(stop), b"")
 
 
+# How a command says that a signal may come. The signal can arrive before a `print` of these
+# bytes returns, and a `print` in the command's handler would then fail, as one inside another.
+SAYS_STARTED = "import os\nos.write(1, b'started\\n')\n"
+
+
 @pytest.mark.parametrize("stop", [signal.SIGINT, signal.SIGTERM], ids=["SIGINT", "SIGTERM"])
 def test_a_signal_that_stops_the_step_reaches_the_command_and_the_filter_ends_as_it_does(
     stop: signal.Signals,
@@ -244,7 +249,7 @@ def test_a_signal_that_stops_the_step_reaches_the_command_and_the_filter_ends_as
         f"    print('stopped by', number, {HIDDEN!r}, flush=True)\n"
         "    sys.exit(3)\n"
         f"signal.signal({int(stop)}, stop)\n"
-        "print('started', flush=True)\n"
+        f"{SAYS_STARTED}"
         "time.sleep(60)\n"
     )
     command = [sys.executable, "-I", str(FILTER), sys.executable, "-I", "-c", code]
@@ -297,7 +302,7 @@ def test_a_signal_that_reaches_the_filter_in_this_process_is_passed_on_too(
         "    print('stopped by', number, flush=True)\n"
         "    sys.exit(3)\n"
         f"signal.signal({int(stop)}, stop)\n"
-        "print('started', flush=True)\n"
+        f"{SAYS_STARTED}"
         "time.sleep(10)\n"
     )
     log = SignallingLog(stop)

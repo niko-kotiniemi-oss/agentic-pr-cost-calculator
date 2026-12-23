@@ -4,18 +4,21 @@ R330 in `project-standards`, design decision 28 of `add-pr-cost-calculator` and 
 what these tests hold. mutmut runs this repository's tests from a copy of it, one pytest
 session after another in its own process, and then the tests that reach each mutant in a
 process of the mutant's own. `tests/conftest.py` gives a script one module under both of its
-names, so that a mutant that mutmut switches on in one runs in the other, and bounds the
-memory of a process that runs a mutant's tests. The planted runs below are processes of their
-own, with a copy of this folder's conftest whose bound is lower.
+names, so that a mutant that mutmut switches on in one runs in the other; and in a process that
+runs a mutant's tests it gives pytest a temporary folder, names the test that fails and bounds
+the memory. The planted runs below are processes of their own, with a copy of this folder's
+conftest.
 """
 
 from __future__ import annotations
 
+import getpass
 import importlib
 import os
 import signal
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import conftest
@@ -86,6 +89,154 @@ def test_the_guard_s_own_test_passes_in_a_second_session_of_one_process() -> Non
     assert "runs [0, 0]" in done.stdout, done.stdout + done.stderr
 
 
+# --- The temporary folder -----------------------------------------------------------------
+
+
+def planted_session(tmp_path: Path, mutant: str) -> tuple[str, list[str]]:
+    """Where a session of a planted test, under this folder's conftest and with this mutant on,
+    writes in the temporary folder that it is given, by the first folder below that one, and
+    which of the folders that three other sessions had left there it leaves."""
+    user = getpass.getuser()
+    root = tree(
+        tmp_path,
+        {
+            "tests/conftest.py": Path(str(conftest.__file__)).read_text(encoding="utf-8"),
+            "tests/test_planted.py": (
+                "from pathlib import Path\n\n\n"
+                "def test_writes(tmp_path):\n"
+                "    Path('used').write_text(str(tmp_path))\n"
+            ),
+            **{f"shared/pytest-of-{user}/pytest-{number}/kept": "" for number in range(3)},
+        },
+    )
+    subprocess.run(
+        [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "tests"],
+        cwd=root,
+        env={
+            **os.environ,
+            "PYTEST_DEBUG_TEMPROOT": str(root / "shared"),
+            "MUTANT_UNDER_TEST": mutant,
+        },
+        capture_output=True,
+        check=True,
+    )
+    used = Path((root / "used").read_text(encoding="utf-8")).relative_to(root.resolve() / "shared")
+    left = (root / f"shared/pytest-of-{user}").glob("*/kept")
+    return used.parts[0], sorted(path.parent.name for path in left)
+
+
+def test_a_mutant_s_process_uses_a_temporary_folder_of_its_own_and_leaves_the_others(
+    tmp_path: Path,
+) -> None:
+    used, left = planted_session(tmp_path, MUTANT)
+    assert not used.startswith("pytest-of-")
+    assert left == ["pytest-0", "pytest-1", "pytest-2"]
+
+
+@pytest.mark.parametrize("mutant", ["stats", ""])
+def test_another_process_s_temporary_folder_is_pytest_s(tmp_path: Path, mutant: str) -> None:
+    """mutmut's first runs of the tests, one after another, share the one that the gate gives."""
+    assert planted_session(tmp_path, mutant) == (
+        f"pytest-of-{getpass.getuser()}",
+        ["pytest-1", "pytest-2"],
+    )
+
+
+def test_a_mutant_s_process_makes_no_folder_where_mutmut_runs_by_hand(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Nothing would remove it."""
+    monkeypatch.delenv("PYTEST_DEBUG_TEMPROOT", raising=False)
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    environ = {"MUTANT_UNDER_TEST": MUTANT}
+    conftest.give_a_folder(environ)
+    assert environ == {"MUTANT_UNDER_TEST": MUTANT}
+    assert list(tmp_path.iterdir()) == []
+
+
+# --- The test that caught a mutant --------------------------------------------------------
+
+
+def named_after(
+    monkeypatch: pytest.MonkeyPatch, folder: Path, environ: dict[str, str], *outcomes: str
+) -> dict[str, str]:
+    """What the folder holds, by the names of its files, once a process that has this environment
+    has reported tests of these outcomes, `tests/test_a.py::test_0` first."""
+    monkeypatch.setattr(conftest, "CAUGHT_BY", folder)
+    monkeypatch.setattr(conftest, "MUTANT", conftest.mutant_on(environ))
+    for number, outcome in enumerate(outcomes):
+        nodeid = f"tests/test_a.py::test_{number}"
+        conftest.pytest_runtest_logreport(
+            pytest.TestReport(nodeid, ("", None, ""), {}, outcome, None, "call")  # type: ignore[arg-type]
+        )
+    return {path.name: path.read_text(encoding="utf-8") for path in folder.iterdir()}
+
+
+@pytest.mark.parametrize(
+    ("environ", "outcomes", "named"),
+    [
+        ({"MUTANT_UNDER_TEST": MUTANT}, ("passed", "failed"), {MUTANT: "tests/test_a.py::test_1"}),
+        # A session of its own that a test starts can fail a test that is meant to fail before
+        # the test that caught the mutant fails.
+        ({"MUTANT_UNDER_TEST": MUTANT}, ("failed", "failed"), {MUTANT: "tests/test_a.py::test_1"}),
+        ({"MUTANT_UNDER_TEST": MUTANT}, ("passed", "skipped"), {}),
+        ({"MUTANT_UNDER_TEST": "stats"}, ("failed",), {}),
+        ({"MUTANT_UNDER_TEST": ""}, ("failed",), {}),
+        ({}, ("failed",), {}),
+    ],
+)
+def test_the_last_test_that_fails_in_a_mutant_s_process_alone_is_named(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    environ: dict[str, str],
+    outcomes: tuple[str, ...],
+    named: dict[str, str],
+) -> None:
+    assert named_after(monkeypatch, tmp_path, environ, *outcomes) == named
+
+
+def test_no_test_is_named_where_the_gate_made_no_folder_for_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """As where mutmut runs by hand, or in a planted project's own session."""
+    monkeypatch.setattr(conftest, "CAUGHT_BY", tmp_path / "caught-by")
+    monkeypatch.setattr(conftest, "MUTANT", MUTANT)
+    conftest.pytest_runtest_logreport(
+        pytest.TestReport("a", ("", None, ""), {}, "failed", None, "call")
+    )
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_session_names_the_test_whose_fixture_fails_by_the_mutant_that_it_started_with(
+    tmp_path: Path,
+) -> None:
+    """The folder lies beside `tests/`, in the copy that mutmut runs the tests from, and what a
+    test does to the variable changes nothing."""
+    test = (
+        "import os\nimport pytest\n\n\n"
+        "@pytest.fixture\ndef broken():\n"
+        "    os.environ['MUTANT_UNDER_TEST'] = 'another__mutmut_1'\n"
+        "    raise ValueError\n\n\n"
+        "@pytest.mark.parametrize('text', ['a b/c'])\ndef test_it(broken, text):\n    pass\n"
+    )
+    text = Path(str(conftest.__file__)).read_text(encoding="utf-8")
+    root = tree(tmp_path, {"tests/conftest.py": text, "tests/test_planted.py": test})
+    (root / "caught-by").mkdir()
+    done = subprocess.run(
+        [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "tests"],
+        cwd=root,
+        env={**os.environ, "MUTANT_UNDER_TEST": MUTANT},
+        capture_output=True,
+        check=False,
+    )
+    assert done.returncode == pytest.ExitCode.TESTS_FAILED
+    (named,) = (root / "caught-by").iterdir()
+    assert (named.name, named.read_text(encoding="utf-8")) == (
+        MUTANT,
+        "tests/test_planted.py::test_it[a b/c]",
+    )
+
+
 # --- The memory bound ---------------------------------------------------------------------
 
 
@@ -102,7 +253,7 @@ def test_the_guard_s_own_test_passes_in_a_second_session_of_one_process() -> Non
 def test_the_memory_of_a_process_that_runs_a_mutant_s_tests_on_linux_alone_is_bounded(
     environ: dict[str, str], system: str, bounded: bool
 ) -> None:
-    assert conftest.runs_a_mutant(environ, system) is bounded
+    assert conftest.is_bounded(conftest.mutant_on(environ), system) is bounded
 
 
 def bounded_run(tmp_path: Path, test: str, held: int = 0) -> int:

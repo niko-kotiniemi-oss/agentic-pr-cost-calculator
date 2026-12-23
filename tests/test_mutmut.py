@@ -233,6 +233,18 @@ def in_isinstance(number):
     return isinstance(number + 1, int)
 
 
+def quoted():
+    return ":y"
+
+
+def formatted(number):
+    return f"{number}:y"
+
+
+def tripled():
+    return ''':y'''
+
+
 def annotated(number: "1") -> "1":
     return number
 
@@ -312,6 +324,7 @@ MUTATED = {
     "later",
     "outer",
     "inner",
+    "quoted",
     "with_a_default",
     "method",
     "static",

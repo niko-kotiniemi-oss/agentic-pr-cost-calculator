@@ -16,7 +16,7 @@ The trial of 2026-12-01 left 834 mutants of `scripts/` to answer, each with a te
 
 ## Decision
 
-The gate is built in four pull requests, tasks 1.65 to 1.68, each with review lanes of its own. The first adds the lock's line for mutmut, what the tests change to run under it, the gate's script and its checks, and each of the four turns on one of CI's four jobs of the gate, with an answer to each mutant of that job's files that no test caught. Until the fourth, the gate's script lists each file of `scripts/` that it does not hold yet, with the task that brings it, and its output names them. A test fails where that list names a file that is not one of `scripts/`, or one whose task is done, and the fourth pull request takes the list away. A file that the list does not name, such as a new script, is held from its first commit.
+The gate is built in four pull requests, tasks 1.65 to 1.68, each with review lanes of its own. The first adds the lock's line for mutmut, what the tests change to run under it, the gate's script and its checks, and each of the four turns on one of CI's four jobs of the gate, with an answer to each mutant of that job's files that no test caught. Until the fourth, the gate's script lists each file of `scripts/` that it does not hold yet, with the task that brings it, and its output names them. A test fails where that list names a file that is not one of `scripts/`, one whose task is done or one that its task's text does not name, and the fourth pull request takes the list away. A file that the list does not name, such as a new script, is held from its first commit.
 
 ## Alternatives
 

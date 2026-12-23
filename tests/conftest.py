@@ -1,6 +1,7 @@
 """What every test here runs under: one module for each script under both of its names, a
 guard that fails a test which reaches for the network, the Hypothesis profile that CI loads,
-and a bound on the memory of a process that runs a mutant's tests.
+and, for a process that runs a mutant's tests, a temporary folder, the name of the test that
+fails and a bound on its memory.
 
 R325 and R326 in `project-standards`, design decision 27 of `add-pr-cost-calculator` and
 DR-329 give what this file holds. From `pytest_configure` on, the socket module's calls
@@ -15,12 +16,15 @@ test and keeps no database of examples. This file loads it where the variable `C
 `true`, as GitHub sets it, and Hypothesis's default profile elsewhere, whatever else
 Hypothesis reads to guess that it runs in CI (R326).
 
-R330, design decision 28 and DR-336 give what this file does for mutmut, which runs these
+R330, design decision 28, DR-335 and DR-336 give what this file does for mutmut, which runs these
 tests from a copy of the repository, in a process of its own for each mutant. A test imports
 a script by its bare name, such as `wording`, while mutmut switches a mutant on only in the
 module that the script's path names, `scripts.wording`, so the bare name gives that module
-here, in every run. And a process that runs a mutant's tests stops once it holds more memory
-than MEMORY_BOUND above what it held when its session started.
+here, in every run. A process that runs a mutant's tests uses a temporary folder of its own,
+below the one that the gate gives mutmut's run, so that it neither spends its time limit on
+removing what other sessions left nor meets another mutant's process there. It names the test
+that fails, for the gate to run that test again with no mutant on. And it stops once it holds
+more memory than MEMORY_BOUND above what it held when its session started.
 """
 
 from __future__ import annotations
@@ -30,9 +34,10 @@ import os
 import signal
 import socket
 import sys
+import tempfile
 import threading
 import time
-from collections.abc import Callable, Generator, Mapping
+from collections.abc import Callable, Generator, Mapping, MutableMapping
 from importlib.abc import Loader, MetaPathFinder
 from importlib.machinery import ModuleSpec
 from pathlib import Path
@@ -166,15 +171,36 @@ def hypothesis_profile(environ: Mapping[str, str]) -> str:
 settings.load_profile(hypothesis_profile(os.environ))
 
 
+def mutant_on(environ: Mapping[str, str]) -> str:
+    """The name of the mutant whose tests this process runs, from the variable that mutmut sets,
+    or nothing where it runs none, as in mutmut's own first runs, which another word marks."""
+    name = environ.get("MUTANT_UNDER_TEST", "")
+    return name if "__mutmut_" in name else ""
+
+
+# Read once, as pytest loads this file, before a test could change the variable.
+MUTANT = mutant_on(os.environ)
+
+# Where pytest makes its temporary folders, in place of the system's folder for them.
+TEMPORARY = "PYTEST_DEBUG_TEMPROOT"
+
+
+def give_a_folder(environ: MutableMapping[str, str]) -> None:
+    """Have pytest make its temporary folders in a new one, below the one that the gate gives
+    mutmut's run and removes; a run that gives none, as mutmut by hand, keeps pytest's own."""
+    if TEMPORARY in environ:
+        environ[TEMPORARY] = tempfile.mkdtemp(dir=environ[TEMPORARY])
+
+
 # How much memory a process that runs a mutant's tests may take beyond what it held when its
 # session started, when it already holds what mutmut's own process did.
 MEMORY_BOUND = 2 * 1024**3
 
 
-def runs_a_mutant(environ: Mapping[str, str], system: str) -> bool:
-    """Whether this process runs a mutant's tests, as the variable that mutmut sets says, on
-    Linux, whose `/proc` gives what a process holds."""
-    return system == "linux" and "__mutmut_" in environ.get("MUTANT_UNDER_TEST", "")
+def is_bounded(mutant: str, system: str) -> bool:
+    """Whether a process that runs this mutant's tests, if any, is bounded: on Linux alone, whose
+    `/proc` gives what a process holds."""
+    return system == "linux" and mutant != ""
 
 
 def resident() -> int:
@@ -192,7 +218,22 @@ def stop_past(limit: int) -> None:
     os.kill(os.getpid(), signal.SIGXCPU)
 
 
+# The folder in which the gate has a mutant's process name the test that caught the mutant, which
+# the gate makes in the copy of the repository from which mutmut runs these tests (DR-335).
+CAUGHT_BY = Path(__file__).resolve().parents[1] / "caught-by"
+
+
+def pytest_runtest_logreport(report: pytest.TestReport) -> None:
+    """Names a test that fails in a mutant's process, in a file of the mutant's name. mutmut has
+    the process end with the test that caught the mutant, so the last one to fail is named: a
+    session that a test starts can name one that is meant to fail before it."""
+    if MUTANT and report.failed and CAUGHT_BY.is_dir():
+        (CAUGHT_BY / MUTANT).write_text(report.nodeid, encoding="utf-8")
+
+
 def pytest_sessionstart() -> None:
-    if runs_a_mutant(os.environ, sys.platform):
+    if MUTANT:
+        give_a_folder(os.environ)
+    if is_bounded(MUTANT, sys.platform):
         limit = resident() + MEMORY_BOUND
         threading.Thread(target=stop_past, args=(limit,), daemon=True).start()
