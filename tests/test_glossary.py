@@ -74,15 +74,24 @@ from wording import (
     CHANGELOG,
     DEFAULT_BRANCH,
     GLOSSARY,
+    Block,
+    Entry,
+    Fence,
+    cells,
+    code_spans,
     entry_problems,
+    fence_line,
     found_words,
     glossary,
     kept_at,
+    line_starts,
     pattern,
     problems_in,
     quoted_titles,
     read_files,
     readable,
+    reading,
+    width,
     word_problems,
 )
 
@@ -309,6 +318,13 @@ def test_a_released_changelog_entry_is_not_read(tmp_path: Path) -> None:
     assert problems_in(root) == [f"docs/page.md:1: {CAPTURE_HOOK}"]
 
 
+def test_a_word_to_avoid_before_the_changelog_s_first_heading_fails(tmp_path: Path) -> None:
+    text = "The calculator changed.\n\n" + PASSING[CHANGELOG]
+    assert problems_in(repository(tmp_path, {CHANGELOG: text})) == [
+        f'{CHANGELOG}:1: "The calculator" is a word to avoid; use "the tool"'
+    ]
+
+
 def test_a_version_s_heading_inside_a_fence_of_the_changelog_ends_no_entry(
     tmp_path: Path,
 ) -> None:
@@ -320,6 +336,21 @@ def test_a_version_s_heading_inside_a_fence_of_the_changelog_ends_no_entry(
     assert problems_in(repository(tmp_path, {CHANGELOG: text})) == [
         f'{CHANGELOG}:11: "The calculator" is a word to avoid; use "the tool"'
     ]
+
+
+def test_a_released_version_goes_unread_from_its_heading_to_the_next_with_code_beside_both() -> (
+    None
+):
+    before = "## [Unreleased]\n- A\n"
+    code = "```\n# in code\n```\n"
+    released = f"{code}## [1.0.0]\n{code}- B\n### C\n{code}"
+    after = "# D\n- E\n"
+    read, stopped = readable(CHANGELOG, before + released + after, frozenset())
+    assert (read, stopped) == (before + re.sub(r"[^\n]", "\0", released) + after, [])
+
+
+def test_each_line_of_a_text_starts_after_the_line_break_before_it() -> None:
+    assert line_starts("a\n\nbc\n") == [0, 2, 3, 6]
 
 
 def test_a_word_to_avoid_in_code_is_left_as_written(tmp_path: Path) -> None:
@@ -377,6 +408,30 @@ def test_a_code_span_closes_only_on_a_run_of_its_own_length(tmp_path: Path) -> N
     page = "Code `a `` the calculator `` b` here, and the calculator in prose.\n"
     problems = problems_in(repository(tmp_path, {"docs/page.md": page}))
     assert problems == [f"docs/page.md:1: {CALCULATOR}"]
+
+
+@pytest.mark.parametrize(
+    ("line", "spans", "unclosed"),
+    [
+        ("no code", [], []),
+        ("`a` b `c`", [(0, 3), (6, 9)], []),
+        ("``a ` b`` `c`", [(0, 9), (10, 13)], []),
+        ("``` `a` `` `b`", [(4, 7), (11, 14)], [3, 2]),
+        ("`a`` b", [], [1, 2]),
+    ],
+)
+def test_a_line_s_code_spans_and_its_runs_that_nothing_closes_are_found(
+    line: str, spans: list[tuple[int, int]], unclosed: list[int]
+) -> None:
+    assert code_spans(line) == (spans, unclosed)
+
+
+def test_only_the_code_span_of_a_later_line_goes_unread() -> None:
+    page = "First line.\nIt runs `git` here.\n"
+    assert readable("docs/page.md", page, frozenset()) == (
+        page.replace("`git`", "\0" * 5),
+        [],
+    )
 
 
 def test_a_fence_closes_on_a_longer_run_of_its_character(tmp_path: Path) -> None:
@@ -491,6 +546,98 @@ def test_a_line_that_github_reads_by_a_list_item_fails(
     tmp_path: Path, page: str, line: int, fence: int
 ) -> None:
     assert problems_in(repository(tmp_path, {"docs/page.md": page})) == [unsure(line, fence)]
+
+
+@pytest.mark.parametrize(
+    ("text", "columns"),
+    [
+        ("", 0),
+        ("x", 0),
+        ("  x ", 2),
+        ("\tx", 4),
+        ("  \tx", 4),
+        ("    \tx", 8),
+        ("  ", 2),
+        ("\u00a0 x", 0),
+        ("Xx", 0),
+    ],
+)
+def test_the_spaces_and_tabs_alone_that_start_a_text_give_its_width(
+    text: str, columns: int
+) -> None:
+    assert width(text) == columns
+
+
+@pytest.mark.parametrize(
+    ("column", "marker", "kinds"),
+    [
+        # A fence that a list item's marker opens: a line before its column ends the item, and
+        # a run up to three columns past it closes the fence.
+        (2, True, {0: "end", 1: "end", 2: "close", 5: "close", 6: "text", 7: "text"}),
+        # No item holds a fence that starts before the third column.
+        (0, False, {0: "close", 3: "close", 4: "text", 5: "text"}),
+        (1, False, {0: "close", 3: "close", 4: "text", 5: "text"}),
+        # An item may hold any other fence, and one whose text starts up to three columns
+        # before the fence closes it later than none does.
+        (2, False, {1: "unsure", 2: "close", 3: "close", 4: "unsure", 5: "unsure", 6: "text"}),
+        (4, False, {3: "unsure", 4: "close", 5: "unsure", 7: "unsure", 8: "text", 9: "text"}),
+    ],
+)
+def test_a_line_is_to_an_open_fence_what_its_columns_and_its_run_say(
+    column: int, marker: bool, kinds: dict[int, str]
+) -> None:
+    fence = Fence("```", 1, column, marker, "", [])
+    for indent, kind in kinds.items():
+        for closing in ("```", "````", "``` \t"):
+            assert fence_line(fence, " " * indent + closing) == kind, (indent, closing)
+        # A line that closes nothing ends the item, or may, where a run would, and is text of
+        # the fence's anywhere else.
+        for text in ("``", "~~~", "x", "```x", "```X", "```\u00a0", "``` ```"):
+            expected = kind if indent < column and (marker or column > 1) else "text"
+            assert fence_line(fence, " " * indent + text) == expected, (indent, text)
+    for blank in ("", " ", "\t", "      "):
+        assert fence_line(fence, blank) == "text"
+
+
+def test_a_block_s_info_string_is_what_the_spaces_and_tabs_beside_it_hold() -> None:
+    assert reading("``` \t\u00a0X y\u00a0X\t \n```\n") == (
+        list("\0" * 13 + "\n\0\0\0\n"),
+        [],
+        [Block(1, "\u00a0X y\u00a0X", (), 2)],
+    )
+
+
+@pytest.mark.parametrize(
+    ("before", "code", "after", "stopped", "block"),
+    [
+        ("a\n", "```x\nb\n\nc\n```", "\nd\n", [], Block(2, "x", (3, 4, 5), 6)),
+        ("", "~~~ `x`\na\n~~~", "\nb\n", [], Block(1, "`x`", (2,), 3)),
+        ("a\n", "~~~\nb\n", "", [(2, wording.NEVER_CLOSES)], Block(2, "", (3, 4), None)),
+        ("", "- ```x\n  a\n", "b\n", [], Block(1, "x", (2,), None)),
+        (
+            "- a\n\n",
+            "  ```\n  b\nc\nd\n",
+            "",
+            [(5, wording.UNSURE.format(3))],
+            Block(3, "", (4,), None),
+        ),
+    ],
+    ids=[
+        "closed",
+        "of tildes, with backticks after them",
+        "never closed",
+        "ended with its item",
+        "that may have ended",
+    ],
+)
+def test_a_fenced_block_goes_unread_and_is_given_with_its_lines(
+    before: str, code: str, after: str, stopped: list[tuple[int, str]], block: Block
+) -> None:
+    assert reading(before + code + after) == (
+        [*before, *re.sub(r"[^\n]", "\0", code), *after],
+        stopped,
+        [block],
+    )
 
 
 def test_a_fence_in_a_list_item_runs_on_over_a_blank_line_and_closes_on_its_fence(
@@ -657,6 +804,29 @@ def test_a_word_to_avoid_that_a_longer_one_holds_is_named_once(tmp_path: Path) -
     ]
 
 
+@pytest.mark.parametrize(
+    ("text", "avoid", "found"),
+    [
+        ("git directory", ("git", "git directory"), [(0, 13, "git directory")]),
+        ("a git directory", ("directory", "git directory"), [(2, 15, "git directory")]),
+        ("git git", ("git",), [(0, 3, "git"), (4, 7, "git")]),
+        ("x y", ("y", "x"), [(0, 1, "x"), (2, 3, "y")]),
+        (
+            "a git directory",
+            ("a git", "git directory"),
+            [(0, 5, "a git"), (2, 15, "git directory")],
+        ),
+    ],
+    ids=["at its start", "at its end", "twice", "of one letter", "that reaches further"],
+)
+def test_the_words_found_are_the_longest_in_the_text_s_order(
+    text: str, avoid: tuple[str, ...], found: list[tuple[int, int, str]]
+) -> None:
+    assert found_words(text, [Entry("term", "A term.", avoid, 1)]) == [
+        (*each, "term") for each in found
+    ]
+
+
 def test_the_glossary_s_terms_and_meanings_are_read_and_its_words_to_avoid_are_not(
     tmp_path: Path,
 ) -> None:
@@ -707,6 +877,26 @@ def test_a_kept_title_inside_a_longer_word_is_read(tmp_path: Path) -> None:
     assert problems_in(repository(tmp_path, {"docs/page.md": page})) == [
         'docs/page.md:1: "The calculator" is a word to avoid; use "the tool"'
     ]
+
+
+@pytest.mark.parametrize(
+    ("text", "read"),
+    [
+        ("a b, a b", "\0\0\0, \0\0\0"),
+        ("xa b, a b", "xa b, \0\0\0"),
+        ("a bx, a b", "a bx, \0\0\0"),
+        ("A b, a.b, a b", "A b, a.b, \0\0\0"),
+        ("a\nb", "a\nb"),
+        ("aa b", "aa b"),
+    ],
+    ids=["twice", "after a letter", "before a letter", "another case", "two lines", "its letter"],
+)
+def test_each_whole_use_of_a_kept_title_is_left_unread(text: str, read: str) -> None:
+    assert readable("docs/page.md", text, frozenset({"a b"})) == (read, [])
+
+
+def test_a_kept_title_that_starts_inside_another_use_of_it_is_left_unread() -> None:
+    assert readable("docs/page.md", "xa b a b a", frozenset({"a b a"}))[0] == "xa b \0\0\0\0\0"
 
 
 def test_a_kept_title_under_emphasis_keeps_its_words(tmp_path: Path) -> None:
@@ -761,9 +951,9 @@ def test_a_record_that_the_default_branch_gains_after_head_left_it_keeps_no_titl
 def test_a_check_that_cannot_find_the_default_branch_keeps_no_title(tmp_path: Path) -> None:
     root = repository(tmp_path)
     git(root, "update-ref", "-d", DEFAULT_BRANCH)
-    problems = problems_in(root)
-    assert problems[0].startswith(f"cannot find where HEAD left {DEFAULT_BRANCH}")
-    assert problems[1:] == [
+    assert problems_in(root) == [
+        f"cannot find where HEAD left {DEFAULT_BRANCH}, so no title that a record quotes was kept:"
+        " fetch the default branch, with all of its history if this clone is shallow",
         'docs/threat-model.md:1: "The calculator" is a word to avoid; use "the tool"',
         'openspec/changes/demo/specs/thing/spec.md:7: "The calculator" is a word to avoid;'
         ' use "the tool"',
@@ -791,11 +981,10 @@ def test_the_titles_kept_are_those_in_the_specs_that_an_accepted_record_quotes(
             "docs/page.md": "#### Scenario: The calculator is not in a spec\n",
         },
     )
-    assert kept_at(root, "HEAD") == {
-        "The calculator says so",
-        "The calculator is gone",
-        "The calculator is held",
-    }
+    kept = {"The calculator says so", "The calculator is gone", "The calculator is held"}
+    assert kept_at(root, "HEAD") == kept
+    # `scripts/rewording.py` reads them from the folder that it runs in.
+    assert kept_at(root / "docs", "HEAD") == kept
 
 
 @pytest.mark.parametrize(
@@ -855,12 +1044,44 @@ def test_a_word_to_avoid_given_twice_in_one_row_fails() -> None:
     ]
 
 
+def test_every_problem_of_the_entries_is_named_in_the_order_of_their_lines() -> None:
+    rows = "| the tool | | |\n| another | Other. | capture hook, change of branch |\n"
+    entries, _ = glossary(GLOSSARY_TEXT + rows)
+    assert entry_problems(entries) == [
+        f'{GLOSSARY}:19: the term "the tool" gives no meaning',
+        f'{GLOSSARY}:19: the term "the tool" is given twice, first on line 9',
+        f'{GLOSSARY}:20: the word to avoid "capture hook" is given twice, first on line 10',
+        f'{GLOSSARY}:20: the word to avoid "change of branch" is found in the term'
+        ' "a change of branch"',
+    ]
+    entries, _ = glossary(GLOSSARY_TEXT + "| the calculator | | |\n")
+    assert entry_problems(entries) == [
+        f'{GLOSSARY}:9: the word to avoid "the calculator" is found in the term "the calculator"',
+        f'{GLOSSARY}:19: the term "the calculator" gives no meaning',
+    ]
+
+
 HEADER_PROBLEM = (
     'the topic "Branches" does not open with the table\'s header,'
     " | Term | Meaning | Words to avoid |"
 )
 TABLE = "## Branches\n\n| Term | Meaning | Words to avoid |\n|---|---|---|\n"
 LEDGER = "| ledger | Every ledger file. | |\n"
+
+
+@pytest.mark.parametrize(
+    ("line", "found"),
+    [
+        ("| a | b |", [(1, 4), (5, 8)]),
+        ("|a||", [(1, 2), (3, 3)]),
+        (r"|a \| b|", [(1, 7)]),
+        ("no pipe", []),
+    ],
+)
+def test_a_row_s_cells_lie_between_the_pipes_that_no_backslash_escapes(
+    line: str, found: list[tuple[int, int]]
+) -> None:
+    assert cells(line) == found
 
 
 @pytest.mark.parametrize(
@@ -882,10 +1103,13 @@ LEDGER = "| ledger | Every ledger file. | |\n"
             LEDGER + "A note.\n",
             '19: a line under the topic "Branches" that is not one of its table\'s rows',
         ),
-        (
-            LEDGER,
-            LEDGER + "\nA note.\n",
-            '20: a line under the topic "Branches" that is not one of its table\'s rows',
+        *(
+            (
+                LEDGER,
+                f"{LEDGER}\n{line}\n",
+                '20: a line under the topic "Branches" that is not one of its table\'s rows',
+            )
+            for line in ("A note.", "| branch | A branch. | |")
         ),
         (TABLE, TABLE.replace(" Words to avoid |", ""), f"14: {HEADER_PROBLEM}"),
         (
@@ -911,6 +1135,29 @@ def test_a_glossary_out_of_form_fails(old: str, new: str, expected: str) -> None
     assert GLOSSARY_TEXT.count(old) == 1
     _, problems = glossary(GLOSSARY_TEXT.replace(old, new))
     assert problems == [f"{GLOSSARY}:{expected}"]
+
+
+def test_every_problem_of_a_glossary_s_form_is_named() -> None:
+    text = (
+        "## One\n\n| Term | Meaning | Words to avoid |\n|---|---|---|\n"
+        "| a | A. |\n| b | B. | |\n\n"
+        "## Two\n\n"
+        "## Three\n\n| Term | Meaning | Words to avoid |\nnot a delimiter\n| c | C. | |\n\n"
+        "## Four\n\nNo table.\n| d | D. | |\n\n"
+        "## Five\n\n| Term | Meaning | Words to avoid |\n|---|---|\n"
+    )
+    entries, problems = glossary(text)
+    assert [entry.term for entry in entries] == ["b"]
+    assert problems == [
+        f"{GLOSSARY}:5: a row with 2 cells, where the table has 3 columns",
+        f'{GLOSSARY}:8: the topic "Two" holds no table',
+        f'{GLOSSARY}:12: the header of the topic "Three" is not followed by a delimiter row, such'
+        " as |---|---|---|",
+        f'{GLOSSARY}:18: the topic "Four" does not open with the table\'s header,'
+        " | Term | Meaning | Words to avoid |",
+        f'{GLOSSARY}:23: the header of the topic "Five" is not followed by a delimiter row, such'
+        " as |---|---|---|",
+    ]
 
 
 def test_a_topic_without_a_table_fails() -> None:
@@ -1002,6 +1249,15 @@ def test_a_page_that_is_a_symbolic_link_fails_and_is_not_followed(tmp_path: Path
     assert problems_in(root) == [
         "docs/dangling.md: is a symbolic link, so it was not read",
         "docs/linked.md: is a symbolic link, so it was not read",
+    ]
+
+
+def test_the_files_problems_are_named_in_the_order_of_their_paths(tmp_path: Path) -> None:
+    root = repository(tmp_path)
+    files = ["docs/b.md", "docs/a.md"]
+    write(root, {path: "A capture hook.\n" * 2 for path in files})
+    assert word_problems(root, glossary(GLOSSARY_TEXT)[0], files, frozenset()) == [
+        f"{path}:{line}: {CAPTURE_HOOK}" for path in ("docs/a.md", "docs/b.md") for line in (1, 2)
     ]
 
 

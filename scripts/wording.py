@@ -14,7 +14,6 @@ ways. Like the tool, this runs on Python 3.11 and later with the standard librar
 from __future__ import annotations
 
 import bisect
-import functools
 import re
 import subprocess
 from collections.abc import Iterable
@@ -23,7 +22,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import NamedTuple
 
-from conventions import written_by_others
+from conventions import read_staged, written_by_others
 
 GLOSSARY = "docs/glossary.md"
 DEFAULT_BRANCH = "refs/remotes/origin/main"
@@ -78,8 +77,9 @@ APOSTROPHE = "['\u2019]"
 # the underscores of emphasis hide neither.
 WORD = re.compile(r"[^\W_]")
 FINAL_Y = re.compile(r"[b-df-hj-np-tv-z]y$", re.I)
-# A fence may open after the markers of list items, which leave its lines indented.
-OPEN_FENCE = re.compile(r"^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*(`{3,}|~{3,})(.*)$")
+# A fence may open after the markers of list items, which leave its lines indented: the
+# markers, the fence's run and its info string.
+OPEN_FENCE = re.compile(r"^[ \t]*((?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*)(`{3,}|~{3,})(.*)$")
 BACKTICKS = re.compile(r"`+")
 SECTION_HEADING = re.compile(r"^#{1,2} ")
 VERSION_HEADING = re.compile(r"^## \[\d+\.\d+\.\d+")
@@ -104,15 +104,14 @@ def cells(line: str) -> list[tuple[int, int]]:
     return [(start + 1, end) for start, end in pairwise(borders)]
 
 
-@functools.cache
 def pattern(word: str) -> re.Pattern[str]:
     """What a word to avoid matches in prose: itself or its plural, as a whole word in any
     case, its apostrophe straight or curly."""
-    *start, last = word.split(" ")
+    *start, last = word.split()
     if FINAL_Y.search(last):
-        end = re.escape(last[:-1]) + "(?:y|ies)"
+        end = f"{re.escape(last[:-1])}(?:y|ies)"
     else:
-        end = re.escape(last) + "(?:e?s)?"
+        end = f"{re.escape(last)}(?:e?s)?"
     body = SPACE.join([*map(re.escape, start), end]).replace("'", APOSTROPHE)
     return re.compile(rf"(?<!{WORD.pattern}){body}(?!{WORD.pattern})", re.IGNORECASE)
 
@@ -150,7 +149,8 @@ def glossary(text: str) -> tuple[list[Entry], list[str]]:
     """The glossary's entries, and what is wrong with its form."""
     entries: list[Entry] = []
     problems: list[str] = []
-    topic, opened, header, state, rows = "", 0, 0, "prose", 0
+    state = "prose"
+    topic, opened, header, filled = "", 0, 0, False  # pragma: no mutate - each is set before use
 
     def unfinished() -> list[str]:
         """What is wrong with the topic that ends here: a table that it lacks, a header with
@@ -162,7 +162,7 @@ def glossary(text: str) -> tuple[list[Entry], list[str]]:
                 f'{GLOSSARY}:{header}: the header of the topic "{topic}" is not followed by a'
                 " delimiter row, such as |---|---|---|"
             ]
-        if state in ("rows", "after") and not rows:
+        if state in ("rows", "after") and not filled:
             return [f'{GLOSSARY}:{opened}: the topic "{topic}" holds no row']
         return []
 
@@ -170,7 +170,7 @@ def glossary(text: str) -> tuple[list[Entry], list[str]]:
         heading = TOPIC.match(line)
         if heading:
             problems += unfinished()
-            topic, opened, state, rows = heading[1], number, "header", 0
+            topic, opened, state, filled = heading[1], number, "header", False
         elif state == "delimiter":
             if DELIMITER.match(line) and len(cells(line)) == len(HEADER):
                 state = "rows"
@@ -194,7 +194,7 @@ def glossary(text: str) -> tuple[list[Entry], list[str]]:
         elif state == "rows" and ROW.match(line):
             entry, found = entry_of(line, number)
             problems += found
-            rows += 1
+            filled = True
             if entry is not None:
                 entries.append(entry)
         else:
@@ -215,12 +215,12 @@ def entry_problems(entries: list[Entry]) -> list[str]:
     """An entry without a meaning, a term or a word to avoid given twice, and a word to
     avoid found in a term or given as a term's plural."""
     found: list[tuple[int, str]] = []
-    terms: dict[str, int] = {}
+    terms: dict[tuple[str, ...], int] = {}
     given: list[tuple[str, int]] = []
     for entry in entries:
         if not entry.meaning:
             found.append((entry.line, f'the term "{entry.term}" gives no meaning'))
-        key = " ".join(entry.term.casefold().split())
+        key = tuple(entry.term.casefold().split())
         if key in terms:
             found.append(
                 (entry.line, f'the term "{entry.term}" is given twice, first on line {terms[key]}')
@@ -246,14 +246,12 @@ def entry_problems(entries: list[Entry]) -> list[str]:
                 found.append(
                     (line, f'the word to avoid "{word}" is the plural of the term "{entry.term}"')
                 )
-    return [
-        f"{GLOSSARY}:{line}: {message}" for line, message in sorted(found, key=lambda each: each[0])
-    ]
+    return [f"{GLOSSARY}:{line}: {message}" for line, message in sorted(found)]
 
 
 def git(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
     """A git command run in this repository, which may fail."""
-    return subprocess.run(["git", *args], cwd=root, capture_output=True, check=False)
+    return subprocess.run(["git", *args], cwd=root, capture_output=True)
 
 
 def shown(root: Path, *args: str) -> str:
@@ -261,7 +259,7 @@ def shown(root: Path, *args: str) -> str:
     fails."""
     done = git(root, *args)
     done.check_returncode()
-    return done.stdout.decode("utf-8", "surrogateescape")
+    return done.stdout.decode(errors="surrogateescape")
 
 
 def keeps_its_words(path: str) -> bool:
@@ -275,7 +273,7 @@ def read_files(root: Path) -> list[str]:
     a symbolic link among them, to be named rather than followed."""
     return [
         path
-        for path in shown(root, "ls-files", "-z", "--", *MARKDOWN).split("\0")
+        for path in shown(root, "ls-files", "-z", *MARKDOWN).split("\0")
         if (
             path
             and not keeps_its_words(path)
@@ -308,7 +306,6 @@ def kept_at(root: Path, commit: str) -> frozenset[str]:
         "--name-only",
         "--full-tree",
         commit,
-        "--",
         "openspec",
         "docs/decisions",
     )
@@ -367,18 +364,21 @@ def hide_code_spans(chars: list[str], start: int, line: str) -> None:
 def width(text: str) -> int:
     """How many columns the spaces and tabs that start a text fill, each tab reaching the
     next multiple of four, as GitHub counts them."""
-    return len(text[: len(text) - len(text.lstrip(" \t"))].expandtabs(4))
+    rest = text.lstrip(" \t")
+    return len(text.removesuffix(rest).expandtabs(4))
 
 
 class Fence(NamedTuple):
-    """An open fence: its character, its length, its line, the column where it starts, and
-    whether a list item's marker opens it on its line."""
+    """An open fence: its run of backticks or tildes, its line, the column where it starts,
+    whether a list item's marker opens it on its line, its info string, and the lines that it
+    has held so far."""
 
-    char: str
-    length: int
+    run: str
     line: int
     column: int
     marker: bool
+    info: str
+    held: list[int]
 
 
 UNSURE = (
@@ -389,16 +389,18 @@ UNSURE = (
 
 
 def fence_line(fence: Fence, line: str) -> str:
-    """What a line that is not blank is to an open fence: "text", "close", "end" where it
-    ends the list item that holds the fence, or "unsure" where GitHub reads it one way in a
-    list item and another outside one. Where a list item's marker opens the fence, the
-    item's text starts where the fence does. Elsewhere an item whose text starts up to
-    three columns before the fence may hold it, or none may, and the test does not follow
-    the lists that would tell. A closing fence may be indented up to three columns past
+    """What a line is to an open fence: "text", as a blank line is, one of spaces and tabs
+    alone; "close"; "end" where it ends the list item that holds the fence; or "unsure" where
+    GitHub reads it one way in a list item and another outside one. Where a list item's marker
+    opens the fence, the item's text starts where the fence does. Elsewhere an item whose text
+    starts up to three columns before the fence may hold it, or none may, and the test does not
+    follow the lists that would tell. A closing fence may be indented up to three columns past
     the item's text, or past the margin outside a list."""
     indent = width(line)
     run = line.strip(" \t")
-    closing = set(run) == {fence.char} and len(run) >= fence.length
+    if not run:
+        return "text"
+    closing = set(run) == set(fence.run) and len(run) >= len(fence.run)
     if fence.marker:
         if indent < fence.column:
             return "end"
@@ -425,6 +427,11 @@ class Block(NamedTuple):
     closing: int | None
 
 
+def block_of(fence: Fence, closing: int | None) -> Block:
+    """The block that a fence opened, once the line of this number closes it, or none does."""
+    return Block(fence.line, fence.info, tuple(fence.held), closing)
+
+
 NEVER_CLOSES = (
     "a fenced code block opens here and never closes, so the lines after it were not read"
 )
@@ -443,54 +450,48 @@ def block_lines(blocks: Iterable[Block]) -> set[int]:
 def reading(text: str) -> tuple[list[str], list[tuple[int, str]], list[Block]]:
     """A file's characters with each that is not prose left unread, where the reading
     stopped short, by its line: a fence that never closes, or a line that the test cannot
-    place; and each fenced block that it read. A blank line is one of spaces and tabs
-    alone. `prose` reads a page with it, and so does the test of the pages that this
-    repository writes, so that the two never tell code in two ways."""
+    place; and each fenced block that it read. `prose` reads a page with it, and so does the
+    test of the pages that this repository writes, so that the two never tell code in two
+    ways."""
     chars = list(text)
     blocks: list[Block] = []
     fence: Fence | None = None
-    info = ""
-    held: list[int] = []
     start = 0
     for number, line in enumerate(text.split("\n"), 1):
         end = start + len(line)
         if fence is not None:
-            kind = fence_line(fence, line) if line.strip(" \t") else "text"
+            kind = fence_line(fence, line)
             if kind == "unsure":
                 hide(chars, start, len(text))
-                blocks.append(Block(fence.line, info, tuple(held), None))
+                blocks.append(block_of(fence, None))
                 return chars, [(number, UNSURE.format(fence.line))], blocks
             if kind == "close":
-                blocks.append(Block(fence.line, info, tuple(held), number))
+                blocks.append(block_of(fence, number))
             if kind != "end":
                 hide(chars, start, end)
                 if kind == "close":
                     fence = None
                 else:
-                    held.append(number)
+                    fence.held.append(number)
                 start = end + 1
                 continue
             # The line ends the list item that holds the fence, and the fence with it, so
             # it is read as any other line.
-            blocks.append(Block(fence.line, info, tuple(held), None))
+            blocks.append(block_of(fence, None))
             fence = None
         opened = OPEN_FENCE.match(line)
-        if opened and not (opened[1][0] == "`" and "`" in opened[2]):
+        if opened and not ("`" in opened[2] and "`" in opened[3]):
+            before = line[: opened.start(2)].expandtabs(4)
             fence = Fence(
-                opened[1][0],
-                len(opened[1]),
-                number,
-                len(line[: opened.start(1)].expandtabs(4)),
-                bool(line[: opened.start(1)].strip(" \t")),
+                opened[2], number, len(before), bool(opened[1]), opened[3].strip(" \t"), []
             )
-            info, held = opened[2].strip(" \t"), []
             hide(chars, start, end)
         else:
             hide_code_spans(chars, start, line)
         start = end + 1
     if fence is None:
         return chars, [], blocks
-    blocks.append(Block(fence.line, info, tuple(held), None))
+    blocks.append(block_of(fence, None))
     return chars, [(fence.line, NEVER_CLOSES)], blocks
 
 
@@ -498,8 +499,7 @@ def hide_released(chars: list[str], text: str, blocks: list[Block]) -> None:
     """Leave unread each line of the changelog's released versions outside its fenced
     blocks, from a version's heading up to the next heading of one or two `#`."""
     fenced = block_lines(blocks)
-    released = False
-    start = 0
+    start, released = 0, False
     for number, line in enumerate(text.split("\n"), 1):
         end = start + len(line)
         if number not in fenced:
@@ -536,14 +536,12 @@ def readable(path: str, text: str, kept: frozenset[str]) -> tuple[str, list[tupl
             start, end = cells(lines[entry.line - 1])[2]
             hide(chars, starts[entry.line - 1] + start, starts[entry.line - 1] + end)
     for title in kept:
-        at = text.find(title)
-        while at != -1:
-            end = at + len(title)
-            if (at and WORD.match(text, at - 1)) or WORD.match(text, end):
-                at = text.find(title, at + 1)
-            else:
-                hide(chars, at, end)
-                at = text.find(title, end)
+        # The look at what stands before the title comes after it, so that the search is for the
+        # title's own first characters: one that began with that look would try every character.
+        itself = re.escape(title)
+        whole = rf"{itself}(?<!{WORD.pattern}{itself})(?!{WORD.pattern})"
+        for found in re.finditer(whole, text):
+            hide(chars, *found.span())
     return "".join(chars), unclosed
 
 
@@ -561,7 +559,7 @@ def found_words(text: str, entries: list[Entry]) -> list[tuple[int, int, str, st
         key=lambda each: (each[0], -each[1]),
     )
     found = []
-    reach = -1
+    reach = 0
     for match in matches:
         if match[1] > reach:
             found.append(match)
@@ -569,37 +567,37 @@ def found_words(text: str, entries: list[Entry]) -> list[tuple[int, int, str, st
     return found
 
 
+def file_problems(root: Path, path: str, entries: list[Entry], kept: frozenset[str]) -> list[str]:
+    """Each word to avoid in the prose of a file, with the term to use, and why the file was
+    not read, or not read whole."""
+    named = path.encode(errors="surrogateescape").decode(errors="replace")
+    if named != path:
+        return [f"{named}: a path that is not UTF-8, so it was not read"]
+    if (root / path).is_symlink():
+        return [f"{path}: is a symbolic link, so it was not read"]
+    try:
+        text = read_staged(root / path).decode()
+    except UnicodeDecodeError:
+        return [f"{path}: is not UTF-8, so it was not read"]
+    words, unclosed = readable(path, text, kept)
+    starts = line_starts(text)
+    found = []
+    for start, end, _, term in found_words(words, entries):
+        line = bisect.bisect_right(starts, start)
+        # A word that wraps is named on one line, each line break and the spaces around it
+        # written as one space.
+        shown = " ".join(part.strip() for part in text[start:end].split("\n"))
+        found.append(f'{path}:{line}: "{shown}" is a word to avoid; use "{term}"')
+    return found + [f"{path}:{line}: {message}" for line, message in unclosed]
+
+
 def word_problems(
     root: Path, entries: list[Entry], files: Iterable[str], kept: frozenset[str]
 ) -> list[str]:
-    """Each word to avoid in the prose of the files, with the term to use, and each file
-    that was not read whole."""
-    found: list[tuple[str, int, int, str]] = []
-    for path in files:
-        named = path.encode("utf-8", "surrogateescape").decode("utf-8", "replace")
-        if named != path:
-            found.append((named, 0, 0, f"{named}: a path that is not UTF-8, so it was not read"))
-            continue
-        if (root / path).is_symlink():
-            found.append((path, 0, 0, f"{path}: is a symbolic link, so it was not read"))
-            continue
-        try:
-            text = (root / path).read_text(encoding="utf-8")
-        except UnicodeDecodeError:
-            found.append((path, 0, 0, f"{path}: is not UTF-8, so it was not read"))
-            continue
-        words, unclosed = readable(path, text, kept)
-        starts = line_starts(text)
-        for start, end, _word, term in found_words(words, entries):
-            line = bisect.bisect_right(starts, start)
-            # A word that wraps is named on one line, each line break and the spaces around
-            # it written as one space.
-            shown = " ".join(part.strip(" \t\u00a0") for part in text[start:end].split("\n"))
-            found.append(
-                (path, line, start, f'{path}:{line}: "{shown}" is a word to avoid; use "{term}"')
-            )
-        found += [(path, line, 0, f"{path}:{line}: {message}") for line, message in unclosed]
-    return [message for *_, message in sorted(found)]
+    """What `file_problems` finds in each of the files, in the order of their paths."""
+    return [
+        problem for path in sorted(files) for problem in file_problems(root, path, entries, kept)
+    ]
 
 
 def problems_in(root: Path) -> list[str]:
@@ -607,7 +605,7 @@ def problems_in(root: Path) -> list[str]:
     this test reads."""
     if not (root / GLOSSARY).is_file():
         return [f"{GLOSSARY} does not exist"]
-    entries, problems = glossary((root / GLOSSARY).read_text(encoding="utf-8"))
+    entries, problems = glossary(read_staged(root / GLOSSARY).decode())
     if not any(entry.avoid for entry in entries):
         problems.append(f"{GLOSSARY} gives no word to avoid, so no word was checked")
     files = read_files(root)
@@ -622,5 +620,5 @@ def problems_in(root: Path) -> list[str]:
         )
         kept: frozenset[str] = frozenset()
     else:
-        kept = kept_at(root, base.stdout.decode("utf-8").strip())
+        kept = kept_at(root, base.stdout.decode().strip())
     return problems + word_problems(root, entries, files, kept)
