@@ -3085,7 +3085,7 @@ mutmut SHALL change the code of `scripts/`, and of the tool's package once it ex
 
 #### Scenario: A test that fails with no mutant on fails the gate
 
-- **WHEN** once mutmut has run, the gate runs the tests that caught a mutant by failing again with no mutant on, twice for each processor and all at once, in one order and in its reverse, and one of these runs does not pass, as where a test fails by itself on a busy machine, or passes only after another
+- **WHEN** once mutmut has run, the gate runs the tests that caught a mutant by failing again with no mutant on, twice for each processor and all at once, in one order and in its reverse, and one of these runs does not pass, as where a test fails by itself on a busy machine, needs a certain test before it, or fails after another of them
 - **THEN** the gate fails and shows what pytest printed, which names the test, since what that test caught may have survived
 
 #### Scenario: A mutant caught by a test that nothing names fails the gate
@@ -3105,13 +3105,13 @@ mutmut SHALL change the code of `scripts/`, and of the tool's package once it ex
 
 #### Scenario: A file that changed while the gate ran fails the gate
 
-- **WHEN** a file that the gate ran holds something else when mutmut's run ends than when it began
-- **THEN** the gate fails and names the file, since its results are those of another text
+- **WHEN** a script that mutmut changes, whether or not the gate's run was given it, holds something else once the gate has its results than before mutmut started
+- **THEN** the gate fails and names the script, since the results are those of another text
 
 #### Scenario: The gate's run shares no temporary folder
 
 - **WHEN** a person's earlier runs of the tests left temporary folders, which pytest removes as a later session ends, or the processes of two mutants use pytest's temporary folder at once
-- **THEN** mutmut's run uses a temporary folder of the gate's own, which goes when the run ends, and each mutant's process one of its own below it, so that none spends its time limit on removing another's folders or fails on one that another removes, and a person's folders stay
+- **THEN** mutmut's run uses a temporary folder of the gate's own, which the gate removes when the run ends, and each mutant's process one of its own below it, so that none spends its time limit on removing another's folders or fails on one that another removes, and a person's folders stay
 
 #### Scenario: The gate leaves no copy behind
 

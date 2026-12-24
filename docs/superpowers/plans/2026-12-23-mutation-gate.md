@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.11 standard library for `scripts/`; mutmut 3.10.0, pytest, Hypothesis and PyYAML for the tests; `uv` to write the lock; util-linux's `unshare` in CI.
 
-**Spec:** R324, R325, R330 and R331 in `openspec/changes/add-pr-cost-calculator/specs/project-standards/spec.md`; design decision 28; DR-334 to DR-339; T340 to T348.
+**Spec:** R324, R325, R330 and R331 in `openspec/changes/add-pr-cost-calculator/specs/project-standards/spec.md`; design decision 28; DR-334 to DR-339; T340 to T349.
 
 ## Global Constraints
 
@@ -98,8 +98,8 @@
 
 **Files:** Modify `README.md`, `CONTRIBUTING.md`, `docs/how-it-works.md`, `docs/patterns.md`, `docs/assumptions/python-tools-and-prices.md`, `CHANGELOG.md` where an adopter would notice the change, and the change's `tasks.md`.
 
-- [ ] Say where mutmut runs, how to run the gate, and that CI runs it for the other systems; bring the pages' facts to what the build showed; tick 1.65.
-- [ ] Run the suite again after the tick, and the checks; commit.
+- [x] Say where mutmut runs, how to run the gate, and that CI runs it for the other systems; bring the pages' facts to what the build showed; tick 1.65.
+- [x] Run the suite again after the tick, and the checks; commit.
 
 ## What the build found in the spec
 

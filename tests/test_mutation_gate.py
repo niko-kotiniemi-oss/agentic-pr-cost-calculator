@@ -523,11 +523,11 @@ def test_a_tracked_file_that_a_mutant_changed_in_the_copy_fails_the_gate(
     )
 
 
-def edited(text: str | None) -> Callable[[Path], object]:
-    """What a person does to the script in their own clone while mutmut runs."""
+def edited(path: str, text: str | None) -> Callable[[Path], object]:
+    """What a person does to a script in their own clone while mutmut runs."""
 
     def edit(copy: Path) -> None:
-        script = copy.parent / A
+        script = copy.parent / path
         if text is None:
             script.unlink()
         else:
@@ -536,19 +536,21 @@ def edited(text: str | None) -> Callable[[Path], object]:
     return edit
 
 
+@pytest.mark.parametrize("path", CAUGHT_TWO, ids=["the one that it runs", "another"])
 @pytest.mark.parametrize(
     "text", ["def one():\n    return 3\n", "def one(:\n", None], ids=["edited", "broken", "removed"]
 )
 def test_a_script_that_changed_while_the_gate_ran_fails_the_gate(
-    tmp_path: Path, gate: Gate, text: str | None
+    tmp_path: Path, gate: Gate, path: str, text: str | None
 ) -> None:
-    assert gate(project(tmp_path), StandIn(CAUGHT, then=edited(text))) == (
+    stand_in = StandIn(CAUGHT, then=edited(path, text))
+    assert gate(project(tmp_path, TWO), stand_in, A) == (
         1,
         said(
             RUNS,
             f"mutants of {A}: 1",
             AGAIN,
-            f"{A} changed while the gate ran, so its results are those of another text: run the"
+            f"{path} changed while the gate ran, so the results are those of another text: run the"
             " gate again",
         ),
     )

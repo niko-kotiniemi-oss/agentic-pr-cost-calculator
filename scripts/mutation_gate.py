@@ -258,7 +258,8 @@ def judged(path: str, source: str, root: Path, call: Call) -> tuple[list[str], s
 def run_again(tests: Sequence[str], copy: Path, call: Call) -> list[str]:
     """What fails the gate where a test that caught a mutant also fails with no mutant on. Each
     runs twice for each processor, all at once, so that one that fails by itself on a busy
-    machine shows it, and in both orders, so that one that needs another before it does too."""
+    machine shows it, and in both orders, so that one that needs a certain test before it, or
+    that another of them spoils, does too."""
     say(f"tests that caught a mutant: {len(tests)}, which run again with no mutant on")
     orders = [tests, tests[::-1]] * cpu_count()
     with ThreadPoolExecutor(len(orders)) as pool:
@@ -295,20 +296,20 @@ def gate(root: Path, given: Sequence[str], call: Call, call_pytest: Call) -> lis
         if path in LATER:
             say(f"{path} is not held yet: task {LATER[path]} of add-pr-cost-calculator brings it")
     say(f"mutmut runs over {', '.join(files)}, which can take minutes")
-    sources = {path: (root / path).read_bytes() for path in files}
+    sources = {path: (root / path).read_bytes() for path in changed}
     remove(root / COPY)
     try:
         (root / CAUGHT_BY).mkdir(parents=True)
         run(files, root, call)
         problems, tests = [], set()
-        for path, source in sources.items():
-            found, caught = judged(path, source.decode(), root, call)
+        for path in files:
+            found, caught = judged(path, sources[path].decode(), root, call)
             problems += found
             tests |= caught
         if tests:
             problems += run_again(sorted(tests), root / COPY, call_pytest)
         problems += [
-            f"{path} changed while the gate ran, so its results are those of another text: run"
+            f"{path} changed while the gate ran, so the results are those of another text: run"
             " the gate again"
             for path, source in sources.items()
             if in_working_tree(root, path, {}) != ("file", source)
