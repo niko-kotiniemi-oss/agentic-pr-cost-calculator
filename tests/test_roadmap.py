@@ -889,7 +889,6 @@ GIT_ENVIRONMENTS = (
     "GIT_ENVIRONMENT",
     "test_glossary.GIT_ENVIRONMENT",
     "test_rewording.GIT_ENVIRONMENT",
-    "test_sweep_evidence.GIT_ENVIRONMENT",
 )
 
 
@@ -898,17 +897,12 @@ def git_environments(root: Path) -> dict[str, dict[str, str]]:
     that hold the others import this one, so they are imported only once it is."""
     import test_glossary
     import test_rewording
-    import test_sweep_evidence
 
     return {
         "isolated_environment": isolated_environment(root),
         "GIT_ENVIRONMENT": {**session_free_environment(), **GIT_ENVIRONMENT},
         "test_glossary.GIT_ENVIRONMENT": dict(test_glossary.GIT_ENVIRONMENT),
         "test_rewording.GIT_ENVIRONMENT": {**os.environ, **test_rewording.GIT_ENVIRONMENT},
-        "test_sweep_evidence.GIT_ENVIRONMENT": {
-            **os.environ,
-            **test_sweep_evidence.GIT_ENVIRONMENT,
-        },
     }
 
 
