@@ -816,8 +816,8 @@ def test_the_gate_runs_where_the_lock_installs_mutmut(
 
 
 def test_the_tests_of_the_gate_run_where_the_lock_installs_no_mutmut() -> None:
-    """As on a Mac with an Intel processor, where a contributor runs every check but the gate
-    (DR-334), and where only the tests that run the real mutmut are skipped."""
+    """As on a Mac with an Intel processor, where only the tests that run the real mutmut are
+    skipped (DR-334)."""
     # Two of Python's own modules load what they need by the system's name, so they do so first.
     code = (
         "import platform, sys, sysconfig, urllib.request\n"

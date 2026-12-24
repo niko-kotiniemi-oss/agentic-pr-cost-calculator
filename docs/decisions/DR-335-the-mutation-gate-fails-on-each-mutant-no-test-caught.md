@@ -56,7 +56,8 @@ DR-338 has a surviving mutant fail CI unless its line is marked as making no dif
 - mutmut changes neither a module's own lines, such as a constant's value, nor a function that it leaves out whole, nor, inside a function, a call to `len` or `isinstance`, a type annotation, the text of a formatted string or of one in triple quotes, or a default value other than a name, a number or a string, so a fault there is caught only by the tests that coverage and the review hold; the mark on each function that it leaves out shows it in the review.
 - A file of the folders that mutmut changes needs a file of results to pass, so a new script is held from its first commit.
 - The tests that caught a mutant add little to a run: on 2026-12-23, on a machine with 4 processors, the 100 that caught the mutants of the first pull request's four files ran 8 times at once in 12.7 seconds.
-- A person who changes a script while the gate runs over it runs the gate again, as does one whose run stood still past the limit of a mutant whose tests were running, and one who changed several scripts gives them to one run, or waits for each run to end before the next.
+- A person who changes a script while the gate runs over it runs the gate again, and one who changed several scripts gives them to one run, or waits for each run to end before the next.
+- A run that stood still, paused or on a machine that slept, while a mutant's tests ran is run again too. The gate asks for that where the run went on more than ten seconds past that mutant's limit, and cannot tell where it went on sooner.
 - A person who wants to look into a mutant after the gate's run runs mutmut itself, whose copy stays in the working tree, where git ignores it.
 
 ## Scope

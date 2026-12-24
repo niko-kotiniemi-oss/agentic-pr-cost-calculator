@@ -465,6 +465,17 @@ def test_mutmut_reads_setup_cfg_only_where_pyproject_toml_gives_it_no_settings(
 # --- The names of its mutants -------------------------------------------------------------
 
 
+def test_the_gate_asks_for_every_mutant_that_mutmut_makes_of_a_file(ran: Path) -> None:
+    """Those of its functions and those of its methods, whose names begin otherwise."""
+    starts = set()
+    for script in ("ran", "kinds"):
+        pattern = mutation_gate.pattern(f"scripts/{script}.py")
+        for name in results(ran, script)["exit_code_by_key"]:
+            assert fnmatch(name, pattern), name
+            starts.add(name.removeprefix(f"scripts.{script}.")[:2])
+    assert starts == {"x_", "x\u01c1"}
+
+
 @pytest.mark.parametrize(
     ("path", "module"),
     [
@@ -475,18 +486,11 @@ def test_mutmut_reads_setup_cfg_only_where_pyproject_toml_gives_it_no_settings(
         ("src/a/__init__.py", "a"),
     ],
 )
-@pytest.mark.parametrize(
-    ("function", "key"),
-    [(("one", None), "x_one"), (("one", "One"), "x\u01c1One\u01c1one")],
-    ids=["function", "method"],
-)
-def test_the_gate_asks_for_a_file_s_mutants_by_the_names_that_mutmut_gives_them(
-    path: str, module: str, function: tuple[str, str | None], key: str
-) -> None:
+def test_the_gate_names_a_file_s_module_as_mutmut_does(path: str, module: str) -> None:
     where_mutmut_is_installed()
     names = importlib.import_module("mutmut.utils.format_utils")
-    name = names.get_mutant_name(Path(path), f"{names.make_mutant_key(*function)}__mutmut_1")
-    assert name == f"{module}.{key}__mutmut_1"
+    name = names.get_mutant_name(Path(path), "x_one__mutmut_1")
+    assert name == f"{module}.x_one__mutmut_1"
     assert fnmatch(name, mutation_gate.pattern(path))
 
 
