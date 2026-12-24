@@ -3185,7 +3185,7 @@ mutmut SHALL change the code of `scripts/`, and of the tool's package once it ex
 
 #### Scenario: A Python file that the gate leaves out unseen fails a test
 
-- **WHEN** git tracks a file that Python runs, by its name or its first line, that this repository writes outside the tests and the walking skeleton and that mutmut does not change, such as the first module of the tool's package, or the gate's list of the files that it does not hold yet gives a file for a task that is not still to do, or whose text does not name the file
+- **WHEN** git tracks a file that Python runs, by its name or its first line, that this repository writes outside the tests and the walking skeleton and that mutmut does not change, such as the first module of the tool's package
 - **THEN** a test fails and names the file
 
 #### Scenario: The gate fails on a planted surviving mutant

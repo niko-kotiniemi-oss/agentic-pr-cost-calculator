@@ -82,7 +82,7 @@ This feature is validated first by its spec's scenarios: each whose code is stil
 
 The design's risks that concern this feature and are not on the roadmap, each with what it means:
 
-- **Mutation testing takes time in CI**: each push, and each edit of a pull request's title or description, waits for the slowest of the gate's jobs, four once tasks 1.65 to 1.68 have built them, estimated from the trial at 12.0 to 17.2 minutes of mutmut's run, so the jobs' files are shared again when one grows well past the others.
+- **Mutation testing takes time in CI**: each push, and each edit of a pull request's title or description, waits for the slowest of the gate's four jobs, estimated from the trial at 12.0 to 17.2 minutes of mutmut's run, so the jobs' files are shared again when one grows well past the others.
 - **mutmut leaves some code without mutants**: a module's own lines, such as a constant's value, a function under most decorators, and a few kinds of code inside a function are never mutated, so only the tests that coverage and the review hold catch a fault there, and the gate names each function left out whole unless its line gives the reason.
 - **The mutation gate does not run on Windows or on a Mac with an Intel processor**: a contributor there cannot run the gate, so CI runs it on Linux for each pull request, and its log shows the change that each mutant not caught makes.
 - **A rewording changes what a requirement, a scenario, `CLAUDE.md`, a threat's answer or an instruction to adopters says**: a rewording could change what a rule says, so it changes no text that it must not.

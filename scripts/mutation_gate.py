@@ -21,7 +21,7 @@ when it ends, and it stops where another run of it uses the same clone.
 Usage: python scripts/mutation_gate.py [FILE ...]
 
 Run it at the repository's root, with the scripts to run, such as `scripts/wording.py`, or
-with none for every one that it holds. It needs the mutmut and the pytest that the lock
+with none for every one that mutmut changes. It needs the mutmut and the pytest that the lock
 installs, on Linux and on a Mac with Apple silicon alone (DR-334), and imports the standard
 library only. Exit 0 when a test caught each mutant, and 1, naming what it found, when not or
 when it did not run.
@@ -47,13 +47,6 @@ from typing import Any
 
 from conventions import UnlistedError, in_working_tree, kind_of, printable, tracked_entries
 
-# Each file that mutmut changes and that the gate does not hold yet, with the task of the
-# change `add-pr-cost-calculator` that brings it (DR-339).
-LATER = {
-    "scripts/conventions.py": "1.68",
-    "scripts/renovate_watch.py": "1.68",
-    "scripts/spec_form.py": "1.68",
-}
 # Where mutmut copies the repository, runs the tests and writes its results, and the folder in
 # it where `tests/conftest.py` names the test that caught each mutant, in a file of the mutant's
 # name, once the gate has made that folder.
@@ -187,11 +180,11 @@ def changed_files(root: Path) -> list[str]:
 
 
 def chosen(changed: Sequence[str], given: Sequence[str]) -> list[str]:
-    """The files to run: the ones given, or every one that the gate holds."""
+    """The files to run: the ones given, or every one that mutmut changes."""
     for path in given:
         if path not in changed:
             raise GateError(f"mutmut changes no file {path}")
-    files = list(given) or [path for path in changed if path not in LATER]
+    files = list(given or changed)
     if not files:
         raise GateError("the gate holds no file")
     return files
@@ -368,9 +361,6 @@ def problems_of(root: Path, given: Sequence[str], call: Call, call_pytest: Call)
     changed = changed_files(root)
     files = chosen(changed, given)
     tracked = [entry.path for entry in tracked_entries(root)]
-    for path in changed:
-        if path in LATER:
-            say(f"{path} is not held yet: task {LATER[path]} of add-pr-cost-calculator brings it")
     say(f"mutmut runs over {', '.join(files)}, which can take minutes")
     sources = {path: (root / path).read_bytes() for path in changed}
     remove(root / COPY)
