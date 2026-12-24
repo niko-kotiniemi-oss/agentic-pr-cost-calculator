@@ -2821,11 +2821,16 @@ The base commit's checks' job SHALL run only programs from the base's checkout o
 
 ### Requirement: The base commit's checks read a path as a case-insensitive system writes it
 
-The base commit's checks SHALL take a pull request's path as in their scope where, with each part folded to lower case and stripped of trailing dots and spaces and of the characters that macOS leaves out, as Windows and macOS write it, it falls under `vendor/` or is the root marketplace file, and SHALL fail, naming the path, where such a path is not spelt so, holds such a character, or has a part in Windows' short form, such as `SUPERP~1`.
+The base commit's checks SHALL take a pull request's path as in their scope where it is `vendor/` or the root marketplace file, falls under either or leads to it, once each part is read as Windows and macOS write it: in lower case, without trailing dots and spaces or the characters that macOS leaves out, and as any name where it is in Windows' short form, such as `SUPERP~1`. They SHALL fail, naming the path, where such a path is not spelt so, or holds such a character or a part in that form.
 
 #### Scenario: A path that a case-insensitive system would write into a checked path fails
 
 - **WHEN** a pull request adds `Vendor/superpowers/skills/x/SKILL.md`, `vendor/Superpowers/skills/x/SKILL.md`, `vendor/superpowers./skills/x/SKILL.md`, `Vendor/README.md`, `vendor/SUPERP~1/skills/x/SKILL.md`, or `vendor/superpowers/skills/x/SKILL.md` with a zero-width non-joiner inside `superpowers`
+- **THEN** the base commit's checks fail and name the path
+
+#### Scenario: A path that a case-insensitive system would put in a checked path's place fails
+
+- **WHEN** a pull request adds a link or a submodule named `Vendor`, a link named `.Claude-Plugin`, `.claude-plugin/Marketplace.json/notes.md`, or `CLAUDE~1/marketplace.json`, which Windows can open as the root marketplace file
 - **THEN** the base commit's checks fail and name the path
 
 #### Scenario: A path spelt as the checked path passes on to the check

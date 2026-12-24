@@ -17,7 +17,7 @@ import os
 import re
 import subprocess
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import ModuleType
 
@@ -36,6 +36,8 @@ CANNOT_FETCH = (
     f"base checks: cannot fetch the merge commit of pull request {NUMBER}: GitHub has not made"
     " it yet, or cannot, as where it conflicts with its base: "
 )
+# The modes that git gives a file, a link and a submodule.
+FILE, LINK, SUBMODULE = "100644", "120000", "160000"
 NO_MARKETPLACE_CHECK = (
     f"base checks: {MARKETPLACE} changed, and the base holds no marketplace check yet;"
     " task 6.9 adds them"
@@ -110,6 +112,21 @@ def pull(
     git("clone", "-q", "--depth", "1", bare.as_uri(), str(checkout), cwd=tmp_path)
     (checkout / "scripts" / "sync-superpowers.sh").chmod(0o755)
     return Pull(checkout, server, head, merge)
+
+
+def with_entry(case: Pull, mode: str, path: str) -> Pull:
+    """The same pull request, whose merge commit also holds an entry of this mode at this
+    path, as git holds one that no file system here need write."""
+    bare = case.server / f"{REPOSITORY}.git"
+    held = git("hash-object", "-w", "--stdin", cwd=bare, stdin="docs")
+    entry = f"{mode},{case.head if mode == SUBMODULE else held},{path}"
+    git("read-tree", case.merge, cwd=bare)
+    git("update-index", "--add", "--cacheinfo", entry, cwd=bare)
+    tree = git("write-tree", cwd=bare)
+    parents = ("-p", f"{case.merge}^1", "-p", case.head)
+    merge = git("commit-tree", *parents, "-m", "the merge commit", tree, cwd=bare)
+    git("update-ref", MERGE_REF, merge, cwd=bare)
+    return replace(case, merge=merge)
 
 
 def environ(case: Pull, **given: str) -> dict[str, str]:
@@ -448,6 +465,14 @@ def test_the_job_turns_workflow_commands_off_before_the_first_line_that_can_hold
     assert written[0].startswith(line)
 
 
+def taken_for_a_checked_path(path: str) -> str:
+    """What the job says of a path that is not spelt as the checked one that it could be."""
+    return (
+        f"base checks: the pull request changes {path!r}, which Windows or macOS could take for"
+        " a checked path, though it is not spelt so\n"
+    )
+
+
 @pytest.mark.parametrize(
     "path",
     [
@@ -466,26 +491,60 @@ def test_a_path_that_a_case_insensitive_system_writes_into_a_checked_path_fails(
 ) -> None:
     done = run_the_job(pull(tmp_path, {path: "planted\n"}))
     assert (done.returncode, said(done)) == (1, [])
-    assert done.stderr == (
-        f"base checks: the pull request changes {path!r}, which Windows or macOS would write"
-        " into a checked path that it does not spell so\n"
-    )
+    assert done.stderr == taken_for_a_checked_path(path)
+
+
+@pytest.mark.parametrize(
+    ("mode", "path"),
+    [
+        (LINK, "Vendor"),
+        (SUBMODULE, "Vendor"),
+        (LINK, ".Claude-Plugin"),
+        (FILE, ".claude-plugin/Marketplace.json/notes.md"),
+        (FILE, "CLAUDE~1/marketplace.json"),
+    ],
+)
+def test_a_path_that_a_case_insensitive_system_puts_in_a_checked_path_s_place_fails(
+    tmp_path: Path, run_the_job: RunJob, mode: str, path: str
+) -> None:
+    case = with_entry(pull(tmp_path, {MARKETPLACE: "{}\n"}), mode, path)
+    done = run_the_job(case)
+    assert (done.returncode, said(done)) == (1, [])
+    assert done.stderr == taken_for_a_checked_path(path)
 
 
 @pytest.mark.parametrize(
     ("path", "wrong"),
     [
         ("vendor/superpowers/LICENSE", False),
-        # As where a pull request puts a file or a submodule in the folder's place.
+        # As where a pull request puts a file, a link or a submodule in a folder's place.
         ("vendor/superpowers", False),
         ("vendor/Superpowers", True),
+        ("vendor", False),
+        ("Vendor", True),
+        ("vendor.", True),
+        ("vendor" + chr(0x200C), True),
+        (".claude-plugin", False),
+        (".Claude-Plugin", True),
         ("vendor/README.md", False),
         ("Vendor/README.md", True),
         ("vendor/notes~1.md", True),
+        ("vendor/notes~2.md", True),
+        ("vendor/notes~.md", False),
         ("vendor/notes" + chr(0x200C) + ".md", True),
         ("docs/Vendor/notes~1.md", False),
+        ("docs/vendor", False),
+        ("vendors", False),
         (".claude-plugin/marketplace.json", False),
         (".claude-plugin/marketplace.json.", True),
+        (".claude-plugin/marketplace.json/notes.md", False),
+        (".claude-plugin/Marketplace.json/notes.md", True),
+        (".claude-plugin/Other.json", False),
+        # As Windows can name a folder or a file once more: which one, the name does not say.
+        ("CLAUDE~1", True),
+        ("CLAUDE~1/marketplace.json", True),
+        (".claude-plugin/MARKET~1.JSO", True),
+        ("NOTES~1.md", True),
     ],
 )
 def test_a_path_in_scope_is_misspelt_unless_it_is_spelt_as_it_is_checked(

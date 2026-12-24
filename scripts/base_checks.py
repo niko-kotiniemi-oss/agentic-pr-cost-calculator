@@ -17,9 +17,10 @@ The event's values reach it only through the environment: `PR_NUMBER`, `HEAD_SHA
 GitHub's own `GITHUB_SERVER_URL` and `GITHUB_REPOSITORY`.
 
 It reads each changed path as Windows or macOS writes it (R323), so that a path that
-either would write into `vendor/` is in scope and, spelt otherwise, fails. GitHub's
-workflow commands stay off while it runs, so that a path or a line of the pull request's
-tree in the log cannot act as one.
+either could take for `vendor/`, the root marketplace file, or one that falls under or leads
+to either, is in scope and, spelt otherwise, fails. GitHub's workflow commands stay off
+while it runs, so that a path or a line of the pull request's tree in the log cannot act as
+one.
 """
 
 from __future__ import annotations
@@ -38,8 +39,8 @@ MERGE = "refs/base-checks/merge"
 NUMBER = re.compile(r"[1-9][0-9]{0,9}")
 COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
-VENDOR = "vendor/"
-CHECKED = "vendor/superpowers/"
+VENDOR = "vendor"
+COPY = "vendor/superpowers"
 MARKETPLACE = ".claude-plugin/marketplace.json"
 # The characters that macOS leaves out of a name, as git's own check of `.git` lists them,
 # and a part in Windows' short form, such as `SUPERP~1`.
@@ -70,18 +71,27 @@ def folded(path: str) -> str:
     return "/".join(IGNORED.sub("", part).rstrip(". ").casefold() for part in path.split("/"))
 
 
+def alike(part: str, name: str) -> bool:
+    """Whether a part of a path is this name, or in Windows' short form, which can stand for
+    any."""
+    return part == name or bool(SHORT.search(part))
+
+
+def meets(path: str, checked: str) -> bool:
+    """Whether a path is this checked one, falls under it or leads to it."""
+    return all(map(alike, path.split("/"), checked.split("/")))
+
+
 def misspelt(path: str) -> bool:
-    """Whether a path falls under `vendor/` or is the root marketplace file, as Windows or
-    macOS writes it, without being spelt as that path is, or with a character that macOS
-    leaves out or a part in Windows' short form."""
+    """Whether Windows or macOS could take a path for a checked one, or for one that falls
+    under or leads to it, though it is not spelt so, or holds a character that macOS leaves
+    out or a part in Windows' short form."""
     fold = folded(path)
-    if fold == MARKETPLACE:
-        return path != MARKETPLACE
-    if not fold.startswith(VENDOR):
-        return False
-    if not path.startswith(VENDOR) or IGNORED.search(path) or SHORT.search(path):
-        return True
-    return (fold + "/").startswith(CHECKED) and not (path + "/").startswith(CHECKED)
+    odd = bool(IGNORED.search(path) or SHORT.search(path))
+    return any(
+        meets(fold, checked) and (odd or not meets(path, checked))
+        for checked in (VENDOR, COPY, MARKETPLACE)
+    )
 
 
 def given(environ: Mapping[str, str]) -> tuple[str, str, str] | str:
@@ -173,15 +183,14 @@ def checks(
     wrong = [path for path in changed if misspelt(path)]
     for path in wrong:
         print(
-            f"base checks: the pull request changes {path!r}, which Windows or macOS would"
-            " write into a checked path that it does not spell so",
+            f"base checks: the pull request changes {path!r}, which Windows or macOS could"
+            " take for a checked path, though it is not spelt so",
             file=sys.stderr,
         )
     if wrong:
         return 1
-    scope = {folded(path) for path in changed}
-    vendored = any(path.startswith(VENDOR) for path in scope)
-    if MARKETPLACE in scope:
+    vendored = any(meets(path, VENDOR) for path in changed)
+    if any(meets(path, MARKETPLACE) for path in changed):
         print(
             f"base checks: {MARKETPLACE} changed, and the base holds no marketplace check yet;"
             " task 6.9 adds them"
