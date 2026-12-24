@@ -53,14 +53,14 @@ SHORT = re.compile(r"~[0-9]")
 DELAYS = (5.0, 10.0, 20.0)
 
 
-def git(*args: str) -> subprocess.CompletedProcess[str]:
+def git(options: Sequence[str], *names: str) -> subprocess.CompletedProcess[str]:
+    """What git does on the base's checkout, given these options and, after their end, each
+    name, so that it reads none of the names as an option."""
     # surrogateescape: a path that is not UTF-8 is read rather than stopping the job.
     return subprocess.run(
-        ["git", "-C", str(ROOT), *args],
+        ["git", "-C", str(ROOT), *options, "--end-of-options", *names],
         capture_output=True,
-        text=True,
         errors="surrogateescape",
-        check=False,
     )
 
 
@@ -87,10 +87,11 @@ def misspelt(path: str) -> bool:
 def given(environ: Mapping[str, str]) -> tuple[str, str, str] | str:
     """The pull request's number, its head and the remote to fetch from, or what is wrong
     with the value that the event gave."""
-    number = environ.get("PR_NUMBER", "")
-    head = environ.get("HEAD_SHA", "")
-    repository = environ.get("GITHUB_REPOSITORY", "")
-    server = environ.get("GITHUB_SERVER_URL", "").rstrip("/")
+    number, head, repository, server = (
+        environ.get(name, "")
+        for name in ("PR_NUMBER", "HEAD_SHA", "GITHUB_REPOSITORY", "GITHUB_SERVER_URL")
+    )
+    server = server.rstrip("/")
     if not NUMBER.fullmatch(number):
         return "PR_NUMBER is not a pull request's number"
     if not COMMIT.fullmatch(head):
@@ -108,34 +109,31 @@ def fetch_merge(
     """GitHub's merge commit for the pull request and the head that it merges, fetched
     again after each delay while it cannot be fetched or merges another head than the
     event's; or what is wrong."""
-    merge = merged = failed = ""
     for delay in [0.0, *delays]:
         if delay:
             sleep(delay)
         fetched = git(
-            "fetch", "-q", "--no-tags", "--no-recurse-submodules", "--depth=2",
-            "--end-of-options", remote, f"+refs/pull/{number}/merge:{MERGE}",
-        )  # fmt: skip
-        failed = ""
+            ("fetch", "-q", "--no-tags", "--no-recurse-submodules", "--depth=2"),
+            remote,
+            f"+refs/pull/{number}/merge:{MERGE}",
+        )
         if fetched.returncode != 0:
-            failed = fetched.stderr.strip() or f"git exited {fetched.returncode}"
-        if failed:
+            reason = fetched.stderr.strip() or f"git exited {fetched.returncode}"
+            problem = (
+                f"cannot fetch the merge commit of pull request {number}: GitHub has not made it"
+                f" yet, or cannot, as where it conflicts with its base: {reason}"
+            )
             continue
-        merge = git("rev-parse", "--verify", "--end-of-options", f"{MERGE}^{{commit}}").stdout
-        merge = merge.strip()
-        merged = git("rev-parse", "--verify", "--end-of-options", f"{merge}^2").stdout.strip()
+        merge = git(("rev-parse", "--verify"), f"{MERGE}^{{commit}}").stdout.strip()
+        merged = git(("rev-parse", "--verify"), f"{merge}^2").stdout.strip()
         if merged == head:
             return merge, merged
-    if failed:
-        return (
-            f"cannot fetch the merge commit of pull request {number}: GitHub has not made it"
-            f" yet, or cannot, as where it conflicts with its base: {failed}"
+        problem = (
+            f"GitHub's merge commit {merge} merges {merged or 'no head'}, not the pull request's"
+            f" head {head}: GitHub has not made the merge commit of that head yet, or cannot, as"
+            " where it conflicts with its base"
         )
-    return (
-        f"GitHub's merge commit {merge} merges {merged or 'no head'}, not the pull request's"
-        f" head {head}: GitHub has not made the merge commit of that head yet, or cannot, as"
-        " where it conflicts with its base"
-    )
+    return problem
 
 
 def main(
@@ -155,7 +153,7 @@ def main(
         return checks(number, head, remote, delays, sleep)
     finally:
         sys.stderr.flush()
-        print(f"::{token}::", flush=True)
+        print(f"::{token}::")
 
 
 def checks(
@@ -166,10 +164,7 @@ def checks(
         print(f"base checks: {fetched}", file=sys.stderr)
         return 1
     merge, _ = fetched
-    listed = git(
-        "diff-tree", "-r", "-z", "--no-renames", "--name-only", "--end-of-options",
-        f"{merge}^1", merge,
-    )  # fmt: skip
+    listed = git(("diff-tree", "-r", "-z", "--no-renames", "--name-only"), f"{merge}^1", merge)
     if listed.returncode != 0:
         print(f"base checks: cannot list what {merge} changes: {listed.stderr.strip()}",
               file=sys.stderr)  # fmt: skip
@@ -184,29 +179,25 @@ def checks(
         )
     if wrong:
         return 1
-    status = 0
-    compared = False
-    if any(folded(path).startswith(VENDOR) for path in changed):
-        compared = True
-        sys.stdout.flush()
-        checked = subprocess.run(
-            ["bash", str(ROOT / "scripts" / "sync-superpowers.sh"), "--check-commit", merge],
-            check=False,
-        )
-        print(
-            f"base checks: ran the base's vendor check over {merge}, which exited"
-            f" {checked.returncode}"
-        )
-        status = status or checked.returncode
-    if MARKETPLACE in {folded(path) for path in changed}:
-        compared = True
+    scope = {folded(path) for path in changed}
+    vendored = any(path.startswith(VENDOR) for path in scope)
+    if MARKETPLACE in scope:
         print(
             f"base checks: {MARKETPLACE} changed, and the base holds no marketplace check yet;"
             " task 6.9 adds them"
         )
-    if not compared:
+    elif not vendored:
         print(f"base checks: nothing in scope changed, so nothing was compared at {merge}")
-    return 1 if status else 0
+    if not vendored:
+        return 0
+    sys.stdout.flush()
+    checked = subprocess.run(
+        ["bash", str(ROOT / "scripts" / "sync-superpowers.sh"), "--check-commit", merge]
+    )
+    print(
+        f"base checks: ran the base's vendor check over {merge}, which exited {checked.returncode}"
+    )
+    return 1 if checked.returncode else 0
 
 
 if __name__ == "__main__":
