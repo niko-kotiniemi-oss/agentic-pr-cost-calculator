@@ -12,9 +12,9 @@
 
 ## Context
 
-git works in the repository, and on the index, that its variables name rather than in those of the folder that it runs in, and the environment in which a person starts the tests can hold such variables. On 2026-12-24, git 2.43.0 gave the hook of a `git commit -a` the full path of the index in `GIT_INDEX_FILE`, and the hook of a commit in a linked worktree that variable and `GIT_DIR`. An agent that stages into an index of its own sets the first by hand.
+git works in the repository, and on the index, that its variables name rather than in those of the folder that it runs in, and the environment in which a person starts the tests can hold such variables. On 2026-12-24, git 2.43.0 gave the hook of a `git commit -a` the full path of the index that the commit makes, `index.lock`, in `GIT_INDEX_FILE`, and the hook of a commit in a linked worktree the full path of that worktree's index in the same variable and of its git folder in `GIT_DIR`. An agent that stages into an index of its own sets `GIT_INDEX_FILE` by hand.
 
-Many tests have git commit in repositories that they plant. Most give git an environment without the session's variables, each by itself, as the guide asks, but `tests/test_glossary.py` and `tests/test_rewording.py` gave it the whole one, and nothing showed it, since a test that so writes elsewhere can pass all the same (T350). Those that leave the variables out mostly do so through a function of `scripts/conventions.py`, of which the mutation gate makes mutants, some of which give a test's git the session's variables again (T342). Both were found by the reviews of the last part of the mutation gate.
+Many tests have git commit in repositories that they plant. Most give git an environment without the session's variables, each by itself, as the guide asks, but `tests/test_glossary.py` and `tests/test_rewording.py` gave it the whole one, and nothing showed it, since a test that so writes elsewhere can pass all the same (T350). Those that leave the variables out mostly do so through a function of `scripts/conventions.py`, of which the mutation gate makes mutants, some of which give a test's git the session's variables again (T342). Both were found by the reviews of the last part of the mutation gate, while issue 27 had asked for one place for every test since 2026-11-11, when three of the test files failed with `GIT_INDEX_FILE` set.
 
 ## Decision
 
@@ -31,7 +31,7 @@ Many tests have git commit in repositories that they plant. Most give git an env
 
 - A setting that only the session's git variables give, such as a `safe.directory` for a clone that another user owns, reaches no test.
 - What git reads from a person's home folder stays for each test to leave out, as those that have git write do.
-- The tests that leave the session's variables out themselves stay as they are.
+- The tests that leave the session's variables out themselves stay as they are: the function that most of them use is the scripts' own too, and some set such a variable in their own process.
 
 ## Scope
 

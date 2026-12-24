@@ -450,6 +450,7 @@ def test_a_pypi_document_that_cannot_be_read_fails(doc: Any, kind: str) -> None:
         ({"versions": {}}, "KeyError"),
         ({"versions": {"1.0.0": {}}, "time": {}}, "KeyError"),
         ({"versions": {"1.0.0": {}}, "time": {"1.0.0": 5}}, "TypeError"),
+        ({"versions": {"1.0.0": {}}, "time": {"1.0.0": "2026-11-01"}}, "ValueError"),
         ({"versions": {"1.0.0": {}}, "time": {"1.0.0": "2026-11-01T00:00:00"}}, "ValueError"),
         ({"versions": {"1.0.0": {}}, "time": {"1.0.0": BEFORE_THE_CALENDAR}}, "ValueError"),
         ({"versions": [], "time": {}}, "AttributeError"),

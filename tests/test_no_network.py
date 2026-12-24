@@ -1096,9 +1096,9 @@ def test_the_guard_is_on_in_the_process_that_runs_these_tests() -> None:
 def test_a_test_gets_none_of_the_session_s_git_variables(
     pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Nor does its file, as pytest reads it, or a process that it starts, while each gets every
-    other variable, those that GitHub sets among them."""
-    for name in ("GIT_DIR", "GIT_INDEX_FILE", "GITHUB_ACTIONS", "KEPT"):
+    """Nor does its file, as pytest reads it, or a process that it starts, whether or not git
+    knows the variable, while each gets every other, those that GitHub sets among them."""
+    for name in ("GIT_DIR", "GIT_INDEX_FILE", "GIT_ANY", "GITHUB_ACTIONS", "NOT_GIT_DIR"):
         monkeypatch.setenv(name, "planted")
     done = run_planted(
         pytester,
@@ -1110,7 +1110,7 @@ READ = sorted(name for name, value in os.environ.items() if value == "planted")
 
 def test_gets_no_git_variable():
     started = subprocess.run([sys.executable, "-c", GOT], capture_output=True, text=True)
-    assert [READ, started.stdout.split()] == [["GITHUB_ACTIONS", "KEPT"]] * 2
+    assert [READ, started.stdout.split()] == [["GITHUB_ACTIONS", "NOT_GIT_DIR"]] * 2
 """,
     )
     done.assert_outcomes(passed=1)
