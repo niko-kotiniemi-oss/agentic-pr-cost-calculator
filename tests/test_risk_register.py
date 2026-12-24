@@ -34,13 +34,19 @@ import risk_register
 from risk_register import (
     BANDS,
     PAGE,
+    Citations,
     RegisterError,
-    band,
+    Threat,
     bands_phrase,
     blind,
     check,
+    citations,
+    forbidden,
+    plan_items,
+    read,
     score_of,
     threats_in,
+    unaccepted,
     write,
 )
 from test_roadmap import hidden_text_problems_in, link_problems_in, section_of
@@ -214,7 +220,7 @@ def test_the_script_runs_isolated_and_writes_nothing_with_check() -> None:
     [(1, "note"), (2, "low"), (3, "medium"), (4, "medium"), (6, "high"), (9, "critical")],
 )
 def test_a_band_follows_its_score(score: int, name: str) -> None:
-    assert band(score) == name
+    assert BANDS[score] == name
 
 
 def test_the_bands_are_stated_alike_in_the_script_the_requirement_and_the_record() -> None:
@@ -300,6 +306,82 @@ def tree(root: Path, text: str, register: str | None = None) -> Path:
     return root
 
 
+def test_a_threat_is_read_with_its_fields_its_other_lines_and_its_boundary() -> None:
+    text = (
+        "### T1. Before any boundary\n\n- **Kind:** spoofing\nMore of it.\n- **Kind:** other\n\n"
+        "## Boundary 3: one\n\n### T2. At the first\n\n### T12. Next to it\n\n- **Kind:**\n\n"
+        "## Boundary 4: another\n\n### T4. At the second \n\n- **Kind:** tampering \n\n"
+        "## Risk matrix\n\nA line of no threat.\n"
+    )
+    assert threats_in(text) == [
+        Threat(
+            "T1", 1, {"Kind": ["spoofing", "other"]}, ("More of it.",), "Before any boundary", 0
+        ),
+        Threat("T2", 2, {}, (), "At the first", 3),
+        Threat("T12", 12, {"Kind": [""]}, (), "Next to it", 3),
+        Threat("T4", 4, {"Kind": ["tampering"]}, (), "At the second", 4),
+    ]
+
+
+def test_each_kind_of_citation_is_read_from_what_the_kinds_before_it_leave() -> None:
+    cited = citations(
+        '`thing`: "It works"; `demo` task 1.2; `demo` decision 3; DR-004; `docs/note.md`;'
+        " `docs/`other` decision 5note.md`"
+    )
+    assert cited == Citations(
+        scenarios=[("thing", "It works")],
+        tasks=[("demo", "1.2")],
+        decisions=[("demo", "3"), ("other", "5")],
+        records=["004"],
+        paths=["docs/note.md"],
+    )
+    assert len(cited) == 6
+
+
+def test_a_threat_s_risk_is_that_with_its_answer_in_place_unless_asked_for_the_raw_one() -> None:
+    (rated,) = threats_in(threat(1, rated=(3, 2, 3, 3)))
+    assert score_of(rated) == 6
+    assert score_of(rated, "Raw impact", "Raw likelihood") == 9
+
+
+def test_the_backlog_items_of_a_further_answer_are_each_named_once_in_order() -> None:
+    assert plan_items("B-012; `docs/note.md`; B-007, and B-012 again") == ["B-012", "B-007"]
+
+
+@pytest.mark.parametrize(
+    ("text", "marks"),
+    [
+        ("Printable text, from the space to ~.", []),
+        ("a | b", ["|"]),
+        ("]: a \\ & < b", ["<", "&", "\\", "]:"]),
+        ("a \x7f and \x1f, twice: \x1f", ["U+001F", "U+007F"]),
+        ("a < \u00e9", ["<", "U+00E9"]),
+    ],
+)
+def test_what_a_text_holds_that_the_rule_forbids_is_named(text: str, marks: list[str]) -> None:
+    assert forbidden(text) == marks
+
+
+def test_an_error_gives_each_of_its_problems_on_a_line_of_its_own() -> None:
+    assert str(RegisterError(["One.", "Another."])) == "One.\nAnother."
+
+
+def test_a_file_that_does_not_exist_reads_as_nothing(tmp_path: Path) -> None:
+    assert read(tmp_path, "docs/threat-model.md") == ""
+
+
+def test_files_saved_with_windows_line_endings_read_the_same(tmp_path: Path) -> None:
+    root = tree(tmp_path, model(threat(1), threat(2, held='`other`: "It also works"')))
+    page = write(root)
+    saved = [path for path in root.rglob("*.md") if path.is_file()]
+    for path in saved:
+        path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+    assert root / PAGE in saved
+    assert check(root) == []
+    assert write(root) == page
+    assert (root / PAGE).read_bytes() == page.encode()
+
+
 def test_a_model_writes_a_page_that_reads_true(tmp_path: Path) -> None:
     text = model(
         threat(1),
@@ -346,6 +428,41 @@ def test_rows_follow_the_risk_then_the_raw_risk_then_the_id(tmp_path: Path) -> N
     )
     page = write(tree(tmp_path, text))
     assert ROW.findall(page) == ["T4", "T2", "T3", "T1"]
+
+
+def test_a_row_names_each_thing_that_answers_a_threat_once_kind_by_kind(tmp_path: Path) -> None:
+    held = (
+        "`docs/note.md`; `demo` decision 2; `demo` task 1.2; DR-002; `docs/other.md`; "
+        '`other`: "It also works"; `thing`: "It works"; `demo` decision 1; `demo` task 1.1; '
+        '`thing`: "It works"; DR-001; DR-002; `demo` task 1.2; `demo` decision 2; `docs/note.md`'
+    )
+    page = write(tree(tmp_path, model(threat(1, held=held))))
+    assert (
+        "| R2, R1; DR-002, DR-001; `demo` task 1.2; `demo` task 1.1; `demo` decision 2; "
+        "`demo` decision 1; `docs/note.md`; `docs/other.md` | A1 |\n"
+    ) in page
+
+
+@pytest.mark.parametrize(
+    ("extra", "given"),
+    [
+        ("", "Neither a further answer nor an acceptance."),
+        (FURTHER, "Further answer: B-007"),
+        ("- **Acceptance:** DR-001\n", "Acceptance: DR-001"),
+        (
+            "- **Acceptance:** DR-001\n" + FURTHER,
+            "Further answer: B-007 Acceptance: DR-001",
+        ),
+    ],
+)
+def test_a_high_risk_is_listed_with_what_answers_it_further(
+    tmp_path: Path, extra: str, given: str
+) -> None:
+    page = write(tree(tmp_path, model(threat(1, rated=(3, 2, 3, 3), extra=extra))))
+    assert section_of(page, "High and critical risks")[1][-2] == (
+        "- [T1](threat-model.md#t1-something-goes-wrong): Something goes wrong. "
+        f"6 high, raw 9 critical. {given}"
+    )
 
 
 def test_a_file_in_a_folder_that_others_write_is_named_by_its_folder(tmp_path: Path) -> None:
@@ -455,6 +572,10 @@ def add_row(page: str) -> str:
             lambda page: page.replace("## Bands\n", "", 1),
             ["the register lacks, after its line 6, '## Bands'"],
         ),
+        (
+            lambda page: page.replace("## Bands\n", "## Bands\n\n", 1),
+            ["line 8 of the register is not what the script writes: ''"],
+        ),
     ],
 )
 def test_a_committed_page_that_differs_is_reported_by_threat_or_line(
@@ -465,6 +586,20 @@ def test_a_committed_page_that_differs_is_reported_by_threat_or_line(
     planted = change(page)
     assert planted != page
     assert check(root, planted) == problems
+
+
+def test_a_line_that_a_long_page_repeats_is_not_reported_between_two_that_differ(
+    tmp_path: Path,
+) -> None:
+    root = tree(tmp_path, model(*(threat(number) for number in range(1, 201))))
+    page = write(root)
+    at = page.split("\n").index("## Raw matrix") + 1
+    planted = page.replace("## Raw matrix\n\nEach cell", "## A matrix\n\nA cell")
+    assert check(root, planted) == [
+        f"line {at} of the register is not what the script writes: '## A matrix'",
+        f"line {at + 2} of the register is not what the script writes: 'A cell lists the threats"
+        " whose raw impact and raw likelihood it names.'",
+    ]
 
 
 def test_a_page_not_written_yet_is_reported(tmp_path: Path) -> None:
@@ -490,6 +625,34 @@ def test_a_requirement_that_the_register_does_not_list_stops_the_script(tmp_path
     assert raised.value.problems == [
         'T1 cites `thing`: "It works", which no requirement of the register holds'
     ]
+
+
+@pytest.mark.parametrize(
+    "above",
+    ["", "### Requirement: One that the register does not list\n\n"],
+    ids=["above every requirement", "of a requirement that the register does not list"],
+)
+def test_a_scenario_of_no_listed_requirement_stops_the_script(tmp_path: Path, above: str) -> None:
+    root = tree(tmp_path, model(threat(1, held='`thing`: "It fails"')))
+    spec = root / "openspec/changes/demo/specs/thing/spec.md"
+    listed = "### Requirement: It does a thing\n"
+    text = spec.read_text(encoding="utf-8")
+    assert text.count(listed) == 1
+    planted = f"{above}#### Scenario: It fails\n\n"
+    placed = planted + text if not above else text + planted
+    spec.write_text(placed, encoding="utf-8")
+    with pytest.raises(RegisterError) as raised:
+        write(root)
+    assert raised.value.problems == [
+        'T1 cites `thing`: "It fails", which no requirement of the register holds'
+    ]
+
+
+def test_a_title_that_holds_two_things_that_the_rule_forbids_names_both(tmp_path: Path) -> None:
+    root = tree(tmp_path, model(threat(1, title="Something < or & goes wrong")))
+    with pytest.raises(RegisterError) as raised:
+        write(root)
+    assert raised.value.problems == ["T1's title holds <, &"]
 
 
 @pytest.mark.parametrize("mark", ["|", "<", "&", "\\", "]:", "\u00e9", "\t"])
@@ -610,6 +773,68 @@ def test_the_blind_copy_holds_no_rating(tmp_path: Path) -> None:
     assert not re.search(r"Impact|Likelihood|Risk|matrix", copy)
 
 
+BLIND = (
+    "# The threats of trust boundary 2, without their ratings\n"
+    "\n"
+    "2. **Two.** The second.\n"
+    "\n"
+    "{method}"
+    "\n"
+    "### T1. Something goes wrong\n"
+    "\n"
+    "- **Kind:** tampering\n"
+    "- **What could happen:** a thing.\n"
+    "- **Answer:** another thing.\n"
+    "- **Held by:** DR-001\n"
+    "- **Assumptions:** A1\n"
+    "\n"
+    "### T3. Something else goes wrong\n"
+    "\n"
+    "- **Kind:** tampering\n"
+    "- **What could happen:** a thing.\n"
+    "- **Answer:** another thing.\n"
+    "- **Held by:** DR-002\n"
+    "- **Assumptions:** A1\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("method", "shown"),
+    [(METHOD, f"{METHOD}{BOUNDARIES.strip()}\n"), ("", "")],
+    ids=["the method", "no method"],
+)
+def test_the_blind_copy_is_the_method_the_boundary_s_line_and_its_threats(
+    tmp_path: Path, method: str, shown: str
+) -> None:
+    text = model(
+        threat(1, held="DR-001"),
+        threat(2),
+        threat(3, title="Something else goes wrong", held="DR-002"),
+        boundaries=(2, 1, 2),
+    ).replace(METHOD, method)
+    later = "2. **A second step.** No boundary's line.\n"
+    assert blind(tree(tmp_path, text + later), 2) == BLIND.format(method=shown)
+
+
+@pytest.mark.parametrize(
+    ("value", "accepting", "shown"),
+    [
+        ("DR-009", {"009"}, ""),
+        ("DR-009; see X", {"009"}, "see X"),
+        ("X; DR-009", {"009"}, "X"),
+        ("a; DR-009; b", {"009"}, "a; b"),
+        ("a; DR-009; DR-010; b", {"009", "010"}, "a; b"),
+        ("a; DR-0091; DR-009", {"009"}, "a; DR-0091"),
+        ("a; DR-010", {"009"}, "a; DR-010"),
+        ("a; DR-010", set(), "a; DR-010"),
+    ],
+)
+def test_a_field_is_shown_without_the_records_that_the_acceptance_cites(
+    value: str, accepting: set[str], shown: str
+) -> None:
+    assert unaccepted(value, accepting) == shown
+
+
 @pytest.mark.parametrize(
     ("held", "shown"),
     [
@@ -655,6 +880,23 @@ def test_the_command_line(
     write(root)
     monkeypatch.setattr(risk_register, "ROOT", root)
     assert risk_register.main(argv) == code
+
+
+def test_the_command_line_prints_the_blind_copy_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tree(tmp_path, model(threat(1)))
+    monkeypatch.setattr(risk_register, "ROOT", root)
+    assert risk_register.main(["--blind", "1"]) == 0
+    assert capsys.readouterr() == (blind(root, 1), "")
+
+
+def test_the_command_line_says_what_it_takes(capsys: pytest.CaptureFixture[str]) -> None:
+    assert risk_register.main(["--other"]) == 2
+    assert capsys.readouterr() == (
+        "",
+        "risk_register: usage: python3 -I scripts/risk_register.py [--check | --blind N]\n",
+    )
 
 
 def test_the_command_line_fails_on_a_page_that_differs(
