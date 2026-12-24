@@ -575,6 +575,10 @@ def test_an_accepted_risk_with_its_reason_cites_nothing(tmp_path: Path) -> None:
         ("DR-002", "cites DR-002, which is not a decision record"),
         ("DR-01", "cites nothing and is not accepted"),
         ("`docs/absent.md`", "cites `docs/absent.md`, which is not a file in this repository"),
+        (
+            "`docs/decisions/DR-001-no-such-name.md`",
+            "cites `docs/decisions/DR-001-no-such-name.md`, which is not a file in this repository",
+        ),
         ("`../outside.md`", "cites `../outside.md`, which is not a file in this repository"),
         ("`docs/decisions`", "cites `docs/decisions`, which is not a file in this repository"),
         ("the hook, somehow", "cites nothing and is not accepted"),

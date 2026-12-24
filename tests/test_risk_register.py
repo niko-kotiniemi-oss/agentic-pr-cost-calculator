@@ -215,14 +215,6 @@ def test_the_script_runs_isolated_and_writes_nothing_with_check() -> None:
     assert (ROOT / PAGE).read_bytes() == before
 
 
-@pytest.mark.parametrize(
-    ("score", "name"),
-    [(1, "note"), (2, "low"), (3, "medium"), (4, "medium"), (6, "high"), (9, "critical")],
-)
-def test_a_band_follows_its_score(score: int, name: str) -> None:
-    assert BANDS[score] == name
-
-
 def test_the_bands_are_stated_alike_in_the_script_the_requirement_and_the_record() -> None:
     phrase = bands_phrase()
     assert phrase == "1 note, 2 low, 3 and 4 medium, 6 high and 9 critical"
@@ -306,6 +298,25 @@ def tree(root: Path, text: str, register: str | None = None) -> Path:
     return root
 
 
+@pytest.mark.parametrize(
+    ("impact", "likelihood", "written"),
+    [
+        (1, 1, "1 note (1, 1)"),
+        (1, 2, "2 low (1, 2)"),
+        (3, 1, "3 medium (3, 1)"),
+        (2, 2, "4 medium (2, 2)"),
+        (3, 2, "6 high (3, 2)"),
+        (3, 3, "9 critical (3, 3)"),
+    ],
+)
+def test_a_band_follows_its_score(
+    tmp_path: Path, impact: int, likelihood: int, written: str
+) -> None:
+    rated = (impact, likelihood, impact, likelihood)
+    page = write(tree(tmp_path, model(threat(1, rated=rated))))
+    assert f"| {written} | {written} |" in page
+
+
 def test_a_threat_is_read_with_its_fields_its_other_lines_and_its_boundary() -> None:
     text = (
         "### T1. Before any boundary\n\n- **Kind:** spoofing\nMore of it.\n- **Kind:** other\n\n"
@@ -326,16 +337,16 @@ def test_a_threat_is_read_with_its_fields_its_other_lines_and_its_boundary() -> 
 def test_each_kind_of_citation_is_read_from_what_the_kinds_before_it_leave() -> None:
     cited = citations(
         '`thing`: "It works"; `demo` task 1.2; `demo` decision 3; DR-004; `docs/note.md`;'
-        " `docs/`other` decision 5note.md`"
+        " `docs/`other` decision 5note.md`; `docs/decisions/DR-006-a-choice.md`; `DR-007`"
     )
     assert cited == Citations(
         scenarios=[("thing", "It works")],
         tasks=[("demo", "1.2")],
         decisions=[("demo", "3"), ("other", "5")],
-        records=["004"],
-        paths=["docs/note.md"],
+        paths=["docs/note.md", "docs/decisions/DR-006-a-choice.md"],
+        records=["004", "007"],
     )
-    assert len(cited) == 6
+    assert len(cited) == 8
 
 
 def test_a_threat_s_risk_is_that_with_its_answer_in_place_unless_asked_for_the_raw_one() -> None:
@@ -628,19 +639,17 @@ def test_a_requirement_that_the_register_does_not_list_stops_the_script(tmp_path
 
 
 @pytest.mark.parametrize(
-    "above",
-    ["", "### Requirement: One that the register does not list\n\n"],
+    "placed",
+    [
+        "#### Scenario: It fails\n\n{}",
+        "{}### Requirement: One that the register does not list\n\n#### Scenario: It fails\n",
+    ],
     ids=["above every requirement", "of a requirement that the register does not list"],
 )
-def test_a_scenario_of_no_listed_requirement_stops_the_script(tmp_path: Path, above: str) -> None:
+def test_a_scenario_of_no_listed_requirement_stops_the_script(tmp_path: Path, placed: str) -> None:
     root = tree(tmp_path, model(threat(1, held='`thing`: "It fails"')))
     spec = root / "openspec/changes/demo/specs/thing/spec.md"
-    listed = "### Requirement: It does a thing\n"
-    text = spec.read_text(encoding="utf-8")
-    assert text.count(listed) == 1
-    planted = f"{above}#### Scenario: It fails\n\n"
-    placed = planted + text if not above else text + planted
-    spec.write_text(placed, encoding="utf-8")
+    spec.write_text(placed.format(spec.read_text(encoding="utf-8")), encoding="utf-8")
     with pytest.raises(RegisterError) as raised:
         write(root)
     assert raised.value.problems == [
@@ -778,8 +787,7 @@ BLIND = (
     "\n"
     "2. **Two.** The second.\n"
     "\n"
-    "{method}"
-    "\n"
+    f"{METHOD}{BOUNDARIES}"
     "### T1. Something goes wrong\n"
     "\n"
     "- **Kind:** tampering\n"
@@ -798,22 +806,26 @@ BLIND = (
 )
 
 
-@pytest.mark.parametrize(
-    ("method", "shown"),
-    [(METHOD, f"{METHOD}{BOUNDARIES.strip()}\n"), ("", "")],
-    ids=["the method", "no method"],
-)
 def test_the_blind_copy_is_the_method_the_boundary_s_line_and_its_threats(
-    tmp_path: Path, method: str, shown: str
+    tmp_path: Path,
 ) -> None:
     text = model(
         threat(1, held="DR-001"),
         threat(2),
         threat(3, title="Something else goes wrong", held="DR-002"),
         boundaries=(2, 1, 2),
-    ).replace(METHOD, method)
+    )
     later = "2. **A second step.** No boundary's line.\n"
-    assert blind(tree(tmp_path, text + later), 2) == BLIND.format(method=shown)
+    assert blind(tree(tmp_path, text + later), 2) == BLIND
+
+
+def test_a_blind_copy_without_the_scales_that_the_raters_rate_by_is_refused(
+    tmp_path: Path,
+) -> None:
+    root = tree(tmp_path, model(threat(1)).replace("## How it was built", "## Its method"))
+    with pytest.raises(RegisterError) as raised:
+        blind(root, 1)
+    assert raised.value.problems == ["the threat model has no section `## How it was built`"]
 
 
 @pytest.mark.parametrize(
@@ -891,7 +903,10 @@ def test_the_command_line_prints_the_blind_copy_alone(
     assert capsys.readouterr() == (blind(root, 1), "")
 
 
-def test_the_command_line_says_what_it_takes(capsys: pytest.CaptureFixture[str]) -> None:
+def test_the_command_line_says_what_it_takes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(risk_register, "ROOT", tree(tmp_path, model(threat(1))))
     assert risk_register.main(["--other"]) == 2
     assert capsys.readouterr() == (
         "",
@@ -908,6 +923,19 @@ def test_the_command_line_fails_on_a_page_that_differs(
     monkeypatch.setattr(risk_register, "ROOT", root)
     assert risk_register.main(["--check"]) == 1
     assert "risk_register: T1 is left out of the register" in capsys.readouterr().err
+
+
+def test_the_script_run_by_its_path_fails_on_a_page_that_differs(tmp_path: Path) -> None:
+    root = tree(tmp_path, model(threat(1)))
+    (root / PAGE).write_text("A page by hand.\n", encoding="utf-8")
+    copy = root / "scripts" / SCRIPT.name
+    copy.parent.mkdir()
+    copy.write_bytes(SCRIPT.read_bytes())
+    done = subprocess.run(
+        [sys.executable, "-I", str(copy), "--check"], capture_output=True, text=True, check=False
+    )
+    assert (done.returncode, done.stdout) == (1, "")
+    assert "risk_register: T1 is left out of the register\n" in done.stderr
 
 
 def test_the_command_line_writes_nothing_on_an_input_that_it_refuses(

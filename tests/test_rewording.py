@@ -46,6 +46,7 @@ PROCEDURE = re.compile(
 COPIED = re.compile(r"scripts/(\S+) > \"\$copy/(\S+)\"")
 GIT_ENVIRONMENT = {
     **test_roadmap.GIT_ENVIRONMENT,
+    "LC_ALL": "C",  # git gives its messages in the person's language, where it has it.
     "GIT_AUTHOR_NAME": "Test",
     "GIT_AUTHOR_EMAIL": "test@example.invalid",
     "GIT_COMMITTER_NAME": "Test",
@@ -850,6 +851,7 @@ def test_each_changed_file_that_is_not_compared_is_named(
         archived: BEFORE["docs/page.md"],
         record: BEFORE[record] + "Changed.\n",
         ".github/ISSUE_TEMPLATE/bug_report.yml": "name: Something the calculator does\n",
+        "zizmor.yml": "rules: {}\n",
     }
     history(tmp_path, after)
     _, out, _ = rewording(tmp_path, monkeypatch, capsys)
@@ -857,20 +859,9 @@ def test_each_changed_file_that_is_not_compared_is_named(
         "- `.github/ISSUE_TEMPLATE/bug_report.yml`, which is not a Markdown file\n"
         f"- `{record}`, which keeps its words as written\n"
         f"- `docs/page.md`, renamed to `{archived}`, which keeps its words as written\n"
+        "- `zizmor.yml`, which is not a Markdown file\n"
     )
     assert section(out, "Added, removed or renamed") == "None.\n"
-
-
-def test_every_changed_file_that_is_not_markdown_is_named(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    history(tmp_path, {name: "A file.\n" for name in ("a.txt", "b/c.py", "z.yml")})
-    _, out, _ = rewording(tmp_path, monkeypatch, capsys)
-    assert section(out, "Not compared") == (
-        "- `a.txt`, which is not a Markdown file\n"
-        "- `b/c.py`, which is not a Markdown file\n"
-        "- `z.yml`, which is not a Markdown file\n"
-    )
 
 
 def test_a_file_that_keeps_its_words_is_never_read(
@@ -1062,7 +1053,7 @@ def test_a_path_is_written_as_code_that_it_cannot_close(
         ("a\x00\n\x1f\x7f~\x80", "`a\\x00\\x0a\\x1f\\x7f~\x80`"),
     ],
 )
-def test_text_written_as_code_reads_back_as_it_was(text: str, shown: str) -> None:
+def test_a_text_is_written_as_code_that_it_cannot_close(text: str, shown: str) -> None:
     assert code_span(text) == shown
 
 
@@ -1188,23 +1179,33 @@ def test_a_base_that_shares_no_history_with_head_exits_2(
 
 
 @pytest.mark.parametrize(
-    ("path", "shown"),
+    ("lost", "shown"),
     [
-        ("docs/page.md", "docs/page.md"),
-        (os.fsdecode(b"docs/caf\xe9.md"), "docs/caf\ufffd.md"),
-        ("openspec/changes/demo/specs/thing/spec.md", "openspec/changes/demo/specs/thing/spec.md"),
+        ("main:docs/page.md", "docs/page.md"),
+        ("HEAD:docs/page.md", "docs/page.md"),
+        (os.fsdecode(b"main:docs/caf\xe9.md"), "docs/caf\ufffd.md"),
+        (
+            "main:openspec/changes/demo/specs/thing/spec.md",
+            "openspec/changes/demo/specs/thing/spec.md",
+        ),
     ],
-    ids=["a page", "a page whose name is not UTF-8", "a spec, read for its titles"],
+    ids=[
+        "a page",
+        "a page of HEAD",
+        "a page whose name is not UTF-8",
+        "a spec, read for its titles",
+    ],
 )
 def test_a_git_command_that_fails_where_it_should_not_exits_2_with_git_s_words(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    path: str,
+    lost: str,
     shown: str,
 ) -> None:
+    path = lost.partition(":")[2]
     history(tmp_path, {path: "The tool.\n"}, {**BEFORE, path: "The calculator.\n"})
-    gone = git(tmp_path, "rev-parse", f"main:{path}")
+    gone = git(tmp_path, "rev-parse", lost)
     (tmp_path / ".git" / "objects" / gone[:2] / gone[2:]).unlink()
     code, out, err = rewording(tmp_path, monkeypatch, capsys)
     assert (code, out) == (2, "")

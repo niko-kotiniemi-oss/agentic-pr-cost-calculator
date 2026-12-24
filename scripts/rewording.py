@@ -72,9 +72,9 @@ ITEM = re.compile(r"(?:[-*+]|(?P<number>[0-9]{1,9})[.)]) ")
 # and `_`, with nothing else on the line but spaces and tabs.
 BREAK = re.compile(r"([-*_])(?:[ \t]*\1){2,}[ \t]*$")
 TOKEN = re.compile(r"\S+|\s+")
-# Compares two lists of texts. Unless told otherwise, difflib takes each text that makes up more
-# than 1% of a list of 200 or more, as a blank line or a space can, for noise, and then takes some
-# that did not change for changed.
+# Compares two lists of texts. Unless told otherwise, difflib takes for noise each text whose
+# repeats after the first make up more than 1% of a list of 200 or more, as those of a blank line
+# or a space can, and then takes some that did not change for changed.
 matched = functools.partial(difflib.SequenceMatcher[str], None, autojunk=False)
 # How many tokens, each a word or the spaces after one, are shown on each side of a change.
 CONTEXT = 8

@@ -80,9 +80,10 @@ METHOD = re.compile(r"^## How it was built\n.*?(?=^## )", re.M | re.S)
 SCENARIO_REF = re.compile(r'`([a-z0-9-]+)`: "([^"]+)"')
 TASK_REF = re.compile(r"`([a-z0-9-]+)` task (\d+\.\d+)")
 DECISION_REF = re.compile(r"`([a-z0-9-]+)` decision (\d+)")
+# A path in backticks, whatever it holds, but not a record's ID alone, as `DR-001`.
+PATH_REF = re.compile(r"`(?!DR-\d{3,}`)([^`\s]+)`")
 RECORD_REF = re.compile(r"\bDR-(\d{3,})\b")
 ITEM_REF = re.compile(r"\bB-(\d{3})\b")
-PATH_REF = re.compile(r"`([^`\s]+)`")
 # What stands in the place of a citation once it is read, so that no path is read from what
 # stood on either side of it.
 IN_ITS_PLACE = " "
@@ -101,8 +102,8 @@ OTHERS_WRITE = re.compile(
 # What the roadmap's rule forbids, the table's `|` among them, since nothing that the page
 # copies from the threat model stands as a separator (R246).
 FORBIDDEN = ("|", "<", "&", "\\", "]:")
-# Compares two lists of lines. Unless told otherwise, difflib takes each line that makes up more
-# than 1% of a list of 200 or more, as a blank line does here, for noise.
+# Compares two lists of lines. Unless told otherwise, difflib takes for noise each line whose
+# repeats after the first make up more than 1% of a list of 200 or more, as a blank line's do.
 matched = functools.partial(difflib.SequenceMatcher[str], None, autojunk=False)
 
 
@@ -164,8 +165,8 @@ class Citations:
     scenarios: list[tuple[str, str]]
     tasks: list[tuple[str, str]]
     decisions: list[tuple[str, str]]
-    records: list[str]
     paths: list[str]
+    records: list[str]
 
     def __len__(self) -> int:
         """How many citations it holds, of every kind."""
@@ -174,9 +175,10 @@ class Citations:
 
 def citations(held: str) -> Citations:
     """Each kind is read from what the kinds before it leave, so that the name of a
-    capability or a change, which is in backticks, is not read as a path."""
+    capability or a change, which is in backticks, is not read as a path, nor a record from
+    the path of its file."""
     kinds = []
-    for kind in (SCENARIO_REF, TASK_REF, DECISION_REF, RECORD_REF, PATH_REF):
+    for kind in (SCENARIO_REF, TASK_REF, DECISION_REF, PATH_REF, RECORD_REF):
         kinds.append(kind.findall(held))
         held = kind.sub(IN_ITS_PLACE, held)
     return Citations(*kinds)
@@ -368,10 +370,9 @@ def link(threat: Threat) -> str:
     return f"[{threat.ident}](threat-model.md#{slug(f'{threat.ident}. {threat.title}')})"
 
 
-def cell(ratings: dict[str, int], impact: str, likelihood: str) -> str:
+def cell(score: int, impact: int, likelihood: int) -> str:  # pragma: no mutate - text alone
     """A rating as a row gives it: its risk, its band, and its impact and likelihood."""
-    score = ratings[impact] * ratings[likelihood]
-    return f"{score} {BANDS[score]} ({ratings[impact]}, {ratings[likelihood]})"
+    return f"{score} {BANDS[score]} ({impact}, {likelihood})"
 
 
 def matrix(threats: list[Rated], heading: str, impact: str, likelihood: str) -> list[str]:
@@ -471,11 +472,11 @@ def page(text: str, root: Path) -> str:
         "|---|---|---|---|---|---|---|---|",
     ]
     for each in threats:
-        threat = each.threat
+        threat, by = each.threat, each.ratings
         lines.append(
             f"| {link(threat)} | {threat.title} | {threat.boundary} | {threat.field('Kind')} "
-            f"| {cell(each.ratings, 'Raw impact', 'Raw likelihood')} "
-            f"| {cell(each.ratings, 'Impact', 'Likelihood')} | {each.answered} "
+            f"| {cell(each.raw, by['Raw impact'], by['Raw likelihood'])} "
+            f"| {cell(each.risk, by['Impact'], by['Likelihood'])} | {each.answered} "
             f"| {threat.field('Assumptions') or 'none'} |"
         )
     return "\n".join(lines) + "\n"
@@ -544,11 +545,15 @@ def blind(root: Path, boundary: int) -> str:
     """The method, the boundary's line and its threats, without any rating line, any
     acceptance, or the records that an acceptance cites in the threat's other fields.
 
-    Raises RegisterError when the model holds no threat at the boundary."""
+    Raises RegisterError when the model holds no threat at the boundary, or no method, which
+    gives the scales that a rater rates by."""
     text = read(root, THREAT_MODEL)
     threats = [threat for threat in threats_in(text) if threat.boundary == boundary]
     if not threats:
         raise RegisterError([f"the threat model holds no threat at boundary {boundary}"])
+    method = METHOD.search(text)
+    if not method:
+        raise RegisterError(["the threat model has no section `## How it was built`"])
     described = [
         found.group(0) for found in BOUNDARY_LINE.finditer(text) if int(found.group(1)) == boundary
     ]
@@ -557,7 +562,7 @@ def blind(root: Path, boundary: int) -> str:
         "",
         *described[:1],
         "",
-        *(method.rstrip() for method in METHOD.findall(text)),
+        method.group(0).rstrip(),
         "",
     ]
     for threat in threats:

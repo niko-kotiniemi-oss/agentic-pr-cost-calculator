@@ -16,7 +16,7 @@ import contextlib
 import os
 import re
 import subprocess
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import ModuleType
@@ -65,8 +65,12 @@ class Pull:
     merge: str
 
 
-def commit_files(work: Path, files: dict[str, str], message: str) -> str:
+def commit_files(work: Path, files: Mapping[str, str | None], message: str) -> str:
+    """A commit of these files, each with its text, or taken away where it has none."""
     for path, text in files.items():
+        if text is None:
+            git("rm", "-q", "--", path, cwd=work)
+            continue
         (work / path).parent.mkdir(parents=True, exist_ok=True)
         (work / path).write_text(text, encoding="utf-8")
         git("add", "--", path, cwd=work)
@@ -76,7 +80,7 @@ def commit_files(work: Path, files: dict[str, str], message: str) -> str:
 
 def pull(
     tmp_path: Path,
-    changes: dict[str, str],
+    changes: Mapping[str, str | None],
     merge_ref: bool = True,
     earlier: Sequence[dict[str, str]] = (),
 ) -> Pull:
@@ -144,35 +148,14 @@ def loaded(case: Pull, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     the base's checkout, as the base's copy finds its own, so that a test can stand in for its
     waits: from this repository's file, which coverage measures here (R328). It runs in a
     folder that no repository holds, so that git finds none but the one that it is given."""
+    given = isolated()  # Read from the environment that the next lines empty.
     for name in list(os.environ):
         monkeypatch.delenv(name)
-    for name, value in isolated().items():
+    for name, value in given.items():
         monkeypatch.setenv(name, value)
     monkeypatch.setattr(base_checks, "ROOT", case.base.resolve())
     monkeypatch.chdir(case.base.parent)
     return base_checks
-
-
-@contextlib.contextmanager
-def written_to(out: Path, err: Path) -> Iterator[None]:
-    """What this process and those that it starts write goes to these files, which may be one,
-    as a job's goes to its log: Python's output once it is flushed, and its errors by lines."""
-    kept = os.dup(1), os.dup(2)
-    with out.open("a") as to_out, err.open("a") as to_err:
-        os.dup2(to_out.fileno(), 1)
-        os.dup2(to_err.fileno(), 2)
-    try:
-        with (
-            os.fdopen(os.dup(1), "w") as stdout,
-            os.fdopen(os.dup(2), "w", buffering=1) as stderr,
-            contextlib.redirect_stdout(stdout),
-            contextlib.redirect_stderr(stderr),
-        ):
-            yield
-    finally:
-        for number, descriptor in enumerate(kept, 1):
-            os.dup2(descriptor, number)
-            os.close(descriptor)
 
 
 RunJob = Callable[..., subprocess.CompletedProcess[str]]
@@ -182,7 +165,7 @@ RunJob = Callable[..., subprocess.CompletedProcess[str]]
 def run_the_job(
     request: pytest.FixtureRequest,
     monkeypatch: pytest.MonkeyPatch,
-    tmp_path_factory: pytest.TempPathFactory,
+    capfd: pytest.CaptureFixture[str],
 ) -> RunJob:
     """The base's copy of the script, run over a pull request in a process of its own as the
     job runs it, and the script in this one, where alone mutmut switches a mutant of it on
@@ -201,12 +184,18 @@ def run_the_job(
                 stderr=subprocess.STDOUT if one_log else subprocess.PIPE,
                 text=True,
             )
-        logs = tmp_path_factory.mktemp("logs")
-        out, err = logs / "out", logs / ("out" if one_log else "err")
         module = loaded(case, monkeypatch)
-        with written_to(out, err):
+        if one_log:
+            os.dup2(1, 2)
+        # As the job's process writes: its output once it is flushed, and its errors by lines.
+        with (
+            open(os.dup(1), "w") as out,
+            open(os.dup(2), "w", buffering=1) as err,
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
             status = module.main(values, delays=())
-        return subprocess.CompletedProcess([], status, out.read_text(), err.read_text())
+        return subprocess.CompletedProcess([], status, *capfd.readouterr())
 
     return run
 
@@ -232,10 +221,18 @@ def test_a_pull_request_that_changes_nothing_in_scope_passes_and_says_so(
     ]
 
 
-def test_a_pull_request_that_changes_the_vendored_copy_runs_the_base_s_check(
-    tmp_path: Path, run_the_job: RunJob
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"vendor/superpowers/LICENSE": "edited\n"},
+        {"vendor/README.md": "beside the copy\n"},
+        {"vendor/superpowers/LICENSE": None, "docs/LICENSE": "as released\n"},
+    ],
+)
+def test_a_pull_request_that_changes_the_vendored_folder_runs_the_base_s_check(
+    tmp_path: Path, run_the_job: RunJob, changes: dict[str, str | None]
 ) -> None:
-    case = pull(tmp_path, {"vendor/superpowers/LICENSE": "edited\n"})
+    case = pull(tmp_path, changes)
     done = run_the_job(case)
     assert (done.returncode, done.stderr) == (0, "")
     assert said(done) == [
@@ -340,6 +337,15 @@ def test_a_server_whose_address_starts_as_an_option_is_read_as_an_address(
     assert f"'--upload-pack=x/{REPOSITORY}.git'" in reason, reason
 
 
+def test_the_changed_paths_are_each_file_s_own_and_both_of_one_that_moves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    changes = {"vendor/superpowers/LICENSE": None, "docs/LICENSE": "as released\n"}
+    case = pull(tmp_path, changes)
+    monkeypatch.setattr(base_checks, "ROOT", case.server / f"{REPOSITORY}.git")
+    assert base_checks.changes(case.merge) == ["docs/LICENSE", "vendor/superpowers/LICENSE"]
+
+
 def other_head(merge: str, merged: str, head: str) -> str:
     """What the job says where GitHub's merge commit merges another head than the event's."""
     return (
@@ -355,9 +361,8 @@ def test_a_merge_commit_of_another_head_fails_after_each_wait(
     case = pull(tmp_path, {"README.md": "changed\n"})
     module = loaded(case, monkeypatch)
     waits: list[float] = []
-    status = module.main(environ(case, HEAD_SHA="1" * 40), delays=(1.0, 2.0), sleep=waits.append)
-    assert status == 1
-    assert waits == [1.0, 2.0]
+    assert module.main(environ(case, HEAD_SHA="1" * 40), sleep=waits.append) == 1
+    assert waits == [5.0, 10.0, 20.0]
     assert capsys.readouterr().err == other_head(case.merge, case.head, "1" * 40)
 
 
@@ -388,13 +393,13 @@ def test_a_merge_commit_that_cannot_be_fetched_fails_after_each_wait(
 
 
 def test_a_fetch_that_fails_with_no_word_of_why_is_named_by_git_s_status(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    module = loaded(pull(tmp_path, {"README.md": "changed\n"}), monkeypatch)
     silent = subprocess.CompletedProcess(["git", "fetch"], 3, "", "")
-    monkeypatch.setattr(module, "git", lambda options, *names: silent)
-    fetched = module.fetch_merge(NUMBER, "1" * 40, "a remote", (), pytest.fail)
-    assert f"base checks: {fetched}" == f"{CANNOT_FETCH}git exited 3"
+    monkeypatch.setattr(base_checks, "git", lambda *options, names: silent)
+    waits: list[float] = []
+    fetched = base_checks.fetch_merge(NUMBER, "1" * 40, "a remote", (), waits.append)
+    assert (f"base checks: {fetched}", waits) == (f"{CANNOT_FETCH}git exited 3", [])
 
 
 def test_a_merge_commit_that_github_makes_during_a_wait_passes(
@@ -418,7 +423,9 @@ def test_a_merge_commit_that_github_updates_during_a_wait_passes(
 ) -> None:
     case = pull(tmp_path, {"README.md": "changed\n"})
     bare = case.server / f"{REPOSITORY}.git"
-    git("update-ref", MERGE_REF, f"{case.merge}^1", cwd=bare)
+    # As the merge commit of an earlier head, from which the new one does not come.
+    earlier = git("commit-tree", "-m", "earlier", f"{case.merge}^{{tree}}", cwd=bare)
+    git("update-ref", MERGE_REF, earlier, cwd=bare)
     module = loaded(case, monkeypatch)
 
     def github_catches_up(delay: float) -> None:
@@ -436,10 +443,10 @@ def test_a_merge_commit_whose_changes_git_cannot_list_fails_naming_git_s_error(
     module = loaded(case, monkeypatch)
     real = module.git
 
-    def cannot_list(options: Sequence[str], *names: str) -> subprocess.CompletedProcess[str]:
+    def cannot_list(*options: str, names: Sequence[str]) -> subprocess.CompletedProcess[str]:
         if options[0] == "diff-tree":
             return subprocess.CompletedProcess(["git", *options], 128, "", "fatal: planted\n")
-        done: subprocess.CompletedProcess[str] = real(options, *names)
+        done: subprocess.CompletedProcess[str] = real(*options, names=names)
         return done
 
     monkeypatch.setattr(module, "git", cannot_list)
@@ -558,29 +565,30 @@ def test_each_part_of_a_path_is_folded_as_windows_and_macos_write_it() -> None:
     assert base_checks.folded(path) == ".hidden/a.b/superpowers/notex"
 
 
+# The characters that git's own check of a name on macOS leaves out, one by one.
+LEFT_OUT = [
+    *(0x200C, 0x200D, 0x200E, 0x200F, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E),
+    *(0x206A, 0x206B, 0x206C, 0x206D, 0x206E, 0x206F, 0xFEFF),
+]
+
+
+@pytest.mark.parametrize("number", LEFT_OUT, ids=hex)
+def test_a_name_with_a_character_that_macos_leaves_out_is_read_without_it(number: int) -> None:
+    assert base_checks.misspelt("ven" + chr(number) + "dor/README.md")
+
+
+@pytest.mark.parametrize("number", [0x200B, 0x2010, 0x2029, 0x202F, 0x2069, 0x2070], ids=hex)
+def test_a_name_with_a_character_that_macos_keeps_is_another_name(number: int) -> None:
+    assert not base_checks.misspelt("ven" + chr(number) + "dor/README.md")
+
+
 def test_a_path_that_is_not_utf_8_is_read(tmp_path: Path, run_the_job: RunJob) -> None:
     case = pull(tmp_path, {"README.md": "changed\n"})
-    work = tmp_path / "odd"
-    git("clone", "-q", str(case.server / f"{REPOSITORY}.git"), str(work), cwd=tmp_path)
-    git("checkout", "-q", "--detach", case.head, cwd=work)
-    (work / os.fsdecode(b"notes-\xff.txt")).write_text("odd\n", encoding="utf-8")
-    git("add", "--", os.fsdecode(b"notes-\xff.txt"), cwd=work)
-    git("commit", "-q", "-m", "an odd name", cwd=work)
-    head = git("rev-parse", "HEAD", cwd=work)
-    git("checkout", "-q", "--detach", case.merge + "^1", cwd=work)
-    git("merge", "-q", "--no-ff", "--no-edit", head, cwd=work)
-    merge = git("rev-parse", "HEAD", cwd=work)
-    git(
-        "push",
-        "-q",
-        str(case.server / f"{REPOSITORY}.git"),
-        f"+{merge}:{MERGE_REF}",
-        cwd=work,
-    )
-    done = run_the_job(case, HEAD_SHA=head)
+    case = with_entry(case, FILE, os.fsdecode(b"notes-\xff.txt"))
+    done = run_the_job(case)
     assert (done.returncode, done.stderr) == (0, "")
     assert said(done) == [
-        f"base checks: nothing in scope changed, so nothing was compared at {merge}"
+        f"base checks: nothing in scope changed, so nothing was compared at {case.merge}"
     ]
 
 
@@ -592,23 +600,10 @@ WRONG = {
 }
 
 
-@pytest.mark.parametrize(
-    ("variable", "value"),
-    [
-        ("PR_NUMBER", "7; rm -rf /"),
-        ("PR_NUMBER", ""),
-        ("HEAD_SHA", "--output=x"),
-        ("GITHUB_REPOSITORY", "owner/repo/../other"),
-        ("GITHUB_REPOSITORY", "--upload-pack=x"),
-        ("GITHUB_SERVER_URL", ""),
-    ],
-)
-def test_an_event_value_of_another_form_stops_the_job(
-    tmp_path: Path, run_the_job: RunJob, variable: str, value: str
-) -> None:
-    done = run_the_job(pull(tmp_path, {"README.md": "changed\n"}), **{variable: value})
+def test_an_event_value_of_another_form_stops_the_job(tmp_path: Path, run_the_job: RunJob) -> None:
+    done = run_the_job(pull(tmp_path, {"README.md": "changed\n"}), PR_NUMBER="7; rm -rf /")
     assert (done.returncode, done.stdout) == (2, "")
-    assert done.stderr == f"base checks: {WRONG[variable]}\n"
+    assert done.stderr == f"base checks: {WRONG['PR_NUMBER']}\n"
 
 
 # The values that an event gives for a pull request to a repository on a server of its own.
@@ -620,9 +615,23 @@ EVENT = {
 }
 
 
-def test_the_event_s_values_give_the_number_the_head_and_the_remote() -> None:
+@pytest.mark.parametrize("number", [NUMBER, "1234567890"])
+@pytest.mark.parametrize("head", ["1" * 40, "a" * 64])
+def test_the_event_s_values_give_the_number_the_head_and_the_remote(number: str, head: str) -> None:
     remote = f"https://github.example/X/{REPOSITORY}.git"
-    assert base_checks.given(EVENT) == (NUMBER, "1" * 40, remote)
+    given = base_checks.given({**EVENT, "PR_NUMBER": number, "HEAD_SHA": head})
+    assert given == (number, head, remote)
+
+
+def test_each_run_turns_workflow_commands_on_again_with_a_token_of_its_own(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(base_checks, "checks", lambda *given: 0)
+    last_lines = set()
+    for _ in range(2):
+        assert base_checks.main(EVENT) == 0
+        last_lines.add(capsys.readouterr().out.splitlines()[-1])
+    assert len(last_lines) == 2, last_lines
 
 
 @pytest.mark.parametrize("variable", list(WRONG))
@@ -634,11 +643,19 @@ def test_a_value_that_the_event_does_not_give_is_named(variable: str) -> None:
 @pytest.mark.parametrize(
     ("variable", "value"),
     [
+        ("PR_NUMBER", ""),
         ("PR_NUMBER", "07"),
+        ("PR_NUMBER", "12345678901"),
+        ("HEAD_SHA", "--output=x"),
         ("HEAD_SHA", "1" * 39),
+        ("HEAD_SHA", "1" * 41),
+        ("HEAD_SHA", "A" * 40),
+        ("GITHUB_REPOSITORY", "--upload-pack=x"),
         ("GITHUB_REPOSITORY", "owner/.."),
+        ("GITHUB_REPOSITORY", "owner/repo/../other"),
+        ("GITHUB_SERVER_URL", ""),
         ("GITHUB_SERVER_URL", "/"),
     ],
 )
-def test_a_value_that_comes_close_to_its_form_is_named(variable: str, value: str) -> None:
+def test_a_value_of_another_form_is_named(variable: str, value: str) -> None:
     assert base_checks.given({**EVENT, variable: value}) == WRONG[variable]

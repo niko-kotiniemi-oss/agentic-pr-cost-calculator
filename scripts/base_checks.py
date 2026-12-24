@@ -5,7 +5,7 @@ The workflow of the base commit's checks runs this file from the base branch's c
 on `pull_request_target`, so that a pull request that changes a check together with what
 it checks cannot change the check that judges it. It reads the pull request's tree only
 from git's objects: it checks nothing out, runs nothing from that tree, and gives each
-name to git after `--end-of-options` or `--`.
+name to git after `--end-of-options`.
 
 It fetches the merge commit that GitHub tests, fails where it cannot or where that commit
 merges another head than the event's, and runs the base's own vendor check over the
@@ -54,7 +54,7 @@ SHORT = re.compile(r"~[0-9]")
 DELAYS = (5.0, 10.0, 20.0)
 
 
-def git(options: Sequence[str], *names: str) -> subprocess.CompletedProcess[str]:
+def git(*options: str, names: Sequence[str]) -> subprocess.CompletedProcess[str]:
     """What git does on the base's checkout, given these options and, after their end, each
     name, so that it reads none of the names as an option."""
     # surrogateescape: a path that is not UTF-8 is read rather than stopping the job.
@@ -123,9 +123,11 @@ def fetch_merge(
         if delay:
             sleep(delay)
         fetched = git(
-            ("fetch", "-q", "--no-tags", "--no-recurse-submodules", "--depth=2"),
-            remote,
-            f"+refs/pull/{number}/merge:{MERGE}",
+            "fetch",
+            "--no-tags",
+            "--no-recurse-submodules",
+            "--depth=2",
+            names=(remote, f"+refs/pull/{number}/merge:{MERGE}"),
         )
         if fetched.returncode != 0:
             reason = fetched.stderr.strip() or f"git exited {fetched.returncode}"
@@ -134,8 +136,8 @@ def fetch_merge(
                 f" yet, or cannot, as where it conflicts with its base: {reason}"
             )
             continue
-        merge = git(("rev-parse", "--verify"), f"{MERGE}^{{commit}}").stdout.strip()
-        merged = git(("rev-parse", "--verify"), f"{merge}^2").stdout.strip()
+        merge = git("rev-parse", "--verify", names=(f"{MERGE}^{{commit}}",)).stdout.strip()
+        merged = git("rev-parse", "--verify", names=(f"{merge}^2",)).stdout.strip()
         if merged == head:
             return merge, merged
         problem = (
@@ -144,6 +146,15 @@ def fetch_merge(
             " where it conflicts with its base"
         )
     return problem
+
+
+def changes(merge: str) -> list[str] | str:
+    """The paths that the merge commit adds to its first parent, the base, or changes or
+    removes there, or what is wrong."""
+    listed = git("diff-tree", "-r", "-z", "--name-only", names=(f"{merge}^1", merge))
+    if listed.returncode != 0:
+        return f"cannot list what {merge} changes: {listed.stderr.strip()}"
+    return listed.stdout.split("\0")[:-1]
 
 
 def main(
@@ -162,7 +173,6 @@ def main(
     try:
         return checks(number, head, remote, delays, sleep)
     finally:
-        sys.stderr.flush()
         print(f"::{token}::")
 
 
@@ -174,12 +184,10 @@ def checks(
         print(f"base checks: {fetched}", file=sys.stderr)
         return 1
     merge, _ = fetched
-    listed = git(("diff-tree", "-r", "-z", "--no-renames", "--name-only"), f"{merge}^1", merge)
-    if listed.returncode != 0:
-        print(f"base checks: cannot list what {merge} changes: {listed.stderr.strip()}",
-              file=sys.stderr)  # fmt: skip
+    changed = changes(merge)
+    if isinstance(changed, str):
+        print(f"base checks: {changed}", file=sys.stderr)
         return 1
-    changed = [path for path in listed.stdout.split("\0") if path]
     wrong = [path for path in changed if misspelt(path)]
     for path in wrong:
         print(
