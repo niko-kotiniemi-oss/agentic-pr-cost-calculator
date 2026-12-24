@@ -77,8 +77,10 @@ NO_MUTANT = "none__mutmut_0"
 FAILED = 1
 STOPPED = -24
 # By how many seconds the time that mutmut gives for a process that its limit stopped can fall
-# short of that limit: it starts the limit first, and reads the clock for the process next.
+# short of that limit, since it starts the limit first and reads the clock for the process next,
+# and by how many it can go past the limit, since a busy machine takes a while to end a process.
 SHORT = 1
+LATE = 10
 # What became of a mutant whose process exited with another status that mutmut knows. mutmut
 # itself counts pytest's internal error as caught (DR-335).
 BECAME = {
@@ -92,9 +94,10 @@ BECAME = {
     35: "was found suspicious by mutmut",
     37: "was caught by a type check",
     STOPPED: (
-        "was stopped by the signal of mutmut's time limit before that limit had passed: mutmut"
-        " can send it to another process than the one that it is meant for, so no test may have"
-        " caught this mutant. Run the gate again"
+        "was stopped by the signal of mutmut's time limit, but not as that limit passed: mutmut"
+        " can send it to another process than the one that it is meant for, and counts the time in"
+        " which the run was paused, or the machine asleep, as time that the tests took. So no test"
+        " may have caught this mutant: run the gate again"
     ),
 }
 FORM = "# pragma: no mutate - REASON"
@@ -210,11 +213,12 @@ def remove(copy: Path) -> None:
 
 
 def pattern(path: str) -> str:
-    """What the names of a file's mutants look like: its module, which mutmut names without the
-    `.__init__` of a package's own file, then a function's, which starts with `x_`, or a
-    method's, which starts with `x` and the letter U+01C1."""
-    module = path.removesuffix(".py").removesuffix("/__init__").replace("/", ".")
-    return f"{module}.x[_\u01c1]*"
+    """What the names of a file's mutants look like: its module, which mutmut names without a
+    folder `src` that holds it and without the `.__init__` of a package's own file, then a
+    function's, which starts with `x_`, or a method's, which starts with `x` and the letter
+    U+01C1."""
+    module = path.removeprefix("src/").removesuffix(".py").removesuffix("/__init__")
+    return f"{module.replace('/', '.')}.x[_\u01c1]*"
 
 
 def results(path: str, root: Path) -> dict[str, Any]:
@@ -243,16 +247,17 @@ def became(status: int | None) -> str:
 
 def limit_that_stopped(name: str, written: Mapping[str, Any], root: Path) -> str:
     """The limit that stopped a mutant's process by the signal STOPPED, or nothing where the
-    signal came before the time limit and the process did not send it itself for its memory.
-    mutmut keeps the time limit of a process that has ended, and sends the signal to the process
-    that has its number by then, which can be a later mutant's (T343)."""
+    signal did not come as the time limit passed and the process did not send it itself for its
+    memory. mutmut keeps the time limit of a process that has ended, and sends the signal to the
+    process that has its number by then, which can be a later mutant's; and it reads the time from
+    the system's clock, which goes on while the whole run stands still (T343)."""
     if (root / CAUGHT_BY / f"{name}{PAST_BOUND}").is_file():
         return "the tests' memory bound"
     table = settings(root)
-    expected = written["estimated_durations_by_key"][name]
+    expected, took = written["estimated_durations_by_key"][name], written["durations_by_key"][name]
     limit = (expected + table["timeout_constant"]) * table["timeout_multiplier"]
-    if written["durations_by_key"][name] >= limit - SHORT:
-        return f"mutmut's time limit, {limit:.1f} s"
+    if limit - SHORT <= took <= limit + LATE:
+        return f"mutmut's time limit, {limit:.1f} s, after {took:.1f} s"
     return ""
 
 

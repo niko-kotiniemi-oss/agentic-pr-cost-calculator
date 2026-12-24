@@ -109,8 +109,8 @@ also_copy = [
     ".git",
     ".tools",
 ]
-# How long a mutant's tests may run: 15 times what they took before the first mutant, and one
-# second more. The gate reads both, to tell a mutant that this limit stopped from one that the
+# How long a mutant's tests may run: what they took before the first mutant and one second more,
+# times 15. The gate reads both, to tell a mutant that this limit stopped from one that the
 # limit's signal reached by mistake (DR-336).
 timeout_constant = 1
 timeout_multiplier = 15

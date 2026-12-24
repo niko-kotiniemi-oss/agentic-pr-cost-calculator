@@ -61,8 +61,8 @@ DESELECTED = {
 REMOVES = ("-o", "tmp_path_retention_policy=failed")
 # What the tests read beside what git tracks: git's history, and the folder of ShellCheck.
 BESIDE = [".git", ".tools"]
-# How long mutmut lets a mutant's tests run: 15 times what they took before its first mutant and
-# one second more. They are mutmut's own defaults, given so that the gate reads the limit that
+# How long mutmut lets a mutant's tests run: what they took before its first mutant and one second
+# more, times 15. They are mutmut's own defaults, given so that the gate reads the limit that
 # mutmut keeps (DR-336).
 LIMIT = {"timeout_constant": 1, "timeout_multiplier": 15}
 # How much memory a process that runs a mutant's tests may take beyond what it began with.
@@ -488,7 +488,9 @@ def matrix(body: dict[str, Any]) -> dict[str, list[str]]:
 def job_problems(workflow: Any, held: Sequence[str]) -> list[str]:
     """Each file that the gate holds and that not one run alone of CI's runs it over, each file
     that a run names and the gate does not hold, and each job that sets no `timeout-minutes` or
-    more than MINUTES, or that stops the other entries of its matrix where one fails."""
+    more than MINUTES, that stops the other entries of its matrix where one fails, or whose
+    matrix has another key beside the lists of files, such as `include` or `exclude`, by which
+    GitHub adds entries or leaves them out."""
     runs = gate_runs(workflow, held)
     named = [path for _, files in runs for path in files]
     jobs = {name: workflow["jobs"][name] for name, _ in runs}
@@ -514,6 +516,13 @@ def job_problems(workflow: Any, held: Sequence[str]) -> list[str]:
             f"CI's job {name} stops the other entries of its matrix where the gate fails in one"
             for name, body in jobs.items()
             if matrix(body) and body["strategy"].get("fail-fast") is not False
+        ),
+        *(
+            f"CI's job {name} has {key!r} in its matrix beside the lists of files, which can leave"
+            " a file out"
+            for name, body in jobs.items()
+            for key in matrix(body)
+            if key != "files"
         ),
     ]
 
@@ -609,6 +618,19 @@ HELD = ["scripts/a.py", "scripts/b.py"]
                 ],
             )
             for strategy in ({"fail-fast": True}, {"fail-fast": None})
+        ),
+        *(
+            (
+                gate_matrix(matrix=planted),
+                [
+                    f"CI's job gate-1 has {key!r} in its matrix beside the lists of files, which"
+                    " can leave a file out"
+                ],
+            )
+            for key, planted in {
+                "include": {"include": [{"files": "scripts/a.py"}]},
+                "exclude": {"files": HELD, "exclude": [{"files": "scripts/b.py"}]},
+            }.items()
         ),
     ],
 )

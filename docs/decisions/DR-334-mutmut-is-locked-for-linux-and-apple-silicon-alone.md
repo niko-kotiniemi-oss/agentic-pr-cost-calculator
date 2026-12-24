@@ -28,7 +28,7 @@ The mutation gate of R330 runs mutmut, and the development lock of DR-328 is wri
 
 ## Consequences
 
-- Contributors on Windows and on Macs with an Intel processor run every check but the mutation gate, which CI runs for them on each pull request, so that no session there has a reason to install mutmut around the lock (T334).
+- Contributors on a Mac with an Intel processor run every check but the mutation gate, which CI runs for them on each pull request, as it does for those on Windows, where nothing has run this repository's tests yet (B-027), so that no session there has a reason to install mutmut around the lock (T334).
 - Renovate's parser of a requirements file, read on 2026-12-01, drops a line's markers before it reads the package and its version, so Renovate proposes mutmut's releases as it does every other tool's.
 - `tests/test_lock.py` and the daily check of Renovate's proposals (R263), which read the tools from `requirements-dev.in`, read a tool's line with its marker.
 - The 11 packages are installed wherever the lock is installed on Linux or on a Mac with Apple silicon: in each session on Linux, whether its start hook or the README's setup installs the lock, on contributors' machines, and in each of CI's jobs on Linux, those that run the tests and the check of Windows line endings among them, outside the tests' network namespace. They run where mutmut runs, and a file that a release of one of them added for Python to run as it starts would run in every Python there; pytest loads none of their plugins in a run with this repository's settings, though Hypothesis itself loads libcst where a property test fails (T344).

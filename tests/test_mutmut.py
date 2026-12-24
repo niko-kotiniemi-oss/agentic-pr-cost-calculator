@@ -10,9 +10,11 @@ tests read which mutants mutmut made of the others.
 from __future__ import annotations
 
 import ast
+import importlib
 import json
 import re
 from collections import Counter
+from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any
 
@@ -458,6 +460,50 @@ def test_mutmut_reads_setup_cfg_only_where_pyproject_toml_gives_it_no_settings(
     # It makes the mutants, and stops there, since the project holds no test.
     mutation_gate.mutmut(["run"], alone)
     assert (alone / "mutants" / f"{ELSEWHERE}.meta").is_file()
+
+
+# --- The names of its mutants -------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("path", "module"),
+    [
+        ("scripts/a.py", "scripts.a"),
+        ("scripts/sub/a.py", "scripts.sub.a"),
+        ("scripts/sub/__init__.py", "scripts.sub"),
+        ("src/a.py", "a"),
+        ("src/a/__init__.py", "a"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("function", "key"),
+    [(("one", None), "x_one"), (("one", "One"), "x\u01c1One\u01c1one")],
+    ids=["function", "method"],
+)
+def test_the_gate_asks_for_a_file_s_mutants_by_the_names_that_mutmut_gives_them(
+    path: str, module: str, function: tuple[str, str | None], key: str
+) -> None:
+    where_mutmut_is_installed()
+    names = importlib.import_module("mutmut.utils.format_utils")
+    name = names.get_mutant_name(Path(path), f"{names.make_mutant_key(*function)}__mutmut_1")
+    assert name == f"{module}.{key}__mutmut_1"
+    assert fnmatch(name, mutation_gate.pattern(path))
+
+
+def test_mutmut_stops_with_an_error_where_no_mutant_has_a_name_that_it_is_given(
+    tmp_path: Path,
+) -> None:
+    """It has written each file's results by then."""
+    where_mutmut_is_installed()
+    files = {
+        "pyproject.toml": (ROOT / "pyproject.toml").read_text(encoding="utf-8"),
+        "scripts/a.py": "def one():\n    return 1\n",
+        "tests/test_a.py": "from scripts import a\n\n\ndef test_one():\n    assert a.one() == 1\n",
+    }
+    status, printed = mutation_gate.mutmut(["run", "scripts.b.x_*"], tree(tmp_path, files))
+    assert (status, "nothing matches" in printed) == (1, True), printed
+    written = json.loads((tmp_path / "mutants" / "scripts" / "a.py.meta").read_bytes())
+    assert written["exit_code_by_key"] == {"scripts.a.x_one__mutmut_1": None}
 
 
 # --- Its marks ----------------------------------------------------------------------------

@@ -170,9 +170,12 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** `mutmut run` exits with 0 whatever its mutants did, and writes each file's results to `mutants/<file>.meta`, a JSON file whose `exit_code_by_key` gives each mutant the exit status of the process that ran its tests, or `null` where it was not run, and whose `source_span_by_key` gives the lines of the file that each mutant changes.
   - **Relied on:** R330, T341, DR-335
   - **Checked:** tested: `tests/test_mutmut.py::test_mutmut_gives_the_status_that_each_mutant_s_process_ended_with`, `tests/test_mutmut.py::test_mutmut_gives_the_lines_of_the_file_that_each_mutant_changes`
-- **Fact:** Where no mutant has a name that mutmut was given, it stops with an error once it has written the file of results of each file, and it names a mutant of a package's own `__init__.py` by the package alone.
+- **Fact:** Where no mutant has a name that mutmut was given, it stops with an error once it has written the file of results of each file.
   - **Relied on:** R330, T341, DR-335
-  - **Checked:** tested: `tests/test_mutation_gate.py::test_a_script_with_no_function_passes_though_it_alone_is_given`, `tests/test_mutation_gate.py::test_the_gate_passes_once_a_test_checks_what_the_function_returns`
+  - **Checked:** tested: `tests/test_mutmut.py::test_mutmut_stops_with_an_error_where_no_mutant_has_a_name_that_it_is_given`, `tests/test_mutation_gate.py::test_a_script_with_no_function_passes_though_it_alone_is_given`
+- **Fact:** mutmut names a file's mutants by the file's path, with dots for its slashes and without a first folder `src`, the ending `.py` or the `__init__` of a package's own file, and then by `x_` and the function's name, or, for a method, by `x`, the class's name and the method's, with the letter U+01C1 before each of the two.
+  - **Relied on:** R330, DR-335
+  - **Checked:** tested: `tests/test_mutmut.py::test_the_gate_asks_for_a_file_s_mutants_by_the_names_that_mutmut_gives_them`, `tests/test_mutation_gate.py::test_the_gate_passes_once_a_test_checks_what_the_function_returns`
 - **Fact:** mutmut counts as caught a mutant whose process ends with 3, where pytest stops on an internal error, as it counts one that ends with 1, where a test failed.
   - **Relied on:** T340, DR-335
   - **Checked:** tested: `tests/test_mutmut.py::test_mutmut_gives_the_status_that_each_mutant_s_process_ended_with`, `tests/test_mutation_gate.py::test_an_internal_error_of_pytest_s_in_a_mutant_s_process_alone_fails_the_gate`
@@ -212,6 +215,9 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** mutmut 3.10.0 keeps the time limit of a mutant's process that has ended, and once that limit has passed sends SIGXCPU to whichever process has its number by then.
   - **Relied on:** R330, T343, DR-335
   - **Checked:** not yet: none will, since no test can have the system give a number again at a time that it chooses; read in mutmut 3.10.0's source, and seen on 2026-12-24 in a process namespace of 400 numbers, where that signal stopped a later mutant's process after 14.3 of the 390 seconds of its own limit
+- **Fact:** mutmut 3.10.0 reads a mutant's time limit, and how long its process ran, from the system's clock, so that the time in which a whole run stands still counts as the tests'.
+  - **Relied on:** R330, T343, DR-335
+  - **Checked:** not yet: none will, since a test would have to stop a run for longer than a time limit, which each run of the tests would wait for; read in mutmut 3.10.0's source, and seen on 2026-12-24, when a run that was stopped for 35 seconds counted three mutants as past their limit of 22.5
 - **Fact:** A lock that a process takes by `flock` on a folder goes when that process ends, also where a signal stops it.
   - **Relied on:** R330, T341, DR-335
   - **Checked:** tested: `tests/test_mutation_gate.py::test_a_run_that_a_signal_stops_leaves_the_clone_free_for_the_next`

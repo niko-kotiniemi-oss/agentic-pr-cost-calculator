@@ -213,18 +213,18 @@ def test_a_mutant_that_no_test_caught_fails_the_gate_which_names_it_and_shows_it
 STOPPED = {A: {MUTANT: (-24, 2)}}
 
 
-@pytest.mark.parametrize("took", [31.25, 22.5, 21.5])
+@pytest.mark.parametrize("took", [21.5, 22.5, 32.5])
 def test_a_mutant_that_the_time_limit_stopped_is_named_with_it_and_passes(
     tmp_path: Path, gate: Gate, took: float
 ) -> None:
     """mutmut sends the signal once the limit has passed, by a clock that it read just before the
-    one by which it times the mutant's tests."""
+    one by which it times the mutant's tests, and a busy machine takes a while to end them."""
     assert gate(project(tmp_path), StandIn(STOPPED, took=took)) == (
         0,
         said(
             RUNS,
             f"mutants of {A}: 1",
-            f"{MUTANT} was stopped by mutmut's time limit, 22.5 s",
+            f"{MUTANT} was stopped by mutmut's time limit, 22.5 s, after {took} s",
             PASSES,
         ),
     )
@@ -245,13 +245,14 @@ def test_a_mutant_that_the_memory_bound_stopped_is_named_and_passes(
     )
 
 
-@pytest.mark.parametrize("took", [21.25, 0.5])
-def test_a_mutant_that_the_limits_signal_stopped_before_the_limit_fails_the_gate(
+@pytest.mark.parametrize("took", [0.5, 21.25, 32.75])
+def test_a_mutant_that_the_limits_signal_stopped_too_early_or_too_late_fails_the_gate(
     tmp_path: Path, gate: Gate, took: float
 ) -> None:
     """mutmut keeps the time limit of a process that has ended, and sends the signal to the one
     that has its number by then, which may run the tests of a mutant that none of them catches.
-    A test that a session of its own failed there is no answer for the mutant."""
+    And it reads the time from the system's clock, which goes on while the whole run stands
+    still. A test that a session of its own failed there is no answer for the mutant."""
     stand_in = StandIn(STOPPED, took=took, caught_by={MUTANT: TEST})
     assert gate(project(tmp_path), stand_in) == (
         1,
@@ -259,9 +260,10 @@ def test_a_mutant_that_the_limits_signal_stopped_before_the_limit_fails_the_gate
             *said(
                 RUNS,
                 f"mutants of {A}: 1",
-                f"{MUTANT} was stopped by the signal of mutmut's time limit before that limit had"
+                f"{MUTANT} was stopped by the signal of mutmut's time limit, but not as that limit"
                 " passed: mutmut can send it to another process than the one that it is meant for,"
-                " so no test may have caught this mutant. Run the gate again",
+                " and counts the time in which the run was paused, or the machine asleep, as time"
+                " that the tests took. So no test may have caught this mutant: run the gate again",
             ),
             f"# {MUTANT}",
             "-    return 1",
@@ -840,6 +842,30 @@ def test_the_tests_of_the_gate_run_where_the_lock_installs_no_mutmut() -> None:
     assert "3 passed, 1 skipped" in done.stdout, done.stdout + done.stderr
 
 
+def test_the_gate_says_that_it_does_not_run_on_windows_whose_python_has_no_fcntl(
+    tmp_path: Path,
+) -> None:
+    code = (
+        "import sys\n"
+        "sys.modules['fcntl'] = None\n"
+        "import mutation_gate\n"
+        "sys.platform = 'win32'\n"
+        "sys.exit(mutation_gate.main([]))\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=project(tmp_path),
+        env={**os.environ, "PYTHONPATH": str(ROOT / "scripts")},
+        capture_output=True,
+        text=True,
+    )
+    assert (done.returncode, done.stdout.splitlines(), done.stderr) == (
+        1,
+        said(mutation_gate.NOT_HERE),
+        "",
+    )
+
+
 def test_the_gate_says_why_it_does_not_run_somewhere_and_what_to_do() -> None:
     assert "does not run on Windows or on a Mac with an Intel processor" in mutation_gate.NOT_HERE
     assert "the lock installs no mutmut there" in mutation_gate.NOT_HERE
@@ -892,10 +918,11 @@ def test_the_gate_fails_before_mutmut_runs_where_git_cannot_list_its_files(
 
 @contextmanager
 def held(root: Path) -> Iterator[None]:
-    """Hold a clone as another run of the gate does, or raise BlockingIOError where one holds it."""
+    """Hold a clone by the lock that others can share, or raise BlockingIOError where a run of the
+    gate holds it. The gate's own lock keeps out this one too, and so another run of the gate."""
     clone = os.open(root / ".git", os.O_RDONLY)
     try:
-        fcntl.flock(clone, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(clone, fcntl.LOCK_SH | fcntl.LOCK_NB)
         yield
     finally:
         os.close(clone)
