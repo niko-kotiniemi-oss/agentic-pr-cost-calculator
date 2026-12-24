@@ -32,6 +32,7 @@ imports, that the default branch holds, not the pull request's (T94):
 from __future__ import annotations
 
 import difflib
+import functools
 import re
 import subprocess
 import sys
@@ -71,6 +72,10 @@ ITEM = re.compile(r"(?:[-*+]|(?P<number>[0-9]{1,9})[.)]) ")
 # and `_`, with nothing else on the line but spaces and tabs.
 BREAK = re.compile(r"([-*_])(?:[ \t]*\1){2,}[ \t]*$")
 TOKEN = re.compile(r"\S+|\s+")
+# Compares two lists of texts. Unless told otherwise, difflib takes each text that makes up more
+# than 1% of a list of 200 or more, as a blank line or a space can, for noise, and then takes some
+# that did not change for changed.
+matched = functools.partial(difflib.SequenceMatcher[str], None, autojunk=False)
 # How many tokens, each a word or the spaces after one, are shown on each side of a change.
 CONTEXT = 8
 # A control character, a line break among them, written as its escape inside a code span.
@@ -138,18 +143,16 @@ def units(text: str, read: str, wrapped: bool) -> list[Unit]:
     return found
 
 
-def git(*args: str, refused: str = "") -> str:
-    """What a git command prints, a byte that is not UTF-8 kept as an escape. If it fails,
-    the comparison is refused for the reason given, or, where none is given since the
-    command should not fail, for git's own."""
+def asked(root: Path, *args: str, refused: str) -> str:
+    """What a git command prints. Raises RefusedError, for the reason given, when it fails."""
     try:
-        return shown(Path.cwd(), *args)
-    except subprocess.CalledProcessError as failed:
-        raise RefusedError(refused or failed.stderr.decode("utf-8", "replace").strip()) from None
+        return shown(root, *args)
+    except subprocess.CalledProcessError:
+        raise RefusedError(refused) from None
 
 
-def blob(commit: str, path: str) -> str:
-    return git("cat-file", "blob", f"{commit}:{path}")
+def blob(root: Path, commit: str, path: str) -> str:
+    return shown(root, "cat-file", "blob", f"{commit}:{path}")
 
 
 def ticks(text: str, least: int = 1) -> str:
@@ -169,11 +172,11 @@ def code(text: str) -> str:
     return f"{run}{pad}{text}{pad}{run}"
 
 
-def entries_at(commit: str) -> list[Entry]:
+def entries_at(root: Path, commit: str) -> list[Entry]:
     """The glossary's entries in a commit, none where it holds no glossary."""
-    if not git("ls-tree", "--name-only", "--full-tree", commit, "--", GLOSSARY):
+    if not shown(root, "ls-tree", "--full-tree", commit, GLOSSARY):
         return []
-    return glossary(blob(commit, GLOSSARY))[0]
+    return glossary(blob(root, commit, GLOSSARY))[0]
 
 
 def new_words(entries: list[Entry], base: list[Entry]) -> frozenset[str]:
@@ -189,11 +192,11 @@ def new_words(entries: list[Entry], base: list[Entry]) -> frozenset[str]:
     )
 
 
-def changed_files(since: str) -> list[tuple[str, str, str]]:
+def changed_files(root: Path, since: str) -> list[tuple[str, str, str]]:
     """Each Markdown file that the branch changed, as its status, its path at the base and
     its path at HEAD, a rename's two paths differing."""
-    fields = git(
-        "diff-tree", "-r", "-z", "-M", "--name-status", since, "HEAD", "--", *MARKDOWN
+    fields = shown(
+        root, "diff-tree", "-r", "-z", "-M", "--name-status", since, "HEAD", "--", *MARKDOWN
     ).split("\0")[:-1]
     changes = []
     at = 0
@@ -211,7 +214,7 @@ def changed_files(since: str) -> list[tuple[str, str, str]]:
 def form(term: str, word: str, found: str) -> str:
     """The term in the form that the word to avoid was found in: plural where that was, and
     with its first letter raised where only the found word's was."""
-    if found.split()[-1].casefold() != word.split(" ")[-1].casefold():
+    if found.split()[-1].casefold() != word.split()[-1].casefold():
         term = term[:-1] + "ies" if FINAL_Y.search(term) else term + "s"
     if found[0].isupper() and word[0].islower():
         term = term[0].upper() + term[1:]
@@ -221,14 +224,12 @@ def form(term: str, word: str, found: str) -> str:
 def replaced(line: str, read: str, entries: list[Entry]) -> tuple[str, list[str]]:
     """A line with each word to avoid that its readable text holds replaced with its term,
     and those words, as the glossary gives them."""
-    parts: list[str] = []
-    words: list[str] = []
-    at = 0
-    for start, end, word, term in found_words(read, entries):
-        parts += [line[at:start], form(term, word, line[start:end])]
-        words.append(word)
+    found = found_words(read, entries)
+    text, at = "", 0
+    for start, end, word, term in found:
+        text += line[at:start] + form(term, word, line[start:end])
         at = end
-    return "".join([*parts, line[at:]]), words
+    return text + line[at:], [word for _, _, word, _ in found]
 
 
 def part(tokens: list[str], start: int, end: int) -> str:
@@ -244,9 +245,8 @@ def part(tokens: list[str], start: int, end: int) -> str:
 def changed_words(old: str, new: str) -> list[str]:
     """Each group of words that a pair of lines changed, with a few words around it."""
     before, after = TOKEN.findall(old), TOKEN.findall(new)
-    matcher = difflib.SequenceMatcher(None, before, after, autojunk=False)
     shown = []
-    for group in matcher.get_grouped_opcodes(CONTEXT):
+    for group in matched(before, after).get_grouped_opcodes(CONTEXT):
         _, start, _, new_start, _ = group[0]
         _, _, end, _, new_end = group[-1]
         shown += [f"- {part(before, start, end)}", f"+ {part(after, new_start, new_end)}"]
@@ -261,8 +261,9 @@ def lines(start: int, end: int) -> str:
 def listed(label: str, shown: list[str]) -> list[str]:
     """A hunk as Markdown: its label, then its lines in a fence longer than any run of
     backticks that they hold."""
-    fence = ticks("\n".join(shown), 3)
-    return [label[0].upper() + label[1:] + ":", "\n".join([f"{fence}diff", *shown, fence])]
+    text = "\n".join(shown)
+    fence = ticks(text, 3)
+    return [f"{label[0].upper()}{label[1:]}:", f"{fence}diff\n{text}\n{fence}"]
 
 
 def compared(
@@ -284,12 +285,11 @@ def compared(
     renewed: list[str] = []
     words: Counter[str] = Counter()
     only = 0
-    matcher = difflib.SequenceMatcher(
-        None, [unit.text for unit in before], [unit.text for unit in after], autojunk=False
-    )
+    matcher = matched([unit.text for unit in before], [unit.text for unit in after])
     for tag, start, end, new_start, new_end in matcher.get_opcodes():
         if tag == "replace" and end - start == new_end - new_start:
-            for was, now in zip(before[start:end], after[new_start:new_end], strict=True):
+            for at in range(start, end):
+                was, now = before[at], after[new_start + at - start]
                 expected, found = replaced(was.text, was.read, entries)
                 if expected == now.text:
                     words.update(found)
@@ -328,52 +328,52 @@ def listed_first(change: tuple[str, str, str]) -> tuple[int, str]:
     return (min(ranks), new)
 
 
-def report(base: str) -> str:
-    """The comparison of HEAD with where HEAD left the base, as Markdown."""
-    tip = git("rev-parse", "--verify", f"{base}^{{commit}}", refused=f"{base} is not a commit")
-    since = git(
-        "merge-base", tip.strip(), "HEAD", refused=f"HEAD shares no history with {base}"
+def report(root: Path, base: str) -> str:
+    """The comparison of HEAD with where HEAD left the base, as Markdown. Raises RefusedError
+    when it cannot be made, and CalledProcessError when a git command fails that should not."""
+    tip = asked(
+        root, "rev-parse", "--verify", f"{base}^{{commit}}", refused=f"{base} is not a commit"
     ).strip()
-    head = git("rev-parse", "--verify", "HEAD").strip()
-    text = git("cat-file", "blob", f"HEAD:{GLOSSARY}", refused=f"HEAD holds no {GLOSSARY}")
+    since = asked(
+        root, "merge-base", tip, "HEAD", refused=f"HEAD shares no history with {base}"
+    ).strip()
+    head = shown(root, "rev-parse", "HEAD").strip()
+    text = asked(root, "cat-file", "blob", f"HEAD:{GLOSSARY}", refused=f"HEAD holds no {GLOSSARY}")
     entries, problems = glossary(text)
     if problems:
         raise RefusedError("\n".join([f"{GLOSSARY} at HEAD is not in its form:", *problems]))
     if not any(entry.avoid for entry in entries):
         raise RefusedError(f"{GLOSSARY} at HEAD gives no word to avoid")
-    fresh = new_words(entries, entries_at(since))
-    try:
-        kept = kept_at(Path.cwd(), since)
-    except subprocess.CalledProcessError as failed:
-        raise RefusedError(failed.stderr.decode("utf-8", "replace").strip()) from None
-    changes = sorted(changed_files(since), key=listed_first)
+    fresh = new_words(entries, entries_at(root, since))
+    kept = kept_at(root, since)
+    changes = sorted(changed_files(root, since), key=listed_first)
     seen = {path for _, old, new in changes for path in (old, new)}
-    every = git("diff-tree", "-r", "-z", "--name-only", since, "HEAD").split("\0")[:-1]
+    every = shown(root, "diff-tree", "-r", "-z", "--name-only", since, "HEAD", "--")
     skipped = [
         (path, f"- {code(path)}, which is not a Markdown file")
-        for path in every
+        for path in every.split("\0")[:-1]
         if path not in seen
     ]
     hunks: list[str] = []
     renewed: list[str] = []
     files: list[str] = []
+    note: list[str] = []
     words: Counter[str] = Counter()
     only = touched = 0
-    added = False
     for status, old, new in changes:
         if keeps_its_words(new):
             moved = f", renamed to {code(new)}" if old != new else ""
             skipped.append((old, f"- {code(old)}{moved}, {KEPT_AS_WRITTEN}"))
         elif status == "A":
             files.append(f"- Added: {code(new)}")
-            added = True
+            note = [ADDED]
         elif status == "D":
             files.append(f"- Removed: {code(new)}")
         else:
             if old != new:
                 files.append(f"- Renamed: {code(old)} to {code(new)}")
             found, fresh_found, replacements, replacing = compared(
-                new, blob(since, old), blob("HEAD", new), entries, kept, fresh
+                new, blob(root, since, old), blob(root, "HEAD", new), entries, kept, fresh
             )
             if found:
                 hunks += [f"### {code(new)}", *found]
@@ -409,7 +409,7 @@ def report(base: str) -> str:
         *(renewed or ["None."]),
         "## Added, removed or renamed",
         "\n".join(files) or "None.",
-        *([ADDED] if added else []),
+        *note,
         "## Not compared",
         "\n".join(line for _, line in sorted(skipped)) or "None.",
         "## Only a word to avoid replaced",
@@ -418,18 +418,21 @@ def report(base: str) -> str:
     return "\n\n".join(blocks) + "\n"
 
 
-def main(argv: list[str]) -> int:
+def main(argv: list[str], root: Path) -> int:
     if len(argv) > 1:
         print(USAGE, file=sys.stderr)
         return 2
     try:
-        text = report(argv[0] if argv else DEFAULT_BRANCH)
+        text = report(root, argv[0] if argv else DEFAULT_BRANCH)
     except RefusedError as refusal:
         print(f"rewording: {refusal}", file=sys.stderr)
         return 2
-    sys.stdout.write(text.encode("utf-8", "surrogateescape").decode("utf-8", "replace"))
+    except subprocess.CalledProcessError as failed:
+        print(f"rewording: {failed.stderr.decode(errors='replace').strip()}", file=sys.stderr)
+        return 2
+    sys.stdout.write(text.encode(errors="surrogateescape").decode(errors="replace"))
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main(sys.argv[1:], Path.cwd()))
