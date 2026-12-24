@@ -2909,6 +2909,11 @@ The Python development tools and the packages that they bring SHALL be installed
 - **WHEN** a package in the lock has no exact version or no hash, a tool in `requirements-dev.in` is missing from the lock or at another version, `uv` is not among the tools, or the lock's header does not name `uv pip compile` with `--universal`, `--generate-hashes`, `--exclude-newer=P14D`, `--python-version=` and the oldest supported Python, the lock as its output and `requirements-dev.in` as its one source, or exempts from the bound a package that the lock does not hold, a package twice, or a package by anything but a time in UTC no later than the test's own, such as `false` or a duration
 - **THEN** a test fails and names the package or the header
 
+#### Scenario: A tool that the lock leaves out of a system fails a test unless its marker is listed
+
+- **WHEN** a line of `requirements-dev.in` gives a tool a marker, so that the lock installs it on some systems or Pythons alone, other than the one that the test lists for that tool, which it does for mutmut alone: `sys_platform == 'linux' or (sys_platform == 'darwin' and platform_machine == 'arm64')`, Linux and Macs with Apple silicon
+- **THEN** a test fails and names the tool and its marker
+
 #### Scenario: An install that does not require hashes and wheels fails a test
 
 - **WHEN** a step of CI, read as YAML gives its command to the runner, the start hook, or the setup that the README or `CONTRIBUTING.md` gives installs the Python development tools without `--require-hashes` or `--only-binary :all:`, or from another file than the lock, through pip by any of its names, as a module of any Python or as `uv pip`, or a job of CI runs the tools, by their names or their paths, with no install that the test reads
@@ -2960,17 +2965,17 @@ Every test SHALL fail when it opens a network connection, sends to an address or
 
 #### Scenario: A step of CI that runs the tests outside the namespace fails a test
 
-- **WHEN** the command of a step of a workflow names `pytest` and runs it other than through `unshare --user --map-current-user --net`, or other than once the probe has passed in the same namespace
+- **WHEN** the command of a step of a workflow names `pytest`, `mutmut` or the mutation gate's script, `scripts/mutation_gate.py`, which runs mutmut, and runs it other than through `unshare --user --map-current-user --net`, or other than once the probe has passed in the same namespace
 - **THEN** a test fails and names the workflow, the job and the step
 
 #### Scenario: A variable that the workflow sets for a step of CI that runs the tests fails a test
 
-- **WHEN** the `env` of a step of a workflow whose command names `pytest` sets a variable other than `BASE_COMMIT`, the `env` of its job or its workflow sets one, the step's command runs a program after the probe other than coverage.py, pytest or a Python, an assignment, `env` or `export` among them, or the command of a step of its job names `GITHUB_ENV` or `GITHUB_PATH`
+- **WHEN** the `env` of a step of a workflow whose command names `pytest`, `mutmut` or `scripts/mutation_gate.py` sets a variable other than `BASE_COMMIT`, the `env` of its job or its workflow sets one, the step's command runs a program after the probe other than coverage.py, pytest or a Python, an assignment, `env` or `export` among them, or the command of a step of its job names `GITHUB_ENV` or `GITHUB_PATH`
 - **THEN** a test fails and names the workflow, the job, and the variable or the step
 
 #### Scenario: A working directory that the workflow sets for a step of CI that runs the tests fails a test
 
-- **WHEN** a step of a workflow whose command names `pytest` gives a `working-directory`, or the `defaults` of its job or its workflow give their steps one, so that pytest and coverage.py could read settings from another folder
+- **WHEN** a step of a workflow whose command names `pytest`, `mutmut` or `scripts/mutation_gate.py` gives a `working-directory`, or the `defaults` of its job or its workflow give their steps one, so that pytest, coverage.py and mutmut could read settings from another folder
 - **THEN** a test fails and names the workflow, the job, and the step or the defaults
 
 #### Scenario: The probe fails where a network is reachable
@@ -3068,3 +3073,126 @@ The tests SHALL run every line and branch of `scripts/` and `skeleton/`, and of 
 
 - **WHEN** `renovate.json` holds no rule that proposes ShellCheck's releases for the version that `scripts/install_shellcheck.py` names
 - **THEN** a test fails and names the missing rule
+
+### Requirement: The scripts survive mutation testing
+
+mutmut SHALL change the code of `scripts/`, and of the tool's package once it exists, one small fault at a time, with the settings that its test lists, and CI SHALL fail on each such change, a mutant, that no test caught, naming and showing it; a test catches a mutant by failing on it, and passing with none on, or by running past a time or memory limit, each line marked as making no difference and each function that mutmut leaves out SHALL have a reason, and the gate SHALL leave no copy behind.
+
+#### Scenario: A mutant that no test caught fails the gate
+
+- **WHEN** a mutant of a file that the gate holds passes every test that reaches its code, is reached by no test, or ends other than by a test's failure, mutmut's time limit or the tests' memory bound, as one left unchecked, skipped, stopped by a signal, caught by a type check or ended by pytest's internal error does, or with a result that the gate does not know
+- **THEN** the gate fails and names each such mutant and what became of it, the log of CI's job shows the change that each makes, and the gate names, without failing on them, the mutants that mutmut's time limit or the tests' memory bound stopped, and says which of the two it was and, for the time limit, how long the process had run
+
+#### Scenario: A test that fails with no mutant on fails the gate
+
+- **WHEN** once mutmut has run, the gate runs the tests that caught a mutant by failing again with no mutant on, twice for each processor and all at once, in one order and in its reverse, and one of these runs does not pass, as where a test fails by itself on a busy machine, needs a certain test before it, or fails after another of them
+- **THEN** the gate fails and shows what pytest printed, which names the test, since what that test caught may have survived
+
+#### Scenario: A mutant caught by a test that nothing names fails the gate
+
+- **WHEN** mutmut gives a mutant as caught by a test's failure, and `tests/conftest.py` named no test in that mutant's process
+- **THEN** the gate fails and names the mutant, since it cannot run the test again
+
+#### Scenario: A mutant that the time limit's signal stopped too early or too late fails the gate
+
+- **WHEN** a mutant's process ends by the signal by which mutmut stops tests that run past its time limit, more than a second before that limit or more than ten seconds after it, and wrote for the gate no word that the memory bound stopped it, as where mutmut sends the signal that it meant for a process that has ended to the one that has its number by then, or where the whole run stood still, paused or on a machine that slept, while the tests ran
+- **THEN** the gate fails, names the mutant and shows the change that it makes, since no test may have caught it, and asks for another run
+
+#### Scenario: A gate that read no results fails
+
+- **WHEN** the gate holds no file, finds no results of mutmut's, or finds no file of results for a file that it holds
+- **THEN** the gate fails and names the file, or says that it found none, while a file of results that holds no mutant, as mutmut writes for a file with no function, passes, whether the gate runs that file alone or beside others
+
+#### Scenario: A gate that finds an earlier run's results runs afresh
+
+- **WHEN** mutmut's copy of the repository already holds an earlier run's results, such as a planted file of results that gives a planted surviving mutant as caught
+- **THEN** the gate removes the copy before mutmut runs, and fails on that mutant
+
+#### Scenario: A file that changed while the gate ran fails the gate
+
+- **WHEN** a script that mutmut changes, whether or not the gate's run was given it, holds something else once the gate has its results than before mutmut started
+- **THEN** the gate fails and names the script, since the results are those of another text
+
+#### Scenario: The gate's run shares no temporary folder
+
+- **WHEN** a person's earlier runs of the tests left temporary folders, which pytest removes as a later session ends, or the processes of two mutants use pytest's temporary folder at once
+- **THEN** mutmut's run uses a temporary folder of the gate's own, which the gate removes when the run ends, and each mutant's process one of its own below it, so that none spends its time limit on removing another's folders or fails on one that another removes, and a person's folders stay
+
+#### Scenario: The gate leaves no copy behind
+
+- **WHEN** the gate's run ends, whether the gate passes or fails
+- **THEN** mutmut's copy, `mutants/`, is gone, and git ignores `mutants` at the repository's root before it exists, so that a run stopped before its end leaves nothing that git would add
+
+#### Scenario: The gate refuses a linked worktree
+
+- **WHEN** the gate runs where `.git` is a file rather than a folder, as in a linked worktree, whose index and branch mutmut's copy of that file would share
+- **THEN** it fails before mutmut runs, and says why
+
+#### Scenario: The gate refuses a second run in one clone
+
+- **WHEN** the gate starts in a clone where another run of it has not ended
+- **THEN** it fails before it removes or writes anything, and says so, so that neither run reads the other's copy or its results, while a run that ended, by itself or by a signal, keeps no later one from starting
+
+#### Scenario: The gate's run finds its own environment's Python
+
+- **WHEN** a person starts the gate by the path of the Python of the environment where the lock is installed, without activating it, so that `python3` on the `PATH` is a Python with no mutmut, and a test starts a script as `python3`
+- **THEN** the script runs with the environment's Python, which has the mutmut that every script of mutmut's copy imports, and the gate decides as it does where the environment is activated
+
+#### Scenario: A mutant that takes memory without end is caught
+
+- **WHEN** a mutant makes the code that a test runs take memory without end, in mutmut's run on Linux
+- **THEN** the process that runs its tests stops once it holds more memory than it held when its tests started, by more than the limit that the test of mutmut's settings lists, by the signal by which mutmut stops one past its time limit, once it has written for the gate that the bound stopped it, so that the gate counts the mutant as caught, rather than taking memory that the run's other processes need
+
+#### Scenario: A mutant's process that starts large is not stopped by the memory bound
+
+- **WHEN** a planted mutant's process starts its tests holding more memory than the limit, as a process that mutmut starts from its own does, and the mutant's test fails
+- **THEN** the memory bound does not stop the process, and the mutant counts as caught by its test's failure
+
+#### Scenario: A mark that leaves a mutant out without its reason fails a test
+
+- **WHEN** a comment in a file that the gate holds is one that mutmut reads as its mark, any comment that holds both `# pragma:` and `no mutate`, and is not `# pragma: no mutate - ` followed by its reason, marks a block, a start or an end, or stands on a line that is not a whole logical line of Python, or that begins a `match` statement or one of its cases, each of which leaves out changes beyond the mark's own line
+- **THEN** a test fails and names the file and the line
+
+#### Scenario: A function that mutmut leaves out without its reason fails the gate
+
+- **WHEN** mutmut makes no mutant on the lines of a function or a method of a file that the gate ran, one inside another among them, whatever leaves it out, such as a decorator, its name, its place, a call to `len` around all of its code, or a file that mutmut's parser cannot read, and the function's `def` line carries no mark with its reason
+- **THEN** the gate fails and names the file, the line and the function
+
+#### Scenario: mutmut settings that differ from the listed ones fail a test
+
+- **WHEN** `[tool.mutmut]` in `pyproject.toml` gives a key or a value that its test does not list, such as another folder to change, a file or a pattern of lines left out, a test left out of mutmut's run beyond the ones that the test lists with their reasons, another time limit, or changes made only on lines that coverage ran; its list of what mutmut copies differs from the top-level files and folders that git tracks, outside the folders that mutmut changes, with `.claude` given by the folders and files that git tracks in it, and git's history and `.tools/`; the memory bound of the tests under mutmut gives another limit; or the repository holds a `setup.cfg` with a section `mutmut`, which mutmut reads where `pyproject.toml` has no `[tool.mutmut]`
+- **THEN** a test fails and names the setting
+
+#### Scenario: A tracked file that a mutant changed in mutmut's copy fails the gate
+
+- **WHEN** after mutmut's run, a file that git tracks differs, in the copy of the repository in which mutmut runs the tests, from the same file in the repository, other than a file that mutmut changes
+- **THEN** the gate fails and names the file, since a mutant that wrote there could change what the tests read for every later mutant
+
+#### Scenario: CI's jobs of the gate hold each file once
+
+- **WHEN** the files that the gate holds are shared among CI's jobs of the gate, one for each entry of a matrix, which names its own
+- **THEN** a test fails and names the file where a file that the gate holds is named by no entry or by two, or an entry names a file that the gate does not hold, and names the job where a job of the gate sets no `timeout-minutes`, or more than 60, where the gate's failure in one entry would stop the others, or where the matrix adds entries to those that name the files or leaves one of them out
+
+#### Scenario: A Python file that the gate leaves out unseen fails a test
+
+- **WHEN** git tracks a file that Python runs, by its name or its first line, that this repository writes outside the tests and the walking skeleton and that mutmut does not change, such as the first module of the tool's package, or the gate's list of the files that it does not hold yet gives a file for a task that is not still to do, or whose text does not name the file
+- **THEN** a test fails and names the file
+
+#### Scenario: The gate fails on a planted surviving mutant
+
+- **WHEN** mutmut and the gate run, with the repository's mutmut settings and its `tests/conftest.py` beside the planted tests, over a planted project whose test runs a function without checking what it returns
+- **THEN** the gate fails and names that function's mutants, and passes once a planted test checks what the function returns
+
+#### Scenario: The gate says where it cannot run
+
+- **WHEN** the gate runs on Windows, or on a Mac with an Intel processor, where the lock does not install mutmut, or on another system with a Python beside which there is no mutmut, as where the lock is not installed
+- **THEN** it fails, and says that it does not run on such a system, why, and that CI runs it on Linux, or that the lock installs mutmut, and in each case that mutmut is not to be installed another way
+
+### Requirement: The tests load only the pytest plugins that their test lists
+
+pytest SHALL load, from the packages that are installed, only the plugins that its test lists, so that a package that a tool brings for its own use, such as one that only mutmut brings, does not run in every run of the tests. Tests SHALL fail otherwise.
+
+#### Scenario: A pytest plugin that the test does not list fails a test
+
+- **WHEN** pytest, run with the repository's settings, loads a plugin from an installed package that its test does not list, which lists Hypothesis's alone, as it would load the one of platformdirs, which mutmut brings, unless the settings turn it off
+- **THEN** a test fails and names the plugin and its package

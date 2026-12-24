@@ -4,18 +4,23 @@ Each workflow under `.github/workflows/` runs every step's script through
 `scripts/printable_log.py`, as the shell that its defaults give, so that a check which quotes
 a planted path as it is, as ruff, mypy, pytest and the sync's check do, writes the path's
 hidden characters by their code points (T264). These tests run the filter on commands that
-print what a test chooses and on ruff, and read every workflow that this repository runs.
+print what a test chooses and on ruff, each as a step of a workflow runs it and in the test's
+own process, where alone mutmut switches a mutant of it on (R330), and read every workflow
+that this repository runs.
 """
 
 from __future__ import annotations
 
+import io
+import os
 import select
 import shlex
 import signal
 import subprocess
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import conventions
@@ -68,12 +73,47 @@ def printable(data: bytes) -> bool:
     return all(byte == 0x0A or 0x20 <= byte <= 0x7E for byte in data)
 
 
-def through_the_filter(
-    *command: str, cwd: Path | None = None
-) -> subprocess.CompletedProcess[bytes]:
+# What runs the filter on a command, in the folder given, and gives how it ended and what it
+# wrote.
+Run = Callable[..., subprocess.CompletedProcess[bytes]]
+
+
+def as_a_step(*command: str, cwd: Path | None = None) -> subprocess.CompletedProcess[bytes]:
+    """The filter run as a step of a workflow runs it, in a process of its own."""
     return subprocess.run(
         [sys.executable, "-I", str(FILTER), *command], capture_output=True, check=False, cwd=cwd
     )
+
+
+@pytest.fixture
+def own_signals() -> Iterator[None]:
+    """The signals that the filter takes over, which end the test where it does not, given
+    back once the test ends."""
+
+    def lost(number: int, _: object) -> None:
+        pytest.fail(f"the filter passed on no signal {number}")
+
+    before = {number: signal.signal(number, lost) for number in (signal.SIGINT, signal.SIGTERM)}
+    yield
+    for number, handler in before.items():
+        signal.signal(number, handler)
+
+
+@pytest.fixture(params=["as a step", "in this process"])
+def through_the_filter(
+    request: pytest.FixtureRequest,
+    own_signals: None,
+    capfdbinary: pytest.CaptureFixture[bytes],
+    monkeypatch: pytest.MonkeyPatch,
+) -> Run:
+    """The filter run on a command, as a step runs it and in this process."""
+
+    def here(*command: str, cwd: Path = ROOT) -> subprocess.CompletedProcess[bytes]:
+        monkeypatch.chdir(cwd)
+        status = printable_log.main([*command])
+        return subprocess.CompletedProcess(command, status, *capfdbinary.readouterr())
+
+    return as_a_step if request.param == "as a step" else here
 
 
 def printing(output: bytes, errors: bytes = b"", status: int = 0) -> list[str]:
@@ -124,13 +164,17 @@ def printing(output: bytes, errors: bytes = b"", status: int = 0) -> list[str]:
         "nothing",
     ],
 )
-def test_what_a_command_prints_is_written_in_printable_ascii(printed: bytes, logged: bytes) -> None:
+def test_what_a_command_prints_is_written_in_printable_ascii(
+    through_the_filter: Run, printed: bytes, logged: bytes
+) -> None:
     run = through_the_filter(*printing(printed))
     assert (run.returncode, run.stdout, run.stderr) == (0, logged, b"")
     assert printable(run.stdout)
 
 
-def test_what_a_command_prints_as_its_errors_is_written_too_in_its_order() -> None:
+def test_what_a_command_prints_as_its_errors_is_written_too_in_its_order(
+    through_the_filter: Run,
+) -> None:
     run = through_the_filter(*printing(b"out\n", f"err{HIDDEN}\n".encode()))
     assert (run.returncode, run.stdout, run.stderr) == (
         0,
@@ -159,6 +203,12 @@ def test_what_a_command_prints_reaches_the_log_before_the_command_ends(tmp_path:
     assert run.returncode == 0
 
 
+def test_a_character_that_the_end_cuts_short_is_written_by_its_bytes() -> None:
+    written: list[bytes] = []
+    relay([b"a\xf3", b"\xa0"], written.append)
+    assert written == [b"a", b"", b"\\xF3\\xA0"]
+
+
 def test_a_character_split_between_two_reads_is_written_once_and_the_rest_as_it_comes() -> None:
     written: list[bytes] = []
     whole = f"a{HIDDEN[0]}b\n".encode()
@@ -168,17 +218,22 @@ def test_a_character_split_between_two_reads_is_written_once_and_the_rest_as_it_
 
 
 @pytest.mark.parametrize("status", [0, 1, 2, 3, 127, 255])
-def test_the_step_keeps_the_command_s_exit_status(status: int) -> None:
+def test_the_step_keeps_the_command_s_exit_status(through_the_filter: Run, status: int) -> None:
     assert through_the_filter(*printing(b"", status=status)).returncode == status
 
 
 @pytest.mark.parametrize("stop", [signal.SIGTERM, signal.SIGKILL], ids=["SIGTERM", "SIGKILL"])
 def test_a_command_that_a_signal_stops_exits_with_128_and_the_signal_s_number(
-    stop: signal.Signals,
+    through_the_filter: Run, stop: signal.Signals
 ) -> None:
     code = f"import os\nos.kill(os.getpid(), {int(stop)})\n"
     run = through_the_filter(sys.executable, "-I", "-c", code)
     assert (run.returncode, run.stderr) == (128 + int(stop), b"")
+
+
+# How a command says that a signal may come. The signal can arrive before a `print` of these
+# bytes returns, and a `print` in the command's handler would then fail, as one inside another.
+SAYS_STARTED = "import os\nos.write(1, b'started\\n')\n"
 
 
 @pytest.mark.parametrize("stop", [signal.SIGINT, signal.SIGTERM], ids=["SIGINT", "SIGTERM"])
@@ -194,7 +249,7 @@ def test_a_signal_that_stops_the_step_reaches_the_command_and_the_filter_ends_as
         f"    print('stopped by', number, {HIDDEN!r}, flush=True)\n"
         "    sys.exit(3)\n"
         f"signal.signal({int(stop)}, stop)\n"
-        "print('started', flush=True)\n"
+        f"{SAYS_STARTED}"
         "time.sleep(60)\n"
     )
     command = [sys.executable, "-I", str(FILTER), sys.executable, "-I", "-c", code]
@@ -223,13 +278,46 @@ def test_a_signal_that_stops_the_command_it_passes_on_ends_the_step_with_128_and
     assert (run.returncode, output, errors) == (128 + signal.SIGTERM, b"", b"")
 
 
+class SignallingLog(io.BytesIO):
+    """A log that sends this process a signal once the command's first words reach it, so
+    after the filter took the signals over."""
+
+    def __init__(self, stop: signal.Signals) -> None:
+        super().__init__()
+        self.stop = stop
+
+    def write(self, data: Any) -> int:
+        if data == b"started\n":
+            os.kill(os.getpid(), self.stop)
+        return super().write(data)
+
+
+@pytest.mark.parametrize("stop", [signal.SIGINT, signal.SIGTERM], ids=["SIGINT", "SIGTERM"])
+def test_a_signal_that_reaches_the_filter_in_this_process_is_passed_on_too(
+    own_signals: None, monkeypatch: pytest.MonkeyPatch, stop: signal.Signals
+) -> None:
+    code = (
+        "import signal, sys, time\n"
+        "def stop(number, frame):\n"
+        "    print('stopped by', number, flush=True)\n"
+        "    sys.exit(3)\n"
+        f"signal.signal({int(stop)}, stop)\n"
+        f"{SAYS_STARTED}"
+        "time.sleep(10)\n"
+    )
+    log = SignallingLog(stop)
+    monkeypatch.setattr(sys, "stdout", SimpleNamespace(buffer=log))
+    assert printable_log.main([sys.executable, "-I", "-c", code]) == 3
+    assert log.getvalue() == f"started\nstopped by {int(stop)}\n".encode()
+
+
 @pytest.mark.parametrize(
     ("executable", "error"),
     [(False, "FileNotFoundError"), (True, "PermissionError")],
     ids=["missing", "not executable"],
 )
 def test_a_command_that_cannot_be_started_exits_127_and_says_so(
-    tmp_path: Path, executable: bool, error: str
+    through_the_filter: Run, tmp_path: Path, executable: bool, error: str
 ) -> None:
     command = tmp_path / f"program{HIDDEN}"
     if executable:
@@ -242,7 +330,7 @@ def test_a_command_that_cannot_be_started_exits_127_and_says_so(
     )
 
 
-def test_a_filter_given_no_command_says_so() -> None:
+def test_a_filter_given_no_command_says_so(through_the_filter: Run) -> None:
     run = through_the_filter()
     assert (run.returncode, run.stdout, run.stderr) == (
         2,
@@ -252,7 +340,7 @@ def test_a_filter_given_no_command_says_so() -> None:
 
 
 def test_a_path_that_ruff_quotes_as_it_is_reaches_the_log_by_its_code_points(
-    tmp_path: Path,
+    through_the_filter: Run, tmp_path: Path
 ) -> None:
     (tmp_path / f"tool{HIDDEN}.py").write_text("import os\n", encoding="utf-8")
     command = [sys.executable, "-m", "ruff", "check", "--no-cache", "--isolated", "."]

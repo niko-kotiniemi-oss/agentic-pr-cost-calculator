@@ -756,8 +756,8 @@ from pathlib import Path
 
 sys.path.insert(0, {str(ROOT / "tests")!r})
 
-import sample
 from coverage_copies import measured
+from scripts import sample
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "sample.py"
 

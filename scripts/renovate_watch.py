@@ -56,7 +56,11 @@ TITLE = re.compile(
 # A version of numbers and dots, in ASCII digits, each part short enough to read as a
 # number at once.
 VERSION = r"[0-9]{1,20}(?:\.[0-9]{1,20})*"
-PIN = re.compile(rf"(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)==(?P<version>{VERSION})")
+# A tool at an exact version, with the marker that may follow it, which gives the systems on
+# which the lock installs it (DR-334).
+PIN = re.compile(
+    rf"(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)==(?P<version>{VERSION})(?: *; *(?P<marker>[^ ;].*))?"
+)
 # The file that names the Python development tools, each at an exact version, from which
 # `uv pip compile` writes the lock (DR-328).
 TOOLS = "requirements-dev.in"

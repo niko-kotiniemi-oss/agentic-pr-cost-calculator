@@ -92,7 +92,7 @@ npm ci --ignore-scripts
 scripts/verify-openspec.sh
 ```
 
-On Windows on ARM, set up with a later release than Python 3.11, as `CONTRIBUTING.md` says.
+On Windows on ARM, set up with a later release than Python 3.11, as `CONTRIBUTING.md` says. The mutation gate, `scripts/mutation_gate.py`, runs on Linux and on a Mac with Apple silicon alone, and in CI for each pull request, as that page says too.
 
 After this repository is renamed or moved to another owner, update `origin` in each clone with `git remote set-url origin <new address>`: GitHub forwards the old address only until someone else takes the name.
 

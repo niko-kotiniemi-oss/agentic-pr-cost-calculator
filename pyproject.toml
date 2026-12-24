@@ -61,6 +61,69 @@ partial_branches = ['#\s*(pragma|PRAGMA)[:\s]?\s*(no|NO)\s*(branch|BRANCH)']
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q"
-# The wording test and the rewording script read the pages with the same module.
-pythonpath = ["scripts", "skeleton"]
+# `-p no:platformdirs` turns off the plugin of a package that only mutmut brings, which pytest
+# would otherwise load in every run of the tests: a test lists the plugins that it loads from
+# the installed packages (R331, DR-334).
+addopts = "-q -p no:platformdirs"
+# The repository's root, from which `tests/conftest.py` gives a script that a test imports by
+# its bare name the module of its folder's name, `scripts.wording` for `wording` (DR-336).
+pythonpath = ["."]
+
+[tool.mutmut]
+# mutmut runs the tests over each small fault that it plants in these folders, in a copy of the
+# repository, `mutants/`, and `scripts/mutation_gate.py` fails on each that no test caught
+# (R330, DR-335). A test lists every setting here.
+source_paths = ["scripts"]
+# What the tests read, beside those folders: each file and folder that git tracks, those in
+# `.claude/` by their own names, where a person's settings and worktrees lie beside them, with
+# git's history and the folder of ShellCheck (DR-336).
+also_copy = [
+    ".claude-plugin",
+    ".editorconfig",
+    ".gitattributes",
+    ".github",
+    ".gitignore",
+    ".node-version",
+    ".python-version",
+    "CHANGELOG.md",
+    "CLAUDE.md",
+    "CODE_OF_CONDUCT.md",
+    "CONTRIBUTING.md",
+    "LICENSE",
+    "README.md",
+    "SECURITY.md",
+    "docs",
+    "openspec",
+    "package-lock.json",
+    "package.json",
+    "pyproject.toml",
+    "renovate.json",
+    "requirements-dev.in",
+    "requirements-dev.txt",
+    "skeleton",
+    "tests",
+    "vendor",
+    ".claude/hooks",
+    ".claude/skills",
+    ".claude/settings.json",
+    ".git",
+    ".tools",
+]
+# How long a mutant's tests may run: what they took before the first mutant and one second more,
+# times 15. The gate reads both, to tell a mutant that this limit stopped from one that the
+# limit's signal reached by mistake (DR-336).
+timeout_constant = 1
+timeout_multiplier = 15
+# Each test's temporary folder goes once the test passes, so that no mutant's process spends its
+# time limit on removing what mutmut's first runs of every test left; and three tests that read
+# the scripts' own text, which the copy holds rewritten, stay out of mutmut's run alone (DR-336).
+pytest_add_cli_args = [
+    "-o",
+    "tmp_path_retention_policy=failed",
+    "--deselect",
+    "tests/test_conventions.py::test_every_tracked_file_holds_only_the_characters_that_its_writer_may_use",
+    "--deselect",
+    "tests/test_conventions.py::test_every_python_file_that_this_repository_writes_gives_only_names_that_pep_8_gives",
+    "--deselect",
+    "tests/test_printable_log.py::test_the_step_that_checks_the_filter_fails_a_filter_that_loses_the_status",
+]

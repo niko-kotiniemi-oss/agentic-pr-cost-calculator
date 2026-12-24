@@ -3,12 +3,12 @@
 - **Type:** process
 - **Boundary:** inside
 - **Reversibility:** reversible
-- **Status:** accepted
+- **Status:** closed
 - **Decided by:** the owner, 2026-11-29
 - **Requirements:** none
 - **Threats:** none
 - **Replaces:** DR-087
-- **Closed by:** none
+- **Closed by:** DR-338
 
 ## Context
 

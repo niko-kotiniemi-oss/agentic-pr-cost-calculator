@@ -4,6 +4,7 @@
 # proposes the tools' updates and writes the lock again, and every install reads the lock.
 coverage==7.17.3
 hypothesis==6.170.15
+mutmut==3.10.0 ; sys_platform == 'linux' or (sys_platform == 'darwin' and platform_machine == 'arm64')
 mypy==2.4.1
 pytest==9.2.0
 pyyaml==6.0.4

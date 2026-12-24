@@ -1223,9 +1223,10 @@ def test_a_checkout_that_keeps_its_credentials_is_named() -> None:
 
 BASE_ENV = {"BASE_COMMIT": "${{ github.event.pull_request.base.sha || github.event.before }}"}
 # The job that runs the tests on each Python that the tool supports, held by its name, and a
-# command that runs the tests, in any form.
+# command that may run the tests, in any form: one that names pytest, by either of the names
+# that it installs, mutmut, which runs pytest, or the mutation gate's script, which runs mutmut.
 TESTS_JOB = "python"
-RUNS_TESTS = re.compile(r"\bpytest\b")
+RUNS_TESTS = re.compile(r"(?<![\w.-])(?:py\.?test|mutmut)(?![\w.-])|\bmutation_gate\b")
 # GitHub's default activity types for a pull request, and `edited`, which a change of its
 # base branch is.
 TYPES = ["opened", "synchronize", "reopened", "edited"]
@@ -1316,7 +1317,15 @@ def test_each_job_that_runs_the_tests_is_held_to_the_history_and_its_base() -> N
 
 
 @pytest.mark.parametrize(
-    "command", ["python -m pytest", "pytest -q", "set -e\npytest\n", "pytest tests/"]
+    "command",
+    [
+        "python -m pytest",
+        "pytest -q",
+        "set -e\npytest\n",
+        "pytest tests/",
+        "mutmut run",
+        "python scripts/mutation_gate.py scripts/wording.py",
+    ],
 )
 def test_a_job_python_that_runs_the_tests_in_any_form_without_their_base_is_named(
     command: str,

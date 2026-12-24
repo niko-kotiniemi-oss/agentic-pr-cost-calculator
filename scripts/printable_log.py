@@ -34,6 +34,8 @@ NO_COMMAND = 2
 CHUNK = 65536
 # The bytes that are not UTF-8, as `surrogateescape` reads them.
 NOT_UTF8 = range(0xDC80, 0xDD00)
+# Python's reader of UTF-8 that takes a text in parts.
+Decoder = codecs.getincrementaldecoder("utf-8")
 
 
 def shown(text: str) -> str:
@@ -54,10 +56,10 @@ def shown(text: str) -> str:
 def relay(chunks: Iterable[bytes], write: Callable[[bytes], object]) -> None:
     """Write each chunk in printable ASCII as it arrives, holding back only the start of a
     character that a later chunk ends."""
-    decoder = codecs.getincrementaldecoder("utf-8")("surrogateescape")
+    decoder = Decoder("surrogateescape")
     for chunk in chunks:
-        write(shown(decoder.decode(chunk)).encode("ascii"))
-    write(shown(decoder.decode(b"", final=True)).encode("ascii"))
+        write(shown(decoder.decode(chunk)).encode())
+    write(shown(decoder.decode(b"", final=True)).encode())
 
 
 def reads(descriptor: int) -> Iterator[bytes]:
@@ -79,11 +81,7 @@ def main(argv: list[str]) -> int:
     try:
         child = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     except OSError as error:
-        write(
-            f"printable_log: could not start {shown(argv[0])}: {type(error).__name__}\n".encode(
-                "ascii"
-            )
-        )
+        write(f"printable_log: could not start {shown(argv[0])}: {type(error).__name__}\n".encode())
         return NOT_STARTED
     for number in (signal.SIGINT, signal.SIGTERM):
         signal.signal(number, lambda received, _: child.send_signal(received))

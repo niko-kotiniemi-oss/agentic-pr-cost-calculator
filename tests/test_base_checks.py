@@ -10,13 +10,13 @@ in the base's place of the sync script that says which copy ran: never the netwo
 
 from __future__ import annotations
 
-import importlib.util
 import os
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 
+import base_checks
 import pytest
 from coverage_copies import measured
 from test_vendor_sync import git, isolated
@@ -156,19 +156,15 @@ def test_a_pull_request_that_changes_the_root_marketplace_file_says_what_the_bas
 
 
 def loaded(case: Pull, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    """The script, loaded in this process with the environment that `run` gives it and its
-    root at the base's checkout, as the base's copy finds its own, so that a test can stand
-    in for its waits: from this repository's file, which coverage measures here (R328)."""
+    """The script, in this process, with the environment that `run` gives it and its root at
+    the base's checkout, as the base's copy finds its own, so that a test can stand in for its
+    waits: from this repository's file, which coverage measures here (R328)."""
     for name in list(os.environ):
         monkeypatch.delenv(name)
     for name, value in isolated().items():
         monkeypatch.setenv(name, value)
-    spec = importlib.util.spec_from_file_location("base_checks", SCRIPT)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    monkeypatch.setattr(module, "ROOT", case.base.resolve())
-    return module
+    monkeypatch.setattr(base_checks, "ROOT", case.base.resolve())
+    return base_checks
 
 
 def environ(case: Pull, **given: str) -> dict[str, str]:
