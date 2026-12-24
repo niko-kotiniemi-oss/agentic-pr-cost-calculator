@@ -182,6 +182,47 @@ def test_a_binary_already_there_is_replaced(tmp_path: Path) -> None:
     assert everything_in(tools) == ["shellcheck"]
 
 
+def test_the_binary_s_folder_is_made_with_each_folder_above_it(tmp_path: Path) -> None:
+    tools = tmp_path / "not there yet" / ".tools"
+    archive = tar_xz((TAR_MEMBER, BINARY))
+    written = install(
+        "Linux",
+        "x86_64",
+        fetcher({"a.tar.xz": archive}),
+        tools,
+        table("a.tar.xz", archive, TAR_MEMBER),
+    )
+    assert written == tools / "shellcheck"
+    assert written.read_bytes() == BINARY
+
+
+def test_the_binary_is_written_beside_its_place_and_moved_there_whole(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The move stays within one folder, so that it is one step and no reader finds a part of
+    the binary, and a file that a killed run leaves there has a name that says whose it is."""
+    tools = tmp_path / ".tools"
+    archive = tar_xz((TAR_MEMBER, BINARY))
+    moves: list[tuple[Path, bytes, Path]] = []
+    move = os.replace
+
+    def replace(source: str, target: Path) -> None:
+        moves.append((Path(source), Path(source).read_bytes(), target))
+        move(source, target)
+
+    monkeypatch.setattr(os, "replace", replace)
+    written = install(
+        "Linux",
+        "x86_64",
+        fetcher({"a.tar.xz": archive}),
+        tools,
+        table("a.tar.xz", archive, TAR_MEMBER),
+    )
+    [(source, held, target)] = moves
+    assert (source.parent, held, target) == (tools, BINARY, written)
+    assert source.name.startswith(".shellcheck.")
+
+
 def test_a_file_whose_hash_differs_is_refused_and_nothing_written(tmp_path: Path) -> None:
     tools = tmp_path / ".tools"
     archive = tar_xz((TAR_MEMBER, BINARY))
@@ -460,6 +501,43 @@ def test_a_write_that_is_stopped_leaves_no_temporary_file(
     assert everything_in(tools) == []
 
 
+@pytest.mark.parametrize(
+    ("planted", "raised", "message"),
+    [
+        (OSError("planted"), InstallError, "could not write {tools}/shellcheck: planted"),
+        (KeyboardInterrupt("planted"), KeyboardInterrupt, "planted"),
+    ],
+)
+def test_a_move_that_fails_or_is_stopped_once_it_is_made_says_so(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    planted: BaseException,
+    raised: type[BaseException],
+    message: str,
+) -> None:
+    """The temporary file is gone by then, as where a network drive reports a move that it
+    made as failed, and its absence hides neither the failure nor the stop."""
+    tools = tmp_path / ".tools"
+    archive = tar_xz((TAR_MEMBER, BINARY))
+    move = os.replace
+
+    def replace(source: str, target: Path) -> None:
+        move(source, target)
+        raise planted
+
+    monkeypatch.setattr(os, "replace", replace)
+    with pytest.raises(raised) as stopped:
+        install(
+            "Linux",
+            "x86_64",
+            fetcher({"a.tar.xz": archive}),
+            tools,
+            table("a.tar.xz", archive, TAR_MEMBER),
+        )
+    assert str(stopped.value) == message.format(tools=tools)
+    assert everything_in(tools) == ["shellcheck"]
+
+
 # --- The script at its command line -------------------------------------------------------
 
 
@@ -515,17 +593,33 @@ def test_the_script_names_what_it_refused_and_fails(
 
 
 def test_the_script_writes_to_tools_at_the_root_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
-    written: list[Path] = []
+    """And fetches from the release, where it is given no folder that holds its files."""
+    given: list[tuple[object, Path]] = []
 
     def planted_install(
         system: str, machine: str, fetch: object, tools: Path, files: object
     ) -> Path:
-        written.append(tools)
+        given.append((fetch, tools))
         return tools / "shellcheck"
 
     monkeypatch.setattr(install_shellcheck, "install", planted_install)
     assert install_shellcheck.main([]) == 0
-    assert written == [ROOT / ".tools"]
+    assert given == [(install_shellcheck.fetch_from_release, ROOT / ".tools")]
+
+
+def test_the_script_s_help_says_what_it_installs_and_what_each_option_is(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("COLUMNS", "200")
+    with pytest.raises(SystemExit) as ended:
+        install_shellcheck.main(["--help"])
+    assert ended.value.code == 0
+    lines = [" ".join(line.split()) for line in capsys.readouterr().out.splitlines()]
+    assert f"Install ShellCheck {VERSION} from its release, pinned by its SHA-256." in lines
+    source = "a folder that holds the release's files, read in place of the release"
+    assert f"--from SOURCE {source}" in lines
+    into = "the folder that the binary is written to, .tools at the root by default"
+    assert f"--into INTO {into}" in lines
 
 
 def test_the_script_run_as_a_process_of_its_own_exits_with_its_status(tmp_path: Path) -> None:
