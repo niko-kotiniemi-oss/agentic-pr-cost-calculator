@@ -4884,7 +4884,7 @@ def test_the_job_saves_each_file_that_this_repository_writes_but_its_scripts(
     (root / "docs" / "saved.md").write_bytes(b"Saved.\r\nNot yet.\n")
     staged = git(root, "ls-files", "--stage", "-z").stdout
     done = run_the_job(root)
-    assert done.returncode == 0, done.stderr
+    assert (done.returncode, done.stderr) == (0, "")
     assert "saved 4 files" in done.stdout
     for path, text in JOB_FILES.items():
         expected = text.replace("\n", "\r\n") if path in SAVED_BY_THE_JOB else text
@@ -4946,12 +4946,18 @@ def test_the_job_reads_the_repository_that_it_is_given_whatever_the_session_s_va
 def test_the_job_given_no_root_takes_the_folder_that_it_runs_in(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = plant(tmp_path, {"docs/page.md": "Text.\n"})
-    monkeypatch.chdir(root)
-    # In this repository's own folder, the script would write its files again (T342).
-    assert Path.cwd().samefile(root)
+    """With a stand-in for what writes, since a script that took another folder than the
+    test's, such as this repository's, would write over the files there (T342)."""
+    roots: list[Path] = []
+
+    def save(root: Path) -> list[str]:
+        roots.append(root)
+        return ["docs/page.md"]
+
+    monkeypatch.setattr(windows_line_endings, "save", save)
+    monkeypatch.chdir(tmp_path)
     assert windows_line_endings.main([str(WINDOWS_SCRIPT)]) == 0
-    assert (root / "docs" / "page.md").read_bytes() == b"Text.\r\n"
+    assert roots == [Path.cwd()]
 
 
 def test_the_job_writes_through_no_link_and_over_no_link_that_git_s_index_holds(
@@ -5010,12 +5016,17 @@ def test_the_job_that_cannot_open_a_tracked_path_says_so_and_saves_nothing(tmp_p
     assert (root / "docs" / "page.md").read_bytes() == b"Text.\n"
 
 
-def test_the_job_refuses_a_root_below_the_top_of_its_working_tree(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("folder", "name"),
+    [("vendor", "superpowers/a.md"), (os.fsdecode(b"vendor/superpowers/caf\xe9"), "a.md")],
+    ids=["a folder above the vendored one", "a vendored folder whose name is not UTF-8"],
+)
+def test_the_job_refuses_a_root_below_the_top_of_its_working_tree(
+    tmp_path: Path, folder: str, name: str
+) -> None:
     """Below the top, git gives each path from the root that it is given, which the files
     that others write do not match, so that the job would rewrite vendored files (R276)."""
-    # A folder's name need not be UTF-8, and git gives its bytes.
-    folder = os.fsdecode(b"vendor/superpowers/caf\xe9")
-    files = {f"{folder}/a.md": "Upstream.\n", "docs/page.md": "Text.\n"}
+    files = {f"{folder}/{name}": "Upstream.\n", "docs/page.md": "Text.\n"}
     root = plant(tmp_path, files)
     done = run_the_job(root / folder)
     assert (done.returncode, done.stdout) == (2, "")
