@@ -16,11 +16,10 @@ changes. Either way, the log says what was compared, or that nothing in scope ch
 The event's values reach it only through the environment: `PR_NUMBER`, `HEAD_SHA`, and
 GitHub's own `GITHUB_SERVER_URL` and `GITHUB_REPOSITORY`.
 
-It reads each changed path as Windows or macOS writes it (R323), so that a path that
-either could take for `vendor/`, the root marketplace file, or one that falls under or leads
-to either, is in scope and, spelt otherwise, fails. GitHub's workflow commands stay off
-while it runs, so that a path or a line of the pull request's tree in the log cannot act as
-one.
+It fails on each changed path that Windows or macOS could write as another (R323), so
+that none reaches `vendor/` or the root marketplace file there, or takes the place of either,
+unseen. GitHub's workflow commands stay off while it runs, so that a path or a line of the
+pull request's tree in the log cannot act as one.
 """
 
 from __future__ import annotations
@@ -32,6 +31,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
+from operator import eq
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,13 +42,11 @@ REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 VENDOR = "vendor"
 COPY = "vendor/superpowers"
 MARKETPLACE = ".claude-plugin/marketplace.json"
-# The characters that macOS leaves out of a name, as git's own check of `.git` lists them,
-# and a part in Windows' short form, such as `SUPERP~1`.
-IGNORED = re.compile(
-    "[" + "".join(map(chr, [*range(0x200C, 0x2010), *range(0x202A, 0x202F),
-                            *range(0x206A, 0x2070), 0xFEFF])) + "]"
-)  # fmt: skip
-SHORT = re.compile(r"~[0-9]")
+# What lets Windows or macOS write a path as another, none of which a tracked path here holds
+# (R268, R277): a character beyond printable ASCII, of which macOS leaves some out, a `\`,
+# which Windows reads as `/`, a `:`, at which it ends a name, a `~`, as in its short name
+# `SUPERP~1`, and a dot or a space at the end of a part, which it drops.
+ANOTHER = re.compile(r"[^ -~]|[\\:~]|[. ](?:/|$)")
 # How long to wait before each new fetch while GitHub's merge commit still merges an
 # earlier head, as it can just after a push, since the event does not wait for it.
 DELAYS = (5.0, 10.0, 20.0)
@@ -65,31 +63,16 @@ def git(*options: str, names: Sequence[str]) -> subprocess.CompletedProcess[str]
     )
 
 
-def folded(path: str) -> str:
-    """The path as Windows and macOS write it: each part in lower case, with no trailing
-    dot or space and none of the characters that macOS leaves out."""
-    return "/".join(IGNORED.sub("", part).rstrip(". ").casefold() for part in path.split("/"))
-
-
-def alike(part: str, name: str) -> bool:
-    """Whether a part of a path is this name, or in Windows' short form, which can stand for
-    any."""
-    return part == name or bool(SHORT.search(part))
-
-
 def meets(path: str, checked: str) -> bool:
     """Whether a path is this checked one, falls under it or leads to it."""
-    return all(map(alike, path.split("/"), checked.split("/")))
+    return all(map(eq, path.split("/"), checked.split("/")))
 
 
 def misspelt(path: str) -> bool:
-    """Whether Windows or macOS could take a path for a checked one, or for one that falls
-    under or leads to it, though it is not spelt so, or holds a character that macOS leaves
-    out or a part in Windows' short form."""
-    fold = folded(path)
-    odd = bool(IGNORED.search(path) or SHORT.search(path))
-    return any(
-        meets(fold, checked) and (odd or not meets(path, checked))
+    """Whether Windows or macOS could write a path as another, as by the case of its letters
+    where it is a checked one, falls under one or leads to it only in lower case."""
+    return bool(ANOTHER.search(path)) or any(
+        meets(path.lower(), checked) and not meets(path, checked)
         for checked in (VENDOR, COPY, MARKETPLACE)
     )
 
@@ -151,7 +134,14 @@ def fetch_merge(
 def changes(merge: str) -> list[str] | str:
     """The paths that the merge commit adds to its first parent, the base, or changes or
     removes there, or what is wrong."""
-    listed = git("diff-tree", "-r", "-z", "--name-only", names=(f"{merge}^1", merge))
+    listed = git(
+        "diff-tree",
+        "-r",
+        "-z",
+        "--name-only",
+        "--ignore-submodules=none",  # Whatever the base's `.gitmodules` has git ignore.
+        names=(f"{merge}^1", merge),
+    )
     if listed.returncode != 0:
         return f"cannot list what {merge} changes: {listed.stderr.strip()}"
     return listed.stdout.split("\0")[:-1]
@@ -192,7 +182,7 @@ def checks(
     for path in wrong:
         print(
             f"base checks: the pull request changes {path!r}, which Windows or macOS could"
-            " take for a checked path, though it is not spelt so",
+            " write as another path",
             file=sys.stderr,
         )
     if wrong:

@@ -24,6 +24,7 @@ from types import ModuleType
 import base_checks
 import pytest
 from coverage_copies import measured
+from test_repository import tracked_files
 from test_vendor_sync import git, isolated
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -275,6 +276,17 @@ def test_a_pull_request_that_changes_the_root_marketplace_file_says_what_the_bas
     assert said(done) == [NO_MARKETPLACE_CHECK]
 
 
+@pytest.mark.parametrize(
+    ("mode", "path"), [(LINK, ".claude-plugin"), (FILE, f"{MARKETPLACE}/notes.md")]
+)
+def test_a_link_or_a_folder_in_the_root_marketplace_file_s_place_is_in_scope(
+    tmp_path: Path, run_the_job: RunJob, mode: str, path: str
+) -> None:
+    done = run_the_job(with_entry(pull(tmp_path, {"README.md": "changed\n"}), mode, path))
+    assert (done.returncode, done.stderr) == (0, "")
+    assert said(done) == [NO_MARKETPLACE_CHECK]
+
+
 def test_a_pull_request_that_changes_both_says_so_before_the_base_s_check_runs(
     tmp_path: Path, run_the_job: RunJob
 ) -> None:
@@ -334,7 +346,7 @@ def test_a_server_whose_address_starts_as_an_option_is_read_as_an_address(
     module = loaded(case, monkeypatch)
     assert module.main(environ(case, GITHUB_SERVER_URL="--upload-pack=x"), delays=()) == 1
     reason = capsys.readouterr().err.removeprefix(CANNOT_FETCH)
-    assert f"'--upload-pack=x/{REPOSITORY}.git'" in reason, reason
+    assert f"--upload-pack=x/{REPOSITORY}.git" in reason, reason
 
 
 def test_the_changed_paths_are_each_file_s_own_and_both_of_one_that_moves(
@@ -472,11 +484,11 @@ def test_the_job_turns_workflow_commands_off_before_the_first_line_that_can_hold
     assert written[0].startswith(line)
 
 
-def taken_for_a_checked_path(path: str) -> str:
-    """What the job says of a path that is not spelt as the checked one that it could be."""
+def misspelt(path: str) -> str:
+    """What the job says of a path that Windows or macOS could write as another."""
     return (
-        f"base checks: the pull request changes {path!r}, which Windows or macOS could take for"
-        " a checked path, though it is not spelt so\n"
+        f"base checks: the pull request changes {path!r}, which Windows or macOS could write as"
+        " another path\n"
     )
 
 
@@ -498,7 +510,7 @@ def test_a_path_that_a_case_insensitive_system_writes_into_a_checked_path_fails(
 ) -> None:
     done = run_the_job(pull(tmp_path, {path: "planted\n"}))
     assert (done.returncode, said(done)) == (1, [])
-    assert done.stderr == taken_for_a_checked_path(path)
+    assert done.stderr == misspelt(path)
 
 
 @pytest.mark.parametrize(
@@ -517,79 +529,87 @@ def test_a_path_that_a_case_insensitive_system_puts_in_a_checked_path_s_place_fa
     case = with_entry(pull(tmp_path, {MARKETPLACE: "{}\n"}), mode, path)
     done = run_the_job(case)
     assert (done.returncode, said(done)) == (1, [])
-    assert done.stderr == taken_for_a_checked_path(path)
+    assert done.stderr == misspelt(path)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "vendor\\superpowers\\hooks\\run-hook.cmd",
+        "docs\\..\\vendor\\README.md",
+        ".claude-plugin/marketplace.json::$DATA",
+        "docs/notes~1.md",
+        os.fsdecode(b"notes-\xff.txt"),
+    ],
+)
+def test_a_path_that_windows_or_macos_could_write_as_another_fails(
+    tmp_path: Path, run_the_job: RunJob, path: str
+) -> None:
+    done = run_the_job(with_entry(pull(tmp_path, {"README.md": "changed\n"}), FILE, path))
+    assert (done.returncode, said(done)) == (1, [])
+    assert done.stderr == misspelt(path)
+
+
+def test_a_submodule_that_the_base_has_git_ignore_is_seen(
+    tmp_path: Path, run_the_job: RunJob
+) -> None:
+    case = with_entry(pull(tmp_path, {"README.md": "changed\n"}), SUBMODULE, "Vendor")
+    ignored = '[submodule "Vendor"]\n\tpath = Vendor\n\turl = ./Vendor\n\tignore = all\n'
+    (case.base / ".gitmodules").write_text(ignored, encoding="utf-8")
+    done = run_the_job(case)
+    assert (done.returncode, said(done)) == (1, [])
+    assert done.stderr == misspelt("Vendor")
 
 
 @pytest.mark.parametrize(
     ("path", "wrong"),
     [
         ("vendor/superpowers/LICENSE", False),
+        # Within the copy, the base's vendor check reads each name.
+        ("vendor/superpowers/Hooks/run.cmd", False),
         # As where a pull request puts a file, a link or a submodule in a folder's place.
         ("vendor/superpowers", False),
         ("vendor/Superpowers", True),
         ("vendor", False),
         ("Vendor", True),
-        ("vendor.", True),
-        ("vendor" + chr(0x200C), True),
-        (".claude-plugin", False),
-        (".Claude-Plugin", True),
         ("vendor/README.md", False),
         ("Vendor/README.md", True),
-        ("vendor/notes~1.md", True),
-        ("vendor/notes~2.md", True),
-        ("vendor/notes~.md", False),
-        ("vendor/notes" + chr(0x200C) + ".md", True),
-        ("docs/Vendor/notes~1.md", False),
-        ("docs/vendor", False),
-        ("vendors", False),
+        (".claude-plugin", False),
+        (".Claude-Plugin", True),
         (".claude-plugin/marketplace.json", False),
-        (".claude-plugin/marketplace.json.", True),
+        (".claude-plugin/marketplace.JSON", True),
         (".claude-plugin/marketplace.json/notes.md", False),
         (".claude-plugin/Marketplace.json/notes.md", True),
         (".claude-plugin/Other.json", False),
-        # As Windows can name a folder or a file once more: which one, the name does not say.
-        ("CLAUDE~1", True),
-        ("CLAUDE~1/marketplace.json", True),
-        (".claude-plugin/MARKET~1.JSO", True),
-        ("NOTES~1.md", True),
+        ("docs/Vendor/notes.md", False),
+        ("Vendors/README.md", False),
+        # Of the characters beyond printable ASCII, macOS leaves some out, such as the
+        # zero-width non-joiner, and reads others as the same letter, such as the long s.
+        ("docs/notes" + chr(0x200C) + ".md", True),
+        ("vendor/" + chr(0x17F) + "uperpowers/LICENSE", True),
+        ("docs/notes" + chr(0x7F), True),
+        ("docs/notes" + chr(0x1F), True),
+        ("docs/notes~", True),
+        ("docs/notes:", True),
+        ("docs/notes\\", True),
+        ("docs/notes.", True),
+        ("docs/notes ", True),
+        ("docs./notes", True),
+        ("docs /notes", True),
+        (".docs/a note.of.mine", False),
     ],
 )
-def test_a_path_in_scope_is_misspelt_unless_it_is_spelt_as_it_is_checked(
+def test_a_path_is_misspelt_where_windows_or_macos_could_write_it_as_another(
     path: str, wrong: bool
 ) -> None:
     assert base_checks.misspelt(path) is wrong
 
 
-def test_each_part_of_a_path_is_folded_as_windows_and_macos_write_it() -> None:
-    path = ".Hidden/a.B. ./Super" + chr(0x200C) + "powers/NOTEX"
-    assert base_checks.folded(path) == ".hidden/a.b/superpowers/notex"
-
-
-# The characters that git's own check of a name on macOS leaves out, one by one.
-LEFT_OUT = [
-    *(0x200C, 0x200D, 0x200E, 0x200F, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E),
-    *(0x206A, 0x206B, 0x206C, 0x206D, 0x206E, 0x206F, 0xFEFF),
-]
-
-
-@pytest.mark.parametrize("number", LEFT_OUT, ids=hex)
-def test_a_name_with_a_character_that_macos_leaves_out_is_read_without_it(number: int) -> None:
-    assert base_checks.misspelt("ven" + chr(number) + "dor/README.md")
-
-
-@pytest.mark.parametrize("number", [0x200B, 0x2010, 0x2029, 0x202F, 0x2069, 0x2070], ids=hex)
-def test_a_name_with_a_character_that_macos_keeps_is_another_name(number: int) -> None:
-    assert not base_checks.misspelt("ven" + chr(number) + "dor/README.md")
-
-
-def test_a_path_that_is_not_utf_8_is_read(tmp_path: Path, run_the_job: RunJob) -> None:
-    case = pull(tmp_path, {"README.md": "changed\n"})
-    case = with_entry(case, FILE, os.fsdecode(b"notes-\xff.txt"))
-    done = run_the_job(case)
-    assert (done.returncode, done.stderr) == (0, "")
-    assert said(done) == [
-        f"base checks: nothing in scope changed, so nothing was compared at {case.merge}"
-    ]
+def test_no_path_that_this_repository_tracks_is_misspelt() -> None:
+    """A pull request that changed one, were it to take it away, could not pass."""
+    paths = tracked_files()
+    assert paths
+    assert [path for path in paths if base_checks.misspelt(path)] == []
 
 
 WRONG = {
