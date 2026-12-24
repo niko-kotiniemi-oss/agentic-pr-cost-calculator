@@ -171,11 +171,11 @@ def find_specs(root: Path) -> tuple[list[Spec], list[str]]:
                 path = f"{name}/{entry.name}"
                 if entry.is_symlink():
                     problems.append(f"{path}: {LINK}")
-                elif entry.is_dir(follow_symlinks=False):
+                elif entry.is_dir():
                     if path != ARCHIVE:
                         stack.append((Path(entry.path), path))
                 elif entry.name.lower() == "spec.md":
-                    spec = placed(path, entry.is_file(follow_symlinks=False))
+                    spec = placed(path, entry.is_file())
                     if isinstance(spec, Spec):
                         specs.append(spec)
                     else:
@@ -193,7 +193,8 @@ def changes_in(root: Path) -> frozenset[str]:
         return frozenset(
             entry.name
             for entry in entries
-            if entry.is_dir(follow_symlinks=False)
+            if entry.is_dir()
+            and not entry.is_symlink()
             and entry.name != "archive"
             and not entry.name.startswith(".")
         )
@@ -204,13 +205,9 @@ def prose_of(line: str) -> tuple[list[str], list[int]]:
     that no later run as long closes on the line, with the code spans that
     `scripts/wording.py` finds in a page's line."""
     spans, unclosed = code_spans(line)
-    parts: list[str] = []
-    start = 0
-    for begin, end in spans:
-        parts.append(line[start:begin])
-        start = end
-    parts.append(line[start:])
-    return parts, unclosed
+    begins = [0, *(end for _, end in spans)]
+    ends = [*(begin for begin, _ in spans), len(line)]
+    return [line[part] for part in map(slice, begins, ends)], unclosed
 
 
 def plain_text(data: bytes) -> tuple[str | None, list[tuple[int, str]]]:
@@ -218,9 +215,9 @@ def plain_text(data: bytes) -> tuple[str | None, list[tuple[int, str]]]:
     UTF-8, after which nothing is read, a character other than printable ASCII, a mark
     that GitHub reads outside inline code, and a run of backticks left open."""
     try:
-        text = data.decode("utf-8")
+        text = data.decode()
     except UnicodeDecodeError as error:
-        return None, [(data.count(b"\n", 0, error.start) + 1, "holds bytes that are not UTF-8")]
+        return None, [(data[: error.start].count(b"\n") + 1, "holds bytes that are not UTF-8")]
     problems: list[tuple[int, str]] = []
     for number, content in enumerate(text.split("\n"), 1):
         other = NOT_PLAIN.search(content)
@@ -248,7 +245,7 @@ def without_closing_run(text: str) -> str:
     OpenSpec and GitHub leave it out of a heading."""
     end = text.rstrip(" \t")
     body = end.rstrip("#")
-    if len(body) < len(end) and body[-1:] in (" ", "\t"):
+    if body != end and body[-1:] in (" ", "\t"):
         return body
     return text
 
@@ -334,19 +331,22 @@ class Reader:
     """Reads a spec's lines in one pass, keeping the section, the requirement and the
     scenario that each is in, and the problems of their form by line."""
 
+    # What a spec's first line is in and after: no section, requirement, scenario or FROM:
+    # line, and no heading.
+    section: str | None = None
+    block: Block | None = None
+    scenario: ScenarioLines | None = None
+    pending: tuple[int, str] | None = None
+    headed = False
+
     def __init__(self, main: bool) -> None:
         self.main = main
         self.sections = MAIN_SECTIONS if main else CHANGE_SECTIONS
         self.problems: list[tuple[int, str]] = []
-        self.section: str | None = None
-        self.headed = False
         self.seen: set[str] = set()
-        self.block: Block | None = None
-        self.scenario: ScenarioLines | None = None
         self.names: set[str] = set()
         self.blocks: list[Block] = []
         self.renames: list[tuple[str, str]] = []
-        self.pending: tuple[int, str] | None = None
 
     def problem(self, number: int, message: str) -> None:
         self.problems.append((number, message))
@@ -460,7 +460,7 @@ class Reader:
         if scenario is None or self.block is None:
             return
         of = f'scenario "{scenario.name}" of requirement "{self.block.name}"'
-        when = then = False
+        when, then = False, False
         # A THEN line before any WHEN line, named once a WHEN line follows it; with none,
         # the scenario has no WHEN line.
         early: int | None = None
@@ -517,10 +517,6 @@ class Reader:
                 self.problem(block.line, f"{named} has no scenario")
         self.blocks.append(block)
 
-    def close(self) -> None:
-        self.close_block()
-        self.close_renames()
-
     def requirements(self) -> list[Requirement]:
         """The requirements as OpenSpec shows them: a main spec's in their order, and a
         change's added, modified and removed requirements, each in their order, then its
@@ -539,7 +535,7 @@ def rename_of(content: str) -> tuple[str, str]:
     end = content.rstrip(" \t")
     for side in ("FROM", "TO"):
         start = f"- {side}: `### Requirement: "
-        if content.startswith(start) and end.endswith("`") and len(end) > len(start):
+        if content.startswith(start) and end.endswith("`"):
             name = js_trim(without_closing_run(end[len(start) : -1]))
             if name:
                 return side, name
@@ -576,7 +572,8 @@ def read_spec(root: Path, spec: Spec) -> tuple[list[Requirement], list[str]]:
         # OpenSpec reads a spec's lines after a byte-order mark, which plain_text reports.
         for number, content in enumerate(text.removeprefix("\ufeff").split("\n"), 1):
             reader.read(number, content)
-        reader.close()
+        reader.close_block()
+        reader.close_renames()
         problems += reader.problems
         requirements = reader.requirements()
     problems.sort(key=lambda problem: problem[0])
@@ -746,18 +743,19 @@ def fields(ours: Requirement, theirs: Requirement) -> Iterator[tuple[str, object
     yield "text", ours.text, theirs.text
     yield "new name", ours.renamed_to, theirs.renamed_to
     yield "number of scenarios", len(ours.scenarios), len(theirs.scenarios)
-    for number, (mine, its) in enumerate(zip(ours.scenarios, theirs.scenarios, strict=False), 1):
-        yield f"scenario {number}'s name", mine.name, its.name
-        yield f"scenario {number}'s lines", mine.text, its.text
+    for at in range(min(len(ours.scenarios), len(theirs.scenarios))):
+        mine, its = ours.scenarios[at], theirs.scenarios[at]
+        yield f"scenario {at + 1}'s name", mine.name, its.name
+        yield f"scenario {at + 1}'s lines", mine.text, its.text
 
 
 def first_difference(ours: tuple[Requirement, ...], theirs: tuple[Requirement, ...]) -> str:
-    for number, (mine, its) in enumerate(zip(ours, theirs, strict=False), 1):
-        for label, one, other in fields(mine, its):
+    for at in range(min(len(ours), len(theirs))):
+        for label, one, other in fields(ours[at], theirs[at]):
             if one != other:
                 return (
-                    f"requirement {number}, {quoted(mine.name)}, differs in its {label}: the test"
-                    f" reads {quoted(one)}, and OpenSpec shows {quoted(other)}"
+                    f"requirement {at + 1}, {quoted(ours[at].name)}, differs in its {label}: the"
+                    f" test reads {quoted(one)}, and OpenSpec shows {quoted(other)}"
                 )
     if len(ours) != len(theirs):
         return f"the test reads {len(ours)} requirements, and OpenSpec shows {len(theirs)}"
@@ -777,7 +775,6 @@ def differences(ours: Reading, theirs: Reading) -> list[str]:
         for change in sorted(theirs.changes - ours.changes)
     ]
     mine, its = ours.specs, theirs.specs
-    compared = 0
     for key in sorted(mine.keys() | its.keys()):
         path = spec_path(*key)
         if key not in its:
@@ -785,11 +782,10 @@ def differences(ours: Reading, theirs: Reading) -> list[str]:
         elif key not in mine:
             found.append(f"{path}: OpenSpec reads it, and the test does not")
         else:
-            compared += min(len(mine[key]), len(its[key]))
             difference = first_difference(mine[key], its[key])
             if difference:
                 found.append(f"{path}: {difference}")
-    if not compared:
+    if not any(mine[key] and its[key] for key in mine.keys() & its.keys()):
         found.append(NOTHING_COMPARED)
     return found
 
@@ -805,10 +801,9 @@ def main(argv: list[str]) -> int:
     cli = argv[0]
 
     def run(args: list[str]) -> tuple[int, str, str]:
-        done = subprocess.run(
-            [cli, *args], capture_output=True, encoding="utf-8", errors="replace", check=False
-        )
-        return done.returncode, done.stdout, done.stderr
+        done = subprocess.run([cli, *args], capture_output=True)
+        out, err = (printed.decode(errors="replace") for printed in (done.stdout, done.stderr))
+        return done.returncode, out, err
 
     try:
         theirs, found = cli_reading(run)
