@@ -16,10 +16,11 @@ changes. Either way, the log says what was compared, or that nothing in scope ch
 The event's values reach it only through the environment: `PR_NUMBER`, `HEAD_SHA`, and
 GitHub's own `GITHUB_SERVER_URL` and `GITHUB_REPOSITORY`.
 
-It fails on each changed path that Windows or macOS could write as another (R323), so
-that none reaches `vendor/` or the root marketplace file there, or takes the place of either,
-unseen. GitHub's workflow commands stay off while it runs, so that a path or a line of the
-pull request's tree in the log cannot act as one.
+It fails on each changed path that holds what lets Windows or macOS write it as another, and
+on each that only the case of its letters keeps out of what it checks (R323), so that none
+reaches `vendor/` or the root marketplace file there, or takes the place of either, unseen.
+GitHub's workflow commands stay off while it runs, so that a path or a line of the pull
+request's tree in the log cannot act as one.
 """
 
 from __future__ import annotations
@@ -43,10 +44,11 @@ VENDOR = "vendor"
 COPY = "vendor/superpowers"
 MARKETPLACE = ".claude-plugin/marketplace.json"
 # What lets Windows or macOS write a path as another, none of which a tracked path here holds
-# (R268, R277): a character beyond printable ASCII, of which macOS leaves some out, a `\`,
-# which Windows reads as `/`, a `:`, at which it ends a name, a `~`, as in its short name
-# `SUPERP~1`, and a dot or a space at the end of a part, which it drops.
-ANOTHER = re.compile(r"[^ -~]|[\\:~]|[. ](?:/|$)")
+# (R268, R277): a character beyond printable ASCII, of which macOS leaves some out, a space,
+# which Windows drops at either end of a name, a `\`, which it reads as `/`, a `:`, at which
+# it ends a name, a `~`, as in its short name `SUPERP~1`, and a dot at the end of a part, which
+# it drops.
+ANOTHER = re.compile(r"[^!-~]|[\\:~]|\.(?:/|$)")
 # How long to wait before each new fetch while GitHub's merge commit still merges an
 # earlier head, as it can just after a push, since the event does not wait for it.
 DELAYS = (5.0, 10.0, 20.0)

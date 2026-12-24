@@ -538,6 +538,7 @@ def test_a_path_that_a_case_insensitive_system_puts_in_a_checked_path_s_place_fa
         "vendor\\superpowers\\hooks\\run-hook.cmd",
         "docs\\..\\vendor\\README.md",
         ".claude-plugin/marketplace.json::$DATA",
+        ".claude-plugin/ marketplace.json",
         "docs/notes~1.md",
         os.fsdecode(b"notes-\xff.txt"),
     ],
@@ -593,10 +594,13 @@ def test_a_submodule_that_the_base_has_git_ignore_is_seen(
         ("docs/notes:", True),
         ("docs/notes\\", True),
         ("docs/notes.", True),
-        ("docs/notes ", True),
         ("docs./notes", True),
-        ("docs /notes", True),
-        (".docs/a note.of.mine", False),
+        # Windows drops a space at either end of a name.
+        ("docs/notes ", True),
+        ("docs/ notes", True),
+        (" docs/notes", True),
+        ("docs/a note", True),
+        (".docs/a.note.of.mine", False),
     ],
 )
 def test_a_path_is_misspelt_where_windows_or_macos_could_write_it_as_another(
