@@ -102,6 +102,7 @@ from typing import Any, NamedTuple
 
 import conventions
 import pytest
+import windows_line_endings
 import yaml
 from conventions import (
     EXECUTABLE,
@@ -2322,14 +2323,14 @@ def test_a_file_in_a_folder_that_the_working_tree_holds_as_a_link_is_not_read_th
 TOO_LONG = "docs/" + chr(0xFE0F) * 86 + ".md"
 
 
-def unopenable(root: Path) -> Path:
+def unopenable(root: Path, path: str = TOO_LONG) -> Path:
     """The repository at root, whose working tree holds a folder `docs`, with git's index
     tracking a path there that the working tree cannot open, staged by its object id, as a
     mixed `git reset` or `git update-index --cacheinfo` stages one that no checkout writes."""
     done = git(root, "hash-object", "-w", "--stdin", stdin=planted_line("").encode("ascii"))
     done.check_returncode()
     oid = done.stdout.decode("ascii").strip()
-    git(root, "update-index", "--add", "--cacheinfo", f"{FILE},{oid},{TOO_LONG}").check_returncode()
+    git(root, "update-index", "--add", "--cacheinfo", f"{FILE},{oid},{path}").check_returncode()
     return root
 
 
@@ -4835,22 +4836,53 @@ SAVED_BY_THE_JOB = (
 WINDOWS_SCRIPT = ROOT / "scripts" / "windows_line_endings.py"
 
 
+# What runs the job's script on the repository at a root, with the variables of the session's
+# that a test gives, and gives how it ended and what it wrote.
+RunJob = Callable[..., subprocess.CompletedProcess[str]]
+
+
+@pytest.fixture(params=["as the job", "in this process"])
 def run_the_job(
-    root: Path, session: Mapping[str, str] | None = None
-) -> subprocess.CompletedProcess[str]:
-    """The job's script run on the repository at root, in an environment with no git
-    variable of the session's but those given."""
-    return subprocess.run(
-        [sys.executable, str(WINDOWS_SCRIPT), str(root)],
-        capture_output=True,
-        text=True,
-        check=False,
-        env={**isolated_environment(root), **(session or {})},
-    )
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path_factory: pytest.TempPathFactory,
+) -> RunJob:
+    """The job's script run on the repository at root, in a process of its own as the job runs
+    it, and in this one, where alone mutmut switches a mutant of it on (R330), with no git
+    variable of the session's but those given. It runs at root where it is not given root, as
+    in the job, and else in a folder that no repository holds, so that a mutant that takes the
+    folder that it runs in for its root finds no file to write."""
+    elsewhere = tmp_path_factory.mktemp("elsewhere")
+
+    def run(
+        root: Path, session: Mapping[str, str] | None = None, given: bool = True
+    ) -> subprocess.CompletedProcess[str]:
+        folder, arguments = (elsewhere, [str(root)]) if given else (root, [])
+        environment = {**isolated_environment(root), **(session or {})}
+        if request.param == "as the job":
+            return subprocess.run(
+                [sys.executable, str(WINDOWS_SCRIPT), *arguments],
+                cwd=folder,
+                capture_output=True,
+                text=True,
+                check=False,
+                env=environment,
+            )
+        with monkeypatch.context() as patched:
+            patched.chdir(folder)
+            for name in os.environ.keys() - environment.keys():
+                patched.delenv(name)
+            for name, value in environment.items():
+                patched.setenv(name, value)
+            status = windows_line_endings.main([str(WINDOWS_SCRIPT), *arguments])
+        return subprocess.CompletedProcess(arguments, status, *capsys.readouterr())
+
+    return run
 
 
 def test_the_job_saves_each_file_that_this_repository_writes_but_its_scripts(
-    tmp_path: Path,
+    tmp_path: Path, run_the_job: RunJob
 ) -> None:
     root = plant(
         tmp_path, JOB_FILES, links={"docs/link.md": "page.md"}, executable=["hooks/run-hook.cmd"]
@@ -4870,7 +4902,7 @@ def test_the_job_saves_each_file_that_this_repository_writes_but_its_scripts(
     assert git(root, "diff", "--cached", "--quiet").returncode == 0
 
 
-def test_the_job_fails_where_it_saves_nothing(tmp_path: Path) -> None:
+def test_the_job_fails_where_it_saves_nothing(tmp_path: Path, run_the_job: RunJob) -> None:
     unsaved = {path: text for path, text in JOB_FILES.items() if path not in SAVED_BY_THE_JOB}
     root = plant(tmp_path, unsaved, executable=["hooks/run-hook.cmd"])
     done = run_the_job(root)
@@ -4879,41 +4911,65 @@ def test_the_job_fails_where_it_saves_nothing(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("where", ["a folder that no repository holds", "no folder"])
-def test_the_job_that_cannot_list_the_tracked_files_says_so(tmp_path: Path, where: str) -> None:
+def test_the_job_that_cannot_list_the_tracked_files_says_so(
+    tmp_path: Path, run_the_job: RunJob, where: str
+) -> None:
     done = run_the_job(tmp_path if where == "a folder that no repository holds" else tmp_path / "x")
     assert (done.returncode, done.stdout) == (2, "")
     assert done.stderr.startswith("windows-line-endings: git ls-files failed: ")
     assert done.stderr.count("\n") == 1
 
 
-def test_the_job_that_cannot_tell_where_its_root_lies_says_so(tmp_path: Path) -> None:
+def test_the_job_that_cannot_tell_where_its_root_lies_says_so(
+    tmp_path: Path, run_the_job: RunJob
+) -> None:
     root = plant(tmp_path / "repository", {"docs/page.md": "Text.\n"})
     real = shutil.which("git")
     assert real
     wrapper = tmp_path / "bin" / "git"
     wrapper.parent.mkdir()
     wrapper.write_text(
-        '#!/usr/bin/env bash\n[ "$1" = rev-parse ] && echo refused >&2 && exit 128\n'
+        "#!/usr/bin/env bash\n[ \"$1\" = rev-parse ] && echo $'refused \\xff' >&2 && exit 128\n"
         f'exec "{real}" "$@"\n',
         encoding="utf-8",
     )
     wrapper.chmod(0o755)
     done = run_the_job(root, {"PATH": f"{wrapper.parent}{os.pathsep}{os.environ['PATH']}"})
     assert (done.returncode, done.stdout) == (2, "")
-    assert done.stderr == "windows-line-endings: git rev-parse failed: refused\n"
+    assert done.stderr == "windows-line-endings: git rev-parse failed: refused \ufffd\n"
     assert (root / "docs" / "page.md").read_bytes() == b"Text.\n"
 
 
-def test_the_job_lists_the_files_of_the_repository_that_it_is_given(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "session",
+    [
+        {"GIT_INDEX_FILE": "{tmp_path}/another-index"},
+        {"GIT_DIR": "{tmp_path}/repository/.git", "GIT_WORK_TREE": "{tmp_path}"},
+    ],
+    ids=["another index", "another working tree"],
+)
+def test_the_job_reads_the_repository_that_it_is_given_whatever_the_session_s_variables_name(
+    tmp_path: Path, run_the_job: RunJob, session: dict[str, str]
+) -> None:
     root = plant(tmp_path / "repository", {"docs/page.md": "Text.\n"})
-    # An index file of the session's is not the repository's.
-    done = run_the_job(root, {"GIT_INDEX_FILE": str(tmp_path / "another-index")})
+    done = run_the_job(
+        root, {name: value.format(tmp_path=tmp_path) for name, value in session.items()}
+    )
     assert done.returncode == 0, done.stderr
     assert (root / "docs" / "page.md").read_bytes() == b"Text.\r\n"
 
 
+def test_the_job_given_no_root_takes_the_folder_that_it_runs_in(
+    tmp_path: Path, run_the_job: RunJob
+) -> None:
+    root = plant(tmp_path, {"docs/page.md": "Text.\n"})
+    done = run_the_job(root, given=False)
+    assert (done.returncode, done.stderr) == (0, "")
+    assert (root / "docs" / "page.md").read_bytes() == b"Text.\r\n"
+
+
 def test_the_job_writes_through_no_link_and_over_no_link_that_git_s_index_holds(
-    tmp_path: Path,
+    tmp_path: Path, run_the_job: RunJob
 ) -> None:
     # Its name holds a line feed, so that the link's own text holds one too.
     outside = tmp_path / "out\nside.md"
@@ -4936,7 +4992,7 @@ def test_the_job_writes_through_no_link_and_over_no_link_that_git_s_index_holds(
 
 
 def test_the_job_writes_into_no_folder_that_the_working_tree_holds_as_a_link(
-    tmp_path: Path,
+    tmp_path: Path, run_the_job: RunJob
 ) -> None:
     """A folder on a tracked path's way that the working tree holds as a link, here to a
     folder outside the repository, which git's index cannot hold beside a file below it, is
@@ -4956,24 +5012,36 @@ def test_the_job_writes_into_no_folder_that_the_working_tree_holds_as_a_link(
     assert (root / "notes" / "kept.md").read_bytes() == b"Kept.\r\n"
 
 
-def test_the_job_that_cannot_open_a_tracked_path_says_so_and_saves_nothing(tmp_path: Path) -> None:
-    root = unopenable(plant(tmp_path, {"docs/page.md": "Text.\n"}))
+def test_the_job_that_cannot_open_a_tracked_path_says_so_and_saves_nothing(
+    tmp_path: Path, run_the_job: RunJob
+) -> None:
+    another = TOO_LONG.replace("docs/", "docs/a")
+    root = unopenable(unopenable(plant(tmp_path, {"docs/page.md": "Text.\n"})), another)
     done = run_the_job(root)
     assert (done.returncode, done.stdout) == (2, "")
-    assert done.stderr == f"windows-line-endings: {shown_path(TOO_LONG)}{IN_TREE} {UNOPENED}\n"
+    assert done.stderr == "".join(
+        f"windows-line-endings: {shown_path(path)}{IN_TREE} {UNOPENED}\n"
+        for path in (another, TOO_LONG)
+    )
     assert (root / "docs" / "page.md").read_bytes() == b"Text.\n"
 
 
-def test_the_job_refuses_a_root_below_the_top_of_its_working_tree(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "folder", ["vendor", os.fsdecode(b"caf\xe9")], ids=["vendor", "a name that is not UTF-8"]
+)
+def test_the_job_refuses_a_root_below_the_top_of_its_working_tree(
+    tmp_path: Path, run_the_job: RunJob, folder: str
+) -> None:
     """Below the top, git gives each path from the root that it is given, which the files
     that others write do not match, so that the job would rewrite vendored files (R276)."""
-    vendored = {"vendor/superpowers/skills/a.md": "Upstream.\n", "docs/page.md": "Text.\n"}
+    vendored = {f"{folder}/superpowers/skills/a.md": "Upstream.\n", "docs/page.md": "Text.\n"}
     root = plant(tmp_path, vendored)
-    done = run_the_job(root / "vendor")
+    done = run_the_job(root / folder)
     assert (done.returncode, done.stdout) == (2, "")
     assert done.stderr == (
-        f"windows-line-endings: {shown_path(str(root / 'vendor'))} is a folder below the top of"
-        " its working tree, vendor/, where git would give each path from that folder\n"
+        f"windows-line-endings: {shown_path(str(root / folder))} is a folder below the top of"
+        f" its working tree, {shown_path(folder)}/, where git would give each path from that"
+        " folder\n"
     )
     for path, text in vendored.items():
         assert (root / path).read_bytes() == text.encode("ascii"), path

@@ -94,10 +94,9 @@ jobs:
   # its own for each entry of the matrix below, and the entries share the files
   # that the gate holds by the time that their mutants take. A test fails where a
   # file stands in no entry or in two, where one entry's failure would stop the
-  # others, or where a job may run for more than an hour (DR-337). This is the
-  # first of four entries: each of tasks 1.66 to 1.68 brings the next, with the
-  # files that it takes off the list of those that the gate does not hold yet
-  # (DR-339).
+  # others, or where a job may run for more than an hour (DR-337). Each of tasks
+  # 1.65 to 1.68 brings one of four entries, with the files that it takes off the
+  # list of those that the gate does not hold yet (DR-339).
   mutation:
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -106,6 +105,7 @@ jobs:
       matrix:
         files:
           - scripts/wording.py scripts/printable_log.py scripts/no_network.py scripts/mutation_gate.py
+          - scripts/windows_line_endings.py
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

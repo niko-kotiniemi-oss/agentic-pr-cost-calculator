@@ -58,7 +58,6 @@ LATER = {
     "scripts/risk_register.py": "1.67",
     "scripts/spec_form.py": "1.68",
     "scripts/sweep_evidence.py": "1.66",
-    "scripts/windows_line_endings.py": "1.66",
 }
 # Where mutmut copies the repository, runs the tests and writes its results, and the folder in
 # it where `tests/conftest.py` names the test that caught each mutant, in a file of the mutant's
