@@ -4,7 +4,7 @@
 - **Boundary:** inside
 - **Reversibility:** reversible
 - **Status:** accepted
-- **Decided by:** the change `add-pr-cost-calculator`
+- **Decided by:** the change `add-pr-cost-calculator`, as the owner asked on 2026-12-24
 - **Requirements:** R330
 - **Threats:** T202
 - **Replaces:** none
@@ -29,8 +29,8 @@ The second of the four pull requests that build the mutation gate removes `scrip
 ## Consequences
 
 - T203 and T204, which concern how the script read paths and listed clauses, are retired. T173, T195, T198, T199, T201 and T202 say what it did for the sweep.
-- The second of CI's jobs of the gate holds `scripts/windows_line_endings.py` alone, until task 1.68 compares the times of the four jobs and shares the files among them again. DR-339, which names the script among that job's files, keeps its text.
-- A later sweep has no check that runs until its own change brings one, as since the sweep of B-022 merged (T202).
+- The second of CI's jobs of the gate holds `scripts/windows_line_endings.py` alone, unless task 1.68, which compares the times of the four jobs, shares the files among them again. DR-339, which names the script among that job's files, keeps its text.
+- A later sweep has no check that runs until its own change brings one, as since the sweep of B-022 merged (T202). `docs/CLAUDE.md` asks that change for evidence that no clause was lost, which DR-252 gave as a consequence and no file that steers said.
 
 ## Scope
 

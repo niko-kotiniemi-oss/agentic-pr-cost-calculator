@@ -94,8 +94,8 @@ jobs:
   # its own for each entry of the matrix below, and the entries share the files
   # that the gate holds by the time that their mutants take. A test fails where a
   # file stands in no entry or in two, where one entry's failure would stop the
-  # others, or where a job may run for more than an hour (DR-337). Each of tasks
-  # 1.65 to 1.68 brings one of four entries, with the files that it takes off the
+  # others, or where a job may run for more than an hour (DR-337). Tasks 1.65 to
+  # 1.68 bring an entry each, and each of the last three takes its files off the
   # list of those that the gate does not hold yet (DR-339).
   mutation:
     runs-on: ubuntu-latest
