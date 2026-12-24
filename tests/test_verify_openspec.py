@@ -14,13 +14,13 @@ OpenSpec or uses the network.
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import stat
 import subprocess
 from pathlib import Path
 
 import pytest
+from test_conventions import refusing_git
 from test_roadmap import GIT_ENVIRONMENT, session_free_environment
 from test_vendor_sync import IDENTITY
 
@@ -170,16 +170,7 @@ def test_a_rename_that_only_the_working_tree_holds_is_shown_with_its_old_name(
 def test_a_working_tree_that_cannot_be_read_stops_the_run_before_a_skill_is_emptied(
     repo: Path, tmp_path: Path
 ) -> None:
-    real = shutil.which("git")
-    assert real
-    wrapper = tmp_path / "bin" / "git"
-    wrapper.parent.mkdir()
-    wrapper.write_text(
-        f'#!/usr/bin/env bash\n[ "$1" = status ] && exit 128\nexec "{real}" "$@"\n',
-        encoding="utf-8",
-    )
-    wrapper.chmod(wrapper.stat().st_mode | stat.S_IXUSR)
-    done = run(repo, PATH=f"{wrapper.parent}{os.pathsep}{os.environ['PATH']}")
+    done = run(repo, PATH=refusing_git(tmp_path / "bin", "status"))
     assert done.returncode == 2, done.stderr
     assert "cannot read the working tree" in done.stderr
     assert (repo / SKILL).read_text(encoding="utf-8") == "generated\n"

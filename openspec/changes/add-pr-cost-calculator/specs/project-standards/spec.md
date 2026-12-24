@@ -3138,6 +3138,11 @@ mutmut SHALL change the code of `scripts/`, and of the tool's package once it ex
 - **WHEN** the gate runs where `.git` is a file rather than a folder, as in a linked worktree, whose index and branch mutmut's copy of that file would share
 - **THEN** it fails before mutmut runs, and says why
 
+#### Scenario: The gate's run works in no repository that a person's git variables name
+
+- **WHEN** a person starts the gate where the environment holds git's variables, such as the `GIT_INDEX_FILE` that git gives a hook
+- **THEN** mutmut and pytest start without them, so that a mutant of the function that keeps them from a test's own git has no repository that they name to write to
+
 #### Scenario: The gate refuses a second run in one clone
 
 - **WHEN** the gate starts in a clone where another run of it has not ended

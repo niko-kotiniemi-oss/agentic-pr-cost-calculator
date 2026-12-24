@@ -17,6 +17,7 @@ import subprocess
 import sys
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from itertools import count
 from pathlib import Path
 from typing import Any, NamedTuple, TypeVar
 
@@ -193,8 +194,8 @@ def changes_in(root: Path) -> frozenset[str]:
         return frozenset(
             entry.name
             for entry in entries
-            if entry.is_dir()
-            and not entry.is_symlink()
+            if not entry.is_symlink()  # First, since `is_dir` follows a link.
+            and entry.is_dir()
             and entry.name != "archive"
             and not entry.name.startswith(".")
         )
@@ -205,9 +206,12 @@ def prose_of(line: str) -> tuple[list[str], list[int]]:
     that no later run as long closes on the line, with the code spans that
     `scripts/wording.py` finds in a page's line."""
     spans, unclosed = code_spans(line)
-    begins = [0, *(end for _, end in spans)]
-    ends = [*(begin for begin, _ in spans), len(line)]
-    return [line[part] for part in map(slice, begins, ends)], unclosed
+    parts, start = [], 0
+    for begin, end in spans:
+        parts.append(line[start:begin])
+        start = end
+    parts.append(line[start:])
+    return parts, unclosed
 
 
 def plain_text(data: bytes) -> tuple[str | None, list[tuple[int, str]]]:
@@ -327,26 +331,23 @@ class Block:
     scenarios: list[ScenarioLines] = field(default_factory=list)
 
 
+@dataclass
 class Reader:
     """Reads a spec's lines in one pass, keeping the section, the requirement and the
-    scenario that each is in, and the problems of their form by line."""
+    scenario that each is in, the FROM: line that waits for its TO: line, and the problems of
+    their form by line."""
 
-    # What a spec's first line is in and after: no section, requirement, scenario or FROM:
-    # line, and no heading.
+    main: bool
     section: str | None = None
     block: Block | None = None
     scenario: ScenarioLines | None = None
     pending: tuple[int, str] | None = None
-    headed = False
-
-    def __init__(self, main: bool) -> None:
-        self.main = main
-        self.sections = MAIN_SECTIONS if main else CHANGE_SECTIONS
-        self.problems: list[tuple[int, str]] = []
-        self.seen: set[str] = set()
-        self.names: set[str] = set()
-        self.blocks: list[Block] = []
-        self.renames: list[tuple[str, str]] = []
+    headed: bool = False
+    problems: list[tuple[int, str]] = field(default_factory=list)
+    seen: set[str] = field(default_factory=set)
+    names: set[str] = field(default_factory=set)
+    blocks: list[Block] = field(default_factory=list)
+    renames: list[tuple[str, str]] = field(default_factory=list)
 
     def problem(self, number: int, message: str) -> None:
         self.problems.append((number, message))
@@ -379,7 +380,8 @@ class Reader:
         self.close_renames()
         self.headed = True
         self.section = UNREAD
-        written = {section.lower(): section for section in self.sections}.get(name.lower())
+        sections = MAIN_SECTIONS if self.main else CHANGE_SECTIONS
+        written = {section.lower(): section for section in sections}.get(name.lower())
         if written is None:
             kind = "a main spec" if self.main else "a change's spec"
             self.problem(number, f'is a section, "{name}", that OpenSpec does not read in {kind}')
@@ -620,15 +622,19 @@ FORM = "prints JSON in another form than the comparison reads"
 NOTHING_COMPARED = "openspec/: the comparison compares no requirement"
 
 
+# Each of these raises an error with no text where the JSON has another form, since `asked`
+# names the call alone.
+
+
 def text_of(value: object) -> str:
     if not isinstance(value, str):
-        raise ValueError("not text")
+        raise ValueError
     return value
 
 
 def objects(value: object) -> list[dict[str, Any]]:
     if not isinstance(value, list) or not all(isinstance(each, dict) for each in value):
-        raise ValueError("not a list of objects")
+        raise ValueError
     return value
 
 
@@ -670,7 +676,7 @@ def shown_change(value: Any) -> list[tuple[str, Requirement]]:
         elif operation in SHOWN:
             requirement = shown_requirement(delta["requirement"], operation)
         else:
-            raise ValueError("not an operation")
+            raise ValueError
         deltas.append((text_of(delta["spec"]), requirement))
     return deltas
 
@@ -743,19 +749,18 @@ def fields(ours: Requirement, theirs: Requirement) -> Iterator[tuple[str, object
     yield "text", ours.text, theirs.text
     yield "new name", ours.renamed_to, theirs.renamed_to
     yield "number of scenarios", len(ours.scenarios), len(theirs.scenarios)
-    for at in range(min(len(ours.scenarios), len(theirs.scenarios))):
-        mine, its = ours.scenarios[at], theirs.scenarios[at]
-        yield f"scenario {at + 1}'s name", mine.name, its.name
-        yield f"scenario {at + 1}'s lines", mine.text, its.text
+    for number, mine, its in zip(count(1), ours.scenarios, theirs.scenarios):
+        yield f"scenario {number}'s name", mine.name, its.name
+        yield f"scenario {number}'s lines", mine.text, its.text
 
 
 def first_difference(ours: tuple[Requirement, ...], theirs: tuple[Requirement, ...]) -> str:
-    for at in range(min(len(ours), len(theirs))):
-        for label, one, other in fields(ours[at], theirs[at]):
+    for number, mine, its in zip(count(1), ours, theirs):
+        for label, one, other in fields(mine, its):
             if one != other:
                 return (
-                    f"requirement {at + 1}, {quoted(ours[at].name)}, differs in its {label}: the"
-                    f" test reads {quoted(one)}, and OpenSpec shows {quoted(other)}"
+                    f"requirement {number}, {quoted(mine.name)}, differs in its {label}: the test"
+                    f" reads {quoted(one)}, and OpenSpec shows {quoted(other)}"
                 )
     if len(ours) != len(theirs):
         return f"the test reads {len(ours)} requirements, and OpenSpec shows {len(theirs)}"

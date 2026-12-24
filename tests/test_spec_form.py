@@ -415,6 +415,8 @@ def test_each_folder_in_the_changes_but_the_archive_and_a_dot_folder_is_a_change
         },
     )
     (root / "openspec/changes/linked").symlink_to(root / "openspec/changes/demo")
+    # A link to itself, which the system refuses to follow.
+    (root / "openspec/changes/loop").symlink_to("loop")
     assert spec_form.changes_in(root) == {"demo", "draft"}
 
 
@@ -598,15 +600,12 @@ def test_the_prose_of_a_line_leaves_out_its_code_spans() -> None:
 # byte-order mark, and its line terminators (ECMA-262, sections 12.2 and 12.3).
 TRIMMED = [0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x20, 0xA0, 0x1680, *range(0x2000, 0x200B)]
 TRIMMED += [0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF]
-# What Python's `strip` removes and JavaScript's `trim` keeps.
-KEPT = [0x1C, 0x1D, 0x1E, 0x1F, 0x85]
 
 
 def test_a_text_is_trimmed_as_javascript_trims_it() -> None:
-    for code in TRIMMED:
-        assert js_trim(f"{chr(code)}a{chr(code)}b{chr(code) * 2}") == f"a{chr(code)}b", hex(code)
-    for code in KEPT:
-        assert js_trim(f"{chr(code)}a{chr(code)}") == f"{chr(code)}a{chr(code)}", hex(code)
+    """Of those characters alone: Python's `strip` would remove more, such as U+0085."""
+    assert [code for code in range(0x10000) if not js_trim(chr(code))] == TRIMMED
+    assert js_trim("\ufeff a\u00a0b \n") == "a\u00a0b"
 
 
 @pytest.mark.parametrize(
@@ -1635,6 +1634,7 @@ def test_no_line_of_a_spec_starts_a_line_of_the_output(tmp_path: Path) -> None:
     defect = planted(ALPHA, FIRST, f"### Requirement: a\r{command}")
     defect = planted(defect, TEXT, f"{TEXT}\u2028{command}\u0085{command}")
     root = passing(tmp_path, {f"openspec/specs/a\n{command}\r{command}/spec.md": defect})
+    (root / f"openspec/changes/b\n{command}").symlink_to("demo")
     output = "\n".join(problems_in(root))
     assert command in output.replace("U+000A", "").replace("U+000D", "")
     assert all(not part.lstrip(" \t").startswith("::") for part in output.splitlines())
@@ -1979,8 +1979,13 @@ def order(calls: list[dict[str, Any]]) -> None:
     printed(calls, SHOW_BETA)["requirements"].reverse()
 
 
-def number(calls: list[dict[str, Any]]) -> None:
+def requirement_of_the_test_alone(calls: list[dict[str, Any]]) -> None:
     printed(calls, SHOW_ALPHA)["requirements"].pop()
+
+
+def requirement_of_openspec_alone(calls: list[dict[str, Any]]) -> None:
+    requirements = printed(calls, SHOW_ALPHA)["requirements"]
+    requirements.append({**requirements[0], "name": "The rule that only OpenSpec reads holds"})
 
 
 def spec_of_the_test_alone(calls: list[dict[str, Any]]) -> None:
@@ -2078,7 +2083,14 @@ DIFFERS = "differs in its {}: the test reads {}, and OpenSpec shows {}"
                 + DIFFERS.format("name", '"The beta rule holds"', '"The spent rule holds"')
             ],
         ),
-        (number, [f"{MAIN_ALPHA}: the test reads 2 requirements, and OpenSpec shows 1"]),
+        (
+            requirement_of_the_test_alone,
+            [f"{MAIN_ALPHA}: the test reads 2 requirements, and OpenSpec shows 1"],
+        ),
+        (
+            requirement_of_openspec_alone,
+            [f"{MAIN_ALPHA}: the test reads 2 requirements, and OpenSpec shows 3"],
+        ),
         (spec_of_the_test_alone, [f"{MAIN_BETA}: the test reads it, and OpenSpec does not"]),
         (
             spec_of_openspec_alone,
@@ -2211,6 +2223,11 @@ def a_scenario_without_lines(calls: list[dict[str, Any]]) -> list[str]:
     return SHOW_ALPHA
 
 
+def deltas_not_objects(calls: list[dict[str, Any]]) -> list[str]:
+    printed(calls, SHOW_DEMO)["deltas"] = ["x"]
+    return SHOW_DEMO
+
+
 def an_unknown_operation(calls: list[dict[str, Any]]) -> list[str]:
     printed(calls, SHOW_DEMO)["deltas"][0]["operation"] = "CHANGED"
     return SHOW_DEMO
@@ -2252,6 +2269,7 @@ def a_delta_without_its_requirement(calls: list[dict[str, Any]]) -> list[str]:
         a_text_not_text,
         scenarios_not_a_list,
         a_scenario_without_lines,
+        deltas_not_objects,
         an_unknown_operation,
         a_rename_without_names,
         a_new_name_not_text,
@@ -2266,25 +2284,6 @@ def test_a_call_that_prints_json_in_another_form_fails_naming_it(
     calls = calls_of("agreeing")
     args = plant(calls)
     assert comparison(tree(tmp_path, AGREEING), calls) == [f"openspec {' '.join(args)}: {FORM}"]
-
-
-@pytest.mark.parametrize(
-    ("read", "said"),
-    [
-        (lambda: spec_form.text_of(1), "not text"),
-        (lambda: spec_form.objects({}), "not a list of objects"),
-        (lambda: spec_form.objects([{}, 1]), "not a list of objects"),
-        (
-            lambda: spec_form.shown_change({"deltas": [{"operation": "X", "requirement": {}}]}),
-            "not an operation",
-        ),
-    ],
-)
-def test_json_in_another_form_is_refused_with_its_reason(
-    read: Callable[[], object], said: str
-) -> None:
-    with pytest.raises(ValueError, match=f"^{said}$"):
-        read()
 
 
 def test_a_tree_of_which_one_spec_alone_is_compared_is_compared() -> None:
@@ -2364,7 +2363,7 @@ def test_the_comparison_exits_2_when_the_cli_does_not_run(
         (["a", "b"], usage),
     ):
         assert spec_form.main(argv) == 2, argv
-        assert capsys.readouterr() == ("", f"verify-openspec: {said}\n")
+        assert capsys.readouterr() == ("", f"verify-openspec: {shown(said)}\n")
 
 
 @pytest.mark.parametrize("stream", ["stdout", "stderr"])
@@ -2421,7 +2420,13 @@ def test_no_line_of_a_spec_or_of_openspec_s_output_starts_a_line_of_the_comparis
     failing = calls_of("agreeing")
     failing[-1].update({"exit": 1, "stdout": {"status": [{"message": f"c\n{command}"}]}})
     failing[0].update({"exit": 1, "stderr": f"d\n{command}"})
-    files = {**AGREEING, f"openspec/specs/e\r{command}/spec.md": ALPHA}
+    printed(failing, LIST_CHANGES)["changes"].append({"name": f"f\n{command}"})
+    failing.append(a_call([*SHOW_CHANGE, f"f\n{command}"], "", 1))
+    files = {
+        **AGREEING,
+        f"openspec/specs/e\r{command}/spec.md": ALPHA,
+        f"openspec/changes/g\n{command}/proposal.md": PROPOSAL,
+    }
     for number, each in enumerate((calls, failing)):
         cli = stand_in(tmp_path / f"cli-{number}", each)
         monkeypatch.chdir(tree(tmp_path / f"tree-{number}", files))

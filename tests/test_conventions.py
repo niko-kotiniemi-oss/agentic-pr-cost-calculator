@@ -99,7 +99,7 @@ import threading
 import tomllib
 import unicodedata
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import Any, NamedTuple
 
@@ -2224,20 +2224,35 @@ def test_a_file_that_the_working_tree_no_longer_holds_is_read_as_the_index_holds
     assert character_problems(root) == [f"docs/page.md:2:3 holds {named(chr(0xE9))}{NOT_ASCII}"]
 
 
+def left_open(descriptors: Sequence[int], path: Path) -> list[int]:
+    """Each of these descriptors that still stands for this file, told by the file and not by the
+    number, which another thread can have been given since it was closed, as the one of
+    `tests/conftest.py` that watches the memory can."""
+    found = []
+    for descriptor in descriptors:
+        with contextlib.suppress(OSError):
+            if os.path.samestat(os.fstat(descriptor), os.lstat(path)):
+                found.append(descriptor)
+    return found
+
+
 @pytest.mark.parametrize(
-    ("put", "held"),
+    ("put", "held", "opens"),
     [
-        (lambda path: path.write_bytes(b"Text.\r\n"), ("file", b"Text.\r\n")),
-        (os.mkfifo, ("other", b"")),
-        (lambda path: path.symlink_to("outside.md"), ("unreadable", b"")),
+        (lambda path: path.write_bytes(b"Text.\r\n"), ("file", b"Text.\r\n"), 1),
+        # Named only once the test runs, since Windows has no such function.
+        (lambda path: os.mkfifo(path), ("other", b""), 1),
+        (lambda path: path.mkdir(), ("unreadable", b""), 1),
+        (lambda path: path.symlink_to("outside.md"), ("unreadable", b""), 0),
     ],
-    ids=["another file", "a pipe", "a link"],
+    ids=["another file", "a pipe", "a folder", "a link"],
 )
 def test_what_replaces_a_file_once_it_was_looked_at_is_read_only_where_it_is_a_file(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     put: Callable[[Path], object],
     held: tuple[str, bytes],
+    opens: int,
 ) -> None:
     """What takes a file's place after its kind was read and before it is opened, as another
     process can put it there: a pipe is opened without waiting for a writer and is read as
@@ -2261,10 +2276,23 @@ def test_what_replaces_a_file_once_it_was_looked_at_is_read_only_where_it_is_a_f
         assert writer.is_alive(), "the pipe was opened only once its writer came"
     finally:
         writer.cancel()
-    assert len(opened) == (0 if held[0] == "unreadable" else 1)
-    for descriptor in opened:
-        with pytest.raises(OSError, match="Bad file descriptor"):
-            os.fstat(descriptor)
+    assert (len(opened), left_open(opened, tmp_path / "page.md")) == (opens, [])
+
+
+def test_a_file_whose_kind_cannot_be_read_once_it_is_open_is_not_left_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "page.md").write_bytes(b"Text.\n")
+    opened: list[int] = []
+
+    def fails(descriptor: int) -> os.stat_result:
+        opened.append(descriptor)
+        raise OSError(errno.EIO, os.strerror(errno.EIO))
+
+    with monkeypatch.context() as patched:
+        patched.setattr(os, "fstat", fails)
+        assert in_working_tree(tmp_path, "page.md", {}) == ("unreadable", b"")
+    assert (len(opened), left_open(opened, tmp_path / "page.md")) == (1, [])
 
 
 @pytest.mark.parametrize("version", ["index", "tree"])

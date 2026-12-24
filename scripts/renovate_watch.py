@@ -161,11 +161,15 @@ def pins(root: Path) -> list[Pin]:
 
 
 def moment(text: Any) -> datetime:
-    """A time that GitHub or a registry gives, which must name its offset."""
+    """A time that GitHub or a registry gives, which must name its offset and have a day in UTC
+    that Python holds. The callers show an error's kind alone, so it gives no text."""
     when = datetime.fromisoformat(text)
     if when.tzinfo is None:
-        raise ValueError("a time with no offset")
-    return when.astimezone(UTC)
+        raise ValueError
+    try:
+        return when.astimezone(UTC)
+    except OverflowError as error:
+        raise ValueError from error
 
 
 def pypi_releases(doc: Any) -> dict[str, datetime]:

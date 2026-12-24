@@ -463,8 +463,9 @@ def job_problems(workflow: Any, held: Sequence[str]) -> list[str]:
 
 
 def test_ci_s_jobs_of_the_gate_run_it_over_each_file_that_it_holds_once() -> None:
-    held = mutation_gate.chosen(mutation_gate.changed_files(ROOT), [])
-    assert job_problems(ci_workflow(), held) == []
+    """Each file that mutmut changes, whatever the gate would run when it is given none, so that
+    one which its script came to leave out fails here (T345)."""
+    assert job_problems(ci_workflow(), mutation_gate.changed_files(ROOT)) == []
 
 
 def gate_workflow(*jobs: Sequence[str], limit: object = MINUTES) -> dict[str, Any]:

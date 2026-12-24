@@ -1,10 +1,10 @@
 """Run mutmut over the scripts, and fail on each mutant that no test caught.
 
-R330 in `project-standards`, design decision 28 of `add-pr-cost-calculator`, DR-335 and DR-339
-give what it does. A mutant is a script with one small fault that mutmut put into it, which a
-test catches by failing on it, or by running past mutmut's time limit or the tests' memory bound.
-`mutmut run` exits with 0 whatever its mutants did, so this script reads the results that it
-wrote for each file and decides. It fails on each of these, and names it:
+R330 in `project-standards`, design decision 28 of `add-pr-cost-calculator` and DR-335 give what
+it does. A mutant is a script with one small fault that mutmut put into it, which a test catches
+by failing on it, or by running past mutmut's time limit or the tests' memory bound. `mutmut run`
+exits with 0 whatever its mutants did, so this script reads the results that it wrote for each
+file and decides. It fails on each of these, and names it:
 
 - a mutant that no test caught, with what became of it and the change that it makes;
 - a test that caught a mutant and also fails with no mutant on, once the gate runs each such
@@ -45,7 +45,14 @@ from multiprocessing import cpu_count
 from pathlib import Path
 from typing import Any
 
-from conventions import UnlistedError, in_working_tree, kind_of, printable, tracked_entries
+from conventions import (
+    UnlistedError,
+    in_working_tree,
+    kind_of,
+    printable,
+    session_free_environment,
+    tracked_entries,
+)
 
 # Where mutmut copies the repository, runs the tests and writes its results, and the folder in
 # it where `tests/conftest.py` names the test that caught each mutant, in a file of the mutant's
@@ -122,7 +129,8 @@ class GateError(Exception):
 
 
 def ran(command: Sequence[str | Path], root: Path, **variables: str) -> tuple[int, str]:
-    """Run a command at root, with these variables beside this process's own. What it starts by
+    """Run a command at root, with these variables beside this process's own, but for git's, with
+    which a mutant's tests could write to the repository that they name (T342). What it starts by
     name is looked for beside this Python first, so that a test that starts a script as `python3`
     starts one that has the mutmut that each script of the copy imports. pytest makes its
     temporary folders in one that goes when the command ends, rather than beside those of a
@@ -132,7 +140,12 @@ def ran(command: Sequence[str | Path], root: Path, **variables: str) -> tuple[in
         done = subprocess.run(
             command,
             cwd=root,
-            env={**os.environ, "PATH": path, "PYTEST_DEBUG_TEMPROOT": folder, **variables},
+            env={
+                **session_free_environment(),
+                "PATH": path,
+                "PYTEST_DEBUG_TEMPROOT": folder,
+                **variables,
+            },
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
         )

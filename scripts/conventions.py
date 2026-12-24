@@ -134,6 +134,11 @@ def kind_of(path: Path) -> str:
     return "file" if stat.S_ISREG(mode) else "other"
 
 
+def open_as_a_file(path: str, _: int) -> int:
+    """How `open` opens a file of the working tree, whatever took its place."""
+    return os.open(path, OPENED)
+
+
 def in_working_tree(root: Path, path: str, folders: dict[str, str]) -> tuple[str, bytes] | None:
     """What the working tree holds at a tracked path, as a kind and its bytes: a file's, a
     link's path, or nothing for anything else, for a path that lies in a folder that is a
@@ -160,11 +165,9 @@ def in_working_tree(root: Path, path: str, folders: dict[str, str]) -> tuple[str
     try:
         if kind == "link":
             return ("link", os.fsencode(os.readlink(full)))
-        descriptor = os.open(full, OPENED)
-        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
-            os.close(descriptor)
-            return ("other", b"")
-        with open(descriptor, "rb") as file:
+        with open(full, "rb", opener=open_as_a_file) as file:
+            if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+                return ("other", b"")
             return ("file", file.read())
     except OSError:
         return ("unreadable", b"")

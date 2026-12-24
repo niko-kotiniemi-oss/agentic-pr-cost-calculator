@@ -1,7 +1,8 @@
 """Tests of the daily check of Renovate's proposals (R263, DR-267, design decision 22).
 
 No test uses the network or the clock: every response is a recorded or synthetic one,
-given through the check's one fetch function, and every time is given."""
+given through the check's one fetch function or, below it, in place of the network, and every
+time is given."""
 
 from __future__ import annotations
 
@@ -34,15 +35,9 @@ NOW = datetime(2026, 11, 20, 6, 0, tzinfo=UTC)
 
 
 @pytest.fixture(autouse=True)
-def no_request_leaves(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Whatever a mutant of the script asks for (R330), no request of these tests reaches the
-    network, since urllib's own handler of HTTPS refuses each, and none waits to be tried
-    once more."""
-
-    def refuse(handler: object, request: urllib.request.Request) -> Any:
-        raise AssertionError(f"a test sent a request to {request.full_url}")
-
-    monkeypatch.setattr(urllib.request.HTTPSHandler, "https_open", refuse)
+def no_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A failed request is tried once more at once, one that a mutant of the script sends and
+    `tests/conftest.py` stops among them (R330)."""
     monkeypatch.setattr(time, "sleep", lambda seconds: None)
 
 
@@ -389,20 +384,8 @@ def test_a_time_is_read_with_its_offset_and_given_in_utc(text: str) -> None:
     assert when.tzinfo is UTC
 
 
-@pytest.mark.parametrize(
-    ("given", "error", "said"),
-    [
-        ("2026-11-01T00:00:00", ValueError, "a time with no offset"),
-        ("yesterday", ValueError, "Invalid isoformat string: 'yesterday'"),
-        (5, TypeError, "fromisoformat: argument must be str"),
-        (None, TypeError, "fromisoformat: argument must be str"),
-    ],
-)
-def test_what_gives_no_time_with_an_offset_is_refused(
-    given: Any, error: type[Exception], said: str
-) -> None:
-    with pytest.raises(error, match=f"^{re.escape(said)}$"):
-        watch.moment(given)
+# A time whose day in UTC would come before the first day that Python holds.
+BEFORE_THE_CALENDAR = "0001-01-01T00:00:00+23:59"
 
 
 # --- Releases -----------------------------------------------------------------------
@@ -451,6 +434,7 @@ def test_a_deprecated_npm_version_is_left_out() -> None:
             {"releases": {"1.0": [{"upload_time_iso_8601": "yesterday", "yanked": False}]}},
             "ValueError",
         ),
+        ({"releases": {"1.0": [{"upload_time_iso_8601": None, "yanked": False}]}}, "TypeError"),
     ],
 )
 def test_a_pypi_document_that_cannot_be_read_fails(doc: Any, kind: str) -> None:
@@ -467,6 +451,7 @@ def test_a_pypi_document_that_cannot_be_read_fails(doc: Any, kind: str) -> None:
         ({"versions": {"1.0.0": {}}, "time": {}}, "KeyError"),
         ({"versions": {"1.0.0": {}}, "time": {"1.0.0": 5}}, "TypeError"),
         ({"versions": {"1.0.0": {}}, "time": {"1.0.0": "2026-11-01"}}, "ValueError"),
+        ({"versions": {"1.0.0": {}}, "time": {"1.0.0": BEFORE_THE_CALENDAR}}, "ValueError"),
         ({"versions": [], "time": {}}, "AttributeError"),
     ],
 )
@@ -483,6 +468,14 @@ def test_an_npm_document_that_cannot_be_read_fails(doc: Any, kind: str) -> None:
     ("pypi_doc", "npm_doc"),
     [
         ({"releases": {}}, None),
+        (
+            {
+                "releases": {
+                    "2.4.0": [{"upload_time_iso_8601": BEFORE_THE_CALENDAR, "yanked": False}]
+                }
+            },
+            None,
+        ),
         (pypi(("2.4.1rc1", 30)), None),
         (pypi(("2.4.1", 30)), None),
         (pypi(("2.4.0", 60), ("2.4.1", 30)), {"versions": {}, "time": {}}),
@@ -929,6 +922,7 @@ def test_a_github_response_that_is_not_json_fails_the_check(tmp_path: Path) -> N
         ([pull("x", 1) | {"state": "open", "head": None}], "TypeError"),
         ([pull("x", 1) | {"head": {"sha": "../../evil"}}], "a head commit"),
         ([pull("x", 1) | {"head": {"sha": "A" * 40}}], "a head commit"),
+        ([pull("x", 1) | {"head": {"sha": "a" * 40 + "\n"}}], "a head commit"),
         ([pull("x", 1) | {"head": {"sha": 5}}], "a head commit"),
     ],
 )
@@ -1026,11 +1020,19 @@ def test_every_page_of_pull_requests_is_read(tmp_path: Path) -> None:
 
 
 PLANTED = "::stop-commands::x"
+# Hosts that are not GitHub's API, though the name of one starts as its name does and that of
+# another ends so, and the last has another port.
+NEARLY = ("api.github.com.example.com", "xapi.github.com", "api.github.com:8443")
 
 
 @pytest.mark.parametrize(
     "link",
-    [f"https://example.com/{PLANTED}", f"http://api.github.com/{PLANTED}", f"//{PLANTED}"],
+    [
+        f"https://example.com/{PLANTED}",
+        f"http://api.github.com/{PLANTED}",
+        f"//{PLANTED}",
+        *(f"https://{host}/{PLANTED}" for host in NEARLY),
+    ],
 )
 def test_a_next_page_on_another_host_or_away_from_https_is_refused_unnamed(
     tmp_path: Path, link: str
@@ -1146,12 +1148,12 @@ def test_the_token_is_sent_only_to_github_s_api_and_never_on_a_redirect(
     monkeypatch.setattr(watch, "open_url", open_url)
     fetch = watch.fetcher("t0ken", API)
     assert fetch(f"{API}/repos/{REPO}/pulls") == watch.Response(b"[]", f"{API}/x?page=2")
-    fetch("https://pypi.org/pypi/mypy/json")
-    fetch("https://api.github.com.example.com/x")
+    others = ["https://pypi.org/pypi/mypy/json", *(f"https://{host}/x" for host in NEARLY)]
+    for url in others:
+        fetch(url)
     assert sent == [
         (f"{API}/repos/{REPO}/pulls", "Bearer t0ken", False),
-        ("https://pypi.org/pypi/mypy/json", None, False),
-        ("https://api.github.com.example.com/x", None, False),
+        *((url, None, False) for url in others),
     ]
 
 
@@ -1160,7 +1162,11 @@ REFUSED = "refused a redirect to another host or away from HTTPS"
 
 @pytest.mark.parametrize(
     "target",
-    ["http://api.github.com/x", "https://example.com/x", "https://api.github.com.example.com/x"],
+    [
+        "http://api.github.com/x",
+        "https://example.com/x",
+        *(f"https://{host}/x" for host in NEARLY),
+    ],
 )
 def test_a_redirect_away_from_https_or_to_another_host_is_refused_unnamed_and_not_followed(
     monkeypatch: pytest.MonkeyPatch, target: str
@@ -1210,9 +1216,9 @@ def test_a_request_says_what_it_accepts_and_what_sends_it(
     url = "https://pypi.org/pypi/mypy/json"
     sent = answered(monkeypatch, {url: (200, {}, b"{}")})
     assert watch.fetcher("t0ken", API)(url) == watch.Response(b"{}", None)
-    assert [request.headers for request in sent] == [
-        {"Accept": "application/json", "User-agent": "renovate-watch"}
-    ]
+    # Not every header, since urllib adds the password of a person's own proxy as one.
+    said = [[request.get_header(name) for name in ("Accept", "User-agent")] for request in sent]
+    assert said == [["application/json", "renovate-watch"]]
 
 
 def test_a_request_is_opened_by_the_opener_with_its_timeout(
