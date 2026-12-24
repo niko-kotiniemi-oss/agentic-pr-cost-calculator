@@ -109,6 +109,11 @@ also_copy = [
     ".git",
     ".tools",
 ]
+# How long a mutant's tests may run: 15 times what they took before the first mutant, and one
+# second more. The gate reads both, to tell a mutant that this limit stopped from one that the
+# limit's signal reached by mistake (DR-336).
+timeout_constant = 1
+timeout_multiplier = 15
 # Each test's temporary folder goes once the test passes, so that no mutant's process spends its
 # time limit on removing what mutmut's first runs of every test left; and three tests that read
 # the scripts' own text, which the copy holds rewritten, stay out of mutmut's run alone (DR-336).

@@ -170,6 +170,9 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** `mutmut run` exits with 0 whatever its mutants did, and writes each file's results to `mutants/<file>.meta`, a JSON file whose `exit_code_by_key` gives each mutant the exit status of the process that ran its tests, or `null` where it was not run, and whose `source_span_by_key` gives the lines of the file that each mutant changes.
   - **Relied on:** R330, T341, DR-335
   - **Checked:** tested: `tests/test_mutmut.py::test_mutmut_gives_the_status_that_each_mutant_s_process_ended_with`, `tests/test_mutmut.py::test_mutmut_gives_the_lines_of_the_file_that_each_mutant_changes`
+- **Fact:** Where no mutant has a name that mutmut was given, it stops with an error once it has written the file of results of each file, and it names a mutant of a package's own `__init__.py` by the package alone.
+  - **Relied on:** R330, T341, DR-335
+  - **Checked:** tested: `tests/test_mutation_gate.py::test_a_script_with_no_function_passes_though_it_alone_is_given`, `tests/test_mutation_gate.py::test_the_gate_passes_once_a_test_checks_what_the_function_returns`
 - **Fact:** mutmut counts as caught a mutant whose process ends with 3, where pytest stops on an internal error, as it counts one that ends with 1, where a test failed.
   - **Relied on:** T340, DR-335
   - **Checked:** tested: `tests/test_mutmut.py::test_mutmut_gives_the_status_that_each_mutant_s_process_ended_with`, `tests/test_mutation_gate.py::test_an_internal_error_of_pytest_s_in_a_mutant_s_process_alone_fails_the_gate`
@@ -203,6 +206,15 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** On Linux, a thread of a process that reads the process's resident memory from `/proc/self/statm` can stop the process by SIGXCPU before the system stops a process for lack of memory, and mutmut counts a mutant whose process SIGXCPU stopped as one that ran past its time limit.
   - **Relied on:** T343, DR-336
   - **Checked:** tested: `tests/test_under_mutmut.py::test_a_mutant_that_takes_memory_without_end_is_stopped_by_the_time_limit_s_signal`, `tests/test_mutmut.py::test_mutmut_gives_the_status_that_each_mutant_s_process_ended_with`
+- **Fact:** mutmut stops a mutant's process by SIGXCPU once the process has run for the time that the calls of the tests that reach the mutant took in mutmut's first run, plus `timeout_constant`, times `timeout_multiplier`, and gives that time and how long the process ran in the file of results, by `estimated_durations_by_key` and `durations_by_key`.
+  - **Relied on:** R330, T343, DR-335, DR-336
+  - **Checked:** tested: `tests/test_mutation_gate.py::test_the_gate_tells_the_limits_that_stopped_a_mutant_from_the_same_signal_sent_early`
+- **Fact:** mutmut 3.10.0 keeps the time limit of a mutant's process that has ended, and once that limit has passed sends SIGXCPU to whichever process has its number by then.
+  - **Relied on:** R330, T343, DR-335
+  - **Checked:** not yet: none will, since no test can have the system give a number again at a time that it chooses; read in mutmut 3.10.0's source, and seen on 2026-12-24 in a process namespace of 400 numbers, where that signal stopped a later mutant's process after 14.3 of the 390 seconds of its own limit
+- **Fact:** A lock that a process takes by `flock` on a folder goes when that process ends, also where a signal stops it.
+  - **Relied on:** R330, T341, DR-335
+  - **Checked:** tested: `tests/test_mutation_gate.py::test_a_run_that_a_signal_stops_leaves_the_clone_free_for_the_next`
 - **Fact:** A process that mutmut starts on Linux or macOS to run a mutant's tests is forked from mutmut's own, so it begins holding the memory that mutmut's process held.
   - **Relied on:** T343, DR-336
   - **Checked:** tested: `tests/test_mutmut.py::test_a_mutant_s_process_begins_with_what_mutmut_s_own_process_held`

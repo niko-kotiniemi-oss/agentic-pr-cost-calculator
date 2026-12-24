@@ -16,10 +16,10 @@ R330 has CI fail on each mutant that no test caught, and CI runs on each push to
 
 ## Decision
 
-CI's workflow runs the gate, `scripts/mutation_gate.py`, in four jobs side by side on each push, and on each edit of the pull request's title or description, as it runs the tests, each naming the files that it holds, so that the four together hold each file that the gate holds once. The files are shared among the jobs by their mutants' times, measured on the branch that builds the gate, and shared again when a job's time in CI grows well past the others'. A run that a later push or edit of the same pull request replaces is cancelled, by a `concurrency` group of the pull request's own that cancels the run in progress, so that the runs of the gate do not pile up, while each run on the default branch has a group of its own.
+CI's workflow runs the gate, `scripts/mutation_gate.py`, in four jobs side by side on each push, and on each edit of the pull request's title or description, as it runs the tests, by one job of the workflow, `mutation`, whose matrix has an entry for each of the four, which names the files that it holds, so that the four together hold each file that the gate holds once. The files are shared among the jobs by their mutants' times, measured on the branch that builds the gate, and shared again when a job's time in CI grows well past the others'. A run that a later push or edit of the same pull request replaces is cancelled, by a `concurrency` group of the pull request's own that cancels the run in progress, so that the runs of the gate do not pile up, while each run on the default branch has a group of its own.
 
-- A test fails where a file that the gate holds is named by no job or by two, where a job names a file that the gate does not hold, and where a job of the gate sets no `timeout-minutes`, or more than 60 (R330). The job `ci` waits for each job of the gate, and none may be skipped or let fail, as the scenarios "A job that the job `ci` does not need fails CI" and "A job or a step that CI may skip or let fail fails CI" hold for every job of the workflow.
-- No job stops the others when it fails, so that each names every mutant of its files that no test caught.
+- A test fails where a file that the gate holds is named by no entry or by two, where an entry names a file that the gate does not hold, where a job of the gate sets no `timeout-minutes`, or more than 60, and where one entry's failure would stop the others (R330). The job `ci` waits for each job of the gate, and none may be skipped or let fail, as the scenarios "A job that the job `ci` does not need fails CI" and "A job or a step that CI may skip or let fail fails CI" hold for every job of the workflow.
+- No job stops the others when it fails, by the matrix's `fail-fast: false`, so that each names every mutant of its files that no test caught.
 - Each job runs the gate inside the tests' network namespace, after the probe, under R325's rules on variables and working directories, and stops after 60 minutes, about three and a half times the slowest job's estimated time.
 
 ## Alternatives
@@ -28,13 +28,14 @@ CI's workflow runs the gate, `scripts/mutation_gate.py`, in four jobs side by si
 - A run only after a merge to the default branch: a pull request that weakens a test could merge, while R330 has each mutant that no test caught fail CI before it does.
 - No `concurrency` group: the runs of a pull request's successive pushes and edits would each run the four jobs to their end, beside each other.
 - No run of the gate on an edit of the pull request: `ci` would report on an edit without the gate having run, which T70 gives for the tests.
+- Four jobs written out one after another: they would differ in their names and their lists of files alone, and a change of a step would be made in each, while a matrix, which the job `python` has too, keeps the steps in one place.
 - More than four jobs: each runs the whole suite before its first mutant, and the job that holds `scripts/wording.py` would take as long as it does among four.
 - Jobs that share a file's mutants by their functions' names, which mutmut's `run` takes: the jobs' lists would change with each function added or renamed, and no job could be held to whole files that git and the review see.
 
 ## Consequences
 
 - Each push to a pull request, and each edit of its title or description, waits for the slowest of the four jobs, estimated at 12.0 to 17.2 minutes from the trial, while the rest of CI takes the minutes that it took before; an edit that takes out of a pull request's text what a tool added, as `CLAUDE.md` asks, starts such a run too.
-- A new file of the folders that mutmut changes fails the test until a job names it (T345), and a job whose files' mutants grow slows each push until its list changes, which only its time in CI shows.
+- A new file of the folders that mutmut changes fails the test until an entry names it (T345), and a job whose files' mutants grow slows each push until its list changes, which only its time in CI shows.
 - The four jobs run on runners of their own, free for a public repository, and each repeats the minutes before mutmut's first mutant.
 
 ## Scope
@@ -43,4 +44,4 @@ This covers where and when CI runs the gate. What the gate counts as caught is D
 
 ## What reversing it would change
 
-How hard it is to reverse: reversible. The gate's jobs in `.github/workflows/ci.yml`, the jobs that `ci` waits for, the workflow's `concurrency` group, and the test of the jobs' lists would change, and so would R330's scenario on the jobs.
+How hard it is to reverse: reversible. The job `mutation` in `.github/workflows/ci.yml`, the jobs that `ci` waits for, the workflow's `concurrency` group, and the test of the jobs' lists would change, and so would R330's scenario on the jobs.

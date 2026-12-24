@@ -12,19 +12,17 @@ from __future__ import annotations
 import ast
 import json
 import re
-import subprocess
-import sys
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
+import mutation_gate
 import pytest
 from test_mutation import READ_AS_MARK, mark_problems
 from test_mutation_gate import project, where_mutmut_is_installed
 from test_repository import ROOT
 from test_spec_form import tree
 
-MUTMUT = Path(sys.executable).with_name("mutmut")
 # The script whose mutants the run tries, by its functions, each with how the processes of its
 # mutants end and what mutmut calls that.
 ENDS = {
@@ -373,16 +371,9 @@ def ran(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def mutmut(root: Path, *arguments: str) -> str:
-    """What the mutmut beside this Python prints, once it has ended with 0."""
-    done = subprocess.run(
-        [MUTMUT, *arguments],
-        cwd=root,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        timeout=300,
-    )
-    printed = done.stdout.decode(errors="replace")
-    assert done.returncode == 0, printed
+    """What mutmut prints as the gate runs it, once it has ended with 0."""
+    status, printed = mutation_gate.mutmut(arguments, root)
+    assert status == 0, printed
     return printed
 
 
@@ -465,7 +456,7 @@ def test_mutmut_reads_setup_cfg_only_where_pyproject_toml_gives_it_no_settings(
     assert not (ran / "mutants" / "elsewhere").exists()
     alone = tree(tmp_path, {"setup.cfg": SETUP_CFG, ELSEWHERE: RAN})
     # It makes the mutants, and stops there, since the project holds no test.
-    subprocess.run([MUTMUT, "run"], cwd=alone, capture_output=True, timeout=300)
+    mutation_gate.mutmut(["run"], alone)
     assert (alone / "mutants" / f"{ELSEWHERE}.meta").is_file()
 
 

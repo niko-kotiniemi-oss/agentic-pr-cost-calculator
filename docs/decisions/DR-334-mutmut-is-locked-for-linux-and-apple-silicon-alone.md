@@ -24,7 +24,7 @@ The mutation gate of R330 runs mutmut, and the development lock of DR-328 is wri
 - mutmut on Windows on x86-64 too, where each package that it brings has a wheel: every contributor's machine there would take in mutmut and its packages for a gate that nothing has tried there, whose mutants mutmut tests in another way and whose memory the tests cannot bound (DR-336). Backlog item B-027 brings the repository's tests to Windows, and the marker can change with it.
 - mutmut outside the lock, installed by CI alone: no session or contributor could run the gate before CI, and its install would bypass the lock's hashes and age bound (DR-330).
 - Building libcst from its source on an Intel Mac: pip would fetch its build dependencies with no hash (T333), and its build needs a Rust compiler.
-- Another mutation tool: DR-327 names mutmut, and changing the tool is a decision of its own.
+- Another mutation tool: DR-338 names mutmut, and changing the tool is a decision of its own.
 
 ## Consequences
 

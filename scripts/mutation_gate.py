@@ -2,9 +2,9 @@
 
 R330 in `project-standards`, design decision 28 of `add-pr-cost-calculator`, DR-335 and DR-339
 give what it does. A mutant is a script with one small fault that mutmut put into it, which a
-test catches by failing on it or by running past mutmut's time limit. `mutmut run` exits with 0
-whatever its mutants did, so this script reads the results that it wrote for each file and
-decides. It fails on each of these, and names it:
+test catches by failing on it, or by running past mutmut's time limit or the tests' memory bound.
+`mutmut run` exits with 0 whatever its mutants did, so this script reads the results that it
+wrote for each file and decides. It fails on each of these, and names it:
 
 - a mutant that no test caught, with what became of it and the change that it makes;
 - a test that caught a mutant and also fails with no mutant on, once the gate runs each such
@@ -14,8 +14,9 @@ decides. It fails on each of these, and names it:
 - a tracked file that a test or a mutant changed in `mutants/`, the copy of the repository in
   which mutmut runs the tests, and a script that changed in the repository while the gate ran.
 
-It names the mutants that the time limit stopped too, without failing on them. It removes that
-copy before the run, so that it reads no earlier run's results, and again when it ends.
+It names the mutants that the time limit or the memory bound stopped too, without failing on
+them. It removes that copy before the run, so that it reads no earlier run's results, and again
+when it ends, and it stops where another run of it uses the same clone.
 
 Usage: python scripts/mutation_gate.py [FILE ...]
 
@@ -38,10 +39,11 @@ import subprocess
 import sys
 import tempfile
 import tomllib
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from multiprocessing import cpu_count
 from pathlib import Path
+from typing import Any
 
 from conventions import UnlistedError, in_working_tree, kind_of, printable, tracked_entries
 
@@ -63,6 +65,9 @@ LATER = {
 # name, once the gate has made that folder.
 COPY = "mutants"
 CAUGHT_BY = f"{COPY}/caught-by"
+# The end of the name of the file that a mutant's process leaves there, after the mutant's, where
+# it stops itself for the memory that it holds.
+PAST_BOUND = ".memory"
 # What a process is given in the place of a mutant's name to run the tests as a mutant's does,
 # with every script as it is: no mutant has this name.
 NO_MUTANT = "none__mutmut_0"
@@ -71,6 +76,9 @@ NO_MUTANT = "none__mutmut_0"
 # limit, and the tests' own memory bound a mutant that takes memory without end (DR-336).
 FAILED = 1
 STOPPED = -24
+# By how many seconds the time that mutmut gives for a process that its limit stopped can fall
+# short of that limit: it starts the limit first, and reads the clock for the process next.
+SHORT = 1
 # What became of a mutant whose process exited with another status that mutmut knows. mutmut
 # itself counts pytest's internal error as caught (DR-335).
 BECAME = {
@@ -83,6 +91,11 @@ BECAME = {
     34: "was skipped",
     35: "was found suspicious by mutmut",
     37: "was caught by a type check",
+    STOPPED: (
+        "was stopped by the signal of mutmut's time limit before that limit had passed: mutmut"
+        " can send it to another process than the one that it is meant for, so no test may have"
+        " caught this mutant. Run the gate again"
+    ),
 }
 FORM = "# pragma: no mutate - REASON"
 MARK = re.compile(r"# pragma: no mutate - \S")
@@ -102,6 +115,10 @@ NO_CLONE = (
     "the gate runs at the root of a clone alone, where .git is a folder: in a linked worktree,"
     " mutmut's copy of .git would share the worktree's index and branch"
 )
+IN_USE = (
+    "another run of the gate uses this clone, and each would remove the other's copy, mutants/:"
+    " run it again once the other has ended, with every script that you changed in one command"
+)
 # What a line of the gate's own keeps of a text beside printable ASCII.
 KEPT = " \n"
 
@@ -115,14 +132,17 @@ class GateError(Exception):
 
 
 def ran(command: Sequence[str | Path], root: Path, **variables: str) -> tuple[int, str]:
-    """Run a command at root, with these variables beside this process's own. pytest makes its
+    """Run a command at root, with these variables beside this process's own. What it starts by
+    name is looked for beside this Python first, so that a test that starts a script as `python3`
+    starts one that has the mutmut that each script of the copy imports. pytest makes its
     temporary folders in one that goes when the command ends, rather than beside those of a
     person's own runs, which it would remove (DR-336)."""
+    path = os.pathsep.join([str(Path(sys.executable).parent), os.environ["PATH"]])
     with tempfile.TemporaryDirectory() as folder:
         done = subprocess.run(
             command,
             cwd=root,
-            env={**os.environ, "PYTEST_DEBUG_TEMPROOT": folder, **variables},
+            env={**os.environ, "PATH": path, "PYTEST_DEBUG_TEMPROOT": folder, **variables},
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
         )
@@ -152,13 +172,19 @@ def runs_on(system: str, machine: str) -> bool:
     return system == "linux" or (system == "darwin" and machine == "arm64")
 
 
+def settings(root: Path) -> dict[str, Any]:
+    """mutmut's settings."""
+    written = tomllib.loads((root / "pyproject.toml").read_bytes().decode())
+    table: dict[str, Any] = written["tool"]["mutmut"]
+    return table
+
+
 def changed_files(root: Path) -> list[str]:
     """Each file that mutmut changes, by its path from root: every Python file in the folders
     that its settings name."""
-    settings = tomllib.loads((root / "pyproject.toml").read_bytes().decode())
     return sorted(
         path.relative_to(root).as_posix()
-        for folder in settings["tool"]["mutmut"]["source_paths"]
+        for folder in settings(root)["source_paths"]
         for path in (root / folder).rglob("*.py")
     )
 
@@ -183,21 +209,51 @@ def remove(copy: Path) -> None:
         copy.unlink()
 
 
+def pattern(path: str) -> str:
+    """What the names of a file's mutants look like: its module, which mutmut names without the
+    `.__init__` of a package's own file, then a function's, which starts with `x_`, or a
+    method's, which starts with `x` and the letter U+01C1."""
+    module = path.removesuffix(".py").removesuffix("/__init__").replace("/", ".")
+    return f"{module}.x[_\u01c1]*"
+
+
+def results(path: str, root: Path) -> dict[str, Any]:
+    """What mutmut wrote of a file's mutants, or nothing where it wrote none of it."""
+    file = root / COPY / f"{path}.meta"
+    written: dict[str, Any] = json.loads(file.read_bytes()) if file.is_file() else {}
+    return written
+
+
 def run(files: Sequence[str], root: Path, call: Call) -> None:
     """Run mutmut over every mutant of these files, and raise its words, without the progress
-    that it writes over itself, where it stops before it has results."""
-    patterns = [f"{path.removesuffix('.py').replace('/', '.')}.*" for path in files]
-    status, prints = call(["run", *patterns], root)
-    if status != 0:
+    that it writes over itself, where it stops before it has results. Where none of the files
+    has a mutant it stops too, once it has written so."""
+    status, prints = call(["run", *map(pattern, files)], root)
+    if status != 0 and any(results(path, root).get("exit_code_by_key") != {} for path in files):
         words = [line.rpartition("\r")[2] for line in prints.split("\n")]
         raise GateError(f"mutmut stopped with {status} before it had results:\n" + "\n".join(words))
 
 
 def became(status: int | None) -> str:
     """What became of a mutant that no test caught, by how its process ended."""
-    if status is not None and status < 0:
+    if status is not None and status < 0 and status != STOPPED:
         return f"was stopped by signal {-status}"
     return BECAME.get(status, f"ended with {status}, a result that the gate does not know")
+
+
+def limit_that_stopped(name: str, written: Mapping[str, Any], root: Path) -> str:
+    """The limit that stopped a mutant's process by the signal STOPPED, or nothing where the
+    signal came before the time limit and the process did not send it itself for its memory.
+    mutmut keeps the time limit of a process that has ended, and sends the signal to the process
+    that has its number by then, which can be a later mutant's (T343)."""
+    if (root / CAUGHT_BY / f"{name}{PAST_BOUND}").is_file():
+        return "the tests' memory bound"
+    table = settings(root)
+    expected = written["estimated_durations_by_key"][name]
+    limit = (expected + table["timeout_constant"]) * table["timeout_multiplier"]
+    if written["durations_by_key"][name] >= limit - SHORT:
+        return f"mutmut's time limit, {limit:.1f} s"
+    return ""
 
 
 def untouched(source: str, lines: Collection[int]) -> list[tuple[int, str]]:
@@ -221,24 +277,21 @@ def untouched(source: str, lines: Collection[int]) -> list[tuple[int, str]]:
 
 def judged(path: str, source: str, root: Path, call: Call) -> tuple[list[str], set[str]]:
     """What fails the gate in mutmut's results for a file that held this source, once it has said
-    how many mutants the file has and which of them ran out of time, and each test that caught a
+    how many mutants the file has and which of them a limit stopped, and each test that caught a
     mutant."""
-    results = root / COPY / f"{path}.meta"
-    if not results.is_file():
+    written = results(path, root)
+    if not written:
         return [f"mutmut wrote no results for {path}"], set()
-    written = json.loads(results.read_bytes())
-    say(f"mutants of {path}: {len(written['exit_code_by_key'])}")
-    problems, tests = [], set()
-    for name, status in written["exit_code_by_key"].items():
+    ended = written["exit_code_by_key"]
+    say(f"mutants of {path}: {len(ended)}")
+    problems, uncaught, tests = [], [], set()
+    for name, status in ended.items():
         named = root / CAUGHT_BY / name
-        if status == STOPPED:
-            say(
-                f"{name} was stopped by mutmut's time limit, or by the tests' memory bound, after"
-                f" {written['durations_by_key'][name]:.1f} s, where mutmut expected"
-                f" {written['estimated_durations_by_key'][name]:.1f} s"
-            )
+        limit = limit_that_stopped(name, written, root) if status == STOPPED else ""
+        if limit:
+            say(f"{name} was stopped by {limit}")
         elif status != FAILED:
-            problems.append(f"{name} {became(status)}\n{call(['show', name], root)[1]}")
+            uncaught.append(name)
         elif named.is_file() and named.stat().st_size:
             tests.add(named.read_bytes().decode())
         else:
@@ -246,6 +299,13 @@ def judged(path: str, source: str, root: Path, call: Call) -> tuple[list[str], s
                 f"{name} was caught by a test that tests/conftest.py did not name, so the gate"
                 " cannot tell whether that test also fails with no mutant on"
             )
+
+    def shown(name: str) -> str:
+        return f"{name} {became(ended[name])}\n{call(['show', name], root)[1]}"
+
+    # mutmut starts a Python to show each change, so they are read all at once.
+    with ThreadPoolExecutor() as pool:
+        problems += pool.map(shown, uncaught)
     lines = {span[0] for span in written["source_span_by_key"].values()}
     problems += [
         f"{path}:{line}: mutmut makes no mutant of {name}, and its def line gives no reason as"
@@ -284,11 +344,28 @@ def altered(root: Path, tracked: Sequence[str], changed: Sequence[str]) -> list[
 
 
 def gate(root: Path, given: Sequence[str], call: Call, call_pytest: Call) -> list[str]:
-    """What fails the gate, over the files given or over every one that it holds."""
+    """What fails the gate, over the files given or over every one that it holds, in a clone that
+    no other run of the gate uses until this one ends."""
     if not runs_on(sys.platform, platform.machine()):
         raise GateError(NOT_HERE)
     if not (root / ".git").is_dir():
         raise GateError(NO_CLONE)
+    # Windows, where the gate has stopped by now, has no such module.
+    import fcntl
+
+    clone = os.open(root / ".git", os.O_RDONLY)
+    try:
+        try:
+            fcntl.flock(clone, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise GateError(IN_USE) from error
+        return problems_of(root, given, call, call_pytest)
+    finally:
+        os.close(clone)
+
+
+def problems_of(root: Path, given: Sequence[str], call: Call, call_pytest: Call) -> list[str]:
+    """What fails the gate in a clone that it holds."""
     changed = changed_files(root)
     files = chosen(changed, given)
     tracked = [entry.path for entry in tracked_entries(root)]

@@ -24,7 +24,7 @@ DR-327, which the owner chose on 2026-11-29, has mutmut hold `scripts/`, `skelet
 
 ## Consequences
 
-- DR-327 is closed, and this record holds what still stands of it. No requirement or threat rested on DR-327. The design's decisions 8 and 27, task 1.65, `tests/CLAUDE.md`, the guide's entry on testing, assumption A22 and the plan of the test tooling's pull request cite this record in its place, and the records that name DR-327 keep their text.
+- DR-327 is closed, and this record holds what still stands of it. No requirement or threat rested on DR-327. The design's decisions 8 and 28, task 1.65, `tests/CLAUDE.md`, the guide's entry on testing, assumption A22 and the plan of the test tooling's pull request cite this record in its place, and the records that name DR-327 keep their text.
 - The code of the tool that grows from the skeleton is held by the mutation gate as it is written in the tool's package.
 
 ## Scope

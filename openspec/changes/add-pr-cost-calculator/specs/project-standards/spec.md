@@ -3081,7 +3081,7 @@ mutmut SHALL change the code of `scripts/`, and of the tool's package once it ex
 #### Scenario: A mutant that no test caught fails the gate
 
 - **WHEN** a mutant of a file that the gate holds passes every test that reaches its code, is reached by no test, or ends other than by a test's failure or mutmut's time limit, as one left unchecked, skipped, stopped by a signal, caught by a type check or ended by pytest's internal error does, or with a result that the gate does not know
-- **THEN** the gate fails and names each such mutant and what became of it, the log of CI's job shows the change that each makes, and the gate names, without failing on them, the mutants that mutmut's time limit caught, with how long their tests took
+- **THEN** the gate fails and names each such mutant and what became of it, the log of CI's job shows the change that each makes, and the gate names, without failing on them, the mutants that mutmut's time limit or the tests' memory bound stopped, and says which of the two it was
 
 #### Scenario: A test that fails with no mutant on fails the gate
 
@@ -3093,10 +3093,15 @@ mutmut SHALL change the code of `scripts/`, and of the tool's package once it ex
 - **WHEN** mutmut gives a mutant as caught by a test's failure, and `tests/conftest.py` named no test in that mutant's process
 - **THEN** the gate fails and names the mutant, since it cannot run the test again
 
+#### Scenario: A mutant that the time limit's signal stopped early fails the gate
+
+- **WHEN** a mutant's process ends by the signal by which mutmut stops tests that run past its time limit, more than a second before that limit, and wrote for the gate no word that the memory bound stopped it, as where mutmut sends the signal that it meant for a process that has ended to the one that has its number by then
+- **THEN** the gate fails, names the mutant and shows the change that it makes, since no test may have caught it, and asks for another run
+
 #### Scenario: A gate that read no results fails
 
 - **WHEN** the gate holds no file, finds no results of mutmut's, or finds no file of results for a file that it holds
-- **THEN** the gate fails and names the file, or says that it found none, while a file of results that holds no mutant, as mutmut writes for a file with no function, passes
+- **THEN** the gate fails and names the file, or says that it found none, while a file of results that holds no mutant, as mutmut writes for a file with no function, passes, whether the gate runs that file alone or beside others
 
 #### Scenario: A gate that finds an earlier run's results runs afresh
 
@@ -3123,10 +3128,20 @@ mutmut SHALL change the code of `scripts/`, and of the tool's package once it ex
 - **WHEN** the gate runs where `.git` is a file rather than a folder, as in a linked worktree, whose index and branch mutmut's copy of that file would share
 - **THEN** it fails before mutmut runs, and says why
 
+#### Scenario: The gate refuses a second run in one clone
+
+- **WHEN** the gate starts in a clone where another run of it has not ended
+- **THEN** it fails before it removes or writes anything, and says so, so that neither run reads the other's copy or its results, while a run that ended, by itself or by a signal, keeps no later one from starting
+
+#### Scenario: The gate's run finds its own environment's Python
+
+- **WHEN** a person starts the gate by the path of the Python of the environment where the lock is installed, without activating it, so that `python3` on the `PATH` is a Python with no mutmut, and a test starts a script as `python3`
+- **THEN** the script runs with the environment's Python, which has the mutmut that every script of mutmut's copy imports, and the gate decides as it does where the environment is activated
+
 #### Scenario: A mutant that takes memory without end is caught
 
 - **WHEN** a mutant makes the code that a test runs take memory without end, in mutmut's run on Linux
-- **THEN** the process that runs its tests stops once it holds more memory than it held when its tests started, by more than the limit that the test of mutmut's settings lists, by the signal by which mutmut stops one past its time limit, so that the gate counts the mutant as caught, rather than taking memory that the run's other processes need
+- **THEN** the process that runs its tests stops once it holds more memory than it held when its tests started, by more than the limit that the test of mutmut's settings lists, by the signal by which mutmut stops one past its time limit, once it has written for the gate that the bound stopped it, so that the gate counts the mutant as caught, rather than taking memory that the run's other processes need
 
 #### Scenario: A mutant's process that starts large is not stopped by the memory bound
 
@@ -3155,8 +3170,8 @@ mutmut SHALL change the code of `scripts/`, and of the tool's package once it ex
 
 #### Scenario: CI's jobs of the gate hold each file once
 
-- **WHEN** the files that the gate holds are shared among CI's jobs of the gate, each of which names its own
-- **THEN** a test fails and names the file where a file that the gate holds is named by no job or by two, or a job names a file that the gate does not hold, and names the job where a job of the gate sets no `timeout-minutes`, or more than 60
+- **WHEN** the files that the gate holds are shared among CI's jobs of the gate, one for each entry of a matrix, which names its own
+- **THEN** a test fails and names the file where a file that the gate holds is named by no entry or by two, or an entry names a file that the gate does not hold, and names the job where a job of the gate sets no `timeout-minutes`, or more than 60, or where the gate's failure in one entry would stop the others
 
 #### Scenario: A Python file that the gate leaves out unseen fails a test
 

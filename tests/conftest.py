@@ -24,7 +24,8 @@ here, in every run. A process that runs a mutant's tests uses a temporary folder
 below the one that the gate gives mutmut's run, so that it neither spends its time limit on
 removing what other sessions left nor meets another mutant's process there. It names the test
 that fails, for the gate to run that test again with no mutant on. And it stops once it holds
-more memory than MEMORY_BOUND above what it held when its session started.
+more memory than MEMORY_BOUND above what it held when its session started, and leaves a file that
+says so.
 """
 
 from __future__ import annotations
@@ -36,11 +37,11 @@ import socket
 import sys
 import tempfile
 import threading
-import time
 from collections.abc import Callable, Generator, Mapping, MutableMapping
 from importlib.abc import Loader, MetaPathFinder
 from importlib.machinery import ModuleSpec
 from pathlib import Path
+from time import sleep
 from types import ModuleType
 from typing import Any, NoReturn
 
@@ -181,6 +182,10 @@ def mutant_on(environ: Mapping[str, str]) -> str:
 # Read once, as pytest loads this file, before a test could change the variable.
 MUTANT = mutant_on(os.environ)
 
+# The folder in which a mutant's process says for the gate what caught the mutant, which the gate
+# makes in the copy of the repository from which mutmut runs these tests (DR-335).
+CAUGHT_BY = Path(__file__).resolve().parents[1] / "caught-by"
+
 # Where pytest makes its temporary folders, in place of the system's folder for them.
 TEMPORARY = "PYTEST_DEBUG_TEMPROOT"
 
@@ -212,15 +217,15 @@ def resident() -> int:
 def stop_past(limit: int) -> None:
     """Stop this process once it holds more than `limit` bytes of memory, by the signal by
     which mutmut stops one whose tests run past its time limit, so that a mutant that takes
-    memory without end counts as caught, and leaves the run's other processes theirs."""
+    memory without end counts as caught, and leaves the run's other processes theirs. It says so
+    in a file first, since mutmut can send that signal to a process that it is not meant for
+    (T343). It calls the `sleep` that this file imported, since a test can put its own in the
+    place of `time.sleep`, and would record these calls."""
     while resident() <= limit:
-        time.sleep(0.05)
+        sleep(0.05)
+    if CAUGHT_BY.is_dir():
+        (CAUGHT_BY / f"{MUTANT}.memory").touch()
     os.kill(os.getpid(), signal.SIGXCPU)
-
-
-# The folder in which the gate has a mutant's process name the test that caught the mutant, which
-# the gate makes in the copy of the repository from which mutmut runs these tests (DR-335).
-CAUGHT_BY = Path(__file__).resolve().parents[1] / "caught-by"
 
 
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:

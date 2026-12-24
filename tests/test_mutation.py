@@ -61,14 +61,16 @@ DESELECTED = {
 REMOVES = ("-o", "tmp_path_retention_policy=failed")
 # What the tests read beside what git tracks: git's history, and the folder of ShellCheck.
 BESIDE = [".git", ".tools"]
+# How long mutmut lets a mutant's tests run: 15 times what they took before its first mutant and
+# one second more. They are mutmut's own defaults, given so that the gate reads the limit that
+# mutmut keeps (DR-336).
+LIMIT = {"timeout_constant": 1, "timeout_multiplier": 15}
 # How much memory a process that runs a mutant's tests may take beyond what it began with.
 BOUND = 2 * 1024**3
-# The one form of a mark: mutmut reads any comment that holds both `# pragma:` and `no mutate`
-# as its mark, and leaves out a whole block or every line up to an end where a word of its own
-# follows. This form gives a reason in that word's place.
+# mutmut reads any comment that holds both `# pragma:` and `no mutate` as its mark, and leaves
+# out a whole block or every line up to an end where a word of its own follows. The one form that
+# the gate asks for gives a reason in that word's place.
 READ_AS_MARK = re.compile(r"(?=.*# pragma:)(?=.*no mutate)")
-MARK = re.compile(r"# pragma: no mutate - \S.*")
-FORM = "# pragma: no mutate - REASON"
 
 
 # --- The settings -------------------------------------------------------------------------
@@ -101,6 +103,7 @@ def settings_problems(
         "source_paths": list(CHANGED),
         "also_copy": copied(tracked),
         "pytest_add_cli_args": added(DESELECTED),
+        **LIMIT,
     }
     given = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
     table = given.get("tool", {}).get("mutmut", {})
@@ -127,10 +130,11 @@ def test_mutmut_s_settings_are_the_listed_ones() -> None:
 
 
 TRACKED = ["README.md", "docs/a/b.md", "scripts/a.py", "tests/test_a.py"]
-PLANTED = {
+PLANTED: dict[str, Any] = {
     "source_paths": ["scripts"],
     "also_copy": ["README.md", "docs", "tests", ".git", ".tools"],
     "pytest_add_cli_args": added(DESELECTED),
+    **LIMIT,
 }
 
 
@@ -152,7 +156,8 @@ def test_the_listed_settings_pass(tmp_path: Path) -> None:
         ("source_paths", ["scripts/wording.py"], ["scripts"]),
         ("do_not_mutate", ["scripts/wording.py"], None),
         ("do_not_mutate_patterns", ["return"], None),
-        ("timeout_multiplier", 1, None),
+        ("timeout_multiplier", 1, 15),
+        ("timeout_constant", None, 1),
         ("also_copy", ["README.md", "tests", ".git", ".tools"], PLANTED["also_copy"]),
         (
             "pytest_add_cli_args",
@@ -244,7 +249,7 @@ def shared_lines(text: str) -> set[int]:
 
 
 def mark_problems(path: str, text: str) -> list[str]:
-    """Each comment that mutmut reads as its mark and that is not of the form FORM, on a line
+    """Each comment that mutmut reads as its mark and that is not of the gate's form, on a line
     that is a whole logical line of Python and begins no `match` statement and none of its
     cases, named by the file and the line."""
     problems = []
@@ -258,8 +263,8 @@ def mark_problems(path: str, text: str) -> list[str]:
         elif token.type in (tokenize.NEWLINE, tokenize.ENDMARKER):
             for comment in comments:
                 line = comment.start[0]
-                if not MARK.fullmatch(comment.string):
-                    why = f"is not of the form {FORM!r}"
+                if not mutation_gate.MARK.match(comment.string):
+                    why = f"is not of the form {mutation_gate.FORM!r}"
                 elif token.type != tokenize.NEWLINE or not begins == line == token.start[0]:
                     why = "stands on no whole logical line of Python"
                 elif line in shared:
@@ -273,25 +278,19 @@ def mark_problems(path: str, text: str) -> list[str]:
     return problems
 
 
-def changed_files() -> list[Path]:
-    return [path for folder in CHANGED for path in sorted((ROOT / folder).rglob("*.py"))]
-
-
 def test_every_mark_of_mutmut_s_answers_for_its_own_line_and_gives_its_reason() -> None:
-    files = changed_files()
+    files = mutation_gate.changed_files(ROOT)
     assert files, "the check read no file"
     assert [
         problem
         for path in files
-        for problem in mark_problems(
-            path.relative_to(ROOT).as_posix(), path.read_text(encoding="utf-8")
-        )
+        for problem in mark_problems(path, (ROOT / path).read_text(encoding="utf-8"))
     ] == []
 
 
 WHOLE = "stands on no whole logical line of Python"
 SHARED = "begins a match statement or one of its cases, whose changes go below it"
-NOT_OF_THE_FORM = f"is not of the form {FORM!r}"
+NOT_OF_THE_FORM = f"is not of the form {mutation_gate.FORM!r}"
 
 
 @pytest.mark.parametrize(
@@ -464,24 +463,36 @@ def test_a_file_that_waits_for_no_task_or_is_not_there_is_named(
 MINUTES = 60
 
 
-def gate_jobs(workflow: Any, held: Sequence[str]) -> dict[str, list[str]]:
-    """The files over which each job of a workflow runs the gate after the probe, by the job:
-    the ones that its command names, or, where it names none, every one that the gate holds."""
-    found: dict[str, list[str]] = {}
-    for name, _, command, _ in pytest_steps(workflow):
-        for words in (part.split() for part in after_the_probe(command)):
-            if words[:2] == GATE.split():
-                found.setdefault(name, []).extend(words[2:] or held)
+# What a job's command names the files of its matrix's entry by.
+ENTRY = "${{ matrix.files }}"
+
+
+def gate_runs(workflow: Any, held: Sequence[str]) -> list[tuple[str, list[str]]]:
+    """Each run of the gate after the probe in a workflow, by its job, with the files that the
+    command names, once for each entry of the job's matrix, or, where it names none, every one
+    that the gate holds."""
+    return [
+        (name, words[2:] or [*held])
+        for name, _, command, _ in pytest_steps(workflow)
+        for entry in matrix(workflow["jobs"][name]).get("files", [""])
+        for words in (part.replace(ENTRY, entry).split() for part in after_the_probe(command))
+        if words[:2] == GATE.split()
+    ]
+
+
+def matrix(body: dict[str, Any]) -> dict[str, list[str]]:
+    found: dict[str, list[str]] = body.get("strategy", {}).get("matrix", {})
     return found
 
 
 def job_problems(workflow: Any, held: Sequence[str]) -> list[str]:
-    """Each file that the gate holds and that not one job alone runs it over, each file that a
-    job names and the gate does not hold, and each job that sets no `timeout-minutes` or more
-    than MINUTES."""
-    jobs = gate_jobs(workflow, held)
-    named = [path for files in jobs.values() for path in files]
-    limits = {name: workflow["jobs"][name].get("timeout-minutes") for name in jobs}
+    """Each file that the gate holds and that not one run alone of CI's runs it over, each file
+    that a run names and the gate does not hold, and each job that sets no `timeout-minutes` or
+    more than MINUTES, or that stops the other entries of its matrix where one fails."""
+    runs = gate_runs(workflow, held)
+    named = [path for _, files in runs for path in files]
+    jobs = {name: workflow["jobs"][name] for name, _ in runs}
+    limits = {name: body.get("timeout-minutes") for name, body in jobs.items()}
     return [
         *(
             f"CI runs the gate over {path} {named.count(path)} times, not once"
@@ -490,7 +501,7 @@ def job_problems(workflow: Any, held: Sequence[str]) -> list[str]:
         ),
         *(
             f"CI's job {name} runs the gate over {path}, which the gate does not hold"
-            for name, files in jobs.items()
+            for name, files in runs
             for path in files
             if path not in held
         ),
@@ -498,6 +509,11 @@ def job_problems(workflow: Any, held: Sequence[str]) -> list[str]:
             f"CI's job {name} runs the gate with timeout-minutes {limit}, not {MINUTES} or fewer"
             for name, limit in limits.items()
             if not isinstance(limit, int) or limit > MINUTES
+        ),
+        *(
+            f"CI's job {name} stops the other entries of its matrix where the gate fails in one"
+            for name, body in jobs.items()
+            if matrix(body) and body["strategy"].get("fail-fast") is not False
         ),
     ]
 
@@ -515,6 +531,18 @@ def gate_workflow(*jobs: Sequence[str], limit: object = MINUTES) -> dict[str, An
         body = job(OUTSIDE, namespaced(command))["jobs"]["tests"]
         found[f"gate-{number}"] = body if limit is None else {**body, "timeout-minutes": limit}
     return {"jobs": found}
+
+
+def gate_matrix(*entries: str, **strategy: object) -> dict[str, Any]:
+    """A workflow with one job of the gate, whose matrix has these entries, each a list of files,
+    and whose other entries go on where the gate fails in one, unless `strategy` differs."""
+    workflow = gate_workflow([ENTRY])
+    workflow["jobs"]["gate-1"]["strategy"] = {
+        "fail-fast": False,
+        "matrix": {"files": [*entries]},
+        **strategy,
+    }
+    return workflow
 
 
 HELD = ["scripts/a.py", "scripts/b.py"]
@@ -553,6 +581,34 @@ HELD = ["scripts/a.py", "scripts/b.py"]
         (
             job(OUTSIDE, namespaced(f"{PROBE} && pytest"), f"{GATE} scripts/a.py scripts/b.py"),
             [f"CI runs the gate over {path} 0 times, not once" for path in HELD],
+        ),
+        (gate_matrix("scripts/a.py scripts/b.py"), []),
+        (gate_matrix(*HELD), []),
+        (
+            gate_matrix("scripts/b.py"),
+            ["CI runs the gate over scripts/a.py 0 times, not once"],
+        ),
+        (
+            gate_matrix(*HELD, "scripts/a.py"),
+            ["CI runs the gate over scripts/a.py 2 times, not once"],
+        ),
+        (
+            gate_matrix("scripts/a.py scripts/b.py;true"),
+            [
+                "CI runs the gate over scripts/b.py 0 times, not once",
+                "CI's job gate-1 runs the gate over scripts/b.py;true, which the gate does not"
+                " hold",
+            ],
+        ),
+        *(
+            (
+                gate_matrix(*HELD, **strategy),
+                [
+                    "CI's job gate-1 stops the other entries of its matrix where the gate fails"
+                    " in one"
+                ],
+            )
+            for strategy in ({"fail-fast": True}, {"fail-fast": None})
         ),
     ],
 )

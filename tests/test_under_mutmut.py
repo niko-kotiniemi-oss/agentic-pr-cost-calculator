@@ -36,6 +36,34 @@ MUTANT = "scripts.wording.x_width__mutmut_1"
 PLANTED_BOUND = 64 * 1024**2
 
 
+def planted_run(root: Path, test: str, held: int = 0, /, **variables: str) -> int:
+    """How a process ends that holds `held` bytes and then runs a planted test at root, as a
+    mutant's process does: under this folder's conftest, with the memory bound lower, with
+    MUTANT on and these other variables."""
+    text = Path(str(conftest.__file__)).read_text(encoding="utf-8")
+    bound = "MEMORY_BOUND = 2 * 1024**3\n"
+    assert text.count(bound) == 1
+    tree(
+        root,
+        {
+            "tests/conftest.py": text.replace(bound, f"MEMORY_BOUND = {PLANTED_BOUND}\n"),
+            "tests/test_planted.py": test,
+        },
+    )
+    code = (
+        "import sys, pytest\n"
+        f"held = bytearray(b'x') * {held}\n"
+        "sys.exit(int(pytest.main(['-p', 'no:cacheprovider', 'tests'])))\n"
+    )
+    return subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=root,
+        env={**os.environ, "MUTANT_UNDER_TEST": MUTANT, **variables},
+        capture_output=True,
+        timeout=60,
+    ).returncode
+
+
 # --- One module under both names ----------------------------------------------------------
 
 
@@ -96,32 +124,18 @@ def planted_session(tmp_path: Path, mutant: str) -> tuple[str, list[str]]:
     """Where a session of a planted test, under this folder's conftest and with this mutant on,
     writes in the temporary folder that it is given, by the first folder below that one, and
     which of the folders that three other sessions had left there it leaves."""
-    user = getpass.getuser()
-    root = tree(
-        tmp_path,
-        {
-            "tests/conftest.py": Path(str(conftest.__file__)).read_text(encoding="utf-8"),
-            "tests/test_planted.py": (
-                "from pathlib import Path\n\n\n"
-                "def test_writes(tmp_path):\n"
-                "    Path('used').write_text(str(tmp_path))\n"
-            ),
-            **{f"shared/pytest-of-{user}/pytest-{number}/kept": "" for number in range(3)},
-        },
+    shared = tmp_path.resolve() / "shared"
+    sessions = f"pytest-of-{getpass.getuser()}"
+    tree(shared, {f"{sessions}/pytest-{number}/kept": "" for number in range(3)})
+    test = (
+        "from pathlib import Path\n\n\n"
+        "def test_writes(tmp_path):\n"
+        "    Path('used').write_text(str(tmp_path))\n"
     )
-    subprocess.run(
-        [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "tests"],
-        cwd=root,
-        env={
-            **os.environ,
-            "PYTEST_DEBUG_TEMPROOT": str(root / "shared"),
-            "MUTANT_UNDER_TEST": mutant,
-        },
-        capture_output=True,
-        check=True,
-    )
-    used = Path((root / "used").read_text(encoding="utf-8")).relative_to(root.resolve() / "shared")
-    left = (root / f"shared/pytest-of-{user}").glob("*/kept")
+    variables = {"PYTEST_DEBUG_TEMPROOT": str(shared), "MUTANT_UNDER_TEST": mutant}
+    assert planted_run(tmp_path, test, **variables) == pytest.ExitCode.OK
+    used = Path((tmp_path / "used").read_text(encoding="utf-8")).relative_to(shared)
+    left = (shared / sessions).glob("*/kept")
     return used.parts[0], sorted(path.parent.name for path in left)
 
 
@@ -219,18 +233,9 @@ def test_a_session_names_the_test_whose_fixture_fails_by_the_mutant_that_it_star
         "    raise ValueError\n\n\n"
         "@pytest.mark.parametrize('text', ['a b/c'])\ndef test_it(broken, text):\n    pass\n"
     )
-    text = Path(str(conftest.__file__)).read_text(encoding="utf-8")
-    root = tree(tmp_path, {"tests/conftest.py": text, "tests/test_planted.py": test})
-    (root / "caught-by").mkdir()
-    done = subprocess.run(
-        [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "tests"],
-        cwd=root,
-        env={**os.environ, "MUTANT_UNDER_TEST": MUTANT},
-        capture_output=True,
-        check=False,
-    )
-    assert done.returncode == pytest.ExitCode.TESTS_FAILED
-    (named,) = (root / "caught-by").iterdir()
+    (tmp_path / "caught-by").mkdir()
+    assert planted_run(tmp_path, test) == pytest.ExitCode.TESTS_FAILED
+    (named,) = (tmp_path / "caught-by").iterdir()
     assert (named.name, named.read_text(encoding="utf-8")) == (
         MUTANT,
         "tests/test_planted.py::test_it[a b/c]",
@@ -256,41 +261,29 @@ def test_the_memory_of_a_process_that_runs_a_mutant_s_tests_on_linux_alone_is_bo
     assert conftest.is_bounded(conftest.mutant_on(environ), system) is bounded
 
 
-def bounded_run(tmp_path: Path, test: str, held: int = 0) -> int:
-    """How a process ends that holds `held` bytes and then runs a planted test, as a mutant's
-    process does: under this folder's conftest, with the bound lower."""
+def bounded_run(root: Path, test: str, held: int = 0) -> int:
     if sys.platform != "linux":
         pytest.skip("the bound reads /proc, which Linux alone has (DR-336)")
-    text = Path(str(conftest.__file__)).read_text(encoding="utf-8")
-    bound = "MEMORY_BOUND = 2 * 1024**3\n"
-    assert text.count(bound) == 1
-    tree(
-        tmp_path,
-        {
-            "tests/conftest.py": text.replace(bound, f"MEMORY_BOUND = {PLANTED_BOUND}\n"),
-            "tests/test_planted.py": test,
-        },
-    )
-    code = (
-        "import sys, pytest\n"
-        f"held = bytearray(b'x') * {held}\n"
-        "sys.exit(int(pytest.main(['-p', 'no:cacheprovider', 'tests'])))\n"
-    )
-    return subprocess.run(
-        [sys.executable, "-c", code],
-        cwd=tmp_path,
-        env={**os.environ, "MUTANT_UNDER_TEST": MUTANT},
-        capture_output=True,
-        check=False,
-        timeout=60,
-    ).returncode
+    return planted_run(root, test, held)
+
+
+ENDLESS = "def test_endless():\n    held = []\n    while True:\n        held.append(held)\n"
 
 
 def test_a_mutant_that_takes_memory_without_end_is_stopped_by_the_time_limit_s_signal(
     tmp_path: Path,
 ) -> None:
-    endless = "def test_endless():\n    held = []\n    while True:\n        held.append(held)\n"
-    assert bounded_run(tmp_path, endless) == -signal.SIGXCPU
+    assert bounded_run(tmp_path, ENDLESS) == -signal.SIGXCPU
+    assert not (tmp_path / "caught-by").exists()
+
+
+def test_a_process_that_stops_itself_for_its_memory_says_so_where_the_gate_made_a_folder(
+    tmp_path: Path,
+) -> None:
+    """The signal alone does not say who sent it."""
+    (tmp_path / "caught-by").mkdir()
+    assert bounded_run(tmp_path, ENDLESS) == -signal.SIGXCPU
+    assert [path.name for path in (tmp_path / "caught-by").iterdir()] == [f"{MUTANT}.memory"]
 
 
 def test_a_mutant_s_process_that_starts_above_the_bound_ends_by_its_test_s_failure(
@@ -300,3 +293,18 @@ def test_a_mutant_s_process_that_starts_above_the_bound_ends_by_its_test_s_failu
     # holds what mutmut's own process did, and its test gives the watch time to look again.
     failing = "import time\n\n\ndef test_fails():\n    time.sleep(0.5)\n    assert False\n"
     assert bounded_run(tmp_path, failing, held=2 * PLANTED_BOUND) == pytest.ExitCode.TESTS_FAILED
+
+
+def test_a_test_that_puts_its_own_sleep_in_the_place_of_time_s_meets_none_of_the_watch_s(
+    tmp_path: Path,
+) -> None:
+    """Its failure there would count as catching whatever mutant is on."""
+    test = (
+        "import time\n\n\n"
+        "def test_sleeps(monkeypatch):\n"
+        "    slept, sleep = [], time.sleep\n"
+        "    monkeypatch.setattr(time, 'sleep', slept.append)\n"
+        "    sleep(0.3)\n"
+        "    assert slept == []\n"
+    )
+    assert bounded_run(tmp_path, test) == pytest.ExitCode.OK
