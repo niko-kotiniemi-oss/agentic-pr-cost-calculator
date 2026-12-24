@@ -1,12 +1,12 @@
 """No test, and no process that a test starts, reaches the network.
 
-R325 and R326 in `project-standards`, design decision 27 of `add-pr-cost-calculator` and
-DR-329 give what these tests hold. `tests/conftest.py` fails a test that opens a connection
-or looks up a host, naming the address or the host, even where the code under test caught
-the error, and loads the Hypothesis profile that CI derandomises. CI runs the tests in a
-network namespace of their own after the probe `scripts/no_network.py`, and runs the probe
-outside it too, where it must fail. The planted tests below run in a process of their own,
-with a copy of this folder's conftest.
+R325, R326 and R332 in `project-standards`, design decision 27 of `add-pr-cost-calculator`,
+DR-329 and DR-341 give what these tests hold. `tests/conftest.py` fails a test that opens a
+connection or looks up a host, naming the address or the host, even where the code under test
+caught the error, loads the Hypothesis profile that CI derandomises, and takes the session's
+git variables away. CI runs the tests in a network namespace of their own after the probe
+`scripts/no_network.py`, and runs the probe outside it too, where it must fail. The planted
+tests below run in a process of their own, with a copy of this folder's conftest.
 """
 
 from __future__ import annotations
@@ -1088,3 +1088,29 @@ def test_the_guard_is_on_in_the_process_that_runs_these_tests() -> None:
         "getnameinfo",
     }
     assert [owner for owner, _, _ in guards if owner not in (socket, socket.socket)] == []
+
+
+# --- The session's git variables ------------------------------------------------------------
+
+
+def test_a_test_gets_none_of_the_session_s_git_variables(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nor does its file, as pytest reads it, or a process that it starts, while each gets every
+    other variable, those that GitHub sets among them."""
+    for name in ("GIT_DIR", "GIT_INDEX_FILE", "GITHUB_ACTIONS", "KEPT"):
+        monkeypatch.setenv(name, "planted")
+    done = run_planted(
+        pytester,
+        """
+import os, subprocess, sys
+
+GOT = "import os; print(*sorted(name for name, value in os.environ.items() if value == 'planted'))"
+READ = sorted(name for name, value in os.environ.items() if value == "planted")
+
+def test_gets_no_git_variable():
+    started = subprocess.run([sys.executable, "-c", GOT], capture_output=True, text=True)
+    assert [READ, started.stdout.split()] == [["GITHUB_ACTIONS", "KEPT"]] * 2
+""",
+    )
+    done.assert_outcomes(passed=1)

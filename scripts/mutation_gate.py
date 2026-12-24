@@ -45,14 +45,7 @@ from multiprocessing import cpu_count
 from pathlib import Path
 from typing import Any
 
-from conventions import (
-    UnlistedError,
-    in_working_tree,
-    kind_of,
-    printable,
-    session_free_environment,
-    tracked_entries,
-)
+from conventions import UnlistedError, in_working_tree, kind_of, printable, tracked_entries
 
 # Where mutmut copies the repository, runs the tests and writes its results, and the folder in
 # it where `tests/conftest.py` names the test that caught each mutant, in a file of the mutant's
@@ -129,8 +122,7 @@ class GateError(Exception):
 
 
 def ran(command: Sequence[str | Path], root: Path, **variables: str) -> tuple[int, str]:
-    """Run a command at root, with these variables beside this process's own, but for git's, with
-    which a mutant's tests could write to the repository that they name (T342). What it starts by
+    """Run a command at root, with these variables beside this process's own. What it starts by
     name is looked for beside this Python first, so that a test that starts a script as `python3`
     starts one that has the mutmut that each script of the copy imports. pytest makes its
     temporary folders in one that goes when the command ends, rather than beside those of a
@@ -140,12 +132,7 @@ def ran(command: Sequence[str | Path], root: Path, **variables: str) -> tuple[in
         done = subprocess.run(
             command,
             cwd=root,
-            env={
-                **session_free_environment(),
-                "PATH": path,
-                "PYTEST_DEBUG_TEMPROOT": folder,
-                **variables,
-            },
+            env={**os.environ, "PATH": path, "PYTEST_DEBUG_TEMPROOT": folder, **variables},
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
         )

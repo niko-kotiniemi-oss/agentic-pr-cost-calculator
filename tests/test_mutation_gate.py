@@ -1043,17 +1043,6 @@ def test_mutmut_runs_with_a_temporary_folder_of_its_own_that_goes_when_it_ends(
     assert (tmp_path / "a person's/pytest-of-a/pytest-0/kept").is_file()
 
 
-def test_what_the_gate_starts_gets_no_git_variable_of_the_session_s(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """As git gives a hook one: a mutant of the function that drops them for the tests would else
-    have a test's own git write to the repository that they name (T342)."""
-    for name in ("GIT_DIR", "GIT_INDEX_FILE", "KEPT"):
-        monkeypatch.setenv(name, str(tmp_path / "a person's"))
-    names = "import os; print(*sorted(os.environ.keys() & {'GIT_DIR', 'GIT_INDEX_FILE', 'KEPT'}))"
-    assert mutation_gate.ran([sys.executable, "-c", names], tmp_path) == (0, "KEPT\n")
-
-
 def test_pytest_runs_the_tests_that_it_is_given_as_a_mutant_s_process_does_with_no_mutant_on(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

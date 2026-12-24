@@ -604,7 +604,7 @@ TRIMMED += [0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF]
 
 def test_a_text_is_trimmed_as_javascript_trims_it() -> None:
     """Of those characters alone: Python's `strip` would remove more, such as U+0085."""
-    assert [code for code in range(0x10000) if not js_trim(chr(code))] == TRIMMED
+    assert [code for code in range(0x110000) if not js_trim(chr(code))] == TRIMMED
     assert js_trim("\ufeff a\u00a0b \n") == "a\u00a0b"
 
 
@@ -2224,7 +2224,7 @@ def a_scenario_without_lines(calls: list[dict[str, Any]]) -> list[str]:
 
 
 def deltas_not_objects(calls: list[dict[str, Any]]) -> list[str]:
-    printed(calls, SHOW_DEMO)["deltas"] = ["x"]
+    printed(calls, SHOW_DEMO)["deltas"] = [{}, "x"]
     return SHOW_DEMO
 
 
@@ -2353,7 +2353,7 @@ def test_the_comparison_exits_2_when_the_cli_does_not_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.chdir(tree(tmp_path / "tree", AGREEING))
-    plain, missing = str(tmp_path / "plain"), str(tmp_path / "missing")
+    plain, missing = str(tmp_path / "plain"), str(tmp_path / "missing\n\u00eb")
     Path(plain).write_text("not a program\n")
     usage = "usage: python3 scripts/spec_form.py <openspec>"
     for argv, said in (

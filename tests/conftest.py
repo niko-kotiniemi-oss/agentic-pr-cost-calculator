@@ -1,7 +1,7 @@
-"""What every test here runs under: one module for each script under both of its names, a
-guard that fails a test which reaches for the network, the Hypothesis profile that CI loads,
-and, for a process that runs a mutant's tests, a temporary folder, the name of the test that
-fails and a bound on its memory.
+"""What every test here runs under: an environment without the session's git variables, one
+module for each script under both of its names, a guard that fails a test which reaches for the
+network, the Hypothesis profile that CI loads, and, for a process that runs a mutant's tests, a
+temporary folder, the name of the test that fails and a bound on its memory.
 
 R325 and R326 in `project-standards`, design decision 27 of `add-pr-cost-calculator` and
 DR-329 give what this file holds. From `pytest_configure` on, the socket module's calls
@@ -15,6 +15,10 @@ Hypothesis registers a profile named `ci` itself, which derandomises every prope
 test and keeps no database of examples. This file loads it where the variable `CI` is
 `true`, as GitHub sets it, and Hypothesis's default profile elsewhere, whatever else
 Hypothesis reads to guess that it runs in CI (R326).
+
+R332 and DR-341 give why no test gets a variable whose name begins with `GIT_` from the session
+that runs it: one such as `GIT_INDEX_FILE`, which git gives a hook, names a repository or an
+index of a person's own, to which a test's git would write.
 
 R330, design decision 28, DR-335 and DR-336 give what this file does for mutmut, which runs these
 tests from a copy of the repository, in a process of its own for each mutant. A test imports
@@ -47,6 +51,10 @@ from typing import Any, NoReturn
 
 import pytest
 from hypothesis import settings
+
+# pytest loads this file before it reads a test's file, which could keep the environment.
+for variable in [name for name in os.environ if name.startswith("GIT_")]:
+    del os.environ[variable]
 
 # The folder of each script, and of each module of the walking skeleton, by its bare name.
 FOLDERS = {

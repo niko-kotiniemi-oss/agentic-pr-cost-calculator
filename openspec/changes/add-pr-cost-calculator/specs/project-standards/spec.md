@@ -3138,11 +3138,6 @@ mutmut SHALL change the code of `scripts/`, and of the tool's package once it ex
 - **WHEN** the gate runs where `.git` is a file rather than a folder, as in a linked worktree, whose index and branch mutmut's copy of that file would share
 - **THEN** it fails before mutmut runs, and says why
 
-#### Scenario: The gate's run works in no repository that a person's git variables name
-
-- **WHEN** a person starts the gate where the environment holds git's variables, such as the `GIT_INDEX_FILE` that git gives a hook
-- **THEN** mutmut and pytest start without them, so that a mutant of the function that keeps them from a test's own git has no repository that they name to write to
-
 #### Scenario: The gate refuses a second run in one clone
 
 - **WHEN** the gate starts in a clone where another run of it has not ended
@@ -3211,3 +3206,12 @@ pytest SHALL load, from the packages that are installed, only the plugins that i
 
 - **WHEN** pytest, run with the repository's settings, loads a plugin from an installed package that its test does not list, which lists Hypothesis's alone, as it would load the one of platformdirs, which mutmut brings, unless the settings turn it off
 - **THEN** a test fails and names the plugin and its package
+
+### Requirement: The tests get none of the session's git variables
+
+The tests SHALL run without each variable whose name begins with `GIT_` that the environment holds where they start, whoever starts them, a hook, CI and the mutation gate among them, so that no test, and no process that a test starts, writes to a repository or an index that only such a variable names. A test SHALL fail otherwise.
+
+#### Scenario: A test gets none of the session's git variables
+
+- **WHEN** the tests run where the environment holds git's variables, such as the `GIT_DIR` and the `GIT_INDEX_FILE` that git gives a hook in a linked worktree
+- **THEN** neither a test's file as pytest reads it, nor a test, nor a process that a test starts gets one of them, and each gets every other variable that the environment holds

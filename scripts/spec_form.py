@@ -622,8 +622,8 @@ FORM = "prints JSON in another form than the comparison reads"
 NOTHING_COMPARED = "openspec/: the comparison compares no requirement"
 
 
-# Each of these raises an error with no text where the JSON has another form, since `asked`
-# names the call alone.
+# `text_of`, `objects` and `shown_change` raise an error with no text where the JSON has another
+# form, since `asked` names the call alone.
 
 
 def text_of(value: object) -> str:

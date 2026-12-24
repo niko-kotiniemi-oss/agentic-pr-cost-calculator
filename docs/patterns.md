@@ -251,9 +251,9 @@ The entries are read again at each assessment and before each release, and were 
 - **Implications:** Recorded responses stand in for APIs, and a test that runs git leaves the session's own git variables out, as the test of git's lazy fetching does.
 - **Pattern:** Hermetic tests. Source: Titus Winters, Tom Manshreck and Hyrum Wright, Software Engineering at Google (2020).
 - **Anti-patterns:** A flaky test, recognised by a result that changes with the machine, the network or the clock; give the test everything that it reads. The ice-cream cone, recognised by more slow end-to-end tests than fast ones below them; keep the shape of Mike Cohn's test pyramid, from Succeeding with Agile (2009).
-- **Held by:** DR-090, `tests/test_git_lazy_fetch.py` and `add-pr-cost-calculator` task 1.6.
-- **Rests on:** DR-090, DR-092
-- **Where we stand:** Followed. The guard in `tests/conftest.py` fails a test that reaches for the network, and CI runs the tests, and every process that they start, in a network namespace of their own (R325, DR-329).
+- **Held by:** DR-090, DR-341, `tests/test_git_lazy_fetch.py` and `add-pr-cost-calculator` task 1.6.
+- **Rests on:** DR-090, DR-092, DR-341
+- **Where we stand:** Followed. The guard in `tests/conftest.py` fails a test that reaches for the network, and CI runs the tests, and every process that they start, in a network namespace of their own (R325, DR-329). The same file takes the session's git variables away before a test's file is read (R332, DR-341).
 
 ### Figures are worked out by hand, from fixtures that match the real systems
 
