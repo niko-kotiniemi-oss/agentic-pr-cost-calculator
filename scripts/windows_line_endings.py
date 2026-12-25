@@ -54,14 +54,11 @@ def below_the_top(root: Path) -> str:
         ["git", "rev-parse", "--show-prefix"],
         cwd=root,
         capture_output=True,
-        check=False,
         env=session_free_environment(),
     )
     if done.returncode != 0:
-        raise UnlistedError(
-            f"git rev-parse failed: {done.stderr.decode('utf-8', 'replace').strip()}"
-        )
-    return done.stdout.decode("utf-8", "surrogateescape").removesuffix("\n")
+        raise UnlistedError(f"git rev-parse failed: {done.stderr.decode(errors='replace').strip()}")
+    return done.stdout.decode(errors="surrogateescape").removesuffix("\n")
 
 
 def save(root: Path) -> list[str]:

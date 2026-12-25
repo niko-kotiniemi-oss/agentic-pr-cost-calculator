@@ -46,7 +46,8 @@ nothing that its documentation leaves out.
 - The root gives the route of a clause that the mapping of B-022, `docs/evidence/B-022-mapping.md`,
   lists for B-007. A sentence that states what the tool does in a document that the sweep left as it
   is, such as the glossary or an assumption, is brought to the rule that the specs are the single
-  source only by a change of its own that the owner asks for (DR-252).
+  source only by a change of its own that the owner asks for, with evidence that no clause of the
+  document was lost on the way (DR-252).
 - The mapping describes: the text that it quotes is what the default branch held before the sweep,
   with each arrow written as `->`, kept as its evidence, and never says what the tool does or what
   to build.

@@ -80,6 +80,7 @@ from __future__ import annotations
 
 import builtins
 import codecs
+import contextlib
 import functools
 import html.entities
 import io
@@ -102,6 +103,7 @@ from typing import Any, NamedTuple
 
 import conventions
 import pytest
+import windows_line_endings
 import yaml
 from conventions import (
     EXECUTABLE,
@@ -2322,14 +2324,14 @@ def test_a_file_in_a_folder_that_the_working_tree_holds_as_a_link_is_not_read_th
 TOO_LONG = "docs/" + chr(0xFE0F) * 86 + ".md"
 
 
-def unopenable(root: Path) -> Path:
+def unopenable(root: Path, path: str = TOO_LONG) -> Path:
     """The repository at root, whose working tree holds a folder `docs`, with git's index
     tracking a path there that the working tree cannot open, staged by its object id, as a
     mixed `git reset` or `git update-index --cacheinfo` stages one that no checkout writes."""
     done = git(root, "hash-object", "-w", "--stdin", stdin=planted_line("").encode("ascii"))
     done.check_returncode()
     oid = done.stdout.decode("ascii").strip()
-    git(root, "update-index", "--add", "--cacheinfo", f"{FILE},{oid},{TOO_LONG}").check_returncode()
+    git(root, "update-index", "--add", "--cacheinfo", f"{FILE},{oid},{path}").check_returncode()
     return root
 
 
@@ -4838,15 +4840,37 @@ WINDOWS_SCRIPT = ROOT / "scripts" / "windows_line_endings.py"
 def run_the_job(
     root: Path, session: Mapping[str, str] | None = None
 ) -> subprocess.CompletedProcess[str]:
-    """The job's script run on the repository at root, in an environment with no git
-    variable of the session's but those given."""
-    return subprocess.run(
+    """The job's script run on the repository at root, with these variables beside the
+    session's, in this process, where alone mutmut switches a mutant of it on (R330), and in
+    the folder that holds root, so that a mutant that takes the folder that it runs in for its
+    root writes no file of this repository's (T342)."""
+    command = [str(WINDOWS_SCRIPT), str(root)]
+    output, errors = io.StringIO(), io.StringIO()
+    with (
+        pytest.MonkeyPatch.context() as patched,
+        contextlib.redirect_stdout(output),
+        contextlib.redirect_stderr(errors),
+    ):
+        patched.chdir(root.parent)
+        for name, value in (session or {}).items():
+            patched.setenv(name, value)
+        status = windows_line_endings.main(command)
+    return subprocess.CompletedProcess(command, status, output.getvalue(), errors.getvalue())
+
+
+def test_the_job_s_script_run_as_a_process_of_its_own_exits_with_its_status(
+    tmp_path: Path,
+) -> None:
+    root = plant(tmp_path / "repository", {"openspec/specs/.gitkeep": ""})
+    done = subprocess.run(
         [sys.executable, str(WINDOWS_SCRIPT), str(root)],
+        cwd=tmp_path,
         capture_output=True,
         text=True,
         check=False,
-        env={**isolated_environment(root), **(session or {})},
     )
+    assert (done.returncode, done.stdout) == (1, "")
+    assert done.stderr == f"windows-line-endings: {NO_WINDOWS_LINE_ENDINGS}\n"
 
 
 def test_the_job_saves_each_file_that_this_repository_writes_but_its_scripts(
@@ -4860,7 +4884,7 @@ def test_the_job_saves_each_file_that_this_repository_writes_but_its_scripts(
     (root / "docs" / "saved.md").write_bytes(b"Saved.\r\nNot yet.\n")
     staged = git(root, "ls-files", "--stage", "-z").stdout
     done = run_the_job(root)
-    assert done.returncode == 0, done.stderr
+    assert (done.returncode, done.stderr) == (0, "")
     assert "saved 4 files" in done.stdout
     for path, text in JOB_FILES.items():
         expected = text.replace("\n", "\r\n") if path in SAVED_BY_THE_JOB else text
@@ -4893,23 +4917,47 @@ def test_the_job_that_cannot_tell_where_its_root_lies_says_so(tmp_path: Path) ->
     wrapper = tmp_path / "bin" / "git"
     wrapper.parent.mkdir()
     wrapper.write_text(
-        '#!/usr/bin/env bash\n[ "$1" = rev-parse ] && echo refused >&2 && exit 128\n'
+        "#!/usr/bin/env bash\n[ \"$1\" = rev-parse ] && echo $'refused \\xff' >&2 && exit 128\n"
         f'exec "{real}" "$@"\n',
         encoding="utf-8",
     )
     wrapper.chmod(0o755)
     done = run_the_job(root, {"PATH": f"{wrapper.parent}{os.pathsep}{os.environ['PATH']}"})
     assert (done.returncode, done.stdout) == (2, "")
-    assert done.stderr == "windows-line-endings: git rev-parse failed: refused\n"
+    assert done.stderr == "windows-line-endings: git rev-parse failed: refused \ufffd\n"
     assert (root / "docs" / "page.md").read_bytes() == b"Text.\n"
 
 
-def test_the_job_lists_the_files_of_the_repository_that_it_is_given(tmp_path: Path) -> None:
+def test_the_job_reads_the_repository_that_it_is_given_whatever_the_session_s_variables_name(
+    tmp_path: Path,
+) -> None:
     root = plant(tmp_path / "repository", {"docs/page.md": "Text.\n"})
-    # An index file of the session's is not the repository's.
-    done = run_the_job(root, {"GIT_INDEX_FILE": str(tmp_path / "another-index")})
+    # Each of these alone would have git read another repository, working tree or index.
+    another = {
+        "GIT_DIR": str(tmp_path / "another" / ".git"),
+        "GIT_WORK_TREE": str(tmp_path),
+        "GIT_INDEX_FILE": str(tmp_path / "another-index"),
+    }
+    done = run_the_job(root, another)
     assert done.returncode == 0, done.stderr
     assert (root / "docs" / "page.md").read_bytes() == b"Text.\r\n"
+
+
+def test_the_job_given_no_root_takes_the_folder_that_it_runs_in(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With a stand-in for what writes, since a script that took another folder than the
+    test's, such as this repository's, would write over the files there (T342)."""
+    roots: list[Path] = []
+
+    def save(root: Path) -> list[str]:
+        roots.append(root)
+        return ["docs/page.md"]
+
+    monkeypatch.setattr(windows_line_endings, "save", save)
+    monkeypatch.chdir(tmp_path)
+    assert windows_line_endings.main([str(WINDOWS_SCRIPT)]) == 0
+    assert roots == [Path.cwd()]
 
 
 def test_the_job_writes_through_no_link_and_over_no_link_that_git_s_index_holds(
@@ -4957,25 +5005,45 @@ def test_the_job_writes_into_no_folder_that_the_working_tree_holds_as_a_link(
 
 
 def test_the_job_that_cannot_open_a_tracked_path_says_so_and_saves_nothing(tmp_path: Path) -> None:
-    root = unopenable(plant(tmp_path, {"docs/page.md": "Text.\n"}))
+    another = TOO_LONG.replace("docs/", "docs/a")
+    root = unopenable(unopenable(plant(tmp_path, {"docs/page.md": "Text.\n"})), another)
     done = run_the_job(root)
     assert (done.returncode, done.stdout) == (2, "")
-    assert done.stderr == f"windows-line-endings: {shown_path(TOO_LONG)}{IN_TREE} {UNOPENED}\n"
+    assert done.stderr == "".join(
+        f"windows-line-endings: {shown_path(path)}{IN_TREE} {UNOPENED}\n"
+        for path in (another, TOO_LONG)
+    )
     assert (root / "docs" / "page.md").read_bytes() == b"Text.\n"
 
 
-def test_the_job_refuses_a_root_below_the_top_of_its_working_tree(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("folder", "name"),
+    [
+        ("docs", "a.md"),
+        ("vendor", "superpowers/a.md"),
+        (os.fsdecode(b"vendor/superpowers/caf\xe9"), "a.md"),
+    ],
+    ids=[
+        "a folder of this repository's own",
+        "a folder above the vendored one",
+        "a vendored folder whose name is not UTF-8",
+    ],
+)
+def test_the_job_refuses_a_root_below_the_top_of_its_working_tree(
+    tmp_path: Path, folder: str, name: str
+) -> None:
     """Below the top, git gives each path from the root that it is given, which the files
     that others write do not match, so that the job would rewrite vendored files (R276)."""
-    vendored = {"vendor/superpowers/skills/a.md": "Upstream.\n", "docs/page.md": "Text.\n"}
-    root = plant(tmp_path, vendored)
-    done = run_the_job(root / "vendor")
+    files = {f"{folder}/{name}": "Upstream.\n", "docs/page.md": "Text.\n"}
+    root = plant(tmp_path, files)
+    done = run_the_job(root / folder)
     assert (done.returncode, done.stdout) == (2, "")
     assert done.stderr == (
-        f"windows-line-endings: {shown_path(str(root / 'vendor'))} is a folder below the top of"
-        " its working tree, vendor/, where git would give each path from that folder\n"
+        f"windows-line-endings: {shown_path(str(root / folder))} is a folder below the top of"
+        f" its working tree, {shown_path(folder)}/, where git would give each path from that"
+        " folder\n"
     )
-    for path, text in vendored.items():
+    for path, text in files.items():
         assert (root / path).read_bytes() == text.encode("ascii"), path
 
 
