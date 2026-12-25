@@ -3158,6 +3158,11 @@ mutmut SHALL change the code of `scripts/`, and of the tool's package once it ex
 - **WHEN** a planted mutant's process starts its tests holding more memory than the limit, as a process that mutmut starts from its own does, and the mutant's test fails
 - **THEN** the memory bound does not stop the process, and the mutant counts as caught by its test's failure
 
+#### Scenario: A mutant's process that a signal stops writes no core dump
+
+- **WHEN** a process that runs a mutant's tests on Linux is stopped by a signal at which Linux first writes out what a process held, its core dump, or gives it to the machine's crash handler, as the signal of mutmut's time limit is
+- **THEN** the process writes none, so that it ends as the signal comes, rather than once the dump is written, and the gate, which reads how long the process ran, takes no signal that came early for that of the time limit
+
 #### Scenario: A mark that leaves a mutant out without its reason fails a test
 
 - **WHEN** a comment in a file that the gate holds is one that mutmut reads as its mark, any comment that holds both `# pragma:` and `no mutate`, and is not `# pragma: no mutate - ` followed by its reason, marks a block, a start or an end, or stands on a line that is not a whole logical line of Python, or that begins a `match` statement or one of its cases, each of which leaves out changes beyond the mark's own line

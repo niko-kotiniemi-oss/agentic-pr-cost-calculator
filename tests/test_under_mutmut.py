@@ -36,8 +36,8 @@ MUTANT = "scripts.wording.x_width__mutmut_1"
 PLANTED_BOUND = 64 * 1024**2
 
 
-def planted_run(root: Path, test: str, held: int = 0, /, **variables: str) -> int:
-    """How a process ends that holds `held` bytes and then runs a planted test at root, as a
+def planted_run(root: Path, test: str, first: str = "", /, **variables: str) -> int:
+    """How a process ends that runs these lines first and then a planted test at root, as a
     mutant's process does: under this folder's conftest, with the memory bound lower, with
     MUTANT on and these other variables."""
     text = Path(str(conftest.__file__)).read_text(encoding="utf-8")
@@ -51,8 +51,7 @@ def planted_run(root: Path, test: str, held: int = 0, /, **variables: str) -> in
         },
     )
     code = (
-        "import sys, pytest\n"
-        f"held = bytearray(b'x') * {held}\n"
+        f"import sys, pytest\n{first}\n"
         "sys.exit(int(pytest.main(['-p', 'no:cacheprovider', 'tests'])))\n"
     )
     return subprocess.run(
@@ -261,10 +260,10 @@ def test_the_memory_of_a_process_that_runs_a_mutant_s_tests_on_linux_alone_is_bo
     assert conftest.is_bounded(conftest.mutant_on(environ), system) is bounded
 
 
-def bounded_run(root: Path, test: str, held: int = 0) -> int:
+def bounded_run(root: Path, test: str, first: str = "", mutant: str = MUTANT) -> int:
     if sys.platform != "linux":
-        pytest.skip("the bound reads /proc, which Linux alone has (DR-336)")
-    return planted_run(root, test, held)
+        pytest.skip("a mutant's process is bounded on Linux alone (DR-336, DR-342)")
+    return planted_run(root, test, first, MUTANT_UNDER_TEST=mutant)
 
 
 ENDLESS = "def test_endless():\n    held = []\n    while True:\n        held.append(held)\n"
@@ -292,7 +291,8 @@ def test_a_mutant_s_process_that_starts_above_the_bound_ends_by_its_test_s_failu
     # The process holds twice the bound before its session starts, as one that mutmut starts
     # holds what mutmut's own process did, and its test gives the watch time to look again.
     failing = "import time\n\n\ndef test_fails():\n    time.sleep(0.5)\n    assert False\n"
-    assert bounded_run(tmp_path, failing, held=2 * PLANTED_BOUND) == pytest.ExitCode.TESTS_FAILED
+    held = f"held = bytearray(b'x') * {2 * PLANTED_BOUND}"
+    assert bounded_run(tmp_path, failing, held) == pytest.ExitCode.TESTS_FAILED
 
 
 def test_a_test_that_puts_its_own_sleep_in_the_place_of_time_s_meets_none_of_the_watch_s(
@@ -308,3 +308,49 @@ def test_a_test_that_puts_its_own_sleep_in_the_place_of_time_s_meets_none_of_the
         "    assert slept == []\n"
     )
     assert bounded_run(tmp_path, test) == pytest.ExitCode.OK
+
+
+# --- No core dump -------------------------------------------------------------------------
+
+
+def core_limit(soft: str, hard: str = "hard") -> str:
+    """Lines that set a process's own limit on its core dump, from its own hard one."""
+    return (
+        "import resource\n"
+        "hard = resource.getrlimit(resource.RLIMIT_CORE)[1]\n"
+        f"resource.setrlimit(resource.RLIMIT_CORE, ({soft}, {hard}))"
+    )
+
+
+def test_a_mutant_s_process_that_a_signal_stops_writes_no_core_dump(tmp_path: Path) -> None:
+    """The run has the machine write one where it writes any, to a file or to a program, and a
+    process that a planted test starts from its own ends as the test's own process would."""
+    test = (
+        "import os\nimport signal\n\n\n"
+        "def test_a_process_like_this_one():\n"
+        "    started = os.fork()\n"
+        "    if started == 0:\n"
+        "        os.kill(os.getpid(), signal.SIGXCPU)\n"
+        "    status = os.waitpid(started, 0)[1]\n"
+        "    assert os.WTERMSIG(status) == signal.SIGXCPU\n"
+        "    assert not os.WCOREDUMP(status)\n"
+    )
+    assert bounded_run(tmp_path, test, core_limit("hard")) == pytest.ExitCode.OK
+
+
+def test_a_mutant_s_process_runs_its_tests_where_it_may_set_no_core_limit(tmp_path: Path) -> None:
+    passing = "def test_passes():\n    pass\n"
+    assert bounded_run(tmp_path, passing, core_limit("0", "0")) == pytest.ExitCode.OK
+
+
+@pytest.mark.parametrize(("mutant", "limit"), [(MUTANT, 1), ("stats", 0), ("", 0)])
+def test_a_mutant_s_process_alone_takes_the_core_limit_at_which_no_handler_gets_a_dump(
+    tmp_path: Path, mutant: str, limit: int
+) -> None:
+    test = (
+        "import resource\n\n\n"
+        "def test_the_limit():\n"
+        "    soft, hard = resource.getrlimit(resource.RLIMIT_CORE)\n"
+        f"    assert soft == {limit} or hard == 0\n"
+    )
+    assert bounded_run(tmp_path, test, core_limit("0"), mutant) == pytest.ExitCode.OK

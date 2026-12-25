@@ -1,7 +1,7 @@
 """What every test here runs under: an environment without the session's git variables, one
 module for each script under both of its names, a guard that fails a test which reaches for the
 network, the Hypothesis profile that CI loads, and, for a process that runs a mutant's tests, a
-temporary folder, the name of the test that fails and a bound on its memory.
+temporary folder, the name of the test that fails, a bound on its memory and no core dump.
 
 R325 and R326 in `project-standards`, design decision 27 of `add-pr-cost-calculator` and
 DR-329 give what this file holds. From `pytest_configure` on, the socket module's calls
@@ -29,7 +29,7 @@ below the one that the gate gives mutmut's run, so that it neither spends its ti
 removing what other sessions left nor meets another mutant's process there. It names the test
 that fails, for the gate to run that test again with no mutant on. And it stops once it holds
 more memory than MEMORY_BOUND above what it held when its session started, and leaves a file that
-says so.
+says so. It writes no core dump, so that it ends as soon as a signal stops it (DR-342).
 """
 
 from __future__ import annotations
@@ -236,6 +236,20 @@ def stop_past(limit: int) -> None:
     os.kill(os.getpid(), signal.SIGXCPU)
 
 
+def write_no_core() -> None:
+    """Have this process write no core dump, so that it ends as soon as a signal stops it. With
+    one it ends only once Linux has written the dump, or the machine's crash handler has read it,
+    and mutmut counts that time as the tests', by which the gate tells the signal of mutmut's time
+    limit from one sent early. A handler gets the dump whatever limit a process sets on its size,
+    but for a limit of 1, which a process whose hard limit is 0 cannot set."""
+    # Windows, where mutmut runs no mutant of these scripts, has no such module.
+    import resource
+
+    hard = resource.getrlimit(resource.RLIMIT_CORE)[1]
+    if hard != 0:
+        resource.setrlimit(resource.RLIMIT_CORE, (1, hard))
+
+
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:
     """Names a test that fails in a mutant's process, in a file of the mutant's name. mutmut has
     the process end with the test that caught the mutant, so the last one to fail is named: a
@@ -248,5 +262,6 @@ def pytest_sessionstart() -> None:
     if MUTANT:
         give_a_folder(os.environ)
     if is_bounded(MUTANT, sys.platform):
+        write_no_core()
         limit = resident() + MEMORY_BOUND
         threading.Thread(target=stop_past, args=(limit,), daemon=True).start()
