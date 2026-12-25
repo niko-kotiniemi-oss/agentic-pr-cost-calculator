@@ -150,7 +150,7 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A22. The test tools can do what the testing decision records ask of them.
 
-- **Rests on it:** R330, R331, T4, T10, T43, T52, T331, T340, T341, T342, T343, T344, T347, T348, T349, DR-024, DR-084, DR-088, DR-092, DR-098, DR-136, DR-326, DR-334, DR-335, DR-336, DR-337, DR-338
+- **Rests on it:** R330, R331, T4, T10, T43, T52, T331, T340, T341, T342, T343, T344, T347, T348, T349, DR-024, DR-084, DR-088, DR-092, DR-098, DR-136, DR-326, DR-334, DR-335, DR-336, DR-337, DR-338, DR-342
 - **If it is wrong:** A secret scanner that refuses a ledger file would fail the agent's commit and push it toward `--no-verify` (T10, T43). Expected failures, coverage, mutation or property tests that cannot do what the decision records ask would leave CI green without meaning it, and weaken the answers to T4 and T52.
 - **Fact:** detect-secrets, with its default plugins and filters, raises no finding on a hexadecimal hash whose key ends in `_id`, though it flags such a hash elsewhere.
   - **Relied on:** T10, T43, DR-136
@@ -166,7 +166,7 @@ The assumptions about Python, about the development tools of this repository, an
   - **Checked:** tested: `tests/test_coverage.py::test_the_gate_reports_no_file_that_coverage_would_not_find_and_passes`
 - **Fact:** mutmut's gate, which fails CI on a surviving mutant, runs in a time that CI can afford.
   - **Relied on:** DR-337, DR-338
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.68 checks it, by the times of the gate's four jobs in CI; in the trial of 2026-12-01 on 043938e, on a machine with 4 processors, the mutants of `scripts/` took 153.2 minutes of a process's time, which DR-337 shares among four jobs estimated at 12.0 to 17.2 minutes each once every mutant is caught, and a run of the mutants of `scripts/wording.py` alone took 17.5 minutes, against 16.3 estimated from the trial's times; the first of the four jobs, over the four files of task 1.65, took 6 minutes 1 second in CI on 2026-12-23
+  - **Checked:** not yet: none will, since the times are those of GitHub's runners, which no test may reach; in CI on 2026-12-25, the gate's four jobs, side by side, took 5 minutes 35 seconds, 6 minutes 3 seconds, 7 minutes 46 seconds and 6 minutes 33 seconds over 1,275, 985, 2,092 and 1,102 mutants, while the third job, over the same files, took 8 minutes 36 seconds and 9 minutes 28 seconds in two earlier runs that day, against the 12.0 to 17.2 minutes of mutmut's run that DR-337 estimated for the slowest from the trial of 2026-12-01; at first the fourth held `scripts/renovate_watch.py` and `scripts/conventions.py` too, and took 10 minutes 54 seconds against the second's 3 minutes 27 seconds, so the second holds them now
 - **Fact:** `mutmut run` exits with 0 whatever its mutants did, and writes each file's results to `mutants/<file>.meta`, a JSON file whose `exit_code_by_key` gives each mutant the exit status of the process that ran its tests, or `null` where it was not run, and whose `source_span_by_key` gives the lines of the file that each mutant changes.
   - **Relied on:** R330, T341, DR-335
   - **Checked:** tested: `tests/test_mutmut.py::test_mutmut_gives_the_status_that_each_mutant_s_process_ended_with`, `tests/test_mutmut.py::test_mutmut_gives_the_lines_of_the_file_that_each_mutant_changes`
@@ -209,6 +209,15 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** On Linux, a thread of a process that reads the process's resident memory from `/proc/self/statm` can stop the process by SIGXCPU before the system stops a process for lack of memory, and mutmut counts a mutant whose process SIGXCPU stopped as one that ran past its time limit.
   - **Relied on:** T343, DR-336
   - **Checked:** tested: `tests/test_under_mutmut.py::test_a_mutant_that_takes_memory_without_end_is_stopped_by_the_time_limit_s_signal`, `tests/test_mutmut.py::test_mutmut_gives_the_status_that_each_mutant_s_process_ended_with`
+- **Fact:** A process on Linux that has turned its core dump off by `prctl` with the option `PR_SET_DUMPABLE` leaves none as SIGXCPU stops it, nor does one that it forks.
+  - **Relied on:** R330, T343, DR-342
+  - **Checked:** tested: `tests/test_under_mutmut.py::test_a_mutant_s_process_that_a_signal_stops_writes_no_core_dump`, `tests/test_under_mutmut.py::test_linux_writes_no_core_dump_of_a_mutant_s_process_alone`
+- **Fact:** Linux reads that option of a process before it gives the process's core dump to a file, to a program that it starts or to a socket at which one listens, so that the option holds whatever the machine does with a dump.
+  - **Relied on:** R330, T343, DR-342
+  - **Checked:** not yet: none will, since no test here changes what its machine does with a dump; read in the source of Linux 5.10, 6.8, 6.16 and 7.0 on 2026-12-25
+- **Fact:** A process that SIGXCPU stops on Linux ends only once its core dump is in a file, or the crash handler that the machine names has read it, or is done with it where the kernel waits for that.
+  - **Relied on:** R330, T343, DR-342
+  - **Checked:** not yet: none will, since a test of it would measure a time that a busy machine stretches; read in the source of Linux 7.0 on 2026-12-25, and seen that day, when a process that held 1,500 MB ended 1.79 seconds after the signal where it wrote its dump to a file and 0.02 seconds after it where it wrote none
 - **Fact:** mutmut stops a mutant's process by SIGXCPU once the process has run for the time that the calls of the tests that reach the mutant took in mutmut's first run, plus `timeout_constant`, times `timeout_multiplier`, and gives that time and how long the process ran in the file of results, by `estimated_durations_by_key` and `durations_by_key`.
   - **Relied on:** R330, T343, DR-335, DR-336
   - **Checked:** tested: `tests/test_mutation_gate.py::test_the_gate_tells_the_limits_that_stopped_a_mutant_from_the_same_signal_sent_early`

@@ -3158,6 +3158,11 @@ mutmut SHALL change the code of `scripts/`, and of the tool's package once it ex
 - **WHEN** a planted mutant's process starts its tests holding more memory than the limit, as a process that mutmut starts from its own does, and the mutant's test fails
 - **THEN** the memory bound does not stop the process, and the mutant counts as caught by its test's failure
 
+#### Scenario: A mutant's process that a signal stops writes no core dump
+
+- **WHEN** a process that runs a mutant's tests on Linux is stopped by a signal at which Linux first writes out what a process held, its core dump, or gives it to the machine's crash handler, as the signal of mutmut's time limit is
+- **THEN** the process writes none, so that it ends as the signal comes, rather than once the dump is written, and the gate, which reads how long the process ran, takes no signal that came more than a second before the time limit for that limit's
+
 #### Scenario: A mark that leaves a mutant out without its reason fails a test
 
 - **WHEN** a comment in a file that the gate holds is one that mutmut reads as its mark, any comment that holds both `# pragma:` and `no mutate`, and is not `# pragma: no mutate - ` followed by its reason, marks a block, a start or an end, or stands on a line that is not a whole logical line of Python, or that begins a `match` statement or one of its cases, each of which leaves out changes beyond the mark's own line
@@ -3185,7 +3190,7 @@ mutmut SHALL change the code of `scripts/`, and of the tool's package once it ex
 
 #### Scenario: A Python file that the gate leaves out unseen fails a test
 
-- **WHEN** git tracks a file that Python runs, by its name or its first line, that this repository writes outside the tests and the walking skeleton and that mutmut does not change, such as the first module of the tool's package, or the gate's list of the files that it does not hold yet gives a file for a task that is not still to do, or whose text does not name the file
+- **WHEN** git tracks a file that Python runs, by its name or its first line, that this repository writes outside the tests and the walking skeleton and that mutmut does not change, such as the first module of the tool's package
 - **THEN** a test fails and names the file
 
 #### Scenario: The gate fails on a planted surviving mutant
@@ -3206,3 +3211,12 @@ pytest SHALL load, from the packages that are installed, only the plugins that i
 
 - **WHEN** pytest, run with the repository's settings, loads a plugin from an installed package that its test does not list, which lists Hypothesis's alone, as it would load the one of platformdirs, which mutmut brings, unless the settings turn it off
 - **THEN** a test fails and names the plugin and its package
+
+### Requirement: The tests get none of the session's git variables
+
+The tests SHALL run without each variable whose name begins with `GIT_` that the environment holds where they start, whoever starts them, a hook, CI and the mutation gate among them, so that no test, and no process that a test starts, writes to a repository or an index that only such a variable names. A test SHALL fail otherwise.
+
+#### Scenario: A test gets none of the session's git variables
+
+- **WHEN** the tests run where the environment holds git's variables, such as the `GIT_DIR` and the `GIT_INDEX_FILE` that git gives a hook in a linked worktree
+- **THEN** neither a test's file as pytest reads it, nor a test, nor a process that a test starts gets one of them, and each gets every other variable that the environment holds

@@ -1,7 +1,7 @@
-"""What every test here runs under: one module for each script under both of its names, a
-guard that fails a test which reaches for the network, the Hypothesis profile that CI loads,
-and, for a process that runs a mutant's tests, a temporary folder, the name of the test that
-fails and a bound on its memory.
+"""What every test here runs under: an environment without the session's git variables, one
+module for each script under both of its names, a guard that fails a test which reaches for the
+network, the Hypothesis profile that CI loads, and, for a process that runs a mutant's tests, a
+temporary folder, the name of the test that fails, a bound on its memory and no core dump.
 
 R325 and R326 in `project-standards`, design decision 27 of `add-pr-cost-calculator` and
 DR-329 give what this file holds. From `pytest_configure` on, the socket module's calls
@@ -16,6 +16,10 @@ test and keeps no database of examples. This file loads it where the variable `C
 `true`, as GitHub sets it, and Hypothesis's default profile elsewhere, whatever else
 Hypothesis reads to guess that it runs in CI (R326).
 
+R332 and DR-341 give why no test gets a variable whose name begins with `GIT_` from the session
+that runs it: one such as `GIT_INDEX_FILE`, which git gives a hook, names a repository or an
+index of a person's own, to which a test's git would write.
+
 R330, design decision 28, DR-335 and DR-336 give what this file does for mutmut, which runs these
 tests from a copy of the repository, in a process of its own for each mutant. A test imports
 a script by its bare name, such as `wording`, while mutmut switches a mutant on only in the
@@ -25,7 +29,7 @@ below the one that the gate gives mutmut's run, so that it neither spends its ti
 removing what other sessions left nor meets another mutant's process there. It names the test
 that fails, for the gate to run that test again with no mutant on. And it stops once it holds
 more memory than MEMORY_BOUND above what it held when its session started, and leaves a file that
-says so.
+says so. It writes no core dump, so that it ends as soon as a signal stops it (DR-342).
 """
 
 from __future__ import annotations
@@ -47,6 +51,10 @@ from typing import Any, NoReturn
 
 import pytest
 from hypothesis import settings
+
+# pytest loads this file before it reads a test's file, which could keep the environment.
+for variable in [name for name in os.environ if name.startswith("GIT_")]:
+    del os.environ[variable]
 
 # The folder of each script, and of each module of the walking skeleton, by its bare name.
 FOLDERS = {
@@ -202,6 +210,10 @@ def give_a_folder(environ: MutableMapping[str, str]) -> None:
 MEMORY_BOUND = 2 * 1024**3
 
 
+# The option of Linux's `prctl` that sets whether it writes a core dump of the process.
+PR_SET_DUMPABLE = 4
+
+
 def is_bounded(mutant: str, system: str) -> bool:
     """Whether a process that runs this mutant's tests, if any, is bounded: on Linux alone, whose
     `/proc` gives what a process holds."""
@@ -228,6 +240,17 @@ def stop_past(limit: int) -> None:
     os.kill(os.getpid(), signal.SIGXCPU)
 
 
+def write_no_core() -> None:
+    """Have Linux write no core dump of this process, so that it ends as soon as a signal stops it.
+    With one it ends only once the dump is in a file, or the machine's crash handler has read it,
+    or is done with it where the kernel waits for that, and mutmut counts that time as the tests',
+    by which the gate tells the signal of mutmut's time limit from one sent early (DR-342)."""
+    # Python can be built without this module, and nothing else in this file needs it.
+    import ctypes
+
+    ctypes.CDLL(None).prctl(PR_SET_DUMPABLE, 0)
+
+
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:
     """Names a test that fails in a mutant's process, in a file of the mutant's name. mutmut has
     the process end with the test that caught the mutant, so the last one to fail is named: a
@@ -240,5 +263,6 @@ def pytest_sessionstart() -> None:
     if MUTANT:
         give_a_folder(os.environ)
     if is_bounded(MUTANT, sys.platform):
+        write_no_core()
         limit = resident() + MEMORY_BOUND
         threading.Thread(target=stop_past, args=(limit,), daemon=True).start()

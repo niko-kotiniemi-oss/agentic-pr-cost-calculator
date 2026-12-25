@@ -81,6 +81,7 @@ from __future__ import annotations
 import builtins
 import codecs
 import contextlib
+import errno
 import functools
 import html.entities
 import io
@@ -94,10 +95,11 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import tomllib
 import unicodedata
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import Any, NamedTuple
 
@@ -111,6 +113,7 @@ from conventions import (
     NO_WINDOWS_LINE_ENDINGS,
     UNOPENED,
     Entry,
+    UnlistedError,
     in_working_tree,
     is_script,
     named,
@@ -1745,6 +1748,21 @@ def plant(
     return root
 
 
+def refusing_git(folder: Path, command: str) -> str:
+    """The PATH with a folder first on it whose `git` refuses this command, in words that hold
+    a byte that is not UTF-8, and hands every other command to the real one."""
+    real = shutil.which("git")
+    assert real
+    folder.mkdir()
+    (folder / "git").write_text(
+        f"#!/usr/bin/env bash\n[ \"$1\" = {command} ] && echo $'refused \\xff' >&2 && exit 128\n"
+        f'exec "{real}" "$@"\n',
+        encoding="utf-8",
+    )
+    (folder / "git").chmod(0o755)
+    return f"{folder}{os.pathsep}{os.environ['PATH']}"
+
+
 def commit(root: Path) -> None:
     git(root, "commit", "-q", "-m", "Plant", extra=AUTHOR).check_returncode()
 
@@ -2206,18 +2224,75 @@ def test_a_file_that_the_working_tree_no_longer_holds_is_read_as_the_index_holds
     assert character_problems(root) == [f"docs/page.md:2:3 holds {named(chr(0xE9))}{NOT_ASCII}"]
 
 
-def test_a_file_that_a_pipe_replaces_once_it_was_looked_at_is_read_as_neither(
+def left_open(descriptors: Sequence[int], path: Path) -> list[int]:
+    """Each of these descriptors that still stands for this file, told by the file and not by the
+    number, which another thread can have been given since it was closed, as the one of
+    `tests/conftest.py` that watches the memory can."""
+    found = []
+    for descriptor in descriptors:
+        with contextlib.suppress(OSError):
+            if os.path.samestat(os.fstat(descriptor), os.lstat(path)):
+                found.append(descriptor)
+    return found
+
+
+@pytest.mark.parametrize(
+    ("put", "held", "opens"),
+    [
+        (lambda path: path.write_bytes(b"Text.\r\n"), ("file", b"Text.\r\n"), 1),
+        # Named only once the test runs, since Windows has no such function.
+        (lambda path: os.mkfifo(path), ("other", b""), 1),
+        (lambda path: path.mkdir(), ("unreadable", b""), 1),
+        (lambda path: path.symlink_to("outside.md"), ("unreadable", b""), 0),
+    ],
+    ids=["another file", "a pipe", "a folder", "a link"],
+)
+def test_what_replaces_a_file_once_it_was_looked_at_is_read_only_where_it_is_a_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    put: Callable[[Path], object],
+    held: tuple[str, bytes],
+    opens: int,
+) -> None:
+    """What takes a file's place after its kind was read and before it is opened, as another
+    process can put it there: a pipe is opened without waiting for a writer and is read as
+    neither a file nor a link, a link is not followed, and nothing opened is left open."""
+    (tmp_path / "outside.md").write_bytes(b"Outside.\n")
+    put(tmp_path / "page.md")
+    monkeypatch.setattr(conventions, "kind_of", lambda path: "file")
+    opened: list[int] = []
+    real = os.open
+    # A pipe's writer comes after a while, so that a test that waits for one fails and ends.
+    writer = threading.Timer(10, real, (tmp_path / "page.md", os.O_RDWR))
+
+    def noted(*args: Any) -> int:
+        opened.append(real(*args))
+        return opened[-1]
+
+    monkeypatch.setattr(os, "open", noted)
+    writer.start()
+    try:
+        assert in_working_tree(tmp_path, "page.md", {}) == held
+        assert writer.is_alive(), "the pipe was opened only once its writer came"
+    finally:
+        writer.cancel()
+    assert (len(opened), left_open(opened, tmp_path / "page.md")) == (opens, [])
+
+
+def test_a_file_whose_kind_cannot_be_read_once_it_is_open_is_not_left_open(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A pipe that takes a file's place after its kind was read and before it is opened, as
-    another process can put one there: it is opened without waiting for a writer, and is
-    read as neither a file nor a link."""
-    os.mkfifo(tmp_path / "page.md")
-    looked = conventions.kind_of
-    monkeypatch.setattr(
-        conventions, "kind_of", lambda path: "file" if path.name == "page.md" else looked(path)
-    )
-    assert in_working_tree(tmp_path, "page.md", {}) == ("other", b"")
+    (tmp_path / "page.md").write_bytes(b"Text.\n")
+    opened: list[int] = []
+
+    def fails(descriptor: int) -> os.stat_result:
+        opened.append(descriptor)
+        raise OSError(errno.EIO, os.strerror(errno.EIO))
+
+    with monkeypatch.context() as patched:
+        patched.setattr(os, "fstat", fails)
+        assert in_working_tree(tmp_path, "page.md", {}) == ("unreadable", b"")
+    assert (len(opened), left_open(opened, tmp_path / "page.md")) == (1, [])
 
 
 @pytest.mark.parametrize("version", ["index", "tree"])
@@ -4912,17 +4987,7 @@ def test_the_job_that_cannot_list_the_tracked_files_says_so(tmp_path: Path, wher
 
 def test_the_job_that_cannot_tell_where_its_root_lies_says_so(tmp_path: Path) -> None:
     root = plant(tmp_path / "repository", {"docs/page.md": "Text.\n"})
-    real = shutil.which("git")
-    assert real
-    wrapper = tmp_path / "bin" / "git"
-    wrapper.parent.mkdir()
-    wrapper.write_text(
-        "#!/usr/bin/env bash\n[ \"$1\" = rev-parse ] && echo $'refused \\xff' >&2 && exit 128\n"
-        f'exec "{real}" "$@"\n',
-        encoding="utf-8",
-    )
-    wrapper.chmod(0o755)
-    done = run_the_job(root, {"PATH": f"{wrapper.parent}{os.pathsep}{os.environ['PATH']}"})
+    done = run_the_job(root, {"PATH": refusing_git(tmp_path / "bin", "rev-parse")})
     assert (done.returncode, done.stdout) == (2, "")
     assert done.stderr == "windows-line-endings: git rev-parse failed: refused \ufffd\n"
     assert (root / "docs" / "page.md").read_bytes() == b"Text.\n"
@@ -5228,6 +5293,132 @@ def test_others_write_the_vendored_copy_but_its_lock_and_the_generated_skills(
     assert written_by_others(path) == folder
 
 
+def test_git_is_given_the_session_s_environment_without_its_git_variables(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in [name for name in os.environ if name.startswith("GIT_")]:
+        monkeypatch.delenv(name)
+    monkeypatch.setenv("NOT_GIT_S", "kept")
+    kept = dict(os.environ)
+    monkeypatch.setenv("GIT_INDEX_FILE", "another-index")
+    monkeypatch.setenv("GIT_DIR", "another-repository")
+    assert conventions.session_free_environment() == kept
+
+
+def test_each_path_that_git_s_index_tracks_is_given_with_its_mode_and_its_object_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = plant(tmp_path, {"docs/run.sh": "echo a\n"}, {"docs/link.md": "run.sh"}, ["docs/run.sh"])
+    # Paths that no file system of this machine has to hold, as git's index alone holds them.
+    odd = ["docs/a\ttab\tand a space.md", "docs/a\nline feed.md", os.fsdecode(b"docs/caf\xe9.md")]
+    for path in odd:
+        unopenable(root, path)
+    page = held_id(root, odd[0])
+    expected = [Entry("100644", page, path) for path in odd]
+    expected.append(Entry("120000", held_id(root, "docs/link.md"), "docs/link.md"))
+    expected.append(Entry("100755", held_id(root, "docs/run.sh"), "docs/run.sh"))
+    # An index file of the session's is not the repository's, and one that the environment
+    # given names is the one that git reads.
+    monkeypatch.setenv("GIT_INDEX_FILE", str(tmp_path / "another-index"))
+    assert sorted(conventions.tracked_entries(root)) == sorted(expected)
+    assert conventions.tracked_entries(root, dict(os.environ)) == []
+
+
+def test_a_list_of_tracked_paths_that_git_cannot_give_is_refused_with_git_s_words(
+    tmp_path: Path,
+) -> None:
+    environment = {**os.environ, "PATH": refusing_git(tmp_path / "bin", "ls-files")}
+    for root, words in (
+        (tmp_path, "refused \ufffd"),
+        (tmp_path / "none", os.strerror(errno.ENOENT)),
+    ):
+        with pytest.raises(UnlistedError) as refusal:
+            conventions.tracked_entries(root, environment)
+        assert str(refusal.value) == f"git ls-files failed: {words}"
+
+
+# What a working tree holds at each of these paths, once it is planted.
+HELD_IN_THE_TREE = {
+    "docs/page.md": ("file", b"Text.\r\n"),
+    "docs/link.md": ("link", b"page.md"),
+    "docs/folder": ("other", b""),
+    "docs/pipe": ("other", b""),
+    "docs/gone.md": None,
+    "gone/page.md": None,
+    "docs/page.md/page.md": None,
+    "linked/page.md": ("under a link", b""),
+    "docs/linked/deeper/page.md": ("under a link", b""),
+}
+KINDS_IN_THE_TREE = {
+    "docs/page.md": "file",
+    "docs/link.md": "link",
+    "docs/folder": "folder",
+    "docs/pipe": "other",
+    "docs/gone.md": "missing",
+    "docs/page.md/page.md": "missing",
+    TOO_LONG: "unreadable",
+}
+
+
+@pytest.fixture(scope="module")
+def planted_tree(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A folder that holds what the two tables above say, reached through a link, as a
+    person's own folder can be, and as macOS reaches its folder of temporary files."""
+    planted = tmp_path_factory.mktemp("tree")
+    root = planted / "held"
+    (root / "docs" / "folder" / "deeper").mkdir(parents=True)
+    (root / "docs" / "folder" / "deeper" / "page.md").write_bytes(b"Text.\n")
+    (root / "docs" / "page.md").write_bytes(b"Text.\r\n")
+    (root / "docs" / "link.md").symlink_to("page.md")
+    (root / "docs" / "linked").symlink_to("folder")
+    (root / "linked").symlink_to("docs")
+    os.mkfifo(root / "docs" / "pipe")
+    (planted / "reached").symlink_to(root)
+    return planted / "reached"
+
+
+@pytest.mark.parametrize("path", HELD_IN_THE_TREE)
+def test_what_the_working_tree_holds_at_a_path_is_given_as_its_kind_and_its_bytes(
+    planted_tree: Path, path: str
+) -> None:
+    assert in_working_tree(planted_tree, path, {}) == HELD_IN_THE_TREE[path]
+
+
+def test_the_kind_of_each_folder_on_a_path_s_way_is_read_once_and_kept(
+    planted_tree: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    looked: list[str] = []
+    real = conventions.kind_of
+
+    def noted(path: Path) -> str:
+        looked.append(path.relative_to(planted_tree).as_posix())
+        return real(path)
+
+    monkeypatch.setattr(conventions, "kind_of", noted)
+    folders: dict[str, str] = {}
+    for path in ("docs/folder/deeper/page.md", "docs/page.md", "docs/linked/deeper/page.md"):
+        in_working_tree(planted_tree, path, folders)
+    assert folders == {
+        "docs": "folder",
+        "docs/folder": "folder",
+        "docs/folder/deeper": "folder",
+        "docs/linked": "link",
+    }
+    assert looked == [
+        "docs",
+        "docs/folder",
+        "docs/folder/deeper",
+        "docs/folder/deeper/page.md",
+        "docs/page.md",
+        "docs/linked",
+    ]
+
+
+@pytest.mark.parametrize("path", KINDS_IN_THE_TREE, ids=KINDS_IN_THE_TREE.values())
+def test_the_kind_of_a_path_is_told_without_following_a_link(planted_tree: Path, path: str) -> None:
+    assert conventions.kind_of(planted_tree / path) == KINDS_IN_THE_TREE[path]
+
+
 def test_a_character_is_named_by_its_code_point_and_its_unicode_name() -> None:
     assert named("\u202e") == "U+202E RIGHT-TO-LEFT OVERRIDE"
     assert named("\U000e0041") == "U+E0041 TAG LATIN CAPITAL LETTER A"
@@ -5254,7 +5445,7 @@ def test_a_byte_that_is_not_utf_8_is_shown_by_its_value_in_text_as_in_a_path() -
     byte = b"\xff".decode("utf-8", "surrogateescape")
     assert shown(f"b{byte}") == "b\\xFF"
     assert shown_path(f"a{byte}.md") == "a\\xFF.md"
-    assert shown(chr(0xDC7F) + chr(0xDD00)) == "U+DC7FU+DD00"
+    assert shown(chr(0xDC7F) + chr(0xDC80) + chr(0xDD00)) == "U+DC7F\\x80U+DD00"
 
 
 @pytest.mark.parametrize(
@@ -5334,10 +5525,26 @@ def test_a_file_that_git_does_not_track_is_not_executable_to_git(tmp_path: Path)
 
 
 def test_a_repository_that_git_cannot_read_is_named(tmp_path: Path) -> None:
+    """The words are asked of git itself, since they change from one version to another."""
     (tmp_path / ".git").write_text("gitdir: missing\n", encoding="utf-8")
     (tmp_path / "run.cmd").write_bytes(b": x\r\n")
-    with pytest.raises(OSError, match="git ls-files failed in "):
+    words = git(tmp_path, "ls-files").stderr.decode().strip()
+    assert words
+    with pytest.raises(OSError, match="git ls-files failed in ") as refusal:
         read_staged(tmp_path / "run.cmd")
+    assert str(refusal.value) == f"git ls-files failed in {tmp_path}: {words}"
+
+
+@pytest.mark.parametrize("name", ["-x", "run[1].cmd", ":(top)run.cmd"])
+def test_a_file_whose_name_git_could_read_as_more_than_a_name_is_asked_about_by_its_name(
+    tmp_path: Path, name: str
+) -> None:
+    """A name that begins with a dash, which git could read as an option, and one that git
+    could read as a pattern, which gives another file, not executable, before this one."""
+    others = {"run.cmd": ": x\r\n", "run1.cmd": ": x\r\n"}
+    root = plant(tmp_path, {**others, name: ": x\r\n"}, executable=[name])
+    assert recorded_executable(root / name)
+    assert not recorded_executable(root / "run1.cmd")
 
 
 def test_git_is_asked_whether_a_file_is_executable_only_where_it_holds_windows_line_endings(

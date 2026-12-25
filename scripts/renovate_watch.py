@@ -25,7 +25,6 @@ import os
 import re
 import sys
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -64,6 +63,10 @@ PIN = re.compile(
 # The file that names the Python development tools, each at an exact version, from which
 # `uv pip compile` writes the lock (DR-328).
 TOOLS = "requirements-dev.in"
+# The registries that the tools come from, as a pin names each, and the mark of a scope in an
+# npm package's name, which its address in the registry keeps as it is.
+REGISTRIES = ("pypi", "npm")
+SCOPE = "@"
 DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 # An owner and a repository's name as GitHub allows them, and never `.` or `..`.
 REPOSITORY = re.compile(r"[A-Za-z0-9-]+/(?!\.\.?$)[A-Za-z0-9_.-]+")
@@ -76,6 +79,9 @@ TIMEOUT = 60
 PAUSE = 30
 # The most pages of pull requests that it reads, so that a loop of links ends.
 PAGES = 50
+# What each request says of itself, and the header that carries the token to GitHub's API.
+HEADERS = {"Accept": "application/json", "User-Agent": "renovate-watch"}
+TOKEN_HEADER = "Authorization"
 
 
 class ReadError(Exception):
@@ -126,11 +132,11 @@ def pins(root: Path) -> list[Pin]:
     found: list[Pin] = []
     requirements = root / TOOLS
     try:
-        lines = requirements.read_text(encoding="utf-8").splitlines()
+        lines = requirements.read_bytes().decode().splitlines()
     except (OSError, UnicodeDecodeError) as error:
         raise ReadError(f"could not read {TOOLS}: {type(error).__name__}") from None
     for number, line in enumerate(lines, 1):
-        text = line.split("#", 1)[0].strip()
+        text = line.partition("#")[0].strip()
         if not text:
             continue
         pinned = PIN.fullmatch(text)
@@ -138,7 +144,7 @@ def pins(root: Path) -> list[Pin]:
             raise ReadError(f"{TOOLS}:{number} is not an exact pin")
         found.append(Pin(pinned["name"], pinned["version"], "pypi"))
     try:
-        package = json.loads((root / "package.json").read_text(encoding="utf-8"))
+        package = json.loads((root / "package.json").read_bytes().decode())
         sections = [package.get(key, {}) for key in ("devDependencies", "dependencies")]
     except (OSError, ValueError, AttributeError) as error:
         raise ReadError(f"could not read package.json: {type(error).__name__}") from None
@@ -155,13 +161,15 @@ def pins(root: Path) -> list[Pin]:
 
 
 def moment(text: Any) -> datetime:
-    """A time that GitHub or a registry gives, which must name its offset."""
-    if not isinstance(text, str):
-        raise ValueError("not a time")
-    when = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    """A time that GitHub or a registry gives, which must name its offset and have a day in UTC
+    that Python holds. The callers show an error's kind alone, so it gives no text."""
+    when = datetime.fromisoformat(text)
     if when.tzinfo is None:
-        raise ValueError("a time with no offset")
-    return when.astimezone(UTC)
+        raise ValueError
+    try:
+        return when.astimezone(UTC)
+    except OverflowError as error:
+        raise ValueError from error
 
 
 def pypi_releases(doc: Any) -> dict[str, datetime]:
@@ -221,11 +229,11 @@ def renovate(pulls: Any, issues: Any, fetch: Fetch, base: str, now: datetime) ->
             if item["state"] == "open":
                 sha = item["head"]["sha"]
                 if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha):
-                    raise ValueError("a head commit")
+                    raise ReadError("could not read the pull requests: a head commit")
                 heads.append(sha)
             title = TITLE.fullmatch(item["title"])
             if title and (version := numbers(title["version"])):
-                for registry in ("pypi", "npm"):
+                for registry in REGISTRIES:
                     proposed.setdefault(normal(title["name"], registry), []).append(version)
     except (KeyError, TypeError, ValueError) as error:
         raise ReadError(f"could not read the pull requests: {type(error).__name__}") from None
@@ -316,19 +324,16 @@ def pages(fetch: Fetch, first: str) -> list[Any]:
     items: list[Any] = []
     url = first
     for number in range(1, PAGES + 1):
-        failed = ReadError(f"could not read page {number} of {first}")
+        what = f"page {number} of {first}"
         try:
             response = fetch(url)
         except ReadError:
             if number == 1:
                 raise
-            raise failed from None
-        try:
-            page = parsed(response.body, url)
-        except ReadError:
-            raise failed from None
+            raise ReadError(f"could not read {what}") from None
+        page = parsed(response.body, what)
         if not isinstance(page, list):
-            raise failed
+            raise ReadError(f"could not read {what}: not a list")
         items += page
         if response.next is None:
             return items
@@ -345,7 +350,7 @@ def check(root: Path, fetch: Fetch, now: datetime, repo: str, api: str) -> list[
 
     Raises ReadError for anything else that it could not read."""
     tools = pins(root)
-    base = f"{api.rstrip('/')}/repos/{repo}"
+    base = f"{api.removesuffix('/')}/repos/{repo}"
     pulls = pages(fetch, f"{base}/pulls?state=all&per_page=100")
     issues = pages(fetch, f"{base}/issues?state=open&creator=renovate%5Bbot%5D&per_page=100")
     activity = renovate(pulls, issues, fetch, base, now)
@@ -361,7 +366,7 @@ def check(root: Path, fetch: Fetch, now: datetime, repo: str, api: str) -> list[
                 "releases",
             )
         else:
-            url = f"https://registry.npmjs.org/{urllib.parse.quote(pin.name, safe='@')}"
+            url = f"https://registry.npmjs.org/{urllib.parse.quote(pin.name, safe=SCOPE)}"
             read, key = npm_releases, "versions"
         host = urllib.parse.urlsplit(url).netloc
         try:
@@ -387,7 +392,7 @@ def check(root: Path, fetch: Fetch, now: datetime, repo: str, api: str) -> list[
 
 def next_page(link: str | None) -> str | None:
     """The address that GitHub's Link header gives as the next page, or None."""
-    for part in (link or "").split(","):
+    for part in link.split(",") if link else ():
         found = re.fullmatch(r'\s*<([^>]+)>\s*;\s*rel="next"\s*', part)
         if found:
             return found[1]
@@ -424,18 +429,16 @@ def fetcher(token: str, api: str) -> Fetch:
         parts = urllib.parse.urlsplit(url)
         if parts.scheme != "https":
             raise ReadError(f"refused {url}: the check reads over HTTPS only")
-        request = urllib.request.Request(
-            url, headers={"Accept": "application/json", "User-Agent": "renovate-watch"}
-        )
+        request = urllib.request.Request(url, headers=HEADERS)
         if parts.netloc == api_host:
-            request.add_unredirected_header("Authorization", f"Bearer {token}")
+            request.add_unredirected_header(TOKEN_HEADER, f"Bearer {token}")
         for attempt in (1, 2):  # pragma: no branch - the second attempt breaks or raises
             try:
                 with open_url(request, TIMEOUT) as answer:
                     body = answer.read(LIMIT + 1)
                     link = answer.headers.get("Link")
                 break
-            except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as error:
+            except (OSError, ValueError, http.client.HTTPException) as error:
                 if attempt == 2:
                     raise ReadError(f"could not read {url}: {type(error).__name__}") from None
                 time.sleep(PAUSE)
@@ -456,7 +459,6 @@ def main(
     parser.add_argument("--root", default=".", help="the checkout to read the pins from")
     parser.add_argument(
         "--now",
-        default="",
         help="a day, YYYY-MM-DD in UTC, to check as at its start; empty for the clock's time",
     )
     args = parser.parse_args(argv)
@@ -495,8 +497,9 @@ def main(
     summary = environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         try:
-            with open(summary, "a", encoding="utf-8") as out:
-                out.write("## Renovate's proposals\n\n" + "".join(f"- {x}\n" for x in lines))
+            with open(summary, "ab") as out:
+                listed = "".join(f"- {line}\n" for line in lines)
+                out.write(f"## Renovate's proposals\n\n{listed}".encode())
         except OSError as error:
             print(f"could not write the summary: {type(error).__name__}")
             status = 1

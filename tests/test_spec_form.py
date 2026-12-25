@@ -70,6 +70,7 @@ path, rewrites the recording.
 from __future__ import annotations
 
 import copy
+import errno
 import functools
 import hashlib
 import json
@@ -86,7 +87,20 @@ from typing import Any
 import pytest
 import spec_form
 from conventions import shown
-from spec_form import Requirement, Spec, find_specs, problems_in, prose_of
+from spec_form import (
+    Block,
+    Line,
+    Requirement,
+    Spec,
+    classify,
+    find_specs,
+    js_trim,
+    problems_in,
+    prose_of,
+    rename_of,
+    requirement_of,
+    without_closing_run,
+)
 from test_roadmap import saved_with_windows_line_endings
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -401,6 +415,8 @@ def test_each_folder_in_the_changes_but_the_archive_and_a_dot_folder_is_a_change
         },
     )
     (root / "openspec/changes/linked").symlink_to(root / "openspec/changes/demo")
+    # A link to itself, which the system refuses to follow.
+    (root / "openspec/changes/loop").symlink_to("loop")
     assert spec_form.changes_in(root) == {"demo", "draft"}
 
 
@@ -580,6 +596,120 @@ def test_the_prose_of_a_line_leaves_out_its_code_spans() -> None:
     assert prose_of("``a`b``") == (["", ""], [])
 
 
+# What JavaScript's `trim` removes: its white space, among it each space of Unicode's and the
+# byte-order mark, and its line terminators (ECMA-262, sections 12.2 and 12.3).
+TRIMMED = [0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x20, 0xA0, 0x1680, *range(0x2000, 0x200B)]
+TRIMMED += [0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF]
+
+
+def test_a_text_is_trimmed_as_javascript_trims_it() -> None:
+    """Of those characters alone: Python's `strip` would remove more, such as U+0085."""
+    assert [code for code in range(0x110000) if not js_trim(chr(code))] == TRIMMED
+    assert js_trim("\ufeff a\u00a0b \n") == "a\u00a0b"
+
+
+@pytest.mark.parametrize(
+    ("text", "left"),
+    [
+        ("Name ##", "Name "),
+        ("Name\t#", "Name\t"),
+        ("Name ## \t", "Name "),
+        ("Name # ##", "Name # "),
+        ("Name", "Name"),
+        ("Name  ", "Name  "),
+        ("Name#", "Name#"),
+        ("Name ## x", "Name ## x"),
+        ("Name X#", "Name X#"),
+        ("Name ## X", "Name ## X"),
+        ("Name ##\u00a0", "Name ##\u00a0"),
+        ("##", "##"),
+        ("", ""),
+    ],
+)
+def test_a_heading_s_closing_run_of_hash_signs_is_left_out_of_its_text(
+    text: str, left: str
+) -> None:
+    assert without_closing_run(text) == left
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        ("# A", Line("title", "A")),
+        ("# A title \t", Line("title", "A title")),
+        ("# ", Line("hash")),
+        ("## A", Line("section", "A")),
+        ("## Purpose \t", Line("section", "Purpose")),
+        ("## X", Line("section", "X")),
+        ("## A X", Line("section", "A X")),
+        ("## \u00a0", Line("section", "\u00a0")),
+        ("## A\u00a0", Line("section", "A\u00a0")),
+        ("## ", Line("hash")),
+        ("##  A", Line("hash")),
+        ("## \tA", Line("hash")),
+        ("### Requirement: A ##", Line("requirement", "A", "Requirement: A ##")),
+        ("### Requirement: X", Line("requirement", "X", "Requirement: X")),
+        ("### Requirement: ##", Line("requirement", "##", "Requirement: ##", False)),
+        ("### Requirement:", Line("requirement", "", "Requirement:", False)),
+        ("### Requirement:A", Line("hash")),
+        ("#### Scenario: A ##", Line("scenario", "A", "Scenario: A ##")),
+        ("#### Scenario: ##", Line("scenario", "", "Scenario: ##", False)),
+        ("#### Scenario:", Line("scenario", "", "Scenario:", False)),
+        ("#### Scenario:A", Line("hash")),
+        ("- 1. # A", Line("hash")),
+        ("> ~~~", Line("fence")),
+        ("- ==- \t", Line("underline")),
+        ("Some text.", Line("text")),
+        ("", Line("text")),
+    ],
+)
+def test_each_kind_of_line_is_told_with_its_name_as_openspec_gives_it(
+    content: str, expected: Line
+) -> None:
+    assert classify(content) == expected
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        ("- FROM: `### Requirement: A`", ("FROM", "A")),
+        ("- TO: `### Requirement:  A  ## ` \t", ("TO", "A")),
+        ("- FROM: `### Requirement: A`X", ("", "")),
+        ("- FROM: `### Requirement: A`\u00a0", ("", "")),
+        ("- FROM: `### Requirement: A", ("", "")),
+        ("- FROM: `### Requirement: `", ("", "")),
+        ("- FROM: `### Requirement: ", ("", "")),
+        ("- BY: `### Requirement: A`", ("", "")),
+    ],
+)
+def test_a_rename_s_line_gives_its_side_and_its_name(
+    content: str, expected: tuple[str, str]
+) -> None:
+    assert rename_of(content) == expected
+
+
+@pytest.mark.parametrize(
+    ("lines", "text"),
+    [
+        (
+            ["**Reason**: Old.", " The tool SHALL hold. ", "", "Twice."],
+            "The tool SHALL hold.\nTwice.",
+        ),
+        (
+            ["**Reason**: Old.", "", " **Migration**: None. "],
+            "**Reason**: Old.\n**Migration**: None.",
+        ),
+        (["", " "], "Requirement: A"),
+    ],
+    ids=["other lines", "label lines alone", "no line"],
+)
+def test_a_requirement_s_text_leaves_out_its_label_lines_where_others_remain(
+    lines: list[str], text: str
+) -> None:
+    block = Block(1, "REMOVED", "A", "Requirement: A", [(2, line, True) for line in lines])
+    assert requirement_of(block) == Requirement("REMOVED", "A", text, ())
+
+
 def test_a_text_is_shown_in_printable_ascii() -> None:
     assert shown("a\nb\r\u00e9\u2028`|") == "aU+000AbU+000DU+00E9U+2028`|"
     assert shown("\U0001f600") == "U+1F600"
@@ -743,6 +873,20 @@ def test_a_title_after_the_first_heading_fails(tmp_path: Path, old: str, new: st
     defect = planted(ALPHA, old, new)
     assert problems_of(tmp_path, MAIN_ALPHA, defect) == [
         f"{MAIN_ALPHA}:{line(defect, at)}: is a title after the spec's first heading"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("heading", "kind"),
+    [("### Requirement: A", "requirement"), ("#### Scenario: A", "scenario")],
+)
+def test_a_title_after_a_heading_that_stands_outside_its_place_fails_too(
+    tmp_path: Path, heading: str, kind: str
+) -> None:
+    where = "a section that gives requirements" if kind == "requirement" else "a requirement"
+    assert problems_of(tmp_path, MAIN_ALPHA, f"{heading}\n{ALPHA}") == [
+        f"{MAIN_ALPHA}:1: is a {kind}'s heading outside {where}",
+        f"{MAIN_ALPHA}:2: is a title after the spec's first heading",
     ]
 
 
@@ -1132,6 +1276,18 @@ def test_a_from_line_with_no_to_line_and_a_to_line_with_no_from_line_fail(tmp_pa
     ]
 
 
+def test_a_from_line_and_a_to_line_in_two_sections_of_renames_are_no_pair(tmp_path: Path) -> None:
+    apart = planted(
+        DELTAS_BETA,
+        "- TO: `### Requirement: The renamed rule holds`\n",
+        "## RENAMED Requirements\n- TO: `### Requirement: The renamed rule holds`\n",
+    )
+    assert problems_of(tmp_path, CHANGE_BETA, apart) == [
+        f"{CHANGE_BETA}:{line(apart, '- FROM:')}: is a FROM: line with no TO: line after it",
+        f"{CHANGE_BETA}:{line(apart, '- TO:')}: is a TO: line with no FROM: line before it",
+    ]
+
+
 def test_a_spec_in_openspec_s_own_form_passes(tmp_path: Path) -> None:
     assert problems_in(passing(tmp_path)) == []
     assert problems_of(tmp_path, CHANGE_ALPHA, "\n\n" + ADDED_ALPHA + "\n\n") == []
@@ -1478,6 +1634,7 @@ def test_no_line_of_a_spec_starts_a_line_of_the_output(tmp_path: Path) -> None:
     defect = planted(ALPHA, FIRST, f"### Requirement: a\r{command}")
     defect = planted(defect, TEXT, f"{TEXT}\u2028{command}\u0085{command}")
     root = passing(tmp_path, {f"openspec/specs/a\n{command}\r{command}/spec.md": defect})
+    (root / f"openspec/changes/b\n{command}").symlink_to("demo")
     output = "\n".join(problems_in(root))
     assert command in output.replace("U+000A", "").replace("U+000D", "")
     assert all(not part.lstrip(" \t").startswith("::") for part in output.splitlines())
@@ -1753,6 +1910,29 @@ def test_a_change_s_requirements_are_compared_in_the_order_that_openspec_shows_t
     assert spec_form.read_all(root)[0] == theirs
 
 
+def test_a_change_s_requirements_of_one_operation_keep_the_order_of_its_spec(
+    tmp_path: Path,
+) -> None:
+    text = "".join(
+        f"## {operation} Requirements\n### Requirement: {name}\nThe tool SHALL.\n"
+        for operation, name in (("REMOVED", "D"), ("MODIFIED", "C"), ("ADDED", "B"), ("ADDED", "A"))
+    )
+    read = spec_form.read_all(tree(tmp_path, {CHANGE_ALPHA: text}))[0].specs[("demo", "alpha")]
+    assert [(requirement.operation, requirement.name) for requirement in read] == [
+        ("ADDED", "B"),
+        ("ADDED", "A"),
+        ("MODIFIED", "C"),
+        ("REMOVED", "D"),
+    ]
+
+
+def test_a_change_that_only_renames_gives_its_renames() -> None:
+    rename = {"operation": "RENAMED", "spec": "alpha", "rename": {"from": "A", "to": "B"}}
+    assert spec_form.shown_change({"deltas": [rename]}) == [
+        ("alpha", Requirement("RENAMED", "A", "", (), "B"))
+    ]
+
+
 def test_a_requirement_with_no_text_of_its_own_is_read_with_its_heading_s_text(
     tmp_path: Path,
 ) -> None:
@@ -1799,8 +1979,13 @@ def order(calls: list[dict[str, Any]]) -> None:
     printed(calls, SHOW_BETA)["requirements"].reverse()
 
 
-def number(calls: list[dict[str, Any]]) -> None:
+def requirement_of_the_test_alone(calls: list[dict[str, Any]]) -> None:
     printed(calls, SHOW_ALPHA)["requirements"].pop()
+
+
+def requirement_of_openspec_alone(calls: list[dict[str, Any]]) -> None:
+    requirements = printed(calls, SHOW_ALPHA)["requirements"]
+    requirements.append({**requirements[0], "name": "The rule that only OpenSpec reads holds"})
 
 
 def spec_of_the_test_alone(calls: list[dict[str, Any]]) -> None:
@@ -1898,7 +2083,14 @@ DIFFERS = "differs in its {}: the test reads {}, and OpenSpec shows {}"
                 + DIFFERS.format("name", '"The beta rule holds"', '"The spent rule holds"')
             ],
         ),
-        (number, [f"{MAIN_ALPHA}: the test reads 2 requirements, and OpenSpec shows 1"]),
+        (
+            requirement_of_the_test_alone,
+            [f"{MAIN_ALPHA}: the test reads 2 requirements, and OpenSpec shows 1"],
+        ),
+        (
+            requirement_of_openspec_alone,
+            [f"{MAIN_ALPHA}: the test reads 2 requirements, and OpenSpec shows 3"],
+        ),
         (spec_of_the_test_alone, [f"{MAIN_BETA}: the test reads it, and OpenSpec does not"]),
         (
             spec_of_openspec_alone,
@@ -1980,6 +2172,7 @@ def test_a_change_that_openspec_does_not_show_fails_naming_the_call(tmp_path: Pa
         ("[]", "", ": []"),
         ("{}", "x\n", ": x"),
         ('{"status": [{"message": 1}, "y"]}', "z\n", ": z"),
+        ('{"status": [{"message": "x"}, {"message": "y"}]}', "z\n", ": x; y"),
     ],
 )
 def test_a_call_that_fails_fails_naming_it(tmp_path: Path, out: str, err: str, said: str) -> None:
@@ -2030,6 +2223,11 @@ def a_scenario_without_lines(calls: list[dict[str, Any]]) -> list[str]:
     return SHOW_ALPHA
 
 
+def deltas_not_objects(calls: list[dict[str, Any]]) -> list[str]:
+    printed(calls, SHOW_DEMO)["deltas"] = [{}, "x"]
+    return SHOW_DEMO
+
+
 def an_unknown_operation(calls: list[dict[str, Any]]) -> list[str]:
     printed(calls, SHOW_DEMO)["deltas"][0]["operation"] = "CHANGED"
     return SHOW_DEMO
@@ -2071,6 +2269,7 @@ def a_delta_without_its_requirement(calls: list[dict[str, Any]]) -> list[str]:
         a_text_not_text,
         scenarios_not_a_list,
         a_scenario_without_lines,
+        deltas_not_objects,
         an_unknown_operation,
         a_rename_without_names,
         a_new_name_not_text,
@@ -2085,6 +2284,20 @@ def test_a_call_that_prints_json_in_another_form_fails_naming_it(
     calls = calls_of("agreeing")
     args = plant(calls)
     assert comparison(tree(tmp_path, AGREEING), calls) == [f"openspec {' '.join(args)}: {FORM}"]
+
+
+def test_a_tree_of_which_one_spec_alone_is_compared_is_compared() -> None:
+    held = (Requirement("", "A", "The tool SHALL.", ()),)
+    reading = spec_form.Reading(frozenset(), {("", "a"): held, ("", "b"): ()})
+    assert spec_form.differences(reading, reading) == []
+    empty = spec_form.Reading(frozenset(), {("", "a"): (), ("", "b"): ()})
+    assert spec_form.differences(empty, empty) == [
+        "openspec/: the comparison compares no requirement"
+    ]
+    assert spec_form.differences(reading, empty) == [
+        "openspec/specs/a/spec.md: the test reads 1 requirements, and OpenSpec shows 0",
+        "openspec/: the comparison compares no requirement",
+    ]
 
 
 def stand_in(folder: Path, calls: list[dict[str, Any]]) -> str:
@@ -2130,17 +2343,51 @@ def test_the_comparison_runs_the_cli_and_exits_by_what_it_finds(
         assert (out, err) == ("verify-openspec: 10 requirement(s) read alike\n", "")
 
 
+def no_run(number: int, path: str) -> str:
+    """What Python says of a program at this path that the system does not run, by the number
+    of its error."""
+    return str(OSError(number, os.strerror(number), path))
+
+
 def test_the_comparison_exits_2_when_the_cli_does_not_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.chdir(tree(tmp_path / "tree", AGREEING))
-    plain = tmp_path / "plain"
-    plain.write_text("not a program\n")
-    for argv in ([str(tmp_path / "missing")], [str(plain)], [], ["a", "b"]):
+    plain, missing = str(tmp_path / "plain"), str(tmp_path / "missing\n\u00eb")
+    Path(plain).write_text("not a program\n")
+    usage = "usage: python3 scripts/spec_form.py <openspec>"
+    for argv, said in (
+        ([missing], f"{missing} does not run: {no_run(errno.ENOENT, missing)}"),
+        ([plain], f"{plain} does not run: {no_run(errno.EACCES, plain)}"),
+        ([], usage),
+        (["a", "b"], usage),
+    ):
         assert spec_form.main(argv) == 2, argv
-        out, err = capsys.readouterr()
-        assert out == ""
-        assert err.startswith("verify-openspec: ") and err.count("\n") == 1, err
+        assert capsys.readouterr() == ("", f"verify-openspec: {shown(said)}\n")
+
+
+@pytest.mark.parametrize("stream", ["stdout", "stderr"])
+def test_what_the_cli_prints_that_is_not_utf_8_is_still_shown(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    stream: str,
+) -> None:
+    cli = tmp_path / "openspec"
+    cli.write_text(
+        f"#!{sys.executable}\nimport sys\nsys.{stream}.buffer.write(b'caf\\xe9')\nsys.exit(3)\n",
+        encoding="utf-8",
+    )
+    cli.chmod(0o755)
+    monkeypatch.chdir(tree(tmp_path / "tree", AGREEING))
+    assert spec_form.main([str(cli)]) == 1
+    assert capsys.readouterr() == (
+        "",
+        "".join(
+            f"verify-openspec: openspec {' '.join(args)}: exits with 3: cafU+FFFD\n"
+            for args in (LIST_SPECS, LIST_CHANGES)
+        ),
+    )
 
 
 @pytest.mark.parametrize(("name", "status"), [("agreeing", 0), ("fenced", 1)])
@@ -2173,7 +2420,13 @@ def test_no_line_of_a_spec_or_of_openspec_s_output_starts_a_line_of_the_comparis
     failing = calls_of("agreeing")
     failing[-1].update({"exit": 1, "stdout": {"status": [{"message": f"c\n{command}"}]}})
     failing[0].update({"exit": 1, "stderr": f"d\n{command}"})
-    files = {**AGREEING, f"openspec/specs/e\r{command}/spec.md": ALPHA}
+    printed(failing, LIST_CHANGES)["changes"].append({"name": f"f\n{command}"})
+    failing.append(a_call([*SHOW_CHANGE, f"f\n{command}"], "", 1))
+    files = {
+        **AGREEING,
+        f"openspec/specs/e\r{command}/spec.md": ALPHA,
+        f"openspec/changes/g\n{command}/proposal.md": PROPOSAL,
+    }
     for number, each in enumerate((calls, failing)):
         cli = stand_in(tmp_path / f"cli-{number}", each)
         monkeypatch.chdir(tree(tmp_path / f"tree-{number}", files))

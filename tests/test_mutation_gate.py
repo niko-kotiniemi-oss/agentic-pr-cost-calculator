@@ -444,31 +444,6 @@ def test_the_gate_runs_only_the_files_that_it_is_given(tmp_path: Path, gate: Gat
     assert stand_in.asked == [run_of("scripts.sub.c")]
 
 
-@pytest.mark.parametrize("given", [(), (A,)])
-def test_a_file_that_waits_for_its_task_is_named_with_it_and_not_run(
-    tmp_path: Path, gate: Gate, monkeypatch: pytest.MonkeyPatch, given: tuple[str, ...]
-) -> None:
-    monkeypatch.setattr(mutation_gate, "LATER", {"scripts/sub/c.py": "1.66", "scripts/d.py": "9.9"})
-    stand_in = StandIn(CAUGHT_TWO)
-    status, lines = gate(project(tmp_path, TWO), stand_in, *given)
-    assert (status, lines[0]) == (
-        0,
-        "mutation-gate: scripts/sub/c.py is not held yet: task 1.66 of add-pr-cost-calculator"
-        " brings it",
-    )
-    assert "scripts/d.py" not in "\n".join(lines)
-    assert stand_in.asked == [run_of("scripts.a")]
-
-
-def test_a_file_that_waits_for_its_task_runs_where_it_is_given(
-    tmp_path: Path, gate: Gate, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(mutation_gate, "LATER", {A: "1.66"})
-    stand_in = StandIn({A: {MUTANT: (0, 2)}})
-    assert gate(project(tmp_path), stand_in, A)[0] == 1
-    assert stand_in.asked[0] == run_of("scripts.a")
-
-
 @pytest.mark.parametrize("given", ["scripts/none.py", "scripts/b.sh", "README.md", "--help"])
 def test_a_given_file_that_mutmut_does_not_change_is_refused(
     tmp_path: Path, gate: Gate, given: str
@@ -481,12 +456,8 @@ def test_a_given_file_that_mutmut_does_not_change_is_refused(
     assert stand_in.asked == []
 
 
-@pytest.mark.parametrize("later", [{}, {A: "1.66"}])
-def test_the_gate_fails_where_it_holds_no_file(
-    tmp_path: Path, gate: Gate, monkeypatch: pytest.MonkeyPatch, later: dict[str, str]
-) -> None:
-    monkeypatch.setattr(mutation_gate, "LATER", later)
-    files = FILES if later else {path: text for path, text in FILES.items() if path != A}
+def test_the_gate_fails_where_it_holds_no_file(tmp_path: Path, gate: Gate) -> None:
+    files = {path: text for path, text in FILES.items() if path != A}
     stand_in = StandIn({})
     status, lines = gate(project(tmp_path, files), stand_in)
     assert (status, lines[-1]) == (1, "mutation-gate: the gate holds no file")

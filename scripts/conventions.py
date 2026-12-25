@@ -19,7 +19,7 @@ import re
 import stat
 import subprocess
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Container, Mapping
 from pathlib import Path
 from typing import NamedTuple
 
@@ -34,11 +34,16 @@ OTHERS_WRITE = re.compile(
 ESCAPED_BYTES = range(0xDC80, 0xDD00)
 # How a character is named where Python's Unicode database gives it no name.
 NAMELESS = "(no name in Python's Unicode database)"
+SPACE = " "
 # What a test or a job of CI says where it meets no Windows line endings that it was to
 # examine, as where a later attribute makes a checkout write line feeds (R276).
 NO_WINDOWS_LINE_ENDINGS = "examined no Windows line endings"
 # The modes with which git's index tracks a file and an executable file.
 FILE, EXECUTABLE = "100644", "100755"
+# How a file of the working tree is opened: through no link and without waiting for a pipe's
+# writer, since another process can put either in the file's place once its kind was read. A
+# system that has no such way to open a file leaves it out.
+OPENED = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
 # What a check says of a tracked path that the working tree cannot open (R272).
 UNOPENED = (
     "cannot be opened, as where a part of its name is too long for the file system or a folder"
@@ -97,23 +102,18 @@ def tracked_entries(root: Path, environment: Mapping[str, str] | None = None) ->
             ["git", "ls-files", "--stage", "-z"],
             cwd=root,
             capture_output=True,
-            check=False,
             env=dict(session_free_environment() if environment is None else environment),
         )
     except OSError as error:
-        raise UnlistedError(
-            f"git ls-files failed: {error.strerror or type(error).__name__}"
-        ) from error
+        raise UnlistedError(f"git ls-files failed: {error.strerror}") from error
     if done.returncode != 0:
-        raise UnlistedError(
-            f"git ls-files failed: {done.stderr.decode('utf-8', 'replace').strip()}"
-        )
+        raise UnlistedError(f"git ls-files failed: {done.stderr.decode(errors='replace').strip()}")
     found = []
-    for record in done.stdout.split(b"\0"):
+    for record in done.stdout.decode(errors="surrogateescape").split("\0"):
         if record:
-            head, _, path = record.partition(b"\t")
-            mode, oid, _ = head.decode("ascii").split(" ")
-            found.append(Entry(mode, oid, path.decode("utf-8", "surrogateescape")))
+            head, _, path = record.partition("\t")
+            mode, oid, _ = head.split()
+            found.append(Entry(mode, oid, path))
     return found
 
 
@@ -132,6 +132,11 @@ def kind_of(path: Path) -> str:
     if stat.S_ISDIR(mode):
         return "folder"
     return "file" if stat.S_ISREG(mode) else "other"
+
+
+def open_as_a_file(path: str, _: int) -> int:
+    """How `open` opens a file of the working tree, whatever took its place."""
+    return os.open(path, OPENED)
 
 
 def in_working_tree(root: Path, path: str, folders: dict[str, str]) -> tuple[str, bytes] | None:
@@ -156,19 +161,14 @@ def in_working_tree(root: Path, path: str, folders: dict[str, str]) -> tuple[str
     if kind == "missing":
         return None
     if kind not in ("link", "file"):
-        return ("other" if kind != "unreadable" else kind, b"")
+        return ("unreadable" if kind == "unreadable" else "other", b"")
     try:
         if kind == "link":
             return ("link", os.fsencode(os.readlink(full)))
-        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-        descriptor = os.open(full, flags)
-        try:
-            if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+        with open(full, "rb", opener=open_as_a_file) as file:
+            if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
                 return ("other", b"")
-            with open(descriptor, "rb", closefd=False) as file:
-                return ("file", file.read())
-        finally:
-            os.close(descriptor)
+            return ("file", file.read())
     except OSError:
         return ("unreadable", b"")
 
@@ -189,18 +189,16 @@ def recorded_executable(file: Path) -> bool:
             "--literal-pathspecs",
             "ls-files",
             "--stage",
-            "-z",
             "--",
             where.relative_to(root).as_posix(),
         ],
         cwd=root,
         capture_output=True,
-        check=False,
         env=session_free_environment(),
     )
     if done.returncode != 0:
         raise OSError(f"git ls-files failed in {root}: {done.stderr.decode().strip()}")
-    return done.stdout.startswith(f"{EXECUTABLE} ".encode("ascii"))
+    return done.stdout.startswith(EXECUTABLE.encode())
 
 
 def read_staged(file: Path) -> bytes:
@@ -210,7 +208,7 @@ def read_staged(file: Path) -> bytes:
     return staged_bytes(file.name, data, b"\r\n" in data and recorded_executable(file))
 
 
-def printable(text: str, kept: str) -> str:
+def printable(text: str, kept: Container[str] = ()) -> str:
     """The text in printable ASCII: each character outside it, and the space, but those kept,
     as `U+` and its code point, and each byte that is not UTF-8, read with `surrogateescape`,
     as `\\x` and its value, so that a message shows no character that it names, or that would
@@ -227,18 +225,17 @@ def printable(text: str, kept: str) -> str:
 
 def shown(text: str) -> str:
     """The text in printable ASCII and spaces, as `printable` gives it."""
-    return printable(text, " ")
+    return printable(text, SPACE)
 
 
 def shown_path(path: str) -> str:
     """A path in printable ASCII, its spaces among what `printable` gives by code point, so
     that a message names a path that holds them without them (R272)."""
-    return printable(path, "")
+    return printable(path)
 
 
 def named(character: str) -> str:
     """A character by its code point and its Unicode name, or, where Python's Unicode
     database gives it none, as it gives none to a tab or a carriage return, by its code
     point and a fixed phrase (R272)."""
-    name = unicodedata.name(character, "")
-    return f"U+{ord(character):04X} {name or NAMELESS}"
+    return f"U+{ord(character):04X} {unicodedata.name(character, NAMELESS)}"

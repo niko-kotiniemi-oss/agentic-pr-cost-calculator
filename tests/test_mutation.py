@@ -1,13 +1,13 @@
 """What could turn the mutation gate off unseen: mutmut's settings, its marks, the files that
-the gate does not hold yet and CI's jobs of the gate.
+it does not change and CI's jobs of the gate.
 
-R330 in `project-standards`, design decision 28 of `add-pr-cost-calculator`, DR-335, DR-336
-and DR-339 give what these tests hold. mutmut reads its settings from `[tool.mutmut]` in
+R330 in `project-standards`, design decision 28 of `add-pr-cost-calculator`, DR-335 and
+DR-336 give what these tests hold. mutmut reads its settings from `[tool.mutmut]` in
 `pyproject.toml`, which these tests list whole, so that nothing leaves a folder, a file, a
 line or a test out of its run, or changes its time limit, without a change here that the
 review reads. A comment that mutmut reads as its mark leaves out the changes of the line that
-it stands on, and gives its reason there. A file waits for a task only while that task is
-still to do. CI's jobs of the gate name every other file once (DR-337).
+it stands on, and gives its reason there. CI's jobs of the gate name every file that it holds
+once (DR-337).
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ import subprocess
 import sys
 import tokenize
 import tomllib
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -33,7 +33,6 @@ from conventions import written_by_others
 from test_coverage import ci_workflow, runs_as_python
 from test_no_network import GATE, OUTSIDE, PROBE, after_the_probe, job, namespaced, pytest_steps
 from test_repository import ROOT, tracked_files
-from test_roadmap import BUILD_CHANGE, CHANGE_TASKS
 from test_spec_form import tree
 
 # The folders whose code mutmut changes; the tool's package joins them once it exists (DR-338).
@@ -392,70 +391,6 @@ def test_a_python_file_that_the_gate_would_never_run_is_named(
     )
 
 
-# A task that is still to do, by its number and its text.
-TO_DO = re.compile(r"^- \[ \] ([0-9.]+) (.*)$", re.MULTILINE)
-
-
-def later_problems(root: Path, later: Mapping[str, str]) -> list[str]:
-    """Each file that the gate leaves for a later task and that mutmut does not change, and
-    each that no task of that number that the build's change has still to do names."""
-    changed = mutation_gate.changed_files(root)
-    to_do = dict(TO_DO.findall((root / CHANGE_TASKS).read_text(encoding="utf-8")))
-    return [
-        f"the gate leaves {path} for a later task, and mutmut changes no such file"
-        for path in later
-        if path not in changed
-    ] + [
-        f"the gate leaves {path} for task {number}, and {BUILD_CHANGE} has no such task still to"
-        " do that names it"
-        for path, number in later.items()
-        if f"`{path}`" not in to_do.get(number, "")
-    ]
-
-
-def test_each_file_that_the_gate_does_not_hold_yet_waits_for_a_task_that_is_still_to_do() -> None:
-    assert later_problems(ROOT, mutation_gate.LATER) == []
-
-
-@pytest.mark.parametrize(
-    ("later", "problems"),
-    [
-        ({}, []),
-        ({"scripts/a.py": "1.2"}, []),
-        (
-            {"scripts/b.py": "1.2"},
-            ["the gate leaves scripts/b.py for a later task, and mutmut changes no such file"],
-        ),
-        *(
-            (
-                {"scripts/a.py": number},
-                [
-                    f"the gate leaves scripts/a.py for task {number}, and add-pr-cost-calculator"
-                    " has no such task still to do that names it"
-                ],
-            )
-            for number in ("1.1", "1.3", "1.4")
-        ),
-    ],
-)
-def test_a_file_that_waits_for_no_task_or_is_not_there_is_named(
-    tmp_path: Path, later: dict[str, str], problems: list[str]
-) -> None:
-    root = tree(
-        planted(tmp_path, {}),
-        {
-            "scripts/a.py": "A = 1\n",
-            CHANGE_TASKS: (
-                "- [x] 1.1 Done, `scripts/a.py`\n"
-                "- [ ] 1.2 To do, `scripts/a.py` and `scripts/b.py`\n"
-                "- [ ] 1.4 To do, `scripts/a.pyx`\n"
-            ),
-            "openspec/changes/other/tasks.md": "- [ ] 1.3 Another change's, `scripts/a.py`\n",
-        },
-    )
-    assert later_problems(root, later) == problems
-
-
 # --- CI's jobs of the gate ----------------------------------------------------------------
 
 # How long a job of the gate may run, in minutes: well above what the slowest is estimated to
@@ -528,8 +463,9 @@ def job_problems(workflow: Any, held: Sequence[str]) -> list[str]:
 
 
 def test_ci_s_jobs_of_the_gate_run_it_over_each_file_that_it_holds_once() -> None:
-    held = mutation_gate.chosen(mutation_gate.changed_files(ROOT), [])
-    assert job_problems(ci_workflow(), held) == []
+    """Each file that mutmut changes, whatever the gate would run when it is given none, so that
+    one which its script came to leave out fails here (T345)."""
+    assert job_problems(ci_workflow(), mutation_gate.changed_files(ROOT)) == []
 
 
 def gate_workflow(*jobs: Sequence[str], limit: object = MINUTES) -> dict[str, Any]:
