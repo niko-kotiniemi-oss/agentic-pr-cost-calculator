@@ -485,10 +485,11 @@ def test_the_job_turns_workflow_commands_off_before_the_first_line_that_can_hold
 
 
 def misspelt(path: str) -> str:
-    """What the job says of a path that Windows or macOS could write as another."""
+    """What the job says of a path that it refuses."""
     return (
-        f"base checks: the pull request changes {path!r}, which Windows or macOS could write as"
-        " another path\n"
+        f"base checks: the pull request changes {path!r}, which holds what lets Windows or macOS"
+        " write it as another path, or which only the case of its letters keeps out of what this"
+        " job checks\n"
     )
 
 
@@ -595,12 +596,14 @@ def test_a_submodule_that_the_base_has_git_ignore_is_seen(
         ("docs/notes\\", True),
         ("docs/notes.", True),
         ("docs./notes", True),
-        # Windows drops a space at either end of a name.
+        # Windows drops a space at the end of a name and, by a page of Microsoft's, at its start.
         ("docs/notes ", True),
         ("docs/ notes", True),
         (" docs/notes", True),
         ("docs/a note", True),
         (".docs/a.note.of.mine", False),
+        # Every other character of printable ASCII can stand in a name.
+        ("docs/!\"#$%&'()*+,-.09;<=>?@AZ[]^_`az{|}", False),
     ],
 )
 def test_a_path_is_misspelt_where_windows_or_macos_could_write_it_as_another(

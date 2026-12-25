@@ -45,9 +45,9 @@ COPY = "vendor/superpowers"
 MARKETPLACE = ".claude-plugin/marketplace.json"
 # What lets Windows or macOS write a path as another, none of which a tracked path here holds
 # (R268, R277): a character beyond printable ASCII, of which macOS leaves some out, a space,
-# which Windows drops at either end of a name, a `\`, which it reads as `/`, a `:`, at which
-# it ends a name, a `~`, as in its short name `SUPERP~1`, and a dot at the end of a part, which
-# it drops.
+# which Windows drops at the end of a name and, by a page of Microsoft's, at its start, a `\`,
+# which it reads as `/`, a `:`, at which it ends a name, a `~`, as in its short name
+# `SUPERP~1`, and a dot at the end of a part, which it drops.
 ANOTHER = re.compile(r"[^!-~]|[\\:~]|\.(?:/|$)")
 # How long to wait before each new fetch while GitHub's merge commit still merges an
 # earlier head, as it can just after a push, since the event does not wait for it.
@@ -71,8 +71,8 @@ def meets(path: str, checked: str) -> bool:
 
 
 def misspelt(path: str) -> bool:
-    """Whether Windows or macOS could write a path as another, as by the case of its letters
-    where it is a checked one, falls under one or leads to it only in lower case."""
+    """Whether a path holds what lets Windows or macOS write it as another, or is a checked
+    one, falls under one or leads to it only in lower case."""
     return bool(ANOTHER.search(path)) or any(
         meets(path.lower(), checked) and not meets(path, checked)
         for checked in (VENDOR, COPY, MARKETPLACE)
@@ -183,8 +183,9 @@ def checks(
     wrong = [path for path in changed if misspelt(path)]
     for path in wrong:
         print(
-            f"base checks: the pull request changes {path!r}, which Windows or macOS could"
-            " write as another path",
+            f"base checks: the pull request changes {path!r}, which holds what lets Windows or"
+            " macOS write it as another path, or which only the case of its letters keeps out"
+            " of what this job checks",
             file=sys.stderr,
         )
     if wrong:
