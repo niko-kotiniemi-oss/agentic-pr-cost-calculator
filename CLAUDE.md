@@ -3,7 +3,7 @@ This repository's `docs/CLAUDE.md` and `tests/CLAUDE.md` add rules for work in t
 tighten this file's, and never loosen them: where one would, this file wins, so tell the owner.
 Unless its text is in front of you, read a folder's file before you change, create or review a file
 there, and give it to each such review. A rule that a record, a threat or the guide places in
-`CLAUDE.md` is here or in a folder file. `README.md` says what the tool does and how to set it up.
+`CLAUDE.md` is here or in a folder file. Read `README.md` for how to set up a clone.
 ## What an agent never does here
 An agent session acts on GitHub as the owner's own account, so these stay with the owner:
 - Never create, move or delete a tag or a release, merge or auto-merge a pull request, approve an
@@ -21,7 +21,7 @@ An agent session acts on GitHub as the owner's own account, so these stay with t
   `CLAUDE.md` files and skills would load, and its hooks run with the session's credentials.
 - Install a development tool only from the lock, or ShellCheck by `scripts/install_shellcheck.py`:
   where the start hook's install fails, stop and tell the owner rather than install another way.
-  Install no skill or plugin from elsewhere.
+  Install no skill, preset or plugin from elsewhere.
 - Copy no code or text from a pull request, issue or comment by someone outside the project into a
   change until its author has agreed to the contributor licence agreement of B-023 (DR-244).
 - Never turn capture on for anyone, the owner included: never set `pr-cost-skeleton.capture` or
@@ -32,7 +32,7 @@ An agent session acts on GitHub as the owner's own account, so these stay with t
 - Never post a finding of a vulnerability in released code: tell the owner, as `SECURITY.md` asks.
   Never defer one to an issue either: fix it in the change, or tell the owner.
 - Never post to OpenSpec's repository, by `openspec feedback` or otherwise: run that only signed
-  out, show the owner the whole text, the link and why it is worth sending, and let them send it.
+  out (DR-346), show the owner the whole text, the link and why to send it, and let them send it.
 - Stage each file by path, no folder or pattern: no `git add .`, `-A`, `-u`, `*` or `git commit -a`.
 ## Privacy
 This repository is public: it never holds session transcripts or identifiers, cost figures measured

@@ -19,6 +19,7 @@
 #
 # It is also how the skills are refreshed: after a run, the working tree holds
 # what the pinned CLI writes. `openspec update` would put links in their place.
+# After an update, stage what the first run names and run this again.
 #
 # Exit 1 when a property does not hold, 2 when the check cannot run.
 set -euo pipefail
@@ -35,13 +36,25 @@ fi
 # its own, for this run alone, so that a user's own cannot change what is generated
 # and it writes nothing into theirs. Node takes the home from USERPROFILE on Windows.
 # Git and everything else here keep the user's own. Usage reporting is off.
-SCRATCH="$(cd "$(mktemp -d)" && pwd -P)"
+#
+# This folder is removed at the end, so a failure to make it has to stop the run here:
+# hidden inside another command, it would leave the repository's own path in its place.
+SCRATCH="$(mktemp -d)" || {
+  echo "verify-openspec: cannot make a temporary folder; TMPDIR can name another place for it" >&2
+  exit 2
+}
 trap 'rm -rf "$SCRATCH"' EXIT
-mkdir "$SCRATCH/bin" "$SCRATCH/project" "$SCRATCH/home"
+SCRATCH="$(cd "$SCRATCH" && pwd -P)"
+mkdir "$SCRATCH/bin" "$SCRATCH/project" "$SCRATCH/home" "$SCRATCH/temporary"
 CLI="$SCRATCH/bin/openspec"
+# The folder of the node that the user's own home gives, since a version manager's
+# stand-in for node can look there for the one to start. Empty where there is none.
+node=$(node -p process.execPath 2>/dev/null) || node=
 {
   echo '#!/usr/bin/env bash'
+  case "$node" in /*) printf 'export PATH=%q:%s\n' "${node%/*}" "\"\$PATH\"" ;; esac
   printf 'export HOME=%q USERPROFILE=%q\n' "$SCRATCH/home" "$SCRATCH/home"
+  printf 'export TMPDIR=%q TMP=%q TEMP=%q\n' "$SCRATCH/temporary" "$SCRATCH/temporary" "$SCRATCH/temporary"
   printf 'export XDG_CONFIG_HOME=%q XDG_DATA_HOME=%q\n' "$SCRATCH/config" "$SCRATCH/data"
   printf 'export XDG_STATE_HOME=%q XDG_CACHE_HOME=%q\n' "$SCRATCH/state" "$SCRATCH/cache"
   echo 'export DO_NOT_TRACK=1 OPENSPEC_TELEMETRY=0 OPENSPEC_NO_UPDATE_CHECK=1'
@@ -50,22 +63,26 @@ CLI="$SCRATCH/bin/openspec"
 } >"$CLI"
 chmod +x "$CLI"
 
+# What git holds of the generated skills, and nothing else under `.claude/skills/`.
+SKILLS=(':(glob).claude/skills/openspec/**' ':(glob).claude/skills/openspec-*/**')
+
 # Everything outside the generated skills, as git sees it: each path that differs
 # from HEAD or that git does not track, a folder that an ignore rule names as one
 # entry, and each file with a hash of what it holds. A file that the CLI writes
 # anywhere else, such as an AGENTS.md that no context file names, changes it,
 # while a person's own uncommitted work, there before and after, does not.
 outside_skills() {
-  python3 -I - <<'PY'
+  python3 -I - "${SKILLS[@]}" <<'PY'
 import hashlib
 import os
 import subprocess
+import sys
 
 fields = subprocess.run(
     [
         "git", "status", "--porcelain=v1", "-z", "--untracked-files=all",
-        "--ignored=matching", "--", ".", ":(exclude,glob).claude/skills/openspec/**",
-        ":(exclude,glob).claude/skills/openspec-*/**",
+        "--ignored=matching", "--", ".",
+        *(skills.replace(":(", ":(exclude,", 1) for skills in sys.argv[1:]),
     ],
     check=True,
     capture_output=True,
@@ -95,9 +112,9 @@ while at < len(fields):
 print("\n".join(sorted(entries)))
 PY
 }
-# Everything that the CLI has written into its scratch project, home and settings but
-# the skills and the files that it is known to keep there, and each link that leads out
-# of that project or nowhere, so that a release that also writes an instruction file,
+# Everything that the CLI has written into its scratch project, home, settings, data,
+# state, cache and temporary folders but the skills and the files that it is known to
+# keep there, and each link that leads out of the one it is in or nowhere, so that a release that also writes an instruction file,
 # a server's file, a hook or a skill for the whole account fails here, where nobody
 # has loaded it. Fails when it names one.
 unlisted_writes() {
@@ -106,8 +123,8 @@ import os
 import re
 import sys
 
-scratch = sys.argv[1]
-project = os.path.join(scratch, "project")
+# Resolved, as each link's target is, so that the two are written alike on Windows too.
+scratch = os.path.realpath(sys.argv[1])
 LISTED = re.compile(
     r"project/\.agents/skills/(?:\.openspec-target|openspec(?:-[^/]+)?/.+)"
     r"|project/\.claude/skills/openspec(?:-[^/]+)?(?:/.+)?"
@@ -115,8 +132,9 @@ LISTED = re.compile(
     r"|config/openspec/config\.json|data/openspec/projects\.json"
 )
 problems = []
-for top in ("project", "home", "config", "data", "state", "cache"):
-    for folder, folders, files in os.walk(os.path.join(scratch, top)):
+for top in ("project", "home", "config", "data", "state", "cache", "temporary"):
+    root = os.path.join(scratch, top)
+    for folder, folders, files in os.walk(root):
         linked = [name for name in folders if os.path.islink(os.path.join(folder, name))]
         for name in files + linked:
             path = os.path.join(folder, name)
@@ -124,8 +142,8 @@ for top in ("project", "home", "config", "data", "state", "cache"):
             target = os.path.realpath(path)
             if not LISTED.fullmatch(shown):
                 problems.append(f"{shown}, which this check does not list")
-            elif os.path.commonpath([scratch, target]) != scratch or not os.path.exists(target):
-                problems.append(f"{shown}, a link that leads out of the scratch folder or nowhere")
+            elif os.path.commonpath([root, target]) != root or not os.path.exists(target):
+                problems.append(f"{shown}, a link that leads out of {top}/ or nowhere")
 if problems:
     print("verify-openspec: the pinned CLI wrote in its scratch folders:", file=sys.stderr)
     print("\n".join(sorted(problems)), file=sys.stderr)
@@ -138,11 +156,11 @@ PY
 # out with Windows line endings before the attributes keeps, is not taken for one that
 # changed, whatever the clone's diff.autoRefreshIndex says, and with git's own objects,
 # not those that a replace ref gives (R276); untracked (??) and ignored (!!) files
-# there are named too. Succeeds when they differ, or when git cannot say.
-SKILLS=(':(glob).claude/skills/openspec/**' ':(glob).claude/skills/openspec-*/**')
+# there, and those of which git was told the name alone ( A), are named too. Succeeds
+# when they differ, or when git cannot say.
 untracked_skills() {
   git status --porcelain --untracked-files=all --ignored -- "${SKILLS[@]}" |
-    awk '/^(\?\?|!!) /'
+    awk '/^(\?\?|!!| A) /'
 }
 skills_differ() {
   local drift unlisted
@@ -155,6 +173,7 @@ skills_differ() {
   echo "verify-openspec: the generated skills differ from what the pinned CLI writes:" >&2
   [ -z "$drift" ] || echo "$drift" >&2
   [ -z "$unlisted" ] || echo "$unlisted" >&2
+  echo "verify-openspec: after an update of OpenSpec, stage each by its path once you have read it, and run this again" >&2
 }
 # The first snapshot is taken before the CLI's first call and before any skill
 # is emptied, and the second when the script ends, on whatever path it ends, so
@@ -188,15 +207,14 @@ compare_at_the_end() {
 trap compare_at_the_end EXIT
 
 pinned=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["packages"]["node_modules/@fission-ai/openspec"]["version"])' package-lock.json)
-installed=$("$CLI" --version 2>/dev/null) || { echo "verify-openspec: $OPENSPEC does not run here" >&2; exit 2; }
+installed=$("$CLI" --version 2>"$SCRATCH/said") || {
+  echo "verify-openspec: $OPENSPEC does not run here, started by a script in $SCRATCH/bin:" >&2
+  cat "$SCRATCH/said" >&2
+  exit 2
+}
 if [ "$installed" != "$pinned" ]; then
   echo "verify-openspec: installed $installed, package-lock.json pins $pinned" >&2
   exit 2
-fi
-
-if [ -z "$(git ls-files -- "${SKILLS[@]}")" ]; then
-  echo "verify-openspec: git tracks no generated OpenSpec skill" >&2
-  exit 1
 fi
 
 # The skills that are there now. An unmatched pattern stays as it is written, and
@@ -205,17 +223,38 @@ present=()
 for skill in .claude/skills/openspec .claude/skills/openspec-*; do
   if [ -e "$skill" ] || [ -L "$skill" ]; then present+=("$skill"); fi
 done
-# Nothing is removed through a link, and nothing that git could not give back.
+# Nothing is removed through a link, and no file is that git does not track.
+linked=()
 for path in .claude .claude/skills ${present[@]+"${present[@]}"}; do
-  if [ -L "$path" ]; then
-    echo "verify-openspec: $path is a link, as openspec update makes of a skill's folder; run git checkout -- .claude/skills to bring the plain files back, and delete .agents/ if it is there" >&2
+  if [ -L "$path" ]; then linked+=("$path"); fi
+done
+if [ "${#linked[@]}" -gt 0 ]; then
+  restored=.claude/skills
+  if [ -L .claude ]; then restored=.claude; fi
+  {
+    echo "verify-openspec: these are links, as openspec update makes of a skill's folder:"
+    printf '  %s\n' "${linked[@]}"
+    echo "Delete each link, bring the plain files back by"
+    echo "  git restore --source=HEAD --staged --worktree -- $restored"
+    echo "and delete .agents/skills/openspec, .agents/skills/openspec-* and .agents/skills/.openspec-target where they are there."
+  } >&2
+  exit 1
+fi
+for path in ${present[@]+"${present[@]}"}; do
+  if [ ! -d "$path" ]; then
+    echo "verify-openspec: $path is no folder, and only the generated skills' folders have such a name here; move or delete it first" >&2
     exit 1
   fi
 done
+if [ -z "$(git ls-files -- "${SKILLS[@]}")" ]; then
+  echo "verify-openspec: git tracks no generated OpenSpec skill" >&2
+  exit 1
+fi
 own=$(untracked_skills)
 if [ -n "$own" ]; then
-  echo "verify-openspec: git does not track these files among the generated skills; move or delete them first:" >&2
+  echo "verify-openspec: git does not track these files among the generated skills:" >&2
   echo "$own" >&2
+  echo "verify-openspec: stage each that this check wrote, as it does after an update of OpenSpec, and move or delete each other one first" >&2
   exit 1
 fi
 # A skill of the same name in the person's own folder is not this check's to judge,
@@ -236,21 +275,14 @@ echo "--- the generated skills are what the pinned CLI writes ---"
 # from the CLI, and copied here as plain files, since git tracks no link here (R252).
 (cd "$SCRATCH/project" && "$CLI" init --tools claude --scope project --force . >/dev/null)
 unlisted_writes || exit 1
-python3 -I - "$SCRATCH/project/.claude/skills" ${present[@]+"${present[@]}"} <<'PY'
-import os
-import shutil
-import sys
-
-source, present = sys.argv[1], sys.argv[2:]
-written = sorted(os.listdir(source)) if os.path.isdir(source) else []
-if not written:
-    print("verify-openspec: the pinned CLI wrote no skill", file=sys.stderr)
-    sys.exit(1)
-for skill in present:
-    shutil.rmtree(skill)
-for name in written:
-    shutil.copytree(os.path.join(source, name), os.path.join(".claude", "skills", name))
-PY
+written=("$SCRATCH"/project/.claude/skills/*)
+if [ ! -e "${written[0]}" ]; then
+  echo "verify-openspec: the pinned CLI wrote no skill" >&2
+  exit 1
+fi
+for skill in ${present[@]+"${present[@]}"}; do rm -rf "$skill"; done
+mkdir -p .claude/skills
+cp -RL "${written[@]}" .claude/skills/
 if skills_differ; then exit 1; fi
 compared=yes
 

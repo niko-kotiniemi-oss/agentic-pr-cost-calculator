@@ -3237,7 +3237,7 @@ The tests SHALL run without each variable whose name begins with `GIT_` that the
 
 #### Scenario: A file that OpenSpec writes beside its skills fails the check
 
-- **WHEN** the pinned OpenSpec writes, into the scratch project or into the home, settings, data or state folder that the check gives it, a file or a link that the check does not list, such as an `AGENTS.md`, a `.mcp.json`, a `.claude/settings.json` with a hook or a skill in the home folder
+- **WHEN** the pinned OpenSpec writes, into the scratch project or into the home, settings, data, state, cache or temporary folder that the check gives it, a file or a link that the check does not list, such as an `AGENTS.md`, a `.mcp.json`, a `.claude/settings.json` with a hook or a skill in the home folder
 - **THEN** the check fails and names each, before it changes a skill of this repository
 
 #### Scenario: A file that OpenSpec writes in this repository fails the check
@@ -3247,7 +3247,7 @@ The tests SHALL run without each variable whose name begins with `GIT_` that the
 
 #### Scenario: A link that leads out of the scratch project is never copied
 
-- **WHEN** a skill that OpenSpec wrote is, or holds, a link whose target lies outside the scratch project
+- **WHEN** a skill that OpenSpec wrote is, or holds, a link whose target lies outside the scratch project, in the scratch home or settings among other places
 - **THEN** the check fails, names the link, and copies nothing
 
 #### Scenario: The skills that OpenSpec writes pass
@@ -3257,22 +3257,32 @@ The tests SHALL run without each variable whose name begins with `GIT_` that the
 
 ### Requirement: The check of the generated skills leaves a person's own files alone
 
-`scripts/verify-openspec.sh` SHALL give each call of OpenSpec a scratch home folder and scratch folders for its settings, data and state, on Windows too, and everything else the person's own. Before it changes a skill, it SHALL stop where a skill's folder, or a folder above one, is a link, or where a generated skill's folder holds a file that git does not track. It SHALL name each OpenSpec skill in the person's own skills folder, which a session can load in place of this repository's.
+`scripts/verify-openspec.sh` SHALL give each call of OpenSpec scratch folders as its home and for all that it keeps, on Windows too, and everything else the person's own. Before it changes a skill, it SHALL stop where it can make no scratch folder, where a skill's folder is a link or a file or lies below a link, or where one holds a file that git does not track. It SHALL name each OpenSpec skill in the person's own skills folder, which a session can load in place of this repository's.
 
 #### Scenario: A link in the place of a skill stops the check
 
 - **WHEN** `.claude`, `.claude/skills` or the folder of a generated skill is a link, as `openspec update` run by hand makes of each skill's folder
-- **THEN** the check stops, names the link and the command that brings the plain files back, and changes nothing in the working tree
+- **THEN** the check stops, changes nothing in the working tree, and names each link, the command that brings the plain files back whether or not the links are staged, and what OpenSpec put in `.agents/skills/`, but no other agent's skill there
+
+#### Scenario: A machine without a temporary folder keeps its repository
+
+- **WHEN** the check can make no scratch folder, since the temporary folder is missing, full or read-only
+- **THEN** it stops and says so before it calls OpenSpec, and changes and removes nothing in the repository
+
+#### Scenario: A file in the place of a skill's folder stops the check
+
+- **WHEN** `.claude/skills/` holds a file, and no folder, whose name is `openspec` or begins with `openspec-`, whether or not git tracks it
+- **THEN** the check stops, names the file, and changes nothing in the working tree
 
 #### Scenario: A file of the person's own among the skills stops the check
 
-- **WHEN** a folder named `openspec` or `openspec-*` under `.claude/skills/` holds a file that git does not track, one that it ignores included
-- **THEN** the check stops, names the file, and changes nothing in the working tree
+- **WHEN** a folder named `openspec` or `openspec-*` under `.claude/skills/` holds a file that git does not track, one that it ignores or of which it was told the name alone included
+- **THEN** the check stops, names the file, says to stage it where an update of OpenSpec brought it, and changes nothing in the working tree
 
 #### Scenario: OpenSpec gets a home of its own, and git the person's
 
 - **WHEN** the check runs where the person's home folder holds git settings that the clone needs, such as a `safe.directory`
-- **THEN** each call of OpenSpec gets a scratch folder in both `HOME` and `USERPROFILE`, from which Node takes the home folder on Windows, and git keeps the person's home folder
+- **THEN** each call of OpenSpec gets a scratch folder in both `HOME` and `USERPROFILE`, from which Node takes the home folder on Windows, scratch folders for its settings, data, state, cache and temporary files, and the `node` that the person's own home folder gives, while git keeps the person's home folder
 
 #### Scenario: An OpenSpec skill in the person's own skills folder is named
 
@@ -3295,7 +3305,7 @@ The tests SHALL run without each variable whose name begins with `GIT_` that the
 
 #### Scenario: A change's settings that the test does not list fail CI
 
-- **WHEN** a change's `.openspec.yaml`, archived or not, holds a key other than `schema` and `created`, or names a schema other than `spec-driven`
+- **WHEN** a change's `.openspec.yaml`, archived or not, holds a key other than `schema` and `created`, names a schema other than `spec-driven`, or bears that name in other letters, as `.OpenSpec.yaml` does
 - **THEN** a test fails and names the file and the key
 
 #### Scenario: The configuration that the test lists passes
@@ -3324,7 +3334,7 @@ The tests SHALL run without each variable whose name begins with `GIT_` that the
 
 #### Scenario: A root that lacks a rule on OpenSpec's commands fails CI
 
-- **WHEN** the root `CLAUDE.md`, its spacing aside, lacks one of the sentences "Never post to OpenSpec's repository, by `openspec feedback` or otherwise: run that only signed out, show the owner the whole text, the link and why it is worth sending, and let them send it.", "Install no skill or plugin from elsewhere." and "Refresh OpenSpec's skills only by `scripts/verify-openspec.sh`, never by `openspec update` or `openspec init`."
+- **WHEN** the root `CLAUDE.md`, its spacing aside, lacks one of the sentences "Never post to OpenSpec's repository, by `openspec feedback` or otherwise: run that only signed out (DR-346), show the owner the whole text, the link and why to send it, and let them send it.", "Install no skill, preset or plugin from elsewhere." and "Refresh OpenSpec's skills only by `scripts/verify-openspec.sh`, never by `openspec update` or `openspec init`."
 - **THEN** a test fails and names the sentence
 
 ### Requirement: An npm package's version is overridden only while its reason holds

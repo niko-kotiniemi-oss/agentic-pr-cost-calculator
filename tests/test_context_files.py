@@ -25,7 +25,7 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 import pytest
-from conventions import read_staged
+from conventions import read_staged, written_by_others
 from test_documentation import section
 from test_roadmap import (
     GIT_ENVIRONMENT,
@@ -51,7 +51,7 @@ SERVERS_NAME = ".mcp.json"
 # OpenSpec generates, which `scripts/verify-openspec.sh` compares with what it writes.
 CLAUDE_SETTINGS = ".claude/settings.json"
 CLAUDE_HOOKS = ".claude/hooks/"
-GENERATED_SKILLS = re.compile(r"\.claude/skills/openspec(?:-[^/]+)?/")
+CLAUDE_SKILLS = ".claude/skills/"
 CLAUDE_PARTS = (
     f"{CLAUDE_SETTINGS}, {CLAUDE_HOOKS} and the generated .claude/skills/openspec/ and"
     " .claude/skills/openspec-*/"
@@ -161,7 +161,9 @@ def instruction_file_problems(paths: Iterable[str], root_text: str) -> list[str]
             problems.append(f"{path} names servers that a session here could start")
         folders = [part.casefold() for part in parts[:-1]]
         if ".claude" in folders and not (
-            path == CLAUDE_SETTINGS or path.startswith(CLAUDE_HOOKS) or GENERATED_SKILLS.match(path)
+            path == CLAUDE_SETTINGS
+            or path.startswith(CLAUDE_HOOKS)
+            or written_by_others(path).startswith(CLAUDE_SKILLS)
         ):
             problems.append(f"{path} lies in a .claude folder outside {CLAUDE_PARTS}")
         if AGENTS_FOLDER in folders:

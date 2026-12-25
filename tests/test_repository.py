@@ -1471,16 +1471,16 @@ DENIED = (
     "*openspec* preset *",
     "skills *",
     "add-skill *",
-    "npx *skill*",
-    "npm exec *skill*",
-    "npm x *skill*",
-    "node *skills*cli.mjs *",
+    "npx* *skill*",
+    "npm* exec *skill*",
+    "npm* x *skill*",
+    "*skills*cli.mjs *",
 )
 DENIED_IN = {
-    "Bash": (*DENIED, "*.bin/skills *", "*.bin/add-skill *"),
+    "Bash": (*DENIED, "*.bin/skills* *", "*.bin/add-skill *"),
     "PowerShell": (
         *DENIED,
-        "*.bin*skills *",
+        "*.bin*skills* *",
         "*.bin*add-skill *",
         "*skills.cmd *",
         "*add-skill.cmd *",

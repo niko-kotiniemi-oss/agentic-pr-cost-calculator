@@ -31,10 +31,8 @@ From its second major version on, OpenSpec writes its skills to `.agents/skills/
 
 - DR-042 still holds, and this record adds to it: OpenSpec stays pinned and locked, and CI still writes its skills again and compares them. What DR-042 says of how the script does so, that it empties each skill in the repository and has OpenSpec write it there, and that only a scratch folder for settings keeps a person's own apart, no longer describes it. R333 and R334 hold what it does.
 - The files that others write, whose characters and line endings DR-274 and DR-275 hold, now include those of the skill `openspec`, and the list of visible characters gains the right single quotation mark, for Markdown alone, which the owner approved on 2026-12-25.
-- The script gives each call of OpenSpec a home folder of its own and folders of its own for its settings, data and state, so that a person's own settings cannot change what it writes and it writes nothing among them; git keeps the person's settings.
-- The script stops, and changes nothing, where a skill's folder is a link or holds a file that git does not track. It names the command that brings the plain files back.
 - A new version of OpenSpec reaches the repository only as a pull request that the owner reviews (T35), and one that writes its skills otherwise, or writes another file beside them, fails the check until that pull request also carries what it writes, or the script's list.
-- `openspec update` and `openspec init`, which the skill `openspec` names, turn the plain files into links when they are run by hand (T359), so the root `CLAUDE.md` says to refresh the skills by the script alone.
+- `openspec update` and `openspec init`, which the skill `openspec` names, turn the plain files into links when they are run by hand, but on Windows, where by OpenSpec's code they write copies (T359), so the root `CLAUDE.md` says to refresh the skills by the script alone.
 - An agent that reads its skills from `.agents/skills/` alone finds none here, and git tracks no such folder (R252, T353).
 
 ## Scope

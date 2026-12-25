@@ -241,7 +241,7 @@ def planted_package(tmp_path: Path, package: dict[str, Any]) -> Path:
 
 def test_a_package_that_package_json_overrides_is_a_pin_too(tmp_path: Path) -> None:
     # Renovate proposes an override's updates as it does a dependency's, and nobody else
-    # would notice that one fell behind (R263, T360).
+    # would notice that one fell behind (R263, T357).
     package = {"devDependencies": {"a": "1.0.0"}, "overrides": {"tar": "8.1.7"}}
     assert watch.pins(planted_package(tmp_path, package)) == [
         watch.Pin("mypy", "2.4.0", "pypi"),

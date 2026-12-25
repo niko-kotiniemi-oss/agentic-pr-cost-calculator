@@ -31,7 +31,7 @@ OpenSpec 2.4.1 brings the package `skills` 1.9.1, which asks for tar at `^7.5.22
 - `skills` runs with a tar of a major version that it did not ask for. Only its own installer and OpenSpec's `init` use it here, the installer is denied (DR-347), and the check shows on every push that `init` writes what is committed.
 - `npm audit` listed no vulnerability in the lock on 2026-12-25.
 - The overriding version waits 14 days after its release as every other does (DR-028): 8.1.7 was published on 2026-12-10.
-- An update of OpenSpec that brings another `skills`, or a `skills` that asks for another tar, fails the test, so that the owner decides in that pull request whether the override stays.
+- An update of OpenSpec that brings no `skills`, one that asks for another range of tar, or a further package that asks for tar fails the test, so that the owner decides in that pull request whether the override stays.
 
 ## Scope
 

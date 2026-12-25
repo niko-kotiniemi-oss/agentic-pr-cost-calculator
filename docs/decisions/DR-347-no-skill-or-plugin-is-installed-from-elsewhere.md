@@ -1,4 +1,4 @@
-# DR-347: Agents install no skill or plugin from elsewhere, and the programs at hand that would are denied
+# DR-347: Agents install no skill, preset or plugin from elsewhere, and four commands that would are denied
 
 - **Type:** security and privacy
 - **Boundary:** incoming
@@ -16,7 +16,7 @@ A skill steers every session that loads it, with the credentials of the person w
 
 ## Decision
 
-Agents install no skill or plugin from elsewhere, as the root `CLAUDE.md` says, and `.claude/settings.json` has Claude Code refuse `openspec install`, `openspec preset`, `skills` and `add-skill` in the forms that a test lists, in Bash and PowerShell.
+Agents install no skill, preset or plugin from elsewhere, as the root `CLAUDE.md` says, and `.claude/settings.json` has Claude Code refuse `openspec install`, `openspec preset`, `skills` and `add-skill` in the forms that a test lists, in Bash and PowerShell.
 
 ## Alternatives
 
@@ -28,7 +28,7 @@ Agents install no skill or plugin from elsewhere, as the root `CLAUDE.md` says, 
 ## Consequences
 
 - Claude Code also refuses a harmless command that names `openspec` and then `install` or `preset` as words of their own, such as a commit message given on the command line, which an agent then writes to a file.
-- The rules match a command's text, so a program started by a script, or under another name, passes them. The root's sentence covers those.
+- The rules match a command's text, so a program started by a script, through another package runner such as `pnpm dlx`, or in any other form that the test does not list passes them, as `claude plugin install` does. Claude Code's page on permissions, read on 2026-12-25, says that such rules are no security boundary. The root's sentence covers all of these.
 - A plugin or a skill that this repository needs comes in as DR-285 gives it: named by a record, pinned, and compared with its source.
 
 ## Scope

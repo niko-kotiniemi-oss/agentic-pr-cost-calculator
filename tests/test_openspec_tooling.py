@@ -2,7 +2,7 @@
 
 OpenSpec's configuration and schemas give agents instructions, so a test lists the keys and
 values that `openspec/config.yaml` and each change's `.openspec.yaml` hold, and the files
-that git tracks in a folder named `openspec` (R335). Four of its commands, and two programs
+that git tracks in a folder named `openspec` (R335). Three of its commands, and two programs
 of the package `skills` that it brings, reach outside this repository: Claude Code asks
 before `openspec feedback` and refuses the others, in each form in which an agent types them,
 and the root `CLAUDE.md` gives the rules for a session that loads no settings (R336). And a
@@ -16,16 +16,13 @@ from __future__ import annotations
 
 import json
 import re
-import subprocess
 from collections.abc import Iterable, Mapping
-from pathlib import Path
 from typing import Any, NamedTuple
 
 import pytest
 import yaml
-from test_roadmap import session_free_environment
-
-ROOT = Path(__file__).resolve().parents[1]
+from test_repository import ROOT, claude_settings
+from test_roadmap import tracked
 
 # R335: OpenSpec's configuration, its schemas and each change's settings.
 
@@ -36,20 +33,8 @@ CONFIGURED = {"schema": "spec-driven", "skillsScope": "project"}
 CHANGE_SETTINGS = ".openspec.yaml"
 CHANGE_KEYS = frozenset({"schema", "created"})
 SCHEMA = "spec-driven"
-# The folders in `openspec/` that hold what OpenSpec owns, and the generated skill's own.
-OPENSPEC_FOLDERS = ("specs", "changes")
-ROUTER = [".claude", "skills", "openspec"]
-
-
-def tracked(root: Path) -> list[str]:
-    done = subprocess.run(
-        ["git", "ls-files", "-z"],
-        cwd=root,
-        check=True,
-        capture_output=True,
-        env=session_free_environment(),
-    )
-    return [path for path in done.stdout.decode("utf-8").split("\0") if path]
+# The configuration, the folders that hold what OpenSpec owns, and the generated skill's own.
+PLACES = re.compile(r"\A(?:openspec/(?:config\.yaml\Z|specs/|changes/)|\.claude/skills/openspec/)")
 
 
 def keys_and_values(where: str, text: str) -> tuple[dict[str, Any], list[str]]:
@@ -79,9 +64,11 @@ def configuration_problems(text: str) -> list[str]:
 
 
 def change_problems(path: str, text: str) -> list[str]:
-    """Each key of a change's `.openspec.yaml` that the test does not list, and a schema other
-    than OpenSpec's own."""
+    """Each key of a change's `.openspec.yaml` that the test does not list, a schema other
+    than OpenSpec's own, and a name in other letters."""
     given, problems = keys_and_values(path, text)
+    if not path.endswith(f"/{CHANGE_SETTINGS}"):
+        problems.append(f"{path} is not named {CHANGE_SETTINGS}")
     problems += [
         f"{path} gives the key {key}, which the test does not list"
         for key in sorted(given.keys() - CHANGE_KEYS, key=str)
@@ -96,22 +83,17 @@ def place_problems(paths: Iterable[str]) -> list[str]:
     configuration, nor in the folders of the specs and the changes, nor the generated skill's:
     OpenSpec reads a schema or a configuration in such a folder in place of the ones that
     this test holds."""
-    problems = []
-    for path in sorted(paths):
-        parts = path.split("/")
-        for at, part in enumerate(parts[:-1]):
-            if part.casefold() != "openspec":
-                continue
-            own = at == 0 and (
-                path == CONFIGURATION
-                or path.startswith(tuple(f"openspec/{f}/" for f in OPENSPEC_FOLDERS))
-            )
-            if not own and not (at == 2 and parts[:3] == ROUTER):
-                problems.append(
-                    f"{path} lies in a folder of OpenSpec's that the test does not list"
-                )
-                break
-    return problems
+    return [
+        f"{path} lies in a folder of OpenSpec's that the test does not list"
+        for path in sorted(paths)
+        if "openspec" in PLACES.sub("", path, count=1).casefold().split("/")[:-1]
+    ]
+
+
+def settings_of_changes(paths: Iterable[str]) -> list[str]:
+    """The tracked files that OpenSpec reads as a change's settings, in any case of their
+    letters, since a file system that tells no case apart gives it each such file."""
+    return [path for path in sorted(paths) if path.casefold().split("/")[-1] == CHANGE_SETTINGS]
 
 
 def test_openspec_s_configuration_here_holds_only_what_this_test_lists() -> None:
@@ -125,7 +107,7 @@ def test_git_tracks_openspec_s_files_only_where_this_test_lists_them() -> None:
 
 
 def test_each_change_s_settings_hold_only_what_this_test_lists() -> None:
-    held = [path for path in tracked(ROOT) if path.rsplit("/", 1)[-1] == CHANGE_SETTINGS]
+    held = settings_of_changes(tracked(ROOT))
     assert held, "the test read no change's settings"
     problems = [
         problem
@@ -257,11 +239,19 @@ def test_a_change_s_settings_that_the_test_does_not_list_are_reported(
     assert change_problems(CHANGE, text) == problems
 
 
+def test_a_change_s_settings_under_a_name_in_other_letters_are_found_and_reported() -> None:
+    other = "openspec/changes/a/.OpenSpec.YAML"
+    held = [CHANGE, other, "openspec/changes/a/design.md", ".openspec.yaml/x.md"]
+    assert settings_of_changes(held) == [other, CHANGE]
+    assert change_problems(other, "schema: spec-driven\n") == [
+        f"{other} is not named .openspec.yaml"
+    ]
+
+
 # R336: the commands that reach outside this repository.
 
-SETTINGS = ".claude/settings.json"
 RULE = re.compile(r"(\w+)\((.+)\)", re.DOTALL)
-ASSIGNMENT = re.compile(r"(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)+")
+ASSIGNMENT = re.compile(r"\A(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)+")
 # The ways in which a session here can start OpenSpec's program, and those of `skills`.
 OPENSPEC = {
     "Bash": (
@@ -290,10 +280,13 @@ SKILLS = {
     "Bash": (
         "skills {}",
         "node_modules/.bin/skills {}",
+        '"$PWD/node_modules/.bin/skills" {}',
         "npx skills {}",
         "npx -y skills@1.9.1 {}",
         "npm exec skills -- {}",
+        "npm x skills -- {}",
         "node node_modules/skills/bin/cli.mjs {}",
+        "node_modules/skills/bin/cli.mjs {}",
         "add-skill {}",
         "./node_modules/.bin/add-skill {}",
         "npx add-skill {}",
@@ -303,11 +296,18 @@ SKILLS = {
     "PowerShell": (
         "skills {}",
         "skills.cmd {}",
+        ".\\node_modules\\.bin\\skills {}",
         ".\\node_modules\\.bin\\skills.cmd {}",
+        ".\\node_modules\\.bin\\skills.ps1 {}",
         "npx skills {}",
+        "npx.cmd skills {}",
         "npm exec skills -- {}",
+        "npm.cmd exec skills -- {}",
+        "npm x skills -- {}",
         "node .\\node_modules\\skills\\bin\\cli.mjs {}",
+        "add-skill {}",
         "add-skill.cmd {}",
+        ".\\node_modules\\.bin\\add-skill {}",
         "npx add-skill {}",
     ),
 }
@@ -343,9 +343,9 @@ NEEDED = (
 # The rules for a session that loads no settings, as a project's cloud threads do not (A61).
 ROOT_RULES = (
     "Never post to OpenSpec's repository, by `openspec feedback` or otherwise: run that only"
-    " signed out, show the owner the whole text, the link and why it is worth sending, and let"
+    " signed out (DR-346), show the owner the whole text, the link and why to send it, and let"
     " them send it.",
-    "Install no skill or plugin from elsewhere.",
+    "Install no skill, preset or plugin from elsewhere.",
     "Refresh OpenSpec's skills only by `scripts/verify-openspec.sh`, never by `openspec update`"
     " or `openspec init`.",
 )
@@ -380,8 +380,7 @@ def unmatched(
 
 
 def rules_here(kind: str) -> list[str]:
-    settings = json.loads((ROOT / SETTINGS).read_text(encoding="utf-8"))
-    rules: list[str] = settings["permissions"][kind]
+    rules: list[str] = claude_settings()["permissions"][kind]
     return rules
 
 
@@ -392,6 +391,16 @@ def test_claude_code_asks_before_openspec_s_feedback_command_in_each_form() -> N
 def test_claude_code_refuses_the_commands_that_fetch_what_no_lock_pins() -> None:
     assert unmatched(rules_here("deny"), OPENSPEC, FETCHES) == []
     assert unmatched(rules_here("deny"), SKILLS, INSTALLS) == []
+
+
+def test_each_rule_that_refuses_is_needed_by_a_form_listed_here() -> None:
+    """So that a rule taken out leaves a form that no other one matches, and is missed."""
+    rules = rules_here("deny")
+    assert rules
+    for rule in rules:
+        others = [other for other in rules if other != rule]
+        left = unmatched(others, OPENSPEC, FETCHES) + unmatched(others, SKILLS, INSTALLS)
+        assert left, f"no form listed here needs {rule}"
 
 
 @pytest.mark.parametrize("command", NEEDED)
@@ -431,6 +440,7 @@ def test_a_form_that_a_narrower_rule_misses_is_named(rule: str, missed: str) -> 
         ("Bash(* --help *)", "npm --help x", True),
         ("Bash(* --help *)", "npm --help", False),
         ("Bash(rm *)", "FOO=bar rm -rf tmp/", True),
+        ("Bash(make * install)", "make FOO=bar install", True),
         ("Bash(curl *)", "/usr/bin/curl https://example.com", False),
         ("Bash(curl *)", "curl\nhttps://example.com", False),
         ("Bash(curl *)", "curl https://example.com \\\n -s", True),

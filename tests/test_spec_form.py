@@ -1763,8 +1763,7 @@ def recorded_calls(program: str, root: Path, env: dict[str, str]) -> list[dict[s
 
 def record(cli: str) -> None:
     """Rewrites the recording with what the CLI at this path prints for each tree, its home,
-    settings, data and state kept in scratch folders, as `scripts/verify-openspec.sh` keeps
-    them."""
+    settings, data, state and cache kept in scratch folders."""
     program = str(Path(cli).resolve())
     with tempfile.TemporaryDirectory() as scratch:
         env = {
@@ -1774,6 +1773,7 @@ def record(cli: str) -> None:
             "XDG_CONFIG_HOME": f"{scratch}/config",
             "XDG_DATA_HOME": f"{scratch}/data",
             "XDG_STATE_HOME": f"{scratch}/state",
+            "XDG_CACHE_HOME": f"{scratch}/cache",
             "DO_NOT_TRACK": "1",
             "OPENSPEC_TELEMETRY": "0",
             "OPENSPEC_NO_UPDATE_CHECK": "1",

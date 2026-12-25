@@ -99,12 +99,12 @@ The design's risks that concern this feature and are not on the roadmap, each wi
 - **A clone made with Windows line endings before the attributes keeps them in each file that no later checkout writes**: its hooks and scripts fail in bash until each is written again, so the test of characters names each script there that holds a carriage return and says how to write it again, keeping an edit not yet staged, and the vendor check names each vendored file that holds one, with the way back for the copy, while the check of the generated skills compares them with git's index by content and passes them.
 - **Git reads a text file as binary, as it does one that holds a carriage return that no line feed follows, and commits its carriage returns as they are**: such a file would reach git with its carriage returns, so the test of characters reads git's index as well as the working tree and fails on any carriage return there.
 - **Windows opens a file by a short name that another tracked path spells**: such a path could stand in for another file in a clone on Windows, so no tracked path holds a `~`, which Windows writes in every short name.
-
-The [roadmap](../roadmap.md) gives what is planned next and later, and the limitations that an adopter notices.
 - **A later OpenSpec writes a file that the check does not list**: such an update fails CI until its pull request adds the file to the check's list or answers it, so that each new kind of file is read before an agent can load it.
-- **Someone refreshes OpenSpec's skills with its own update command, as the skills say**: it turns the plain files into links, so the root `CLAUDE.md` says to use the script alone, and the check stops on the links and names the command that brings the files back.
+- **Someone refreshes OpenSpec's skills with its own update command, as the skills say**: it turns the plain files into links, but on Windows, so the root `CLAUDE.md` says to use the script alone, and the check stops on the links and says how to bring the files back.
 - **A permission rule matches a harmless command, or misses a form that nobody listed**: a commit message that names the words is asked about or refused, and a form that no rule matches, a script's own call and a session that loads no settings rest on the root's sentences.
 - **`skills` runs with a tar of a major version that it did not ask for**: only OpenSpec's `init` and the denied installer use it here, and each run of the check shows that `init` still writes what is committed.
+
+The [roadmap](../roadmap.md) gives what is planned next and later, and the limitations that an adopter notices.
 
 ## See also
 

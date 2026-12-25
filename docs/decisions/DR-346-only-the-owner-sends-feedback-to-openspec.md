@@ -12,7 +12,7 @@
 
 ## Context
 
-`openspec feedback` opens a public issue in OpenSpec's repository from the account to which GitHub's program `gh` is signed in, which in a session here is the owner's, and asks nothing first, as its code in version 2.4.2 shows, read on 2026-12-25. The text can hold a private name, a link to a session or a finding of a vulnerability, and the owner cannot delete an issue in someone else's repository. Each skill of OpenSpec's lets an agent run any `openspec` command without a prompt, by its key `allowed-tools`, and the skill `openspec` names the command, for use after the person approves the message (T362). The first plan denied the command. The owner asked on 2026-12-25 for it to stay possible, with a clear explanation first and the owner's clear approval, and chose that day to send each text personally.
+`openspec feedback` opens a public issue in OpenSpec's repository from the account to which GitHub's program `gh` is signed in, which in a session here is the owner's, and asks nothing first, as its code in version 2.4.1 shows, read on 2026-12-25. The text can hold a private name, a link to a session or a finding of a vulnerability, and the owner cannot delete an issue in someone else's repository. Each skill of OpenSpec's lets an agent run any `openspec` command without a prompt, by its key `allowed-tools`, and the skill `openspec` names the command, for use after the person approves the message (T362). The first plan denied the command. The owner asked on 2026-12-25 for it to stay possible, with a clear explanation first and the owner's clear approval, and chose that day to send each text personally.
 
 ## Decision
 
@@ -26,14 +26,14 @@ An agent never posts to OpenSpec's repository. It may run `openspec feedback` si
 
 ## Consequences
 
-- Signed out means that `gh` finds no account, as with `GH_TOKEN= GITHUB_TOKEN= GH_CONFIG_DIR=/nonexistent` before the command. Tried on 2026-12-25 with version 2.4.2 and a stand-in for `gh`, the command then asked only whether anyone was signed in, printed the text and the link, and posted nothing. On a computer where `gh` keeps its sign-in in the system's own store of passwords, this form was not tried, so an agent there first checks that `gh auth status` fails in it.
+- Signed out means that `gh` finds no account, as with `GH_TOKEN= GITHUB_TOKEN= GH_CONFIG_DIR=/nonexistent` before the command. Tried on 2026-12-25 with version 2.4.1 and a stand-in for `gh`, the command then asked only whether anyone was signed in, printed the text and the link, and posted nothing. On a computer where `gh` keeps its sign-in in the system's own store of passwords, this form was not tried, so an agent there first checks that `gh auth status` fails in it.
 - `.claude/settings.json` has Claude Code ask before each command that names `openspec` and then `feedback`, in Bash and PowerShell, so that a run asks even when it is meant to be signed out. It also asks about a harmless command that names both, such as a commit message.
 - The root `CLAUDE.md` gives the rule by its effect, so that it also covers an issue opened with `gh` or by GitHub's API, and holds in a session that loads no settings.
 - The owner's approval of one text covers that text alone. None covers a link to a session or a finding of a vulnerability, OpenSpec's own included, which goes to the owner, to report privately.
 
 ## Scope
 
-This covers what goes to OpenSpec's makers from work on this repository. OpenSpec's reporting of how it is used is DR-071 (Development tools report nothing about how they are used), what agents may put in public text here is DR-070 (Public text carries no link to a Claude session), and the commands that fetch something from elsewhere are DR-347 (Agents install no skill or plugin from elsewhere, and the programs at hand that would are denied).
+This covers what goes to OpenSpec's makers from work on this repository. OpenSpec's reporting of how it is used is DR-071 (Development tools report nothing about how they are used), what agents may put in public text here is DR-070 (Public text carries no link to a Claude session), and the commands that fetch something from elsewhere are DR-347 (Agents install no skill, preset or plugin from elsewhere, and four commands that would are denied).
 
 ## What reversing it would change
 
