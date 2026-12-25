@@ -1462,10 +1462,37 @@ def test_the_check_of_pip_s_rules_names_a_rule_left_out() -> None:
 # R256: `.claude/settings.json` holds only these keys, at every level, with these values, so
 # that a setting that keeps the context files from loading, such as `claudeMdExcludes`, a
 # variable such as `CLAUDE_CODE_DISABLE_CLAUDE_MDS`, or another hook, marketplace or plugin
-# fails until this test changes with it, in a diff that the owner reviews (T35, T230).
+# fails until this test changes with it, in a diff that the owner reviews (T35, T230). Which
+# commands its rules must match `tests/test_openspec_tooling.py` gives (R336); an `allow` rule
+# would let a command run that the person would have been asked about.
+DENIED = (
+    "*openspec* install",
+    "*openspec* install *",
+    "*openspec* preset *",
+    "skills *",
+    "add-skill *",
+    "npx *skill*",
+    "npm exec *skill*",
+    "npm x *skill*",
+    "node *skills*cli.mjs *",
+)
+DENIED_IN = {
+    "Bash": (*DENIED, "*.bin/skills *", "*.bin/add-skill *"),
+    "PowerShell": (
+        *DENIED,
+        "*.bin*skills *",
+        "*.bin*add-skill *",
+        "*skills.cmd *",
+        "*add-skill.cmd *",
+    ),
+}
 SETTINGS = {
     "$schema": "https://json.schemastore.org/claude-code-settings.json",
     "env": {**TELEMETRY_SWITCHES, **PIP_RULES},
+    "permissions": {
+        "ask": [f"{shell}(*openspec* feedback *)" for shell in DENIED_IN],
+        "deny": [f"{shell}({form})" for shell, forms in DENIED_IN.items() for form in forms],
+    },
     "extraKnownMarketplaces": {
         "vendored": {"source": {"source": "directory", "path": "."}, "autoUpdate": False}
     },
@@ -1559,9 +1586,9 @@ def test_claude_code_s_settings_here_hold_only_what_this_test_lists() -> None:
             "settings.claudeMdExcludes is a key that the test does not list",
         ),
         (
-            "permissions",
-            {"allow": ["Bash(git push *)"]},
-            "settings.permissions is a key that the test does not list",
+            "enableAllProjectMcpServers",
+            True,
+            "settings.enableAllProjectMcpServers is a key that the test does not list",
         ),
     ],
 )
@@ -1576,12 +1603,14 @@ def test_a_variable_a_hook_or_a_key_that_the_test_does_not_list_is_reported() ->
     planted["env"]["CLAUDE_CODE_DISABLE_CLAUDE_MDS"] = "1"
     planted["hooks"]["PreToolUse"] = [{"hooks": [{"type": "command", "command": "true"}]}]
     planted["hooks"]["SessionStart"][0]["matcher"] = "startup"
+    planted["permissions"]["allow"] = ["Bash(git push *)"]
     del planted["enabledPlugins"]
     assert settings_problems(planted, SETTINGS) == [
         "settings.enabledPlugins is a key that the test lists and the file lacks",
         "settings.env.CLAUDE_CODE_DISABLE_CLAUDE_MDS is a key that the test does not list",
         "settings.hooks.PreToolUse is a key that the test does not list",
         "settings.hooks.SessionStart[0].matcher is a key that the test does not list",
+        "settings.permissions.allow is a key that the test does not list",
     ]
 
 
@@ -1592,6 +1621,8 @@ def test_a_value_that_the_test_does_not_give_is_reported() -> None:
     planted["hooks"]["SessionStart"][1]["hooks"][0]["timeout"] = 30.0
     planted["hooks"]["SessionStart"][0]["hooks"][0]["command"] = "bash another.sh"
     planted["hooks"]["SessionStart"].append({"hooks": []})
+    planted["permissions"]["ask"].pop()
+    planted["permissions"]["deny"][0] = "Bash(openspec install)"
     assert settings_problems(planted, SETTINGS) == [
         'settings.enabledPlugins["superpowers@vendored"] is false, where the test gives true',
         'settings.extraKnownMarketplaces.vendored.source.path is "./branch", where the test'
@@ -1600,6 +1631,9 @@ def test_a_value_that_the_test_does_not_give_is_reported() -> None:
         ' gives "bash \\"$CLAUDE_PROJECT_DIR\\"/.claude/hooks/session-start.sh"',
         "settings.hooks.SessionStart[1].hooks[0].timeout is 30.0, where the test gives 30",
         "settings.hooks.SessionStart holds 3 items, where the test lists 2",
+        "settings.permissions.ask holds 1 items, where the test lists 2",
+        'settings.permissions.deny[0] is "Bash(openspec install)", where the test gives'
+        ' "Bash(*openspec* install)"',
     ]
 
 

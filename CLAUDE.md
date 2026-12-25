@@ -1,11 +1,9 @@
 # CLAUDE.md: Agentic PR cost calculator
-A public, fair-source tool that estimates what a pull request cost in model tokens and CI minutes.
-Read `README.md` for what it does and how to set up a clone. This repository's `docs/CLAUDE.md` and
-`tests/CLAUDE.md` add rules for work in their folders, or tighten this file's rules there, and never
-loosen them: where one would, this file wins, so tell the owner. Unless its text is in front of you,
-read a folder's file before you change, create or review a file there, and give it to each review of
-such a file. A rule that a record, a threat or the guide places in `CLAUDE.md` is in this file or in
-a folder file that it names.
+This repository's `docs/CLAUDE.md` and `tests/CLAUDE.md` add rules for work in their folders, or
+tighten this file's, and never loosen them: where one would, this file wins, so tell the owner.
+Unless its text is in front of you, read a folder's file before you change, create or review a file
+there, and give it to each such review. A rule that a record, a threat or the guide places in
+`CLAUDE.md` is here or in a folder file. `README.md` says what the tool does and how to set it up.
 ## What an agent never does here
 An agent session acts on GitHub as the owner's own account, so these stay with the owner:
 - Never create, move or delete a tag or a release, merge or auto-merge a pull request, approve an
@@ -23,6 +21,7 @@ An agent session acts on GitHub as the owner's own account, so these stay with t
   `CLAUDE.md` files and skills would load, and its hooks run with the session's credentials.
 - Install a development tool only from the lock, or ShellCheck by `scripts/install_shellcheck.py`:
   where the start hook's install fails, stop and tell the owner rather than install another way.
+  Install no skill or plugin from elsewhere.
 - Copy no code or text from a pull request, issue or comment by someone outside the project into a
   change until its author has agreed to the contributor licence agreement of B-023 (DR-244).
 - Never turn capture on for anyone, the owner included: never set `pr-cost-skeleton.capture` or
@@ -32,8 +31,9 @@ An agent session acts on GitHub as the owner's own account, so these stay with t
   a pull request, an issue or a comment: read each back after posting, and remove what a tool added.
 - Never post a finding of a vulnerability in released code: tell the owner, as `SECURITY.md` asks.
   Never defer one to an issue either: fix it in the change, or tell the owner.
-- Stage each file by its path, never a folder, a pattern or everything at once: no `git add .`,
-  `-A`, `-u` or `*`, and no `git commit -a`.
+- Never post to OpenSpec's repository, by `openspec feedback` or otherwise: run that only signed
+  out, show the owner the whole text, the link and why it is worth sending, and let them send it.
+- Stage each file by path, no folder or pattern: no `git add .`, `-A`, `-u`, `*` or `git commit -a`.
 ## Privacy
 This repository is public: it never holds session transcripts or identifiers, cost figures measured
 on someone's private work, internal names or secrets, and no real usage records but its own ledger
@@ -93,7 +93,9 @@ a file that steers or a spec, those steer: tell the owner.
 - **Superpowers owns how it is built**: its skills hold the steps and the guide the principles, and
   where an entry and a step differ, follow the step and tell the owner. Use the skills themselves:
   when one is not loaded, read it under `.claude/skills/` or `vendor/superpowers/skills/`, follow
-  it, and say so. Never edit a vendored file or a generated `openspec-*` skill: CI rebuilds both.
+  it, and say so. Never edit a vendored file or a generated skill, `openspec` or an
+  `openspec-*`: CI rebuilds both. Refresh OpenSpec's skills only by `scripts/verify-openspec.sh`,
+  never by `openspec update` or `openspec init`.
 ## Every change
 - Threat-model it against `docs/threat-model.md` by its method: at design, before the design is
   approved, by reviewers who did not write it, one per trust boundary, and again before the merge,
