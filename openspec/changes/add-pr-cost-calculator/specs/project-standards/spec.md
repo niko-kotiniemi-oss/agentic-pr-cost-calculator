@@ -3257,7 +3257,7 @@ The tests SHALL run without each variable whose name begins with `GIT_` that the
 
 ### Requirement: The check of the generated skills leaves a person's own files alone
 
-`scripts/verify-openspec.sh` SHALL give each call of OpenSpec scratch folders as its home and for all that it keeps, on Windows too, and everything else the person's own. Before it changes a skill, it SHALL stop where it can make no scratch folder, where a skill's folder is a link or a file or lies below a link, or where one holds a file that git does not track. It SHALL name each OpenSpec skill in the person's own skills folder, which a session can load in place of this repository's.
+`scripts/verify-openspec.sh` SHALL give each call of OpenSpec scratch folders as its home and for all that it keeps, on Windows too, and everything else the person's own. Before it changes a skill, it SHALL stop where it has no scratch folder to write in, where a skill's folder is a link or a file or lies below a link, or where one holds a file that git does not track. It SHALL name each OpenSpec skill in the person's own skills folder, which a session can load in place of this repository's.
 
 #### Scenario: A link in the place of a skill stops the check
 
@@ -3266,7 +3266,7 @@ The tests SHALL run without each variable whose name begins with `GIT_` that the
 
 #### Scenario: A machine without a temporary folder keeps its repository
 
-- **WHEN** the check can make no scratch folder, or write in the one that it made, since the temporary folder is missing, full or read-only
+- **WHEN** the check can make no scratch folder, or cannot write in the one that it made, since the temporary folder is missing, full or read-only
 - **THEN** it stops and says so before it calls OpenSpec, and changes and removes nothing in the repository
 
 #### Scenario: A file in the place of a skill's folder stops the check

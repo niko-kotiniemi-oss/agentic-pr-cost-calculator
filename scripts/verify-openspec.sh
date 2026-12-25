@@ -38,11 +38,12 @@ fi
 # Git and everything else here keep the user's own. Usage reporting is off.
 #
 # This folder is removed at the end, so a failure to make it has to stop the run here:
-# hidden inside another command, it would leave the repository's own path in its place.
-SCRATCH="$(mktemp -d)" || {
+# an empty name in the `cd` below would put the repository's own path in its place.
+SCRATCH="$(mktemp -d)" || SCRATCH=
+if [ -z "$SCRATCH" ]; then
   echo "verify-openspec: cannot make a temporary folder" >&2
   exit 2
-}
+fi
 trap 'rm -rf "$SCRATCH"' EXIT
 SCRATCH="$(cd "$SCRATCH" && pwd -P)"
 CLI="$SCRATCH/bin/openspec"
@@ -60,7 +61,9 @@ wrapper() {
   echo 'unset CLAUDE_CONFIG_DIR CODEX_HOME OPENSPEC_SKILLS_SCOPE'
   printf 'exec %q "$@"\n' "$PWD/$OPENSPEC"
 }
-if ! { mkdir "$SCRATCH"/{bin,project,home,temporary} && wrapper >"$CLI" && chmod +x "$CLI"; }; then
+# The wrapper is written at once, since bash goes on past a failure in a condition, so
+# that a line that could not be written alone would leave a wrapper without it.
+if ! { mkdir "$SCRATCH"/{bin,project,home,temporary} && printf '%s\n' "$(wrapper)" >"$CLI" && chmod +x "$CLI"; }; then
   echo "verify-openspec: cannot write in the temporary folder $SCRATCH" >&2
   exit 2
 fi

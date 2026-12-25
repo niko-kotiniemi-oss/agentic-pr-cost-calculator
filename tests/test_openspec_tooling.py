@@ -315,7 +315,12 @@ SKILLS = {
         "npx add-skill {}",
     ),
 }
-FEEDBACK = ("feedback 'A title'", 'feedback "A title" --body "Text"')
+FEEDBACK = (
+    "feedback 'A title'",
+    'feedback "A title" --body "Text"',
+    # The form that DR-346 gives.
+    'feedback --body="$(cat /tmp/feedback/body.txt)" -- "$(cat /tmp/feedback/title.txt)"',
+)
 FETCHES = ("install", "install 2.5.0", "preset add owner/repo", "preset list")
 INSTALLS = ("add owner/repo", "a owner/repo --global --yes", "update", "experimental_install")
 # What the work here runs, which no rule may stop.

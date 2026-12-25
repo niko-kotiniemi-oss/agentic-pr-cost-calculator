@@ -480,19 +480,26 @@ def test_a_tracked_skill_that_the_cli_does_not_write_fails(repo: Path) -> None:
 # R334: what the check does before it changes a skill, and whose home and settings it uses.
 
 
+def with_programs(folder: Path, **programs: str) -> str:
+    """A `PATH` on which these programs, each given as the text of its script, come first."""
+    folder.mkdir()
+    for name, text in programs.items():
+        (folder / name).write_text(f"#!/bin/bash\n{text}\n", encoding="utf-8")
+        (folder / name).chmod(0o755)
+    return f"{folder}{os.pathsep}{os.environ['PATH']}"
+
+
+@pytest.mark.parametrize("failing", ["exit 1", "exit 0"], ids=["it fails", "it names none"])
 def test_a_run_that_can_make_no_temporary_folder_stops_and_leaves_the_repository(
-    repo: Path, tmp_path: Path
+    repo: Path, tmp_path: Path, failing: str
 ) -> None:
     """The check removes its scratch folder when it ends, so a failure to make one must not
     leave the name of the folder that it runs in, the repository, in its place. `mktemp`
     itself fails here, since on macOS it can pass over the folder that `TMPDIR` names."""
-    failing = tmp_path / "bin/mktemp"
-    failing.parent.mkdir()
-    failing.write_text("#!/usr/bin/env bash\nexit 1\n", encoding="utf-8")
-    failing.chmod(0o755)
     (repo / "notes.md").write_text("Not committed.\n", encoding="utf-8")
+    path = with_programs(tmp_path.parent / f"{tmp_path.name}-bin", mktemp=failing)
     before = tree(repo)
-    done = run(repo, PATH=f"{failing.parent}{os.pathsep}{os.environ['PATH']}")
+    done = run(repo, PATH=path)
     assert done.returncode == 2, done.stderr
     assert "cannot make a temporary folder" in done.stderr
     assert tree(repo) == before
@@ -500,18 +507,23 @@ def test_a_run_that_can_make_no_temporary_folder_stops_and_leaves_the_repository
     assert not (repo / "node_modules/calls").exists()
 
 
+@pytest.mark.parametrize("taken", ["bin", "bin/openspec"])
 def test_a_scratch_folder_that_the_check_cannot_write_in_stops_the_run(
-    repo: Path, tmp_path: Path
+    repo: Path, tmp_path: Path, taken: str
 ) -> None:
-    """As on a full disk, where `mktemp` can still make a folder: here it gives one whose
-    `bin` is a file."""
-    scratch, making = tmp_path / "scratch", tmp_path / "bin/mktemp"
-    making.parent.mkdir()
-    text = f'mkdir "{scratch}" && touch "{scratch}/bin" && echo "{scratch}"'
-    making.write_text(f"#!/usr/bin/env bash\n{text}\n", encoding="utf-8")
-    making.chmod(0o755)
+    """As on a full disk, where `mktemp` can still make a folder: here something else has the
+    name of the folder, or of the program, that the check then writes there."""
+    scratch = tmp_path.parent / f"{tmp_path.name}-scratch"
+    if taken == "bin":
+        programs = {"mktemp": f'mkdir "{scratch}" && touch "{scratch}/bin" && echo "{scratch}"'}
+    else:
+        programs = {
+            "mktemp": f'/bin/mkdir "{scratch}" && echo "{scratch}"',
+            "mkdir": f'/bin/mkdir "$@" && /bin/mkdir "{scratch}/bin/openspec"',
+        }
+    path = with_programs(tmp_path.parent / f"{tmp_path.name}-bin", **programs)
     before = tree(repo)
-    done = run(repo, PATH=f"{making.parent}{os.pathsep}{os.environ['PATH']}")
+    done = run(repo, PATH=path)
     assert done.returncode == 2, done.stderr
     assert "cannot write in the temporary folder" in done.stderr
     assert tree(repo) == before
