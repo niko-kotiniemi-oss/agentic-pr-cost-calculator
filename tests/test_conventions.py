@@ -49,14 +49,14 @@ attributes file is not read as the repository's, and an attributes file that a c
 re-encodes still fails (R274, DR-280).
 
 `pyproject.toml` selects ruff's naming rules, `N`, whole, by `N` or `ALL`, and ignores none
-of them, by a code, a prefix of one, `ALL` or a rule's name, for every file or for some, in
-its table `lint` or in the table above it, whose settings of the rules ruff still reads, and
-takes no setting from another file. Every Python file that this repository writes, by its
-extension or by a first line that runs Python, passes those rules when ruff runs them with
-no configuration, no `noqa` comment and no ignore file, each file given by its path, so that
-no folder, setting or ignore file leaves one out; each problem names the file, the line and
-the rule, and a run that fails, warns or contradicts its exit status passes nothing (R271,
-DR-277).
+of them, by a code, a prefix of one, `ALL`, a rule's present or former name or a category of
+rules, for every file or for some, in its table `lint` or in the table above it, whose
+settings of the rules ruff still reads, and takes no setting from another file. Every Python
+file that this repository writes, by its extension or by a first line that runs Python,
+passes those rules when ruff runs them with no configuration, no `noqa` comment and no
+ignore file, each file given by its path, so that no folder, setting or ignore file leaves
+one out; each problem names the file, the line and the rule, and a run that fails, warns or
+contradicts its exit status passes nothing (R271, DR-277).
 
 The repository's attributes give every tracked file `text=auto` and `eol=lf`, read as the
 test of attributes reads them, so that a checkout writes line feeds whatever `core.autocrlf`
@@ -1615,9 +1615,9 @@ def naming_rules(*ignored: str) -> dict[str, str]:
 
 def ignores_naming(selector: str) -> bool:
     """Whether ruff applies fewer of its naming rules where it ignores this selector: `ALL`, a
-    prefix of the code of one, such as `N` or `N8`, or the name of one, which ruff takes in
-    preview. Ruff itself is asked, since it still takes a name that a rule had before ruff
-    renamed it, and lists only the new one."""
+    prefix of the code of one, such as `N` or `N8`, or, in preview, the name of one or a
+    category that holds one, such as `pedantic`. Ruff itself is asked, since it still takes a
+    name that a rule had before ruff renamed it, and lists only the new one."""
     every = naming_rules()
     assert every, "ruff's settings name no naming rule, so nothing can say what is ignored"
     return naming_rules(selector) != every
@@ -4087,6 +4087,11 @@ UNNAMING = [
         '[tool.ruff.lint]\npreview = true\nselect = ["N"]\n'
         'ignore = ["error-suffix-on-exception-name"]\n',
         "tool.ruff.lint.ignore gives error-suffix-on-exception-name,",
+    ),
+    # A category of rules, which holds naming rules among others.
+    (
+        '[tool.ruff.lint]\npreview = true\nselect = ["ALL"]\nignore = ["pedantic"]\n',
+        "tool.ruff.lint.ignore gives pedantic,",
     ),
     (
         '[tool.ruff]\nignore = ["N818"]\n[tool.ruff.lint]\nselect = ["N"]\n',
