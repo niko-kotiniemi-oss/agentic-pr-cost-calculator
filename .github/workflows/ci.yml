@@ -103,9 +103,9 @@ jobs:
       matrix:
         files:
           - scripts/wording.py scripts/printable_log.py scripts/no_network.py scripts/mutation_gate.py
-          - scripts/windows_line_endings.py
+          - scripts/windows_line_endings.py scripts/renovate_watch.py
           - scripts/base_checks.py scripts/rewording.py scripts/risk_register.py scripts/install_shellcheck.py
-          - scripts/conventions.py scripts/spec_form.py scripts/renovate_watch.py
+          - scripts/conventions.py scripts/spec_form.py
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
