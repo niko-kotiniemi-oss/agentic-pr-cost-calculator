@@ -5018,8 +5018,16 @@ def test_the_job_that_cannot_open_a_tracked_path_says_so_and_saves_nothing(tmp_p
 
 @pytest.mark.parametrize(
     ("folder", "name"),
-    [("vendor", "superpowers/a.md"), (os.fsdecode(b"vendor/superpowers/caf\xe9"), "a.md")],
-    ids=["a folder above the vendored one", "a vendored folder whose name is not UTF-8"],
+    [
+        ("docs", "a.md"),
+        ("vendor", "superpowers/a.md"),
+        (os.fsdecode(b"vendor/superpowers/caf\xe9"), "a.md"),
+    ],
+    ids=[
+        "a folder of this repository's own",
+        "a folder above the vendored one",
+        "a vendored folder whose name is not UTF-8",
+    ],
 )
 def test_the_job_refuses_a_root_below_the_top_of_its_working_tree(
     tmp_path: Path, folder: str, name: str
