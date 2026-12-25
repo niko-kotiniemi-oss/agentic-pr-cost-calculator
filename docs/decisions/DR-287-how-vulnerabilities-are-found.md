@@ -3,12 +3,12 @@
 - **Type:** security and privacy
 - **Boundary:** incoming
 - **Reversibility:** reversible
-- **Status:** accepted
+- **Status:** closed
 - **Decided by:** the change `add-pr-cost-calculator`, as the owner asked on 2026-10-27
 - **Requirements:** none
 - **Threats:** T28
 - **Replaces:** none
-- **Closed by:** none
+- **Closed by:** DR-345
 
 ## Context
 

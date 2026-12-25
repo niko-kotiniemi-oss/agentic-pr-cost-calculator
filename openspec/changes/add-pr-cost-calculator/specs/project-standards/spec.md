@@ -1903,7 +1903,7 @@ Compared with the base that the records' check uses, a pull request that rates a
 
 ### Requirement: The context files are the root `CLAUDE.md` and the folder files that it names
 
-The context files SHALL be the root `CLAUDE.md`, which names the others by their paths in inline code, `docs/CLAUDE.md` and `tests/CLAUDE.md`, each tracked. No other tracked file, `vendor/` included, SHALL bear an instruction file's name or the name `.mcp.json`, no tracked file under a `.claude` folder SHALL lie outside its settings, its hooks and the skills that the pinned OpenSpec generates, and git SHALL track no symbolic link or submodule. Tests SHALL fail otherwise.
+The context files SHALL be the root `CLAUDE.md`, which names the others by their paths in inline code, `docs/CLAUDE.md` and `tests/CLAUDE.md`, each tracked. No other tracked file, `vendor/` included, SHALL bear an instruction file's name or the name `.mcp.json`, no tracked file under a `.claude` folder SHALL lie outside its settings, its hooks and the skills that the pinned OpenSpec generates, and git SHALL track no `.agents` folder, symbolic link or submodule. Tests SHALL fail otherwise.
 
 #### Scenario: An instruction file that the root does not name fails CI
 
@@ -1917,7 +1917,12 @@ The context files SHALL be the root `CLAUDE.md`, which names the others by their
 
 #### Scenario: A file under `.claude/` outside its named parts fails CI
 
-- **WHEN** a tracked file under a `.claude` folder, at the root or below it, is neither `.claude/settings.json` nor under `.claude/hooks/` or a generated skill's folder `.claude/skills/openspec-*/`, as a `.claude/CLAUDE.md`, a file under `.claude/rules/`, a `.claude/settings.local.json` or a skill written by hand under `.claude/skills/` is
+- **WHEN** a tracked file under a `.claude` folder, at the root or below it, is neither `.claude/settings.json` nor under `.claude/hooks/` or a generated skill's folder, `.claude/skills/openspec/` or `.claude/skills/openspec-*/`, as a `.claude/CLAUDE.md`, a file under `.claude/rules/`, a `.claude/settings.local.json` or a skill written by hand under `.claude/skills/` is
+- **THEN** a test fails and names the file
+
+#### Scenario: A tracked file under `.agents/` fails CI
+
+- **WHEN** a tracked file lies under a folder named `.agents`, in any case of its letters, at the root or below it, as the skills that `openspec update` writes to `.agents/skills/` when it is run by hand do, which other agents read
 - **THEN** a test fails and names the file
 
 #### Scenario: A tracked link or submodule fails CI
@@ -2003,7 +2008,7 @@ The context files SHALL hold to the rule that "The roadmap, the backlog and the 
 
 #### Scenario: A setting that the test does not list fails CI
 
-- **WHEN** `.claude/settings.json` holds, at any level, a key that the test does not list, such as `claudeMdExcludes`, `permissions`, a variable in its `env` or a hook for another event, or lacks one that the test lists
+- **WHEN** `.claude/settings.json` holds, at any level, a key that the test does not list, such as `claudeMdExcludes`, `permissions.allow`, a variable in its `env` or a hook for another event, or lacks one that the test lists
 - **THEN** a test fails and names the key's path
 
 #### Scenario: A value that the test does not give fails CI
@@ -3220,3 +3225,128 @@ The tests SHALL run without each variable whose name begins with `GIT_` that the
 
 - **WHEN** the tests run where the environment holds git's variables, such as the `GIT_DIR` and the `GIT_INDEX_FILE` that git gives a hook in a linked worktree
 - **THEN** neither a test's file as pytest reads it, nor a test, nor a process that a test starts gets one of them, and each gets every other variable that the environment holds
+
+### Requirement: The generated skills are exactly what the pinned OpenSpec writes, kept as plain files
+
+`scripts/verify-openspec.sh`, which CI runs, SHALL have the pinned OpenSpec write its skills into an empty scratch project, copy them under `.claude/skills/` as plain files, and fail when the skill `openspec` or an `openspec-*` skill then differs from what git tracks, or when OpenSpec writes a file that the script does not list, in the scratch project, its home folder or this repository.
+
+#### Scenario: A generated skill that differs from what OpenSpec writes fails the check
+
+- **WHEN** git tracks the skill `openspec` or an `openspec-*` skill with a file changed or added, or one that the pinned OpenSpec does not write, or lacks a file or a skill that it writes
+- **THEN** the check fails and names each file that differs, and the working tree then holds what the pinned OpenSpec writes
+
+#### Scenario: A file that OpenSpec writes beside its skills fails the check
+
+- **WHEN** the pinned OpenSpec writes, into the scratch project or into the home, settings, data or state folder that the check gives it, a file or a link that the check does not list, such as an `AGENTS.md`, a `.mcp.json`, a `.claude/settings.json` with a hook or a skill in the home folder
+- **THEN** the check fails and names each, before it changes a skill of this repository
+
+#### Scenario: A file that OpenSpec writes in this repository fails the check
+
+- **WHEN** any file outside the generated skills changes in the repository's working tree between the check's first call of OpenSpec and its end
+- **THEN** the check fails and names each path
+
+#### Scenario: A link that leads out of the scratch project is never copied
+
+- **WHEN** a skill that OpenSpec wrote is, or holds, a link whose target lies outside the scratch project
+- **THEN** the check fails, names the link, and copies nothing
+
+#### Scenario: The skills that OpenSpec writes pass
+
+- **WHEN** git tracks the skills that the pinned OpenSpec writes, each link among them replaced by the files that it leads to, on a system whose temporary folder is itself reached through a link too
+- **THEN** the check passes them
+
+### Requirement: The check of the generated skills leaves a person's own files alone
+
+`scripts/verify-openspec.sh` SHALL give each call of OpenSpec a scratch home folder and scratch folders for its settings, data and state, on Windows too, and everything else the person's own. Before it changes a skill, it SHALL stop where a skill's folder, or a folder above one, is a link, or where a generated skill's folder holds a file that git does not track. It SHALL name each OpenSpec skill in the person's own skills folder, which a session can load in place of this repository's.
+
+#### Scenario: A link in the place of a skill stops the check
+
+- **WHEN** `.claude`, `.claude/skills` or the folder of a generated skill is a link, as `openspec update` run by hand makes of each skill's folder
+- **THEN** the check stops, names the link and the command that brings the plain files back, and changes nothing in the working tree
+
+#### Scenario: A file of the person's own among the skills stops the check
+
+- **WHEN** a folder named `openspec` or `openspec-*` under `.claude/skills/` holds a file that git does not track, one that it ignores included
+- **THEN** the check stops, names the file, and changes nothing in the working tree
+
+#### Scenario: OpenSpec gets a home of its own, and git the person's
+
+- **WHEN** the check runs where the person's home folder holds git settings that the clone needs, such as a `safe.directory`
+- **THEN** each call of OpenSpec gets a scratch folder in both `HOME` and `USERPROFILE`, from which Node takes the home folder on Windows, and git keeps the person's home folder
+
+#### Scenario: An OpenSpec skill in the person's own skills folder is named
+
+- **WHEN** the folder `skills` in the folder that `CLAUDE_CONFIG_DIR` names, or in `.claude` in the person's home folder where that variable is not set, holds a skill named `openspec` or `openspec-*`
+- **THEN** the check names each and says that a session here can load it in place of this repository's, and does not fail for it
+
+### Requirement: OpenSpec's configuration steers agents only by what its test lists
+
+`openspec/config.yaml` SHALL hold only the keys and values that its test lists, and each change's `.openspec.yaml` only the keys that it lists, with the schema `spec-driven`. Git SHALL track, in a folder named `openspec`, in any case of its letters, only that file and what lies in `openspec/specs/`, `openspec/changes/` and the generated skill of that name, so that no lifecycle action, preset or schema that a pull request brings steers an agent unread. Tests SHALL fail otherwise.
+
+#### Scenario: A key or a value of the configuration that the test does not list fails CI
+
+- **WHEN** `openspec/config.yaml` holds a key that the test does not list, such as `context`, `rules`, `operations`, `lifecycle`, `presets` or `references`, gives a listed key another value or twice, or lacks one
+- **THEN** a test fails and names the key
+
+#### Scenario: A schema or a configuration elsewhere fails CI
+
+- **WHEN** git tracks a file such as `openspec/schemas/spec-driven/schema.yaml`, which OpenSpec reads in place of its own schema of that name, `openspec/config.yml`, or `docs/openspec/config.yaml`, which it reads when it is run in that folder
+- **THEN** a test fails and names the file
+
+#### Scenario: A change's settings that the test does not list fail CI
+
+- **WHEN** a change's `.openspec.yaml`, archived or not, holds a key other than `schema` and `created`, or names a schema other than `spec-driven`
+- **THEN** a test fails and names the file and the key
+
+#### Scenario: The configuration that the test lists passes
+
+- **WHEN** `openspec/config.yaml` gives the schema `spec-driven` and keeps the skills in the project, each change's `.openspec.yaml` gives that schema and its date, and git tracks no other file in a folder named `openspec` but the specs, the changes and the generated skill
+- **THEN** the test passes them
+
+### Requirement: OpenSpec's commands that reach outside ask first or are denied
+
+`.claude/settings.json` SHALL have Claude Code ask before each command that runs `openspec feedback`, which posts a public issue from the account that the session uses, and deny each that runs `openspec install`, `openspec preset`, `skills` or `add-skill`, which fetch what no lock pins, in Bash and PowerShell, in each form that the test lists. The root `CLAUDE.md` SHALL hold the rules that the scenario gives, for a session that loads no settings. Tests SHALL fail otherwise.
+
+#### Scenario: A form of the feedback command that no rule asks about fails CI
+
+- **WHEN** no `ask` rule of `.claude/settings.json` matches, as Claude Code documents its matching, a command that runs `openspec feedback` by its name, by a path, through `npx`, `npm exec` or `node`, with a version, with an option before `feedback` or with variables set before it, in Bash or in PowerShell
+- **THEN** a test fails and names the command
+
+#### Scenario: A form of a command that fetches from elsewhere and that no rule denies fails CI
+
+- **WHEN** no `deny` rule of `.claude/settings.json` matches a command that runs `openspec install`, `openspec preset`, `skills` or `add-skill` in one of those forms
+- **THEN** a test fails and names the command
+
+#### Scenario: The commands that the work needs are neither asked about nor denied
+
+- **WHEN** a session runs a command that the work here needs, such as `openspec validate --all --strict`, `openspec instructions apply`, `git add .claude/skills/openspec/SKILL.md`, `npm ci --ignore-scripts` or `bash scripts/verify-openspec.sh`
+- **THEN** no `ask` or `deny` rule of `.claude/settings.json` matches it
+
+#### Scenario: A root that lacks a rule on OpenSpec's commands fails CI
+
+- **WHEN** the root `CLAUDE.md`, its spacing aside, lacks one of the sentences "Never post to OpenSpec's repository, by `openspec feedback` or otherwise: run that only signed out, show the owner the whole text, the link and why it is worth sending, and let them send it.", "Install no skill or plugin from elsewhere." and "Refresh OpenSpec's skills only by `scripts/verify-openspec.sh`, never by `openspec update` or `openspec init`."
+- **THEN** a test fails and names the sentence
+
+### Requirement: An npm package's version is overridden only while its reason holds
+
+`package.json` SHALL override only the npm packages that its test lists, each at one exact version, and `package-lock.json` SHALL hold each at that version alone. The test SHALL give, for each, the package that brings it and the range that this package asks for, so that the owner looks again at whether the override is needed once an update changes either. Tests SHALL fail otherwise.
+
+#### Scenario: An override that the test does not list fails CI
+
+- **WHEN** `package.json` overrides a package that the test does not list, gives an override no exact version, or lacks one that the test lists
+- **THEN** a test fails and names the package
+
+#### Scenario: An override whose reason has changed fails CI
+
+- **WHEN** `package-lock.json` holds no package that the test gives as the one that brings an overridden package, or one that asks for another range of it than the test gives, or a further package that asks for it
+- **THEN** a test fails, names both packages and both ranges, and says that the owner decides whether the override stays
+
+#### Scenario: A lock that holds another version of an overridden package fails CI
+
+- **WHEN** `package-lock.json` holds an overridden package at any version other than the one that `package.json` gives, at any depth
+- **THEN** a test fails and names the package and the version
+
+#### Scenario: An override that the test lists passes
+
+- **WHEN** `package.json` overrides the packages that the test lists, each at an exact version, `package-lock.json` holds each at that version alone, and the package that brings it asks for the range that the test gives
+- **THEN** the test passes them
