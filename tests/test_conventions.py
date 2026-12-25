@@ -5525,10 +5525,11 @@ def test_a_file_that_git_does_not_track_is_not_executable_to_git(tmp_path: Path)
 
 
 def test_a_repository_that_git_cannot_read_is_named(tmp_path: Path) -> None:
+    """The words are asked of git itself, since they change from one version to another."""
     (tmp_path / ".git").write_text("gitdir: missing\n", encoding="utf-8")
     (tmp_path / "run.cmd").write_bytes(b": x\r\n")
     words = git(tmp_path, "ls-files").stderr.decode().strip()
-    assert "missing" in words
+    assert words
     with pytest.raises(OSError, match="git ls-files failed in ") as refusal:
         read_staged(tmp_path / "run.cmd")
     assert str(refusal.value) == f"git ls-files failed in {tmp_path}: {words}"
