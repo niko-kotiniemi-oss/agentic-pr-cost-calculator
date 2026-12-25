@@ -215,7 +215,7 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** Linux reads that option of a process before it gives the process's core dump to a file, to a program that it starts or to a socket at which one listens, so that the option holds whatever the machine does with a dump.
   - **Relied on:** R330, T343, DR-342
   - **Checked:** not yet: none will, since no test here changes what its machine does with a dump; read in the source of Linux 5.10, 6.8, 6.16 and 7.0 on 2026-12-25
-- **Fact:** A process that SIGXCPU stops on Linux ends only once its core dump is in a file, or the crash handler that the machine names is done with it.
+- **Fact:** A process that SIGXCPU stops on Linux ends only once its core dump is in a file, or the crash handler that the machine names has read it, or is done with it where the kernel waits for that.
   - **Relied on:** R330, T343, DR-342
   - **Checked:** not yet: none will, since a test of it would measure a time that a busy machine stretches; read in the source of Linux 7.0 on 2026-12-25, and seen that day, when a process that held 1,500 MB ended 1.79 seconds after the signal where it wrote its dump to a file and 0.02 seconds after it where it wrote none
 - **Fact:** mutmut stops a mutant's process by SIGXCPU once the process has run for the time that the calls of the tests that reach the mutant took in mutmut's first run, plus `timeout_constant`, times `timeout_multiplier`, and gives that time and how long the process ran in the file of results, by `estimated_durations_by_key` and `durations_by_key`.

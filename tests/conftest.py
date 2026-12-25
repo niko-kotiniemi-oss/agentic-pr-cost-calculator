@@ -242,9 +242,9 @@ def stop_past(limit: int) -> None:
 
 def write_no_core() -> None:
     """Have Linux write no core dump of this process, so that it ends as soon as a signal stops it.
-    With one it ends only once the dump is in a file, or the machine's crash handler is done with
-    it, and mutmut counts that time as the tests', by which the gate tells the signal of mutmut's
-    time limit from one sent early (DR-342)."""
+    With one it ends only once the dump is in a file, or the machine's crash handler has read it,
+    or is done with it where the kernel waits for that, and mutmut counts that time as the tests',
+    by which the gate tells the signal of mutmut's time limit from one sent early (DR-342)."""
     # Python can be built without this module, and nothing else in this file needs it.
     import ctypes
 
