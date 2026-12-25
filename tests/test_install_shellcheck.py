@@ -94,6 +94,12 @@ def fetcher(files: Mapping[str, bytes]) -> Callable[[str], bytes]:
     return fetch
 
 
+def install_here(archive: bytes, tools: Path) -> Path:
+    """Installs from this archive, as from the release's file for Linux on x86-64."""
+    files = table("a.tar.xz", archive, TAR_MEMBER)
+    return install("Linux", "x86_64", fetcher({"a.tar.xz": archive}), tools, files)
+
+
 def everything_in(folder: Path) -> list[str]:
     return sorted(str(path.relative_to(folder)) for path in folder.rglob("*"))
 
@@ -171,15 +177,38 @@ def test_a_binary_already_there_is_replaced(tmp_path: Path) -> None:
     tools.mkdir()
     (tools / "shellcheck").write_bytes(b"an older binary")
     archive = tar_xz((TAR_MEMBER, BINARY))
-    install(
-        "Linux",
-        "x86_64",
-        fetcher({"a.tar.xz": archive}),
-        tools,
-        table("a.tar.xz", archive, TAR_MEMBER),
-    )
+    install_here(archive, tools)
     assert (tools / "shellcheck").read_bytes() == BINARY
     assert everything_in(tools) == ["shellcheck"]
+
+
+def test_the_binary_s_folder_is_made_with_each_folder_above_it(tmp_path: Path) -> None:
+    tools = tmp_path / "not there yet" / ".tools"
+    archive = tar_xz((TAR_MEMBER, BINARY))
+    written = install_here(archive, tools)
+    assert written == tools / "shellcheck"
+    assert written.read_bytes() == BINARY
+
+
+def test_the_binary_is_written_beside_its_place_and_moved_there_whole(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The move stays within one folder, so that it is one step and no reader finds a part of
+    the binary, and a file that a killed run leaves there has a name that says whose it is."""
+    tools = tmp_path / ".tools"
+    archive = tar_xz((TAR_MEMBER, BINARY))
+    moves: list[tuple[Path, bytes, Path]] = []
+    move = os.replace
+
+    def replace(source: str, target: Path) -> None:
+        moves.append((Path(source), Path(source).read_bytes(), target))
+        move(source, target)
+
+    monkeypatch.setattr(os, "replace", replace)
+    written = install_here(archive, tools)
+    [(source, held, target)] = moves
+    assert (source.parent, held, target) == (tools, BINARY, written)
+    assert source.name.startswith(".shellcheck.")
 
 
 def test_a_file_whose_hash_differs_is_refused_and_nothing_written(tmp_path: Path) -> None:
@@ -249,13 +278,7 @@ def test_a_tar_whose_binary_is_not_a_regular_file_is_refused(
     tools = folder / ".tools"
     archive = tar_xz(("shellcheck-v0.11.0/README.txt", b"read me\n"), member)
     with pytest.raises(InstallError) as refused:
-        install(
-            "Linux",
-            "x86_64",
-            fetcher({"a.tar.xz": archive}),
-            tools,
-            table("a.tar.xz", archive, TAR_MEMBER),
-        )
+        install_here(archive, tools)
     assert str(refused.value) == f"a.tar.xz holds {TAR_MEMBER} as {kind}, not as a regular file"
     assert everything_in(tmp_path) == ["clone"]
 
@@ -264,13 +287,7 @@ def test_a_tar_whose_last_member_by_the_name_is_a_link_is_refused(tmp_path: Path
     tools = tmp_path / ".tools"
     archive = tar_xz((TAR_MEMBER, BINARY), special(TAR_MEMBER, tarfile.SYMTYPE, "/bin/sh"))
     with pytest.raises(InstallError, match="as a symbolic link, not as a regular file"):
-        install(
-            "Linux",
-            "x86_64",
-            fetcher({"a.tar.xz": archive}),
-            tools,
-            table("a.tar.xz", archive, TAR_MEMBER),
-        )
+        install_here(archive, tools)
     assert not tools.exists()
 
 
@@ -318,13 +335,7 @@ def test_a_python_that_cannot_read_xz_fails_and_names_the_compression(
     archive = tar_xz((TAR_MEMBER, BINARY))
     monkeypatch.setitem(sys.modules, "lzma", None)
     with pytest.raises(InstallError) as refused:
-        install(
-            "Linux",
-            "x86_64",
-            fetcher({"a.tar.xz": archive}),
-            tools,
-            table("a.tar.xz", archive, TAR_MEMBER),
-        )
+        install_here(archive, tools)
     assert str(refused.value) == (
         "this Python cannot read xz, the compression of a.tar.xz: lzma module is not available"
     )
@@ -388,13 +399,7 @@ def test_a_folder_that_cannot_take_the_binary_is_named_and_left_as_it_was(
     before = everything_in(tmp_path)
     archive = tar_xz((TAR_MEMBER, BINARY))
     with pytest.raises(InstallError) as refused:
-        install(
-            "Linux",
-            "x86_64",
-            fetcher({"a.tar.xz": archive}),
-            tools,
-            table("a.tar.xz", archive, TAR_MEMBER),
-        )
+        install_here(archive, tools)
     assert str(refused.value) == problem.format(tools=tools)
     assert everything_in(tmp_path) == before
 
@@ -429,13 +434,7 @@ def test_a_failed_write_leaves_no_binary_and_no_temporary_file(
 
     monkeypatch.setattr(os, "replace", replace)
     with pytest.raises(InstallError, match="^could not write .*: planted: the rename failed$"):
-        install(
-            "Linux",
-            "x86_64",
-            fetcher({"a.tar.xz": archive}),
-            tools,
-            table("a.tar.xz", archive, TAR_MEMBER),
-        )
+        install_here(archive, tools)
     assert everything_in(tools) == []
 
 
@@ -450,13 +449,7 @@ def test_a_write_that_is_stopped_leaves_no_temporary_file(
 
     monkeypatch.setattr(os, "replace", replace)
     with pytest.raises(KeyboardInterrupt):
-        install(
-            "Linux",
-            "x86_64",
-            fetcher({"a.tar.xz": archive}),
-            tools,
-            table("a.tar.xz", archive, TAR_MEMBER),
-        )
+        install_here(archive, tools)
     assert everything_in(tools) == []
 
 
@@ -515,17 +508,34 @@ def test_the_script_names_what_it_refused_and_fails(
 
 
 def test_the_script_writes_to_tools_at_the_root_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
-    written: list[Path] = []
+    """And fetches from the release, where it is given no folder that holds its files."""
+    given: list[tuple[object, Path]] = []
 
     def planted_install(
         system: str, machine: str, fetch: object, tools: Path, files: object
     ) -> Path:
-        written.append(tools)
+        given.append((fetch, tools))
         return tools / "shellcheck"
 
     monkeypatch.setattr(install_shellcheck, "install", planted_install)
     assert install_shellcheck.main([]) == 0
-    assert written == [ROOT / ".tools"]
+    assert given == [(install_shellcheck.fetch_from_release, ROOT / ".tools")]
+
+
+def test_the_script_s_help_says_what_it_installs_and_what_each_option_is(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("COLUMNS", "200")
+    monkeypatch.setenv("PYTHON_COLORS", "0")  # From 3.14 on, Python colours the help.
+    with pytest.raises(SystemExit) as ended:
+        install_shellcheck.main(["--help"])
+    assert ended.value.code == 0
+    lines = [" ".join(line.split()) for line in capsys.readouterr().out.splitlines()]
+    assert f"Install ShellCheck {VERSION} from its release, pinned by its SHA-256." in lines
+    source = "a folder that holds the release's files, read in place of the release"
+    assert f"--from SOURCE {source}" in lines
+    into = "the folder that the binary is written to, .tools at the root by default"
+    assert f"--into INTO {into}" in lines
 
 
 def test_the_script_run_as_a_process_of_its_own_exits_with_its_status(tmp_path: Path) -> None:

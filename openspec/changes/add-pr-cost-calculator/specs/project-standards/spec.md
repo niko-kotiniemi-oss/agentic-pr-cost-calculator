@@ -2821,11 +2821,21 @@ The base commit's checks' job SHALL run only programs from the base's checkout o
 
 ### Requirement: The base commit's checks read a path as a case-insensitive system writes it
 
-The base commit's checks SHALL take a pull request's path as in their scope where, with each part folded to lower case and stripped of trailing dots and spaces and of the characters that macOS leaves out, as Windows and macOS write it, it falls under `vendor/` or is the root marketplace file, and SHALL fail, naming the path, where such a path is not spelt so, holds such a character, or has a part in Windows' short form, such as `SUPERP~1`.
+The base commit's checks SHALL take a pull request's path as in their scope where it is, falls under or leads to `vendor/` or the root marketplace file. They SHALL fail, naming the path, where it is, falls under or leads to either, or the vendored copy, only once it is read in lower case, and where any path holds what lets Windows or macOS write it as another: a space, a character beyond printable ASCII, a `\`, a `:`, a `~`, or a part that ends in a dot.
 
 #### Scenario: A path that a case-insensitive system would write into a checked path fails
 
 - **WHEN** a pull request adds `Vendor/superpowers/skills/x/SKILL.md`, `vendor/Superpowers/skills/x/SKILL.md`, `vendor/superpowers./skills/x/SKILL.md`, `Vendor/README.md`, `vendor/SUPERP~1/skills/x/SKILL.md`, or `vendor/superpowers/skills/x/SKILL.md` with a zero-width non-joiner inside `superpowers`
+- **THEN** the base commit's checks fail and name the path
+
+#### Scenario: A path that a case-insensitive system would put in a checked path's place fails
+
+- **WHEN** a pull request adds a link or a submodule named `Vendor`, a link named `.Claude-Plugin`, `.claude-plugin/Marketplace.json/notes.md`, or `CLAUDE~1/marketplace.json`, which Windows can open as the root marketplace file
+- **THEN** the base commit's checks fail and name the path
+
+#### Scenario: A path that holds what lets Windows or macOS write it as another fails
+
+- **WHEN** a pull request adds `vendor\superpowers\hooks\run-hook.cmd`, `docs\..\vendor\README.md`, `.claude-plugin/marketplace.json::$DATA`, `.claude-plugin/ marketplace.json`, `docs/notes~1.md`, or a path whose bytes are not UTF-8
 - **THEN** the base commit's checks fail and name the path
 
 #### Scenario: A path spelt as the checked path passes on to the check

@@ -44,7 +44,9 @@ differs, and 2 on a command line that it does not take.
 
 from __future__ import annotations
 
+import bisect
 import difflib
+import functools
 import re
 import sys
 from dataclasses import dataclass, fields
@@ -78,9 +80,13 @@ METHOD = re.compile(r"^## How it was built\n.*?(?=^## )", re.M | re.S)
 SCENARIO_REF = re.compile(r'`([a-z0-9-]+)`: "([^"]+)"')
 TASK_REF = re.compile(r"`([a-z0-9-]+)` task (\d+\.\d+)")
 DECISION_REF = re.compile(r"`([a-z0-9-]+)` decision (\d+)")
+# A path in backticks, whatever it holds, but not a record's ID alone, as `DR-001`.
+PATH_REF = re.compile(r"`(?!DR-\d{3,}`)([^`\s]+)`")
 RECORD_REF = re.compile(r"\bDR-(\d{3,})\b")
 ITEM_REF = re.compile(r"\bB-(\d{3})\b")
-PATH_REF = re.compile(r"`([^`\s]+)`")
+# What stands in the place of a citation once it is read, so that no path is read from what
+# stood on either side of it.
+IN_ITS_PLACE = " "
 RATING = re.compile(r"([1-3]) \(([a-z]+)\)")
 REQUIREMENT = re.compile(r"^### Requirement: (.+?)\s*$")
 SCENARIO = re.compile(r"^#### Scenario: (.+?)\s*$")
@@ -96,6 +102,9 @@ OTHERS_WRITE = re.compile(
 # What the roadmap's rule forbids, the table's `|` among them, since nothing that the page
 # copies from the threat model stands as a separator (R246).
 FORBIDDEN = ("|", "<", "&", "\\", "]:")
+# Compares two lists of lines. Unless told otherwise, difflib takes for noise each line whose
+# repeats after the first make up more than 1% of a list of 200 or more, as a blank line's do.
+matched = functools.partial(difflib.SequenceMatcher[str], None, autojunk=False)
 
 
 class RegisterError(Exception):
@@ -122,10 +131,11 @@ class Threat:
 def threats_in(text: str) -> list[Threat]:
     """Each `### T<n>.` heading's threat: its fields, any line that is not a field, and the
     number of the `## Boundary` heading above it, or 0."""
-    marks = list(HEADING.finditer(text))
-    boundaries = [(found.start(), int(found.group(1))) for found in BOUNDARY.finditer(text)]
+    boundaries = list(BOUNDARY.finditer(text))
+    starts = [each.start() for each in boundaries]
+    numbers = [0, *(int(each.group(1)) for each in boundaries)]
     found = []
-    for mark in marks:
+    for mark in HEADING.finditer(text):
         body = text[mark.end() :]
         following = ANY_HEADING.search(body)
         if following:
@@ -135,10 +145,6 @@ def threats_in(text: str) -> list[Threat]:
             named.setdefault(field.group(1), []).append(field.group(2).strip())
         # A line that is not a field is part of the field above it on GitHub, unread here.
         others = tuple(line for line in body.split("\n") if line.strip() and not FIELD.match(line))
-        boundary = max(
-            ((start, number) for start, number in boundaries if start < mark.start()),
-            default=(0, 0),
-        )[1]
         found.append(
             Threat(
                 ident=mark.group(1),
@@ -146,7 +152,7 @@ def threats_in(text: str) -> list[Threat]:
                 fields=named,
                 others=others,
                 title=mark.group(3).strip(),
-                boundary=boundary,
+                boundary=numbers[bisect.bisect(starts, mark.start())],
             )
         )
     return found
@@ -159,8 +165,8 @@ class Citations:
     scenarios: list[tuple[str, str]]
     tasks: list[tuple[str, str]]
     decisions: list[tuple[str, str]]
-    records: list[str]
     paths: list[str]
+    records: list[str]
 
     def __len__(self) -> int:
         """How many citations it holds, of every kind."""
@@ -169,16 +175,13 @@ class Citations:
 
 def citations(held: str) -> Citations:
     """Each kind is read from what the kinds before it leave, so that the name of a
-    capability or a change, which is in backticks, is not read as a path."""
-    scenarios = SCENARIO_REF.findall(held)
-    rest = SCENARIO_REF.sub("", held)
-    tasks = TASK_REF.findall(rest)
-    rest = TASK_REF.sub("", rest)
-    decisions = DECISION_REF.findall(rest)
-    rest = DECISION_REF.sub("", rest)
-    records = RECORD_REF.findall(rest)
-    paths = PATH_REF.findall(RECORD_REF.sub("", rest))
-    return Citations(scenarios, tasks, decisions, records, paths)
+    capability or a change, which is in backticks, is not read as a path, nor a record from
+    the path of its file."""
+    kinds = []
+    for kind in (SCENARIO_REF, TASK_REF, DECISION_REF, PATH_REF, RECORD_REF):
+        kinds.append(kind.findall(held))
+        held = kind.sub(IN_ITS_PLACE, held)
+    return Citations(*kinds)
 
 
 def rating(value: str, levels: dict[int, str]) -> int:
@@ -201,10 +204,6 @@ def plan_items(further: str) -> list[str]:
     return [f"B-{number}" for number in dict.fromkeys(ITEM_REF.findall(further))]
 
 
-def band(score: int) -> str:
-    return BANDS[score]
-
-
 def bands_by_name() -> dict[str, list[int]]:
     by_name: dict[str, list[int]] = {}
     for score, name in BANDS.items():
@@ -222,8 +221,7 @@ def bands_phrase() -> str:
 
 def slug(heading: str) -> str:
     """The anchor that GitHub gives a heading, as the roadmap's test reads it."""
-    text = re.sub(r"[^a-z0-9 _-]", "", heading.replace("`", "").lower())
-    return text.replace(" ", "-")
+    return re.sub(r"[^a-z0-9 _-]", "", heading.lower()).replace(" ", "-")
 
 
 def forbidden(text: str) -> list[str]:
@@ -238,15 +236,9 @@ class Rated:
 
     threat: Threat
     ratings: dict[str, int]
+    risk: int
+    raw: int
     answered: str
-
-    @property
-    def risk(self) -> int:
-        return self.ratings["Impact"] * self.ratings["Likelihood"]
-
-    @property
-    def raw(self) -> int:
-        return self.ratings["Raw impact"] * self.ratings["Raw likelihood"]
 
     def key(self) -> tuple[int, int, int]:
         return (-self.risk, -self.raw, self.threat.number)
@@ -262,13 +254,18 @@ def linked(root: Path, name: str) -> bool:
     return False
 
 
+def text_of(path: Path) -> str:
+    """A file's text, each line break as git stages it."""
+    return path.read_bytes().replace(b"\r\n", b"\n").decode()
+
+
 def read(root: Path, name: str) -> str:
     """The file's text, or nothing when it does not exist. Raises RegisterError when it, or
     a folder on its way, is a symbolic link."""
     if linked(root, name):
         raise RegisterError([f"{name} is a symbolic link, which the script does not follow"])
     path = root / name
-    return path.read_text(encoding="utf-8") if path.is_file() else ""
+    return text_of(path) if path.is_file() else ""
 
 
 def requirements_of(root: Path) -> dict[tuple[str, str], str]:
@@ -284,11 +281,10 @@ def requirements_of(root: Path) -> dict[tuple[str, str], str]:
     ]
     held: dict[tuple[str, str], str] = {}
     for spec in sorted(specs):
-        capability = spec.parent.name
-        requirement = ""
-        for line in spec.read_text(encoding="utf-8").split("\n"):
+        capability, requirement = spec.parent.name, None
+        for line in text_of(spec).split("\n"):
             if found := REQUIREMENT.match(line):
-                requirement = registered.get((capability, found.group(1)), "")
+                requirement = registered.get((capability, found.group(1)))
             elif (found := SCENARIO.match(line)) and requirement:
                 held[(capability, found.group(1))] = requirement
     return held
@@ -362,7 +358,9 @@ def rated(text: str, root: Path) -> list[Rated]:
         for name, value in copied.items():
             if marks := forbidden(value):
                 problems.append(f"{threat.ident}'s {name} holds {', '.join(marks)}")
-        found.append(Rated(threat, ratings, answered))
+        risk = ratings["Impact"] * ratings["Likelihood"]
+        raw = ratings["Raw impact"] * ratings["Raw likelihood"]
+        found.append(Rated(threat, ratings, risk, raw, answered))
     if problems:
         raise RegisterError(problems)
     return sorted(found, key=Rated.key)
@@ -372,8 +370,9 @@ def link(threat: Threat) -> str:
     return f"[{threat.ident}](threat-model.md#{slug(f'{threat.ident}. {threat.title}')})"
 
 
-def cell(score: int, impact: int, likelihood: int) -> str:
-    return f"{score} {band(score)} ({impact}, {likelihood})"
+def cell(score: int, impact: int, likelihood: int) -> str:  # pragma: no mutate - text alone
+    """A rating as a row gives it: its risk, its band, and its impact and likelihood."""
+    return f"{score} {BANDS[score]} ({impact}, {likelihood})"
 
 
 def matrix(threats: list[Rated], heading: str, impact: str, likelihood: str) -> list[str]:
@@ -443,7 +442,7 @@ def page(text: str, root: Path) -> str:
         "with its further answer or its acceptance (R249).",
         "",
     ]
-    high = [each for each in threats if band(each.risk) in FURTHER]
+    high = [each for each in threats if BANDS[each.risk] in FURTHER]
     for each in high:
         threat = each.threat
         given = [
@@ -452,8 +451,9 @@ def page(text: str, root: Path) -> str:
             if threat.field(name)
         ]
         lines.append(
-            f"- {link(threat)}: {threat.title}. {each.risk} {band(each.risk)}, raw {each.raw} "
-            f"{band(each.raw)}. {' '.join(given) or 'Neither a further answer nor an acceptance.'}"
+            f"- {link(threat)}: {threat.title}. {each.risk} {BANDS[each.risk]}, raw {each.raw} "
+            f"{BANDS[each.raw]}. "
+            f"{' '.join(given) or 'Neither a further answer nor an acceptance.'}"
         )
     if not high:
         lines.append("None.")
@@ -472,12 +472,11 @@ def page(text: str, root: Path) -> str:
         "|---|---|---|---|---|---|---|---|",
     ]
     for each in threats:
-        threat = each.threat
-        r = each.ratings
+        threat, by = each.threat, each.ratings
         lines.append(
             f"| {link(threat)} | {threat.title} | {threat.boundary} | {threat.field('Kind')} "
-            f"| {cell(each.raw, r['Raw impact'], r['Raw likelihood'])} "
-            f"| {cell(each.risk, r['Impact'], r['Likelihood'])} | {each.answered} "
+            f"| {cell(each.raw, by['Raw impact'], by['Raw likelihood'])} "
+            f"| {cell(each.risk, by['Impact'], by['Likelihood'])} | {each.answered} "
             f"| {threat.field('Assumptions') or 'none'} |"
         )
     return "\n".join(lines) + "\n"
@@ -488,7 +487,7 @@ def write(root: Path) -> str:
     when it refuses its input."""
     text = page(read(root, THREAT_MODEL), root)
     read(root, PAGE)
-    (root / PAGE).write_text(text, encoding="utf-8")
+    (root / PAGE).write_bytes(text.encode())
     return text
 
 
@@ -527,8 +526,7 @@ def check(root: Path, committed: str | None = None) -> list[str]:
     if not problems:
         mine = written.split("\n")
         lines = committed.split("\n")
-        matcher = difflib.SequenceMatcher(a=lines, b=mine, autojunk=False)
-        for tag, start, end, other, _ in matcher.get_opcodes():
+        for tag, start, end, other, _ in matched(lines, mine).get_opcodes():
             if tag == "equal":
                 continue
             if start == end:
@@ -547,12 +545,15 @@ def blind(root: Path, boundary: int) -> str:
     """The method, the boundary's line and its threats, without any rating line, any
     acceptance, or the records that an acceptance cites in the threat's other fields.
 
-    Raises RegisterError when the model holds no threat at the boundary."""
+    Raises RegisterError when the model holds no threat at the boundary, or no method, which
+    gives the scales that a rater rates by."""
     text = read(root, THREAT_MODEL)
     threats = [threat for threat in threats_in(text) if threat.boundary == boundary]
     if not threats:
         raise RegisterError([f"the threat model holds no threat at boundary {boundary}"])
     method = METHOD.search(text)
+    if not method:
+        raise RegisterError(["the threat model has no section `## How it was built`"])
     described = [
         found.group(0) for found in BOUNDARY_LINE.finditer(text) if int(found.group(1)) == boundary
     ]
@@ -561,7 +562,7 @@ def blind(root: Path, boundary: int) -> str:
         "",
         *described[:1],
         "",
-        method.group(0).rstrip() if method else "",
+        method.group(0).rstrip(),
         "",
     ]
     for threat in threats:
@@ -579,7 +580,7 @@ def unaccepted(value: str, accepting: set[str]) -> str:
     the separators that they leave."""
     for number in accepting:
         value = re.sub(rf"(?:;\s*)?\bDR-{number}\b(?:;\s*)?", "; ", value)
-    return value.strip("; ").replace(";  ", "; ")
+    return value.strip("; ")
 
 
 def main(argv: list[str]) -> int:

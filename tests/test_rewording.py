@@ -30,7 +30,8 @@ from pathlib import Path
 import pytest
 import test_roadmap
 from rewording import CONTEXT_FILES as COMPARED_BY_PARAGRAPH
-from rewording import main, units
+from rewording import code as code_span
+from rewording import form, main, part, units
 from test_context_files import CONTEXT_FILES
 from wording import GLOSSARY
 
@@ -45,6 +46,7 @@ PROCEDURE = re.compile(
 COPIED = re.compile(r"scripts/(\S+) > \"\$copy/(\S+)\"")
 GIT_ENVIRONMENT = {
     **test_roadmap.GIT_ENVIRONMENT,
+    "LC_ALL": "C",  # git gives its messages in the person's language, where it has it.
     "GIT_AUTHOR_NAME": "Test",
     "GIT_AUTHOR_EMAIL": "test@example.invalid",
     "GIT_COMMITTER_NAME": "Test",
@@ -119,8 +121,9 @@ def history(
 def rewording(
     root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *args: str
 ) -> tuple[int, str, str]:
-    monkeypatch.chdir(root)
-    code = main(list(args))
+    """What the script gives for this repository, run from a folder outside it."""
+    monkeypatch.chdir("/")
+    code = main(list(args), root)
     out, err = capsys.readouterr()
     return code, out, err
 
@@ -173,10 +176,23 @@ def test_a_line_that_replaces_a_word_the_base_s_glossary_did_not_list_is_listed_
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     before = {path: text for path, text in BEFORE.items() if path != GLOSSARY}
-    page = "The tool counts calls.\nA capture hook runs.\n"
-    history(tmp_path, {GLOSSARY: GLOSSARY_TEXT, "docs/page.md": page}, before)
+    after = {
+        GLOSSARY: GLOSSARY_TEXT,
+        "CLAUDE.md": "# Rules\n\nRules for the tool.\n",
+        "docs/page.md": "The tool counts calls.\nA capture step runs.\n",
+    }
+    history(tmp_path, after, before)
     _, out, _ = rewording(tmp_path, monkeypatch, capsys)
     assert section(out, "Only a word to avoid new to the glossary replaced") == (
+        "### `CLAUDE.md`\n"
+        "\n"
+        "Line 3:\n"
+        "\n"
+        "```diff\n"
+        "- Rules for the calculator.\n"
+        "+ Rules for the tool.\n"
+        "```\n"
+        "\n"
         "### `docs/page.md`\n"
         "\n"
         "Line 1:\n"
@@ -185,9 +201,20 @@ def test_a_line_that_replaces_a_word_the_base_s_glossary_did_not_list_is_listed_
         "- The calculator counts calls.\n"
         "+ The tool counts calls.\n"
         "```\n"
+        "\n"
+        "Line 2:\n"
+        "\n"
+        "```diff\n"
+        "- A capture hook runs.\n"
+        "+ A capture step runs.\n"
+        "```\n"
     )
     assert NOTHING_LISTED in out
-    assert f"{TABLE}| `the calculator` | `the tool` | 1 | yes |\n" in out
+    assert (
+        f"{TABLE}"
+        "| `the calculator` | `the tool` | 2 | yes |\n"
+        "| `capture hook` | `capture step` | 1 | yes |\n"
+    ) in out
 
 
 @pytest.mark.parametrize(
@@ -283,6 +310,69 @@ def test_a_change_of_spaces_alone_is_shown_with_as_many_words_around_it(
         "+ ... w11 w12 w13 w14 w15 w16 w17 w18 ...\n"
         "```\n"
     ) in out
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "shown"),
+    [
+        (0, 5, "one two three"),
+        (0, 4, "one two ..."),
+        (0, 3, "one two ..."),
+        (1, 5, "... two three"),
+        (2, 5, "... two three"),
+        (1, 4, "... two ..."),
+    ],
+)
+def test_a_part_of_a_line_shows_where_the_line_goes_on(start: int, end: int, shown: str) -> None:
+    assert part(["one", " ", "two", " ", "three"], start, end) == shown
+
+
+def test_a_word_that_a_long_line_repeats_is_not_shown_as_changed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    same = "never " * 150
+    before = {"docs/page.md": f"The calculator {same}stops.\n"}
+    after = {GLOSSARY: GLOSSARY_TEXT, "docs/page.md": f"The tool {same}ends.\n"}
+    history(tmp_path, after, before)
+    _, out, _ = rewording(tmp_path, monkeypatch, capsys)
+    assert (
+        "```diff\n"
+        "- The calculator never never never never ...\n"
+        "+ The tool never never never never ...\n"
+        "- ... never never never never stops.\n"
+        "+ ... never never never never ends.\n"
+        "```\n"
+    ) in out
+
+
+def test_a_line_that_a_long_page_repeats_is_not_counted_as_changed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    same = "The same line.\n" * 250
+    before = {**BEFORE, "docs/page.md": f"The calculator.\n{same}A capture hook.\n"}
+    history(tmp_path, {"docs/page.md": f"The tool.\n{same}A capture step.\n"}, before)
+    _, out, _ = rewording(tmp_path, monkeypatch, capsys)
+    assert NOTHING_LISTED in out
+    assert "\n2 lines in 1 file changed only by a word to avoid" in out
+
+
+@pytest.mark.parametrize(
+    ("term", "word", "found", "expected"),
+    [
+        ("the tool", "the calculator", "the calculator", "the tool"),
+        ("the tool", "the calculator", "The calculator", "The tool"),
+        ("the tool", "Calculator", "Calculator", "the tool"),
+        ("bill of materials", "SBOM", "SBOM", "bill of materials"),
+        ("bill of materials", "SBOM", "sbom", "bill of materials"),
+        ("capture step", "capture hook", "Capture hooks", "Capture steps"),
+        ("git common directory", "git directory", "git  directories", "git common directories"),
+        ("relay", "hook", "hooks", "relays"),
+    ],
+)
+def test_a_term_takes_the_plural_and_the_raised_letter_of_the_word_that_it_replaces(
+    term: str, word: str, found: str, expected: str
+) -> None:
+    assert form(term, word, found) == expected
 
 
 def test_a_word_to_avoid_that_the_base_gave_in_another_case_is_not_new(
@@ -616,6 +706,10 @@ def test_a_context_file_s_paragraph_reflowed_onto_a_line_that_markdown_reads_as_
             "- An item\n\n  Its later paragraph ends at\n2. Another",
             ["- An item", "", "  Its later paragraph ends at", "2. Another"],
         ),
+        (
+            "- An item\n\n\tIts later paragraph ends at\n2. Another",
+            ["- An item", "", "\tIts later paragraph ends at", "2. Another"],
+        ),
         ("***\n2. Another", ["***", "2. Another"]),
         ("- An item\n2. Another", ["- An item", "2. Another"]),
         ("1. An item\n2. Another", ["1. An item", "2. Another"]),
@@ -627,6 +721,11 @@ def test_a_wrapped_line_starts_a_paragraph_of_its_own_only_where_markdown_starts
     text: str, paragraphs: list[str]
 ) -> None:
     assert [unit.text for unit in units(text, text, wrapped=True)] == paragraphs
+
+
+def test_a_read_text_with_fewer_lines_than_the_file_s_is_refused() -> None:
+    with pytest.raises(ValueError, match="shorter"):
+        units("One line.\nAnother.", "One line.", wrapped=False)
 
 
 def test_the_guide_renamed_with_changes_keeps_its_place(
@@ -752,6 +851,7 @@ def test_each_changed_file_that_is_not_compared_is_named(
         archived: BEFORE["docs/page.md"],
         record: BEFORE[record] + "Changed.\n",
         ".github/ISSUE_TEMPLATE/bug_report.yml": "name: Something the calculator does\n",
+        "zizmor.yml": "rules: {}\n",
     }
     history(tmp_path, after)
     _, out, _ = rewording(tmp_path, monkeypatch, capsys)
@@ -759,6 +859,7 @@ def test_each_changed_file_that_is_not_compared_is_named(
         "- `.github/ISSUE_TEMPLATE/bug_report.yml`, which is not a Markdown file\n"
         f"- `{record}`, which keeps its words as written\n"
         f"- `docs/page.md`, renamed to `{archived}`, which keeps its words as written\n"
+        "- `zizmor.yml`, which is not a Markdown file\n"
     )
     assert section(out, "Added, removed or renamed") == "None.\n"
 
@@ -819,6 +920,30 @@ def test_a_word_in_code_or_in_a_quoted_title_is_never_taken_for_a_replacement(
         "\n"
         "Line 1:\n"
     ) in out
+    assert NOTHING_REPLACED in out
+
+
+def test_a_word_in_a_released_version_s_section_is_never_taken_for_a_replacement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    changelog = "## [Unreleased]\n\n- The {0}.\n\n## [0.1.0] - 2026-01-01\n\n- The {0}.\n"
+    before = {**BEFORE, "CHANGELOG.md": changelog.format("calculator")}
+    history(tmp_path, {"CHANGELOG.md": changelog.format("tool")}, before)
+    _, out, _ = rewording(tmp_path, monkeypatch, capsys)
+    assert section(out, "Changed by more than a word to avoid") == (
+        "### `CHANGELOG.md`\n\nLine 7:\n\n```diff\n- - The calculator.\n+ - The tool.\n```\n"
+    )
+    assert "\n1 line in 1 file changed only by a word to avoid" in out
+
+
+def test_a_word_among_the_glossary_s_words_to_avoid_is_never_taken_for_a_replacement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    row = "| budget | What the {0} may spend. | the {0} budget |\n"
+    before = {**BEFORE, GLOSSARY: GLOSSARY_TEXT + row.format("calculator")}
+    history(tmp_path, {GLOSSARY: GLOSSARY_TEXT + row.format("tool")}, before)
+    _, out, _ = rewording(tmp_path, monkeypatch, capsys)
+    assert "### `docs/glossary.md`\n\nLine 11:\n" in out
     assert NOTHING_REPLACED in out
 
 
@@ -916,6 +1041,22 @@ def test_a_path_is_written_as_code_that_it_cannot_close(
     assert section(out, "Added, removed or renamed").startswith(f"- Added: {shown}\n")
 
 
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [
+        ("a page.md", "`a page.md`"),
+        (" page.md", "`  page.md `"),
+        ("page.md ", "` page.md  `"),
+        ("`page.md", "`` `page.md ``"),
+        ("page.md`", "`` page.md` ``"),
+        ("a``page`.md", "```a``page`.md```"),
+        ("a\x00\n\x1f\x7f~\x80", "`a\\x00\\x0a\\x1f\\x7f~\x80`"),
+    ],
+)
+def test_a_text_is_written_as_code_that_it_cannot_close(text: str, shown: str) -> None:
+    assert code_span(text) == shown
+
+
 def test_a_term_and_its_word_to_avoid_are_written_as_code_that_they_cannot_close(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -947,6 +1088,15 @@ def test_a_path_or_a_line_that_is_not_utf_8_is_shown_with_a_replacement_characte
     assert code == 0
     assert section(out, "Not compared") == "- `docs/caf\ufffd.txt`, which is not a Markdown file\n"
     assert "+ The tool caf\ufffd counts.\n" in section(out, "Changed by more than a word to avoid")
+
+
+def test_a_file_named_as_git_names_the_branch_s_commit_does_not_stop_the_comparison(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    history(tmp_path, {"HEAD": "A file.\n", "docs/page.md": "The tool counts calls.\n"})
+    code, out, err = rewording(tmp_path, monkeypatch, capsys)
+    assert (code, err) == (0, "")
+    assert section(out, "Not compared") == "- `HEAD`, which is not a Markdown file\n"
 
 
 def test_only_what_the_branch_changed_is_compared(
@@ -1029,17 +1179,37 @@ def test_a_base_that_shares_no_history_with_head_exits_2(
 
 
 @pytest.mark.parametrize(
-    "lost", ["HEAD:docs/page.md", "main:openspec/changes/demo/specs/thing/spec.md"]
+    ("lost", "shown"),
+    [
+        ("main:docs/page.md", "docs/page.md"),
+        ("HEAD:docs/page.md", "docs/page.md"),
+        (os.fsdecode(b"main:docs/caf\xe9.md"), "docs/caf\ufffd.md"),
+        (
+            "main:openspec/changes/demo/specs/thing/spec.md",
+            "openspec/changes/demo/specs/thing/spec.md",
+        ),
+    ],
+    ids=[
+        "a page",
+        "a page of HEAD",
+        "a page whose name is not UTF-8",
+        "a spec, read for its titles",
+    ],
 )
 def test_a_git_command_that_fails_where_it_should_not_exits_2_with_git_s_words(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], lost: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    lost: str,
+    shown: str,
 ) -> None:
-    history(tmp_path, {"docs/page.md": "The tool counts calls.\n"})
+    path = lost.partition(":")[2]
+    history(tmp_path, {path: "The tool.\n"}, {**BEFORE, path: "The calculator.\n"})
     gone = git(tmp_path, "rev-parse", lost)
     (tmp_path / ".git" / "objects" / gone[:2] / gone[2:]).unlink()
     code, out, err = rewording(tmp_path, monkeypatch, capsys)
     assert (code, out) == (2, "")
-    assert err.startswith("rewording: ") and err.strip() != "rewording:"
+    assert re.fullmatch(rf"rewording: fatal: .*{re.escape(shown)}.*\n", err), err
 
 
 def test_the_script_runs_as_a_command(tmp_path: Path) -> None:

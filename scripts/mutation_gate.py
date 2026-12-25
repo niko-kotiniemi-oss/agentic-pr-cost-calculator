@@ -50,12 +50,8 @@ from conventions import UnlistedError, in_working_tree, kind_of, printable, trac
 # Each file that mutmut changes and that the gate does not hold yet, with the task of the
 # change `add-pr-cost-calculator` that brings it (DR-339).
 LATER = {
-    "scripts/base_checks.py": "1.67",
     "scripts/conventions.py": "1.68",
-    "scripts/install_shellcheck.py": "1.67",
     "scripts/renovate_watch.py": "1.68",
-    "scripts/rewording.py": "1.67",
-    "scripts/risk_register.py": "1.67",
     "scripts/spec_form.py": "1.68",
 }
 # Where mutmut copies the repository, runs the tests and writes its results, and the folder in

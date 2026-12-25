@@ -233,6 +233,14 @@ def in_isinstance(number):
     return isinstance(number + 1, int)
 
 
+def in_a_call(number):
+    return max(number, number)
+
+
+def in_a_list(number):
+    return [number, number], {number, number}, (number, number)
+
+
 def quoted():
     return ":y"
 
@@ -324,6 +332,7 @@ MUTATED = {
     "later",
     "outer",
     "inner",
+    "in_a_call",
     "quoted",
     "with_a_default",
     "method",

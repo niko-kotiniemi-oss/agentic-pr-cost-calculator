@@ -5,26 +5,44 @@ commit that GitHub tests, checks that it merges the pull request's head, and run
 own vendor check over that commit's tree where the pull request changes `vendor/`, saying in
 its log what it compared or that nothing in scope changed. These tests run the real script
 in a repository of their own, against a local remote that stands in for GitHub, with a stub
-in the base's place of the sync script that says which copy ran: never the network.
+in the base's place of the sync script that says which copy ran: never the network. They run
+it in a process of its own, as the job does, and in their own, where mutmut's mutants of it
+are on (R330).
 """
 
 from __future__ import annotations
 
+import contextlib
 import os
+import re
 import subprocess
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import ModuleType
 
 import base_checks
 import pytest
 from coverage_copies import measured
+from test_repository import tracked_files
 from test_vendor_sync import git, isolated
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "base_checks.py"
 NUMBER = "7"
 REPOSITORY = "owner/repo"
+MERGE_REF = f"refs/pull/{NUMBER}/merge"
+MARKETPLACE = ".claude-plugin/marketplace.json"
+CANNOT_FETCH = (
+    f"base checks: cannot fetch the merge commit of pull request {NUMBER}: GitHub has not made"
+    " it yet, or cannot, as where it conflicts with its base: "
+)
+# The modes that git gives a file, a link and a submodule.
+FILE, LINK, SUBMODULE = "100644", "120000", "160000"
+NO_MARKETPLACE_CHECK = (
+    f"base checks: {MARKETPLACE} changed, and the base holds no marketplace check yet;"
+    " task 6.9 adds them"
+)
 
 # The base's copy of the sync script: it says that it ran and with what, and exits with the
 # status that the file beside it gives.
@@ -48,8 +66,12 @@ class Pull:
     merge: str
 
 
-def commit_files(work: Path, files: dict[str, str], message: str) -> str:
+def commit_files(work: Path, files: Mapping[str, str | None], message: str) -> str:
+    """A commit of these files, each with its text, or taken away where it has none."""
     for path, text in files.items():
+        if text is None:
+            git("rm", "-q", "--", path, cwd=work)
+            continue
         (work / path).parent.mkdir(parents=True, exist_ok=True)
         (work / path).write_text(text, encoding="utf-8")
         git("add", "--", path, cwd=work)
@@ -57,10 +79,15 @@ def commit_files(work: Path, files: dict[str, str], message: str) -> str:
     return git("rev-parse", "HEAD", cwd=work)
 
 
-def pull(tmp_path: Path, changes: dict[str, str], merge_ref: bool = True) -> Pull:
+def pull(
+    tmp_path: Path,
+    changes: Mapping[str, str | None],
+    merge_ref: bool = True,
+    earlier: Sequence[dict[str, str]] = (),
+) -> Pull:
     """A remote that holds the base and the merge commit that GitHub would test for a pull
-    request with these changes, and the base's checkout, which holds the job's script and a
-    stub of the base's sync script."""
+    request with these changes, made after any earlier ones, each in a commit, and the base's
+    checkout, which holds the job's script and a stub of the base's sync script."""
     work = tmp_path / "work"
     work.mkdir()
     git("init", "-q", "-b", "main", cwd=work)
@@ -73,6 +100,8 @@ def pull(tmp_path: Path, changes: dict[str, str], merge_ref: bool = True) -> Pul
     }
     base = commit_files(work, base_files, "base")
     git("checkout", "-q", "-b", "topic", cwd=work)
+    for each in earlier:
+        commit_files(work, each, "earlier in the pull request")
     head = commit_files(work, changes, "the pull request")
     git("checkout", "-q", "main", cwd=work)
     git("merge", "-q", "--no-ff", "--no-edit", "topic", cwd=work)
@@ -83,88 +112,26 @@ def pull(tmp_path: Path, changes: dict[str, str], merge_ref: bool = True) -> Pul
     git("clone", "-q", "--bare", str(work), str(bare), cwd=tmp_path)
     git("update-ref", "refs/heads/main", base, cwd=bare)
     if merge_ref:
-        git("update-ref", f"refs/pull/{NUMBER}/merge", merge, cwd=bare)
+        git("update-ref", MERGE_REF, merge, cwd=bare)
     checkout = tmp_path / "base"
     git("clone", "-q", "--depth", "1", bare.as_uri(), str(checkout), cwd=tmp_path)
     (checkout / "scripts" / "sync-superpowers.sh").chmod(0o755)
     return Pull(checkout, server, head, merge)
 
 
-def run(case: Pull, **given: str) -> subprocess.CompletedProcess[str]:
-    environment = {
-        **isolated(),
-        "PR_NUMBER": NUMBER,
-        "HEAD_SHA": case.head,
-        "GITHUB_SERVER_URL": case.server.as_uri(),
-        "GITHUB_REPOSITORY": REPOSITORY,
-        **given,
-    }
-    copy = case.base / "scripts" / "base_checks.py"
-    # The base's copy counts toward the script, once its text is the script's own (R328).
-    return subprocess.run(
-        ["python3", "-I", str(copy)],
-        cwd=case.base,
-        env=measured(environment, {copy: SCRIPT}),
-        capture_output=True,
-        text=True,
-    )
-
-
-def test_a_pull_request_that_changes_nothing_in_scope_passes_and_says_so(tmp_path: Path) -> None:
-    done = run(pull(tmp_path, {"README.md": "changed\n"}))
-    assert done.returncode == 0, done.stderr
-    assert "nothing in scope changed, so nothing was compared" in done.stdout
-    assert "sync ran" not in done.stdout
-
-
-def test_a_pull_request_that_changes_the_vendored_copy_runs_the_base_s_check(
-    tmp_path: Path,
-) -> None:
-    case = pull(tmp_path, {"vendor/superpowers/LICENSE": "edited\n"})
-    done = run(case)
-    assert done.returncode == 0, done.stderr
-    assert f"the base's sync ran with --check-commit {case.merge}" in done.stdout
-    assert f"ran the base's vendor check over {case.merge}, which exited 0" in done.stdout
-
-
-def test_a_pull_request_whose_vendored_copy_the_base_refuses_fails(tmp_path: Path) -> None:
-    case = pull(tmp_path, {"vendor/superpowers/LICENSE": "edited\n"})
-    (case.base / "scripts" / "status").write_text("1\n", encoding="utf-8")
-    done = run(case)
-    assert done.returncode == 1
-    assert "the base's sync ran" in done.stdout
-
-
-def test_a_pull_request_that_weakens_the_check_and_changes_what_it_checks_runs_the_base_s(
-    tmp_path: Path,
-) -> None:
-    changes = {"scripts/sync-superpowers.sh": PR_SYNC, "vendor/superpowers/LICENSE": "edited\n"}
-    case = pull(tmp_path, changes)
-    (case.base / "scripts" / "status").write_text("1\n", encoding="utf-8")
-    done = run(case)
-    assert done.returncode == 1
-    assert "the base's sync ran" in done.stdout
-    assert "the pull request's sync ran" not in done.stdout
-
-
-def test_a_pull_request_that_changes_the_root_marketplace_file_says_what_the_base_holds(
-    tmp_path: Path,
-) -> None:
-    done = run(pull(tmp_path, {".claude-plugin/marketplace.json": "{}\n"}))
-    assert done.returncode == 0, done.stderr
-    assert "the base holds no marketplace check yet" in done.stdout
-
-
-def loaded(case: Pull, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    """The script, in this process, with the environment that `run` gives it and its root at
-    the base's checkout, as the base's copy finds its own, so that a test can stand in for its
-    waits: from this repository's file, which coverage measures here (R328)."""
-    for name in list(os.environ):
-        monkeypatch.delenv(name)
-    for name, value in isolated().items():
-        monkeypatch.setenv(name, value)
-    monkeypatch.setattr(base_checks, "ROOT", case.base.resolve())
-    return base_checks
+def with_entry(case: Pull, mode: str, path: str) -> Pull:
+    """The same pull request, whose merge commit also holds an entry of this mode at this
+    path, as git holds one that no file system here need write."""
+    bare = case.server / f"{REPOSITORY}.git"
+    held = git("hash-object", "-w", "--stdin", cwd=bare, stdin="docs")
+    entry = f"{mode},{case.head if mode == SUBMODULE else held},{path}"
+    git("read-tree", case.merge, cwd=bare)
+    git("update-index", "--add", "--cacheinfo", entry, cwd=bare)
+    tree = git("write-tree", cwd=bare)
+    parents = ("-p", f"{case.merge}^1", "-p", case.head)
+    merge = git("commit-tree", *parents, "-m", "the merge commit", tree, cwd=bare)
+    git("update-ref", MERGE_REF, merge, cwd=bare)
+    return replace(case, merge=merge)
 
 
 def environ(case: Pull, **given: str) -> dict[str, str]:
@@ -177,16 +144,249 @@ def environ(case: Pull, **given: str) -> dict[str, str]:
     }
 
 
+def loaded(case: Pull, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    """The script, in this process, with the environment that the job gives it and its root at
+    the base's checkout, as the base's copy finds its own, so that a test can stand in for its
+    waits: from this repository's file, which coverage measures here (R328). It runs in a
+    folder that no repository holds, so that git finds none but the one that it is given."""
+    given = isolated()  # Read from the environment that the next lines empty.
+    for name in list(os.environ):
+        monkeypatch.delenv(name)
+    for name, value in given.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(base_checks, "ROOT", case.base.resolve())
+    monkeypatch.chdir(case.base.parent)
+    return base_checks
+
+
+RunJob = Callable[..., subprocess.CompletedProcess[str]]
+
+
+@pytest.fixture(params=["as the job", "in this process"])
+def run_the_job(
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> RunJob:
+    """The base's copy of the script, run over a pull request in a process of its own as the
+    job runs it, and the script in this one, where alone mutmut switches a mutant of it on
+    (R330) and where it waits for no fetch. With one_log, its errors go where its output goes."""
+
+    def run(case: Pull, one_log: bool = False, **given: str) -> subprocess.CompletedProcess[str]:
+        values = environ(case, **given)
+        if request.param == "as the job":
+            copy = case.base / "scripts" / "base_checks.py"
+            # The base's copy counts toward the script, once its text is the script's own (R328).
+            return subprocess.run(
+                ["python3", "-I", str(copy)],
+                cwd=case.base,
+                env=measured({**isolated(), **values}, {copy: SCRIPT}),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT if one_log else subprocess.PIPE,
+                text=True,
+            )
+        module = loaded(case, monkeypatch)
+        if one_log:
+            os.dup2(1, 2)
+        # As the job's process writes: its output once it is flushed, and its errors by lines.
+        with (
+            open(os.dup(1), "w") as out,
+            open(os.dup(2), "w", buffering=1) as err,
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            status = module.main(values, delays=())
+        return subprocess.CompletedProcess([], status, *capfd.readouterr())
+
+    return run
+
+
+def said(done: subprocess.CompletedProcess[str]) -> list[str]:
+    """The lines that the job wrote between the one that turns GitHub's workflow commands off
+    and the one that turns them on again, each of which must be there."""
+    first, *lines, last = done.stdout.splitlines()
+    token = first.removeprefix("::stop-commands::")
+    assert re.fullmatch(r"[0-9a-f]{32}", token), first
+    assert last == f"::{token}::"
+    return lines
+
+
+def test_a_pull_request_that_changes_nothing_in_scope_passes_and_says_so(
+    tmp_path: Path, run_the_job: RunJob
+) -> None:
+    case = pull(tmp_path, {"README.md": "changed\n"})
+    done = run_the_job(case)
+    assert (done.returncode, done.stderr) == (0, "")
+    assert said(done) == [
+        f"base checks: nothing in scope changed, so nothing was compared at {case.merge}"
+    ]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"vendor/superpowers/LICENSE": "edited\n"},
+        {"vendor/README.md": "beside the copy\n"},
+        {"vendor/superpowers/LICENSE": None, "docs/LICENSE": "as released\n"},
+    ],
+)
+def test_a_pull_request_that_changes_the_vendored_folder_runs_the_base_s_check(
+    tmp_path: Path, run_the_job: RunJob, changes: dict[str, str | None]
+) -> None:
+    case = pull(tmp_path, changes)
+    done = run_the_job(case)
+    assert (done.returncode, done.stderr) == (0, "")
+    assert said(done) == [
+        f"the base's sync ran with --check-commit {case.merge}",
+        f"base checks: ran the base's vendor check over {case.merge}, which exited 0",
+    ]
+
+
+@pytest.mark.parametrize("status", [1, 3])
+def test_a_pull_request_whose_vendored_copy_the_base_refuses_fails(
+    tmp_path: Path, run_the_job: RunJob, status: int
+) -> None:
+    case = pull(tmp_path, {"vendor/superpowers/LICENSE": "edited\n"})
+    (case.base / "scripts" / "status").write_text(f"{status}\n", encoding="utf-8")
+    done = run_the_job(case)
+    assert (done.returncode, done.stderr) == (1, "")
+    assert said(done) == [
+        f"the base's sync ran with --check-commit {case.merge}",
+        f"base checks: ran the base's vendor check over {case.merge}, which exited {status}",
+    ]
+
+
+def test_a_pull_request_that_weakens_the_check_and_changes_what_it_checks_runs_the_base_s(
+    tmp_path: Path, run_the_job: RunJob
+) -> None:
+    changes = {"scripts/sync-superpowers.sh": PR_SYNC, "vendor/superpowers/LICENSE": "edited\n"}
+    case = pull(tmp_path, changes)
+    (case.base / "scripts" / "status").write_text("1\n", encoding="utf-8")
+    done = run_the_job(case)
+    assert done.returncode == 1
+    assert "the base's sync ran" in done.stdout
+    assert "the pull request's sync ran" not in done.stdout
+
+
+def test_a_pull_request_that_changes_the_root_marketplace_file_says_what_the_base_holds(
+    tmp_path: Path, run_the_job: RunJob
+) -> None:
+    done = run_the_job(pull(tmp_path, {MARKETPLACE: "{}\n"}))
+    assert (done.returncode, done.stderr) == (0, "")
+    assert said(done) == [NO_MARKETPLACE_CHECK]
+
+
+@pytest.mark.parametrize(
+    ("mode", "path"), [(LINK, ".claude-plugin"), (FILE, f"{MARKETPLACE}/notes.md")]
+)
+def test_a_link_or_a_folder_in_the_root_marketplace_file_s_place_is_in_scope(
+    tmp_path: Path, run_the_job: RunJob, mode: str, path: str
+) -> None:
+    done = run_the_job(with_entry(pull(tmp_path, {"README.md": "changed\n"}), mode, path))
+    assert (done.returncode, done.stderr) == (0, "")
+    assert said(done) == [NO_MARKETPLACE_CHECK]
+
+
+def test_a_pull_request_that_changes_both_says_so_before_the_base_s_check_runs(
+    tmp_path: Path, run_the_job: RunJob
+) -> None:
+    changes = {MARKETPLACE: "{}\n", "vendor/superpowers/LICENSE": "edited\n"}
+    case = pull(tmp_path, changes)
+    (case.base / "scripts" / "status").write_text("1\n", encoding="utf-8")
+    done = run_the_job(case)
+    assert (done.returncode, done.stderr) == (1, "")
+    assert said(done) == [
+        NO_MARKETPLACE_CHECK,
+        f"the base's sync ran with --check-commit {case.merge}",
+        f"base checks: ran the base's vendor check over {case.merge}, which exited 1",
+    ]
+
+
+def test_the_job_fetches_the_merge_commit_and_what_it_merges_alone(
+    tmp_path: Path, run_the_job: RunJob
+) -> None:
+    """Of the pull request's other commits it fetches none, and no tag, though one is on the
+    merge commit."""
+    earlier = [{"notes.md": "one\n"}, {"notes.md": "two\n"}]
+    case = pull(tmp_path, {"README.md": "changed\n"}, earlier=earlier)
+    git("tag", "planted", case.merge, cwd=case.server / f"{REPOSITORY}.git")
+    before = git("for-each-ref", "--format=%(refname)", cwd=case.base).splitlines()
+    done = run_the_job(case)
+    assert done.returncode == 0, done.stderr
+    after = git("for-each-ref", "--format=%(refname)", cwd=case.base).splitlines()
+    assert after == sorted([*before, base_checks.MERGE])
+    fetched = git("rev-list", base_checks.MERGE, cwd=case.base).splitlines()
+    base = git("rev-parse", "HEAD", cwd=case.base)
+    assert sorted(fetched) == sorted([case.merge, case.head, base])
+
+
+def test_the_job_fetches_nothing_for_a_submodule_though_git_is_set_to(
+    tmp_path: Path, run_the_job: RunJob
+) -> None:
+    case = pull(tmp_path, {"README.md": "changed\n"})
+    library = tmp_path / "library"
+    library.mkdir()
+    git("init", "-q", "-b", "main", cwd=library)
+    commit_files(library, {"a.txt": "a\n"}, "in the base's submodule")
+    add = ("-c", "protocol.file.allow=always", "submodule", "--quiet", "add")
+    git(*add, library.as_uri(), "library", cwd=case.base)
+    git("commit", "-q", "-m", "the base holds a submodule", cwd=case.base)
+    git("config", "fetch.recurseSubmodules", "true", cwd=case.base)
+    newer = commit_files(library, {"a.txt": "b\n"}, "not in the base's submodule")
+    done = run_the_job(case)
+    assert done.returncode == 0, done.stderr
+    held = git("cat-file", "--batch-check", cwd=case.base / "library", stdin=f"{newer}\n")
+    assert held == f"{newer} missing"
+
+
+def test_a_server_whose_address_starts_as_an_option_is_read_as_an_address(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    case = pull(tmp_path, {"README.md": "changed\n"})
+    module = loaded(case, monkeypatch)
+    assert module.main(environ(case, GITHUB_SERVER_URL="--upload-pack=x"), delays=()) == 1
+    reason = capsys.readouterr().err.removeprefix(CANNOT_FETCH)
+    assert f"--upload-pack=x/{REPOSITORY}.git" in reason, reason
+
+
+def test_the_changed_paths_are_each_file_s_own_and_both_of_one_that_moves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    changes = {"vendor/superpowers/LICENSE": None, "docs/LICENSE": "as released\n"}
+    case = pull(tmp_path, changes)
+    monkeypatch.setattr(base_checks, "ROOT", case.server / f"{REPOSITORY}.git")
+    assert base_checks.changes(case.merge) == ["docs/LICENSE", "vendor/superpowers/LICENSE"]
+
+
+def other_head(merge: str, merged: str, head: str) -> str:
+    """What the job says where GitHub's merge commit merges another head than the event's."""
+    return (
+        f"base checks: GitHub's merge commit {merge} merges {merged}, not the pull request's"
+        f" head {head}: GitHub has not made the merge commit of that head yet, or cannot, as"
+        " where it conflicts with its base\n"
+    )
+
+
 def test_a_merge_commit_of_another_head_fails_after_each_wait(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     case = pull(tmp_path, {"README.md": "changed\n"})
     module = loaded(case, monkeypatch)
     waits: list[float] = []
-    status = module.main(environ(case, HEAD_SHA="1" * 40), delays=(1.0, 2.0), sleep=waits.append)
-    assert status == 1
-    assert waits == [1.0, 2.0]
-    assert f"merges {case.head}, not the pull request's head {'1' * 40}" in capsys.readouterr().err
+    assert module.main(environ(case, HEAD_SHA="1" * 40), sleep=waits.append) == 1
+    assert waits == [5.0, 10.0, 20.0]
+    assert capsys.readouterr().err == other_head(case.merge, case.head, "1" * 40)
+
+
+def test_a_commit_that_merges_nothing_in_the_merge_commit_s_place_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    case = pull(tmp_path, {"README.md": "changed\n"})
+    base = git("rev-parse", "HEAD", cwd=case.base)
+    git("update-ref", MERGE_REF, base, cwd=case.server / f"{REPOSITORY}.git")
+    module = loaded(case, monkeypatch)
+    assert module.main(environ(case), delays=()) == 1
+    assert capsys.readouterr().err == other_head(base, "no head", case.head)
 
 
 def test_a_merge_commit_that_cannot_be_fetched_fails_after_each_wait(
@@ -199,11 +399,19 @@ def test_a_merge_commit_that_cannot_be_fetched_fails_after_each_wait(
     assert status == 1
     assert waits == [1.0, 2.0]
     done = capsys.readouterr()
-    assert (
-        f"cannot fetch the merge commit of pull request {NUMBER}: GitHub has not made it yet,"
-        " or cannot, as where it conflicts with its base: " in done.err
-    )
+    assert done.err.startswith(CANNOT_FETCH)
+    assert MERGE_REF in done.err.removeprefix(CANNOT_FETCH)
     assert "nothing in scope changed" not in done.out
+
+
+def test_a_fetch_that_fails_with_no_word_of_why_is_named_by_git_s_status(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    silent = subprocess.CompletedProcess(["git", "fetch"], 3, "", "")
+    monkeypatch.setattr(base_checks, "git", lambda *options, names: silent)
+    waits: list[float] = []
+    fetched = base_checks.fetch_merge(NUMBER, "1" * 40, "a remote", (), waits.append)
+    assert (f"base checks: {fetched}", waits) == (f"{CANNOT_FETCH}git exited 3", [])
 
 
 def test_a_merge_commit_that_github_makes_during_a_wait_passes(
@@ -211,11 +419,11 @@ def test_a_merge_commit_that_github_makes_during_a_wait_passes(
 ) -> None:
     case = pull(tmp_path, {"README.md": "changed\n"})
     bare = case.server / f"{REPOSITORY}.git"
-    git("update-ref", "-d", f"refs/pull/{NUMBER}/merge", cwd=bare)
+    git("update-ref", "-d", MERGE_REF, cwd=bare)
     module = loaded(case, monkeypatch)
 
     def github_makes_it(delay: float) -> None:
-        git("update-ref", f"refs/pull/{NUMBER}/merge", case.merge, cwd=bare)
+        git("update-ref", MERGE_REF, case.merge, cwd=bare)
 
     status = module.main(environ(case), delays=(1.0,), sleep=github_makes_it)
     assert status == 0, capsys.readouterr().err
@@ -227,11 +435,13 @@ def test_a_merge_commit_that_github_updates_during_a_wait_passes(
 ) -> None:
     case = pull(tmp_path, {"README.md": "changed\n"})
     bare = case.server / f"{REPOSITORY}.git"
-    git("update-ref", f"refs/pull/{NUMBER}/merge", f"{case.merge}^1", cwd=bare)
+    # As the merge commit of an earlier head, from which the new one does not come.
+    earlier = git("commit-tree", "-m", "earlier", f"{case.merge}^{{tree}}", cwd=bare)
+    git("update-ref", MERGE_REF, earlier, cwd=bare)
     module = loaded(case, monkeypatch)
 
     def github_catches_up(delay: float) -> None:
-        git("update-ref", f"refs/pull/{NUMBER}/merge", case.merge, cwd=bare)
+        git("update-ref", MERGE_REF, case.merge, cwd=bare)
 
     status = module.main(environ(case), delays=(1.0,), sleep=github_catches_up)
     assert status == 0, capsys.readouterr().err
@@ -245,26 +455,42 @@ def test_a_merge_commit_whose_changes_git_cannot_list_fails_naming_git_s_error(
     module = loaded(case, monkeypatch)
     real = module.git
 
-    def cannot_list(*args: str) -> subprocess.CompletedProcess[str]:
-        if args[0] == "diff-tree":
-            return subprocess.CompletedProcess(["git", *args], 128, "", "fatal: planted\n")
-        done: subprocess.CompletedProcess[str] = real(*args)
+    def cannot_list(*options: str, names: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        if options[0] == "diff-tree":
+            return subprocess.CompletedProcess(["git", *options], 128, "", "fatal: planted\n")
+        done: subprocess.CompletedProcess[str] = real(*options, names=names)
         return done
 
     monkeypatch.setattr(module, "git", cannot_list)
     assert module.main(environ(case), delays=()) == 1
     done = capsys.readouterr()
-    assert f"base checks: cannot list what {case.merge} changes: fatal: planted\n" in done.err
+    assert done.err == f"base checks: cannot list what {case.merge} changes: fatal: planted\n"
     assert "ran the base's vendor check" not in done.out
 
 
-def test_the_job_turns_workflow_commands_off_while_it_runs(tmp_path: Path) -> None:
-    done = run(pull(tmp_path, {"README.md": "changed\n"}))
-    first, *_, last = done.stdout.splitlines()
-    assert first.startswith("::stop-commands::")
-    token = first.removeprefix("::stop-commands::")
-    assert len(token) == 32
-    assert last == f"::{token}::"
+@pytest.mark.parametrize(
+    ("path", "line"),
+    [
+        ("vendor/superpowers/LICENSE", "the base's sync ran with "),
+        ("Vendor/README.md", "base checks: the pull request changes 'Vendor/README.md', "),
+    ],
+)
+def test_the_job_turns_workflow_commands_off_before_the_first_line_that_can_hold_one(
+    tmp_path: Path, run_the_job: RunJob, path: str, line: str
+) -> None:
+    """In the one log that GitHub reads, the base's check writes its lines and the job its
+    errors only once the commands are off, and on again only after them."""
+    written = said(run_the_job(pull(tmp_path, {path: "edited\n"}), one_log=True))
+    assert written[0].startswith(line)
+
+
+def misspelt(path: str) -> str:
+    """What the job says of a path that it refuses."""
+    return (
+        f"base checks: the pull request changes {path!r}, which holds what lets Windows or macOS"
+        " write it as another path, or which only the case of its letters keeps out of what this"
+        " job checks\n"
+    )
 
 
 @pytest.mark.parametrize(
@@ -281,54 +507,182 @@ def test_the_job_turns_workflow_commands_off_while_it_runs(tmp_path: Path) -> No
     ],
 )
 def test_a_path_that_a_case_insensitive_system_writes_into_a_checked_path_fails(
-    tmp_path: Path, path: str
+    tmp_path: Path, run_the_job: RunJob, path: str
 ) -> None:
-    done = run(pull(tmp_path, {path: "planted\n"}))
-    assert done.returncode == 1
-    assert f"changes {path!r}, which Windows or macOS would write into a checked" in (done.stderr)
-    assert "sync ran" not in done.stdout
+    done = run_the_job(pull(tmp_path, {path: "planted\n"}))
+    assert (done.returncode, said(done)) == (1, [])
+    assert done.stderr == misspelt(path)
 
 
-def test_a_path_that_is_not_utf_8_is_read(tmp_path: Path) -> None:
-    case = pull(tmp_path, {"README.md": "changed\n"})
-    done = run(case)
-    assert done.returncode == 0, done.stderr
-    work = tmp_path / "odd"
-    git("clone", "-q", str(case.server / f"{REPOSITORY}.git"), str(work), cwd=tmp_path)
-    git("checkout", "-q", "--detach", case.head, cwd=work)
-    (work / os.fsdecode(b"notes-\xff.txt")).write_text("odd\n", encoding="utf-8")
-    git("add", "--", os.fsdecode(b"notes-\xff.txt"), cwd=work)
-    git("commit", "-q", "-m", "an odd name", cwd=work)
-    head = git("rev-parse", "HEAD", cwd=work)
-    git("checkout", "-q", "--detach", case.merge + "^1", cwd=work)
-    git("merge", "-q", "--no-ff", "--no-edit", head, cwd=work)
-    merge = git("rev-parse", "HEAD", cwd=work)
-    git(
-        "push",
-        "-q",
-        str(case.server / f"{REPOSITORY}.git"),
-        f"+{merge}:refs/pull/{NUMBER}/merge",
-        cwd=work,
-    )
-    done = run(case, HEAD_SHA=head)
-    assert done.returncode == 0, done.stderr
-    assert "nothing in scope changed" in done.stdout
+@pytest.mark.parametrize(
+    ("mode", "path"),
+    [
+        (LINK, "Vendor"),
+        (SUBMODULE, "Vendor"),
+        (LINK, ".Claude-Plugin"),
+        (FILE, ".claude-plugin/Marketplace.json/notes.md"),
+        (FILE, "CLAUDE~1/marketplace.json"),
+    ],
+)
+def test_a_path_that_a_case_insensitive_system_puts_in_a_checked_path_s_place_fails(
+    tmp_path: Path, run_the_job: RunJob, mode: str, path: str
+) -> None:
+    case = with_entry(pull(tmp_path, {MARKETPLACE: "{}\n"}), mode, path)
+    done = run_the_job(case)
+    assert (done.returncode, said(done)) == (1, [])
+    assert done.stderr == misspelt(path)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "vendor\\superpowers\\hooks\\run-hook.cmd",
+        "docs\\..\\vendor\\README.md",
+        ".claude-plugin/marketplace.json::$DATA",
+        ".claude-plugin/ marketplace.json",
+        "docs/notes~1.md",
+        os.fsdecode(b"notes-\xff.txt"),
+    ],
+)
+def test_a_path_that_windows_or_macos_could_write_as_another_fails(
+    tmp_path: Path, run_the_job: RunJob, path: str
+) -> None:
+    done = run_the_job(with_entry(pull(tmp_path, {"README.md": "changed\n"}), FILE, path))
+    assert (done.returncode, said(done)) == (1, [])
+    assert done.stderr == misspelt(path)
+
+
+def test_a_submodule_that_the_base_has_git_ignore_is_seen(
+    tmp_path: Path, run_the_job: RunJob
+) -> None:
+    case = with_entry(pull(tmp_path, {"README.md": "changed\n"}), SUBMODULE, "Vendor")
+    ignored = '[submodule "Vendor"]\n\tpath = Vendor\n\turl = ./Vendor\n\tignore = all\n'
+    (case.base / ".gitmodules").write_text(ignored, encoding="utf-8")
+    done = run_the_job(case)
+    assert (done.returncode, said(done)) == (1, [])
+    assert done.stderr == misspelt("Vendor")
+
+
+@pytest.mark.parametrize(
+    ("path", "wrong"),
+    [
+        ("vendor/superpowers/LICENSE", False),
+        # Within the copy, the base's vendor check reads each name.
+        ("vendor/superpowers/Hooks/run.cmd", False),
+        # As where a pull request puts a file, a link or a submodule in a folder's place.
+        ("vendor/superpowers", False),
+        ("vendor/Superpowers", True),
+        ("vendor", False),
+        ("Vendor", True),
+        ("vendor/README.md", False),
+        ("Vendor/README.md", True),
+        (".claude-plugin", False),
+        (".Claude-Plugin", True),
+        (".claude-plugin/marketplace.json", False),
+        (".claude-plugin/marketplace.JSON", True),
+        (".claude-plugin/marketplace.json/notes.md", False),
+        (".claude-plugin/Marketplace.json/notes.md", True),
+        (".claude-plugin/Other.json", False),
+        ("docs/Vendor/notes.md", False),
+        ("Vendors/README.md", False),
+        # Of the characters beyond printable ASCII, macOS leaves some out, such as the
+        # zero-width non-joiner, and reads others as the same letter, such as the long s.
+        ("docs/notes" + chr(0x200C) + ".md", True),
+        ("vendor/" + chr(0x17F) + "uperpowers/LICENSE", True),
+        ("docs/notes" + chr(0x7F), True),
+        ("docs/notes" + chr(0x1F), True),
+        ("docs/notes~", True),
+        ("docs/notes:", True),
+        ("docs/notes\\", True),
+        ("docs/notes.", True),
+        ("docs./notes", True),
+        # Windows drops a space at the end of a name and, by a page of Microsoft's, at its start.
+        ("docs/notes ", True),
+        ("docs/ notes", True),
+        (" docs/notes", True),
+        ("docs/a note", True),
+        (".docs/a.note.of.mine", False),
+        # Every other character of printable ASCII can stand in a name.
+        ("docs/!\"#$%&'()*+,-.09;<=>?@AZ[]^_`az{|}", False),
+    ],
+)
+def test_a_path_is_misspelt_where_windows_or_macos_could_write_it_as_another(
+    path: str, wrong: bool
+) -> None:
+    assert base_checks.misspelt(path) is wrong
+
+
+def test_no_path_that_this_repository_tracks_is_misspelt() -> None:
+    """A pull request that changed one, were it to take it away, could not pass."""
+    paths = tracked_files()
+    assert paths
+    assert [path for path in paths if base_checks.misspelt(path)] == []
+
+
+WRONG = {
+    "PR_NUMBER": "PR_NUMBER is not a pull request's number",
+    "HEAD_SHA": "HEAD_SHA is not a full commit id",
+    "GITHUB_REPOSITORY": "GITHUB_REPOSITORY is not an owner and a name",
+    "GITHUB_SERVER_URL": "GITHUB_SERVER_URL is not set",
+}
+
+
+def test_an_event_value_of_another_form_stops_the_job(tmp_path: Path, run_the_job: RunJob) -> None:
+    done = run_the_job(pull(tmp_path, {"README.md": "changed\n"}), PR_NUMBER="7; rm -rf /")
+    assert (done.returncode, done.stdout) == (2, "")
+    assert done.stderr == f"base checks: {WRONG['PR_NUMBER']}\n"
+
+
+# The values that an event gives for a pull request to a repository on a server of its own.
+EVENT = {
+    "PR_NUMBER": NUMBER,
+    "HEAD_SHA": "1" * 40,
+    "GITHUB_REPOSITORY": REPOSITORY,
+    "GITHUB_SERVER_URL": "https://github.example/X/",
+}
+
+
+@pytest.mark.parametrize("number", [NUMBER, "1234567890"])
+@pytest.mark.parametrize("head", ["1" * 40, "a" * 64])
+def test_the_event_s_values_give_the_number_the_head_and_the_remote(number: str, head: str) -> None:
+    remote = f"https://github.example/X/{REPOSITORY}.git"
+    given = base_checks.given({**EVENT, "PR_NUMBER": number, "HEAD_SHA": head})
+    assert given == (number, head, remote)
+
+
+def test_each_run_turns_workflow_commands_on_again_with_a_token_of_its_own(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(base_checks, "checks", lambda *given: 0)
+    last_lines = set()
+    for _ in range(2):
+        assert base_checks.main(EVENT) == 0
+        last_lines.add(capsys.readouterr().out.splitlines()[-1])
+    assert len(last_lines) == 2, last_lines
+
+
+@pytest.mark.parametrize("variable", list(WRONG))
+def test_a_value_that_the_event_does_not_give_is_named(variable: str) -> None:
+    given = {name: value for name, value in EVENT.items() if name != variable}
+    assert base_checks.given(given) == WRONG[variable]
 
 
 @pytest.mark.parametrize(
     ("variable", "value"),
     [
-        ("PR_NUMBER", "7; rm -rf /"),
         ("PR_NUMBER", ""),
+        ("PR_NUMBER", "07"),
+        ("PR_NUMBER", "12345678901"),
         ("HEAD_SHA", "--output=x"),
-        ("GITHUB_REPOSITORY", "owner/repo/../other"),
+        ("HEAD_SHA", "1" * 39),
+        ("HEAD_SHA", "1" * 41),
+        ("HEAD_SHA", "A" * 40),
         ("GITHUB_REPOSITORY", "--upload-pack=x"),
+        ("GITHUB_REPOSITORY", "owner/.."),
+        ("GITHUB_REPOSITORY", "owner/repo/../other"),
         ("GITHUB_SERVER_URL", ""),
+        ("GITHUB_SERVER_URL", "/"),
     ],
 )
-def test_an_event_value_of_another_form_stops_the_job(
-    tmp_path: Path, variable: str, value: str
-) -> None:
-    done = run(pull(tmp_path, {"README.md": "changed\n"}), **{variable: value})
-    assert done.returncode == 2
-    assert f"{variable} is not" in done.stderr
+def test_a_value_of_another_form_is_named(variable: str, value: str) -> None:
+    assert base_checks.given({**EVENT, variable: value}) == WRONG[variable]

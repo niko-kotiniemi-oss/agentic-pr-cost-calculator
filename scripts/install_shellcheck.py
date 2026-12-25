@@ -189,11 +189,10 @@ def install(
         os.chmod(temporary, 0o755)
         os.replace(temporary, target)
     except OSError as error:
-        Path(temporary).unlink(missing_ok=True)
         raise InstallError(f"could not write {target}: {error.strerror or error}") from error
-    except BaseException:
+    finally:
+        # Gone already where it was moved into its place.
         Path(temporary).unlink(missing_ok=True)
-        raise
     return target
 
 
