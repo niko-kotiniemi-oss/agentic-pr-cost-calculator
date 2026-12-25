@@ -210,6 +210,10 @@ def give_a_folder(environ: MutableMapping[str, str]) -> None:
 MEMORY_BOUND = 2 * 1024**3
 
 
+# The option of Linux's `prctl` that sets whether it writes a core dump of the process.
+PR_SET_DUMPABLE = 4
+
+
 def is_bounded(mutant: str, system: str) -> bool:
     """Whether a process that runs this mutant's tests, if any, is bounded: on Linux alone, whose
     `/proc` gives what a process holds."""
@@ -237,17 +241,14 @@ def stop_past(limit: int) -> None:
 
 
 def write_no_core() -> None:
-    """Have this process write no core dump, so that it ends as soon as a signal stops it. With
-    one it ends only once Linux has written the dump, or the machine's crash handler has read it,
-    and mutmut counts that time as the tests', by which the gate tells the signal of mutmut's time
-    limit from one sent early. A handler gets the dump whatever limit a process sets on its size,
-    but for a limit of 1, which a process whose hard limit is 0 cannot set."""
-    # Windows, where mutmut runs no mutant of these scripts, has no such module.
-    import resource
+    """Have Linux write no core dump of this process, so that it ends as soon as a signal stops it.
+    With one it ends only once the dump is in a file, or the machine's crash handler is done with
+    it, and mutmut counts that time as the tests', by which the gate tells the signal of mutmut's
+    time limit from one sent early (DR-342)."""
+    # Python can be built without this module, and nothing else in this file needs it.
+    import ctypes
 
-    hard = resource.getrlimit(resource.RLIMIT_CORE)[1]
-    if hard != 0:
-        resource.setrlimit(resource.RLIMIT_CORE, (1, hard))
+    ctypes.CDLL(None).prctl(PR_SET_DUMPABLE, 0)
 
 
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:

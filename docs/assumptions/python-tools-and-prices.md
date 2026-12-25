@@ -209,12 +209,15 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** On Linux, a thread of a process that reads the process's resident memory from `/proc/self/statm` can stop the process by SIGXCPU before the system stops a process for lack of memory, and mutmut counts a mutant whose process SIGXCPU stopped as one that ran past its time limit.
   - **Relied on:** T343, DR-336
   - **Checked:** tested: `tests/test_under_mutmut.py::test_a_mutant_that_takes_memory_without_end_is_stopped_by_the_time_limit_s_signal`, `tests/test_mutmut.py::test_mutmut_gives_the_status_that_each_mutant_s_process_ended_with`
-- **Fact:** Linux writes no core dump of a process whose limit on its dump is 1, neither to a file nor to a program that the machine names.
+- **Fact:** A process on Linux that has turned its core dump off by `prctl` with the option `PR_SET_DUMPABLE` leaves none as SIGXCPU stops it, nor does one that it forks.
   - **Relied on:** R330, T343, DR-342
-  - **Checked:** tested: `tests/test_under_mutmut.py::test_a_mutant_s_process_that_a_signal_stops_writes_no_core_dump`
-- **Fact:** A process that SIGXCPU stops on Linux ends only once its core dump is written, or read by the program that the machine gives it to.
+  - **Checked:** tested: `tests/test_under_mutmut.py::test_a_mutant_s_process_that_a_signal_stops_writes_no_core_dump`, `tests/test_under_mutmut.py::test_linux_writes_no_core_dump_of_a_mutant_s_process_alone`
+- **Fact:** Linux reads that option of a process before it gives the process's core dump to a file, to a program that it starts or to a socket at which one listens, so that the option holds whatever the machine does with a dump.
   - **Relied on:** R330, T343, DR-342
-  - **Checked:** not yet: none will, since a test of it would measure a time that a busy machine stretches; read in Linux's manual page core(5) on 2026-12-25, and seen that day, when a process that held 1,500 MB ended 1.79 seconds after the signal where it wrote its dump to a file and 0.02 seconds after it where it wrote none
+  - **Checked:** not yet: none will, since no test here changes what its machine does with a dump; read in the source of Linux 5.10, 6.8, 6.16 and 7.0 on 2026-12-25
+- **Fact:** A process that SIGXCPU stops on Linux ends only once its core dump is in a file, or the crash handler that the machine names is done with it.
+  - **Relied on:** R330, T343, DR-342
+  - **Checked:** not yet: none will, since a test of it would measure a time that a busy machine stretches; read in the source of Linux 7.0 on 2026-12-25, and seen that day, when a process that held 1,500 MB ended 1.79 seconds after the signal where it wrote its dump to a file and 0.02 seconds after it where it wrote none
 - **Fact:** mutmut stops a mutant's process by SIGXCPU once the process has run for the time that the calls of the tests that reach the mutant took in mutmut's first run, plus `timeout_constant`, times `timeout_multiplier`, and gives that time and how long the process ran in the file of results, by `estimated_durations_by_key` and `durations_by_key`.
   - **Relied on:** R330, T343, DR-335, DR-336
   - **Checked:** tested: `tests/test_mutation_gate.py::test_the_gate_tells_the_limits_that_stopped_a_mutant_from_the_same_signal_sent_early`

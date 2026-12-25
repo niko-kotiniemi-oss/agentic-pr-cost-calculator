@@ -3161,7 +3161,7 @@ mutmut SHALL change the code of `scripts/`, and of the tool's package once it ex
 #### Scenario: A mutant's process that a signal stops writes no core dump
 
 - **WHEN** a process that runs a mutant's tests on Linux is stopped by a signal at which Linux first writes out what a process held, its core dump, or gives it to the machine's crash handler, as the signal of mutmut's time limit is
-- **THEN** the process writes none, so that it ends as the signal comes, rather than once the dump is written, and the gate, which reads how long the process ran, takes no signal that came early for that of the time limit
+- **THEN** the process writes none, so that it ends as the signal comes, rather than once the dump is written, and the gate, which reads how long the process ran, takes no signal that came more than a second before the time limit for that limit's
 
 #### Scenario: A mark that leaves a mutant out without its reason fails a test
 

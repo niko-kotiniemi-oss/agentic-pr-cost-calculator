@@ -312,19 +312,18 @@ def test_a_test_that_puts_its_own_sleep_in_the_place_of_time_s_meets_none_of_the
 
 # --- No core dump -------------------------------------------------------------------------
 
-
-def core_limit(soft: str, hard: str = "hard") -> str:
-    """Lines that set a process's own limit on its core dump, from its own hard one."""
-    return (
-        "import resource\n"
-        "hard = resource.getrlimit(resource.RLIMIT_CORE)[1]\n"
-        f"resource.setrlimit(resource.RLIMIT_CORE, ({soft}, {hard}))"
-    )
+# Takes a process's own limit on its core dump as far up as its machine lets it.
+LIFTED = (
+    "import resource\n"
+    "hard = resource.getrlimit(resource.RLIMIT_CORE)[1]\n"
+    "resource.setrlimit(resource.RLIMIT_CORE, (hard, hard))"
+)
+# The option of Linux's `prctl` that reads whether it writes a core dump of the process.
+PR_GET_DUMPABLE = 3
 
 
 def test_a_mutant_s_process_that_a_signal_stops_writes_no_core_dump(tmp_path: Path) -> None:
-    """The run has the machine write one where it writes any, to a file or to a program, and a
-    process that a planted test starts from its own ends as the test's own process would."""
+    """A process that a planted test forks from its own ends as the test's own process would."""
     test = (
         "import os\nimport signal\n\n\n"
         "def test_a_process_like_this_one():\n"
@@ -335,22 +334,17 @@ def test_a_mutant_s_process_that_a_signal_stops_writes_no_core_dump(tmp_path: Pa
         "    assert os.WTERMSIG(status) == signal.SIGXCPU\n"
         "    assert not os.WCOREDUMP(status)\n"
     )
-    assert bounded_run(tmp_path, test, core_limit("hard")) == pytest.ExitCode.OK
+    assert bounded_run(tmp_path, test, LIFTED) == pytest.ExitCode.OK
 
 
-def test_a_mutant_s_process_runs_its_tests_where_it_may_set_no_core_limit(tmp_path: Path) -> None:
-    passing = "def test_passes():\n    pass\n"
-    assert bounded_run(tmp_path, passing, core_limit("0", "0")) == pytest.ExitCode.OK
-
-
-@pytest.mark.parametrize(("mutant", "limit"), [(MUTANT, 1), ("stats", 0), ("", 0)])
-def test_a_mutant_s_process_alone_takes_the_core_limit_at_which_no_handler_gets_a_dump(
-    tmp_path: Path, mutant: str, limit: int
+@pytest.mark.parametrize(("mutant", "dumps"), [(MUTANT, 0), ("stats", 1), ("", 1)])
+def test_linux_writes_no_core_dump_of_a_mutant_s_process_alone(
+    tmp_path: Path, mutant: str, dumps: int
 ) -> None:
+    """Also where the machine's limit lets no process write one, and the test above sees none."""
     test = (
-        "import resource\n\n\n"
-        "def test_the_limit():\n"
-        "    soft, hard = resource.getrlimit(resource.RLIMIT_CORE)\n"
-        f"    assert soft == {limit} or hard == 0\n"
+        "import ctypes\n\n\n"
+        "def test_the_process():\n"
+        f"    assert ctypes.CDLL(None).prctl({PR_GET_DUMPABLE}) == {dumps}\n"
     )
-    assert bounded_run(tmp_path, test, core_limit("0"), mutant) == pytest.ExitCode.OK
+    assert bounded_run(tmp_path, test, "", mutant) == pytest.ExitCode.OK
