@@ -324,13 +324,13 @@ The assumptions about Python, about the development tools of this repository, an
   - **Checked:** not yet: none will, since no task plans a test of it
 - **Fact:** OpenSpec takes a project's configuration from `openspec/config.yaml`, or from `openspec/config.yml` where there is none, in the nearest folder named `openspec` at or above the folder that it is run in, and a schema from that folder's `schemas/`, then from the person's own data folder, before its own of the same name.
   - **Relied on:** R335, T352, DR-348
-  - **Checked:** not yet: none will, since no test runs Node; in a trial on 2026-12-25, OpenSpec 2.4.1 gave what each of these files said as its own instructions
+  - **Checked:** not yet: none will, since no test runs OpenSpec; in a trial on 2026-12-25, OpenSpec 2.4.1 gave what each of these files said as its own instructions
 - **Fact:** OpenSpec writes its skills to the folders that its `init` is given, and nothing outside the home, settings, data, state, cache and temporary folders that its environment names.
   - **Relied on:** R333, R334, T351, T354, T358, DR-343
-  - **Checked:** not yet: none will, since no test runs Node, though the check fails on a file that it does not list in those folders or in the repository
+  - **Checked:** not yet: none will, since no test runs OpenSpec, though the check fails on a file that it does not list in those folders or in the repository
 - **Fact:** `openspec feedback`, run where GitHub's program `gh` finds no account, posts nothing, and prints the title, the text and a link to a filled-in form.
   - **Relied on:** T362, DR-346
-  - **Checked:** not yet: none will, since no test runs Node; in a trial on 2026-12-25 with a stand-in for `gh`, OpenSpec 2.4.1 did so
+  - **Checked:** not yet: none will, since no test runs OpenSpec; in a trial on 2026-12-25 with a stand-in for `gh`, OpenSpec 2.4.1 did so
 
 ### A59. The development tools support Python 3.11, and report code that needs a newer Python.
 

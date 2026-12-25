@@ -3266,7 +3266,7 @@ The tests SHALL run without each variable whose name begins with `GIT_` that the
 
 #### Scenario: A machine without a temporary folder keeps its repository
 
-- **WHEN** the check can make no scratch folder, since the temporary folder is missing, full or read-only
+- **WHEN** the check can make no scratch folder, or write in the one that it made, since the temporary folder is missing, full or read-only
 - **THEN** it stops and says so before it calls OpenSpec, and changes and removes nothing in the repository
 
 #### Scenario: A file in the place of a skill's folder stops the check

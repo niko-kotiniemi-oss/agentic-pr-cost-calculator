@@ -484,15 +484,38 @@ def test_a_run_that_can_make_no_temporary_folder_stops_and_leaves_the_repository
     repo: Path, tmp_path: Path
 ) -> None:
     """The check removes its scratch folder when it ends, so a failure to make one must not
-    leave the name of the folder that it runs in, the repository, in its place."""
+    leave the name of the folder that it runs in, the repository, in its place. `mktemp`
+    itself fails here, since on macOS it can pass over the folder that `TMPDIR` names."""
+    failing = tmp_path / "bin/mktemp"
+    failing.parent.mkdir()
+    failing.write_text("#!/usr/bin/env bash\nexit 1\n", encoding="utf-8")
+    failing.chmod(0o755)
     (repo / "notes.md").write_text("Not committed.\n", encoding="utf-8")
     before = tree(repo)
-    done = run(repo, TMPDIR=str(tmp_path / "missing"))
+    done = run(repo, PATH=f"{failing.parent}{os.pathsep}{os.environ['PATH']}")
     assert done.returncode == 2, done.stderr
     assert "cannot make a temporary folder" in done.stderr
     assert tree(repo) == before
     assert (repo / ".git/HEAD").is_file()
     assert not (repo / "node_modules/calls").exists()
+
+
+def test_a_scratch_folder_that_the_check_cannot_write_in_stops_the_run(
+    repo: Path, tmp_path: Path
+) -> None:
+    """As on a full disk, where `mktemp` can still make a folder: here it gives one whose
+    `bin` is a file."""
+    scratch, making = tmp_path / "scratch", tmp_path / "bin/mktemp"
+    making.parent.mkdir()
+    text = f'mkdir "{scratch}" && touch "{scratch}/bin" && echo "{scratch}"'
+    making.write_text(f"#!/usr/bin/env bash\n{text}\n", encoding="utf-8")
+    making.chmod(0o755)
+    before = tree(repo)
+    done = run(repo, PATH=f"{making.parent}{os.pathsep}{os.environ['PATH']}")
+    assert done.returncode == 2, done.stderr
+    assert "cannot write in the temporary folder" in done.stderr
+    assert tree(repo) == before
+    assert not scratch.exists()
 
 
 def test_a_cli_that_does_not_start_stops_the_run_with_its_own_message(repo: Path) -> None:
@@ -559,11 +582,19 @@ def test_a_file_of_the_person_s_own_among_the_skills_stops_the_check(
     assert tree(repo) == before
 
 
-def test_a_file_whose_name_alone_git_was_told_of_stops_the_check(repo: Path) -> None:
-    """`git add -N` has git name a file whose text it does not hold."""
+@pytest.mark.parametrize("renamed", [False, True])
+def test_a_file_whose_name_alone_git_was_told_of_stops_the_check(repo: Path, renamed: bool) -> None:
+    """`git add -N` has git name a file whose text it does not hold, and git can show one that
+    is like a file that is gone as that file renamed."""
     planted = ".claude/skills/openspec-mine/SKILL.md"
-    (repo / planted).parent.mkdir()
-    (repo / planted).write_text("Mine.\n", encoding="utf-8")
+    lines = "".join(f"Line {number} of a skill.\n" for number in range(20))
+    if renamed:
+        (repo / SKILL).write_text(lines, encoding="utf-8")
+        committed(repo, SKILL)
+        (repo / SKILL).parent.rename((repo / planted).parent)
+    else:
+        (repo / planted).parent.mkdir()
+    (repo / planted).write_text(f"{lines}Mine.\n", encoding="utf-8")
     subprocess.run(["git", "add", "-N", "--", planted], cwd=repo, check=True, env=environment())
     before = tree(repo)
     done = run(repo)

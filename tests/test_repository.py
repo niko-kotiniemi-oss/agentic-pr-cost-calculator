@@ -1477,13 +1477,15 @@ DENIED = (
     "*skills*cli.mjs *",
 )
 DENIED_IN = {
-    "Bash": (*DENIED, "*.bin/skills* *", "*.bin/add-skill *"),
+    "Bash": (*DENIED, "*.bin/skills* *", "*.bin/add-skill* *"),
     "PowerShell": (
         *DENIED,
         "*.bin*skills* *",
-        "*.bin*add-skill *",
+        "*.bin*add-skill* *",
         "*skills.cmd *",
+        "*skills.ps1 *",
         "*add-skill.cmd *",
+        "*add-skill.ps1 *",
     ),
 }
 SETTINGS = {

@@ -40,17 +40,16 @@ fi
 # This folder is removed at the end, so a failure to make it has to stop the run here:
 # hidden inside another command, it would leave the repository's own path in its place.
 SCRATCH="$(mktemp -d)" || {
-  echo "verify-openspec: cannot make a temporary folder; TMPDIR can name another place for it" >&2
+  echo "verify-openspec: cannot make a temporary folder" >&2
   exit 2
 }
 trap 'rm -rf "$SCRATCH"' EXIT
 SCRATCH="$(cd "$SCRATCH" && pwd -P)"
-mkdir "$SCRATCH/bin" "$SCRATCH/project" "$SCRATCH/home" "$SCRATCH/temporary"
 CLI="$SCRATCH/bin/openspec"
 # The folder of the node that the user's own home gives, since a version manager's
 # stand-in for node can look there for the one to start. Empty where there is none.
 node=$(node -p process.execPath 2>/dev/null) || node=
-{
+wrapper() {
   echo '#!/usr/bin/env bash'
   case "$node" in /*) printf 'export PATH=%q:%s\n' "${node%/*}" "\"\$PATH\"" ;; esac
   printf 'export HOME=%q USERPROFILE=%q\n' "$SCRATCH/home" "$SCRATCH/home"
@@ -60,8 +59,11 @@ node=$(node -p process.execPath 2>/dev/null) || node=
   echo 'export DO_NOT_TRACK=1 OPENSPEC_TELEMETRY=0 OPENSPEC_NO_UPDATE_CHECK=1'
   echo 'unset CLAUDE_CONFIG_DIR CODEX_HOME OPENSPEC_SKILLS_SCOPE'
   printf 'exec %q "$@"\n' "$PWD/$OPENSPEC"
-} >"$CLI"
-chmod +x "$CLI"
+}
+if ! { mkdir "$SCRATCH"/{bin,project,home,temporary} && wrapper >"$CLI" && chmod +x "$CLI"; }; then
+  echo "verify-openspec: cannot write in the temporary folder $SCRATCH" >&2
+  exit 2
+fi
 
 # What git holds of the generated skills, and nothing else under `.claude/skills/`.
 SKILLS=(':(glob).claude/skills/openspec/**' ':(glob).claude/skills/openspec-*/**')
@@ -156,10 +158,11 @@ PY
 # out with Windows line endings before the attributes keeps, is not taken for one that
 # changed, whatever the clone's diff.autoRefreshIndex says, and with git's own objects,
 # not those that a replace ref gives (R276); untracked (??) and ignored (!!) files
-# there, and those of which git was told the name alone ( A), are named too. Succeeds
-# when they differ, or when git cannot say.
+# there, and those of which git was told the name alone ( A), one that git would show as
+# another renamed among them, are named too. Succeeds when they differ, or when git
+# cannot say.
 untracked_skills() {
-  git status --porcelain --untracked-files=all --ignored -- "${SKILLS[@]}" |
+  git status --porcelain --no-renames --untracked-files=all --ignored -- "${SKILLS[@]}" |
     awk '/^(\?\?|!!| A) /'
 }
 skills_differ() {

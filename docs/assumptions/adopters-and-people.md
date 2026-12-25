@@ -147,7 +147,7 @@ The assumptions about the teams that adopt the tool, the people who opt in, and 
 - **Fact:** Agents install a development tool here only from the lock, or ShellCheck by its script, and stop and tell the owner where the start hook's install fails, as `CLAUDE.md` says.
   - **Relied on:** T334, DR-330
   - **Checked:** not yet: none will, since no test may reach what adopters and people do
-- **Fact:** Agents working here never post to OpenSpec's repository, run `openspec feedback` only signed out of GitHub, and show the owner its whole text for the owner to send; they install no skill or plugin from elsewhere, and refresh OpenSpec's skills only by `scripts/verify-openspec.sh`, as `CLAUDE.md` says.
+- **Fact:** Agents working here never post to OpenSpec's repository, run `openspec feedback` only signed out of GitHub, and show the owner its whole text for the owner to send; they install no skill, preset or plugin from elsewhere, and refresh OpenSpec's skills only by `scripts/verify-openspec.sh`, as `CLAUDE.md` says.
   - **Relied on:** R336, T353, T359, T361, T362, DR-343, DR-346, DR-347
   - **Checked:** not yet: none will, since no test may reach what adopters and people do
 

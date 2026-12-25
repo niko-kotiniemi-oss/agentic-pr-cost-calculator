@@ -289,6 +289,7 @@ SKILLS = {
         "node_modules/skills/bin/cli.mjs {}",
         "add-skill {}",
         "./node_modules/.bin/add-skill {}",
+        '"$PWD/node_modules/.bin/add-skill" {}',
         "npx add-skill {}",
         "npm exec -- add-skill@1.9.1 {}",
         "DO_NOT_TRACK=1 skills {}",
@@ -296,6 +297,7 @@ SKILLS = {
     "PowerShell": (
         "skills {}",
         "skills.cmd {}",
+        "skills.ps1 {}",
         ".\\node_modules\\.bin\\skills {}",
         ".\\node_modules\\.bin\\skills.cmd {}",
         ".\\node_modules\\.bin\\skills.ps1 {}",
@@ -307,7 +309,9 @@ SKILLS = {
         "node .\\node_modules\\skills\\bin\\cli.mjs {}",
         "add-skill {}",
         "add-skill.cmd {}",
+        "add-skill.ps1 {}",
         ".\\node_modules\\.bin\\add-skill {}",
+        ".\\node_modules\\.bin\\add-skill.ps1 {}",
         "npx add-skill {}",
     ),
 }

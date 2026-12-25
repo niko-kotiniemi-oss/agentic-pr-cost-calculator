@@ -27,7 +27,7 @@ Agents install no skill, preset or plugin from elsewhere, as the root `CLAUDE.md
 
 ## Consequences
 
-- Claude Code also refuses a harmless command that names `openspec` and then `install` or `preset` as words of their own, such as a commit message given on the command line, which an agent then writes to a file.
+- Claude Code also refuses a harmless command that names `openspec` and then `install` or `preset` as words of their own, such as a commit message given on the command line, which an agent then writes to a file, and one that names the installer's own program before another word, as a search of its code for a review can.
 - The rules match a command's text, so a program started by a script, through another package runner such as `pnpm dlx`, or in any other form that the test does not list passes them, as `claude plugin install` does. Claude Code's page on permissions, read on 2026-12-25, says that such rules are no security boundary. The root's sentence covers all of these.
 - A plugin or a skill that this repository needs comes in as DR-285 gives it: named by a record, pinned, and compared with its source.
 
