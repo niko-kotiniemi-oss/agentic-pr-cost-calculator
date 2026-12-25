@@ -446,6 +446,8 @@ MEDIA_READ_NOTHING = (
 RUFF_TABLES = ("tool.ruff", "tool.ruff.lint")
 IGNORING = ("ignore", "extend-ignore")
 IGNORING_FOR_SOME = ("per-file-ignores", "extend-per-file-ignores")
+# A naming rule in the settings that `ruff check --show-settings` prints, by name and code.
+ENABLED_NAMING = re.compile(r"^\t(\S+) \((N\d+)\),$", re.MULTILINE)
 NO_NAMING = "pyproject.toml selects no N, so ruff's naming rules do not run: "
 IGNORES_NAMING = ", which ignores one of ruff's naming rules"
 NAMES_READ_NOTHING = "the test of names read no Python file that this repository writes"
@@ -1599,26 +1601,26 @@ def ruff(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
 
 
 @functools.cache
-def naming_rules() -> dict[str, str]:
-    """Each of ruff's naming rules, by its code, with its name, as the pinned ruff gives them."""
-    done = ruff(ROOT, "rule", "--all", "--output-format", "json")
+def naming_rules(*ignored: str) -> dict[str, str]:
+    """Each of ruff's naming rules, by its code, with its name, that the pinned ruff applies
+    where every rule is selected and these selectors are ignored."""
+    ignoring = [f"--ignore={selector}" for selector in ignored]
+    every = ("check", "--isolated", "--preview", "--select=ALL", "--show-settings")
+    done = ruff(ROOT, *every, *ignoring, "--", __file__)
     done.check_returncode()
-    return {
-        rule["code"]: rule["name"]
-        for rule in json.loads(done.stdout)
-        if rule["linter"] == "pep8-naming"
-    }
+    settings = done.stdout.decode("utf-8")
+    enabled = settings.partition("\nlinter.rules.enabled = [\n")[2].partition("\n]\n")[0]
+    return {code: name for name, code in ENABLED_NAMING.findall(enabled)}
 
 
 def ignores_naming(selector: str) -> bool:
-    """Whether a selector of ruff's rules covers one of its naming rules: `ALL`, a prefix of
-    the code of one, such as `N` or `N8`, or the name of one, which ruff takes in preview."""
-    rules = naming_rules()
-    return (
-        selector == "ALL"
-        or selector in rules.values()
-        or any(code.startswith(selector) for code in rules)
-    )
+    """Whether ruff applies fewer of its naming rules where it ignores this selector: `ALL`, a
+    prefix of the code of one, such as `N` or `N8`, or the name of one, which ruff takes in
+    preview. Ruff itself is asked, since it still takes a name that a rule had before ruff
+    renamed it, and lists only the new one."""
+    every = naming_rules()
+    assert every, "ruff's settings name no naming rule, so nothing can say what is ignored"
+    return naming_rules(selector) != every
 
 
 def naming_configuration_problems(config: Mapping[str, Any]) -> list[str]:
@@ -4080,6 +4082,7 @@ UNNAMING = [
     ),
     ('[tool.ruff.lint]\nselect = ["ALL"]\nignore = ["N"]\n', "tool.ruff.lint.ignore gives N,"),
     ('[tool.ruff.lint]\nselect = ["N"]\nignore = ["ALL"]\n', "tool.ruff.lint.ignore gives ALL,"),
+    # The name that N818 had until ruff 0.17.7 renamed it, which ruff still takes.
     (
         '[tool.ruff.lint]\npreview = true\nselect = ["N"]\n'
         'ignore = ["error-suffix-on-exception-name"]\n',
@@ -4117,10 +4120,21 @@ def test_ruff_s_configuration_without_the_naming_rules_fails_and_names_the_setti
     assert len(found) == 1 and problem in found[0], found
 
 
+def test_each_naming_rule_ignored_by_its_code_or_its_present_name_is_named() -> None:
+    rules = naming_rules()
+    assert "N818" in rules
+    for selector in (*rules, *rules.values()):
+        found = naming_configuration_problems(
+            {"tool": {"ruff": {"lint": {"select": ["N"], "ignore": [selector]}}}}
+        )
+        assert found == [f"pyproject.toml's tool.ruff.lint.ignore gives {selector}{IGNORES_NAMING}"]
+
+
 @pytest.mark.parametrize(
     "settings",
     [
         '[tool.ruff.lint]\nselect = ["N"]\n',
+        '[tool.ruff.lint]\npreview = true\nselect = ["N"]\nignore = ["unused-import"]\n',
         '[tool.ruff.lint]\nselect = ["E"]\nextend-select = ["N"]\n',
         '[tool.ruff]\nextend-select = ["N"]\n[tool.ruff.lint]\nselect = ["E"]\n',
         '[tool.ruff.lint]\nselect = ["ALL"]\nignore = ["NPY", "D", "E501"]\n'
