@@ -26,6 +26,15 @@ trim_trailing_whitespace = unset
 indent_style = unset
 indent_size = unset
 
+[.claude/skills/openspec/**]
+# The pinned OpenSpec writes this skill, which is never edited here.
+charset = unset
+end_of_line = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset
+indent_style = unset
+indent_size = unset
+
 [.claude/skills/openspec-*/**]
 # The pinned OpenSpec writes these skills, which are never edited here.
 charset = unset

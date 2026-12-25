@@ -24,11 +24,12 @@ from pathlib import Path
 from typing import NamedTuple
 
 # The files that others write: those under `vendor/superpowers/` but the lock at its root,
-# which this repository writes, and those in the folders `.claude/skills/openspec-*/`, whose
-# skills the pinned OpenSpec writes (R268, DR-274). A file or a folder below the vendored
-# root that bears the lock's name is upstream's like any other (T261).
+# which this repository writes, and those in the folders `.claude/skills/openspec/` and
+# `.claude/skills/openspec-*/`, whose skills the pinned OpenSpec writes (R268, DR-274). A file
+# or a folder below the vendored root that bears the lock's name is upstream's like any other
+# (T261).
 OTHERS_WRITE = re.compile(
-    r"vendor/superpowers/(?!UPSTREAM\.lock\Z)|\.claude/skills/openspec-[^/]+/"
+    r"vendor/superpowers/(?!UPSTREAM\.lock\Z)|\.claude/skills/openspec(?:-[^/]+)?/"
 )
 # The surrogates that a byte which is not UTF-8 becomes, read with `surrogateescape`.
 ESCAPED_BYTES = range(0xDC80, 0xDD00)

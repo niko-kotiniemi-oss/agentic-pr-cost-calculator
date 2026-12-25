@@ -160,8 +160,8 @@ class Visible(NamedTuple):
 # What the files that others write may hold beyond printable ASCII, tabs and line feeds
 # (R269, DR-275). The owner decides whether the list gives a character, in the pull request
 # that adds it, and `list_problems` holds each entry to punctuation or a symbol that does not
-# show as blank, under the name that Unicode gives it. On 2026-11-22 those files held these
-# twenty, the first seven in files other than Markdown too, and variation selector 16 only
+# show as blank, under the name that Unicode gives it. In December 2026 those files held these
+# twenty-one, the first seven in files other than Markdown too, and variation selector 16 only
 # after the warning sign.
 VISIBLE = (
     Visible(0x2014, "EM DASH", markdown_only=False),
@@ -174,6 +174,7 @@ VISIBLE = (
     Visible(0x00A7, "SECTION SIGN", markdown_only=True),
     Visible(0x00D7, "MULTIPLICATION SIGN", markdown_only=True),
     Visible(0x2013, "EN DASH", markdown_only=True),
+    Visible(0x2019, "RIGHT SINGLE QUOTATION MARK", markdown_only=True),
     Visible(0x2190, "LEFTWARDS ARROW", markdown_only=True),
     Visible(0x2260, "NOT EQUAL TO", markdown_only=True),
     Visible(0x2264, "LESS-THAN OR EQUAL TO", markdown_only=True),
@@ -5280,8 +5281,14 @@ def test_the_way_back_keeps_an_edit_of_a_script_that_is_not_staged(
         ("vendor/superpowers/UPSTREAM.lock/SKILL.md", "vendor/superpowers/"),
         ("vendor/superpowers/skills/UPSTREAM.lock", "vendor/superpowers/"),
         (".claude/skills/openspec-explore/SKILL.md", ".claude/skills/openspec-explore/"),
+        (".claude/skills/openspec/SKILL.md", ".claude/skills/openspec/"),
+        (".claude/skills/openspec/references/answers.md", ".claude/skills/openspec/"),
         (".claude/skills/a/SKILL.md", ""),
         (".claude/skills/openspec-explore", ""),
+        (".claude/skills/openspec", ""),
+        (".claude/skills/openspecs/SKILL.md", ""),
+        (".claude/skills/openspec-/SKILL.md", ""),
+        (".agents/skills/openspec/SKILL.md", ""),
         ("vendor/other/SKILL.md", ""),
         ("vendor/superpowersx/SKILL.md", ""),
         ("docs/vendor/superpowers/a.md", ""),

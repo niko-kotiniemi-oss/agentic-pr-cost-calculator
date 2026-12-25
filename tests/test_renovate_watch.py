@@ -233,6 +233,37 @@ def test_a_package_s_runtime_dependencies_are_pins_too(tmp_path: Path) -> None:
     assert [pin.name for pin in watch.pins(root)] == ["mypy", "a", "b"]
 
 
+def planted_package(tmp_path: Path, package: dict[str, Any]) -> Path:
+    root = tree(tmp_path, "mypy==2.4.0\n")
+    (root / "package.json").write_text(json.dumps(package), encoding="utf-8")
+    return root
+
+
+def test_a_package_that_package_json_overrides_is_a_pin_too(tmp_path: Path) -> None:
+    # Renovate proposes an override's updates as it does a dependency's, and nobody else
+    # would notice that one fell behind (R263, T360).
+    package = {"devDependencies": {"a": "1.0.0"}, "overrides": {"tar": "8.1.7"}}
+    assert watch.pins(planted_package(tmp_path, package)) == [
+        watch.Pin("mypy", "2.4.0", "pypi"),
+        watch.Pin("a", "1.0.0", "npm"),
+        watch.Pin("tar", "8.1.7", "npm"),
+    ]
+
+
+@pytest.mark.parametrize("override", ["^8.1.7", {".": "8.1.7"}, {"tar": "8.1.7"}])
+def test_an_override_that_is_not_an_exact_pin_fails(tmp_path: Path, override: Any) -> None:
+    root = planted_package(tmp_path, {"overrides": {"x": override}})
+    with pytest.raises(watch.ReadError) as raised:
+        watch.pins(root)
+    assert str(raised.value) == "package.json pins x to no exact version"
+
+
+def test_overrides_that_are_no_section_fail(tmp_path: Path) -> None:
+    with pytest.raises(watch.ReadError) as raised:
+        watch.pins(planted_package(tmp_path, {"overrides": ["tar"]}))
+    assert str(raised.value) == "could not read package.json: a section of dependencies"
+
+
 @pytest.mark.parametrize(
     ("section", "said"),
     [

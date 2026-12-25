@@ -1,4 +1,7 @@
 schema: spec-driven
+# Keeps the skills that `openspec update` and `openspec init` write, where one is run by hand, in
+# this project rather than in the person's home folder, for every project of theirs.
+skillsScope: project
 
 # Project context (optional)
 # Add only constraints that should guide OpenSpec artifacts and workflows.
