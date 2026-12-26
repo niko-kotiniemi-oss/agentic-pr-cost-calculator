@@ -338,7 +338,8 @@ def test_the_reading_imports_nothing_but_the_standard_library_and_the_scripts() 
             elif isinstance(node, ast.ImportFrom):
                 imported.add((node.module or "").partition(".")[0])
     assert {"conventions", "wording", "re"} <= imported
-    assert imported - own <= sys.stdlib_module_names
+    # mutmut's copy of a script, which the mutation gate runs the tests in, imports mutmut.
+    assert imported - own - {"mutmut"} <= sys.stdlib_module_names
 
 
 def test_a_file_that_goes_before_its_mode_is_read_is_no_executable_one(tmp_path: Path) -> None:
