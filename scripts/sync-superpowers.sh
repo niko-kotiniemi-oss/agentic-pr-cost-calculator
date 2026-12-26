@@ -40,6 +40,15 @@ done
 # GIT_LITERAL_PATHSPECS, which would have the check read no mode from git's
 # index, so the sync drops each, and git reads every path as the name it is.
 unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
+# In this locale `%q` writes every character beyond ASCII by its bytes, so that a
+# path of a release hides nothing in what the sync says of it (T264).
+export LC_ALL=C
+# A refresh reads the characters of what it writes with Python, so it stops here,
+# before it writes anything, where there is none.
+if [ -z "$MODE" ] && ! command -v python3 >/dev/null; then
+  echo "sync: a refresh needs python3, which reads the characters of the files" >&2
+  exit 2
+fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEST="${ROOT}/vendor/superpowers"
@@ -356,7 +365,7 @@ else
   # does not give by reading the file that holds it in the update's diff (R338,
   # DR-349). -B, so that no bytecode that its imports would write lands here.
   if ! (cd "$ROOT" && python3 -B scripts/characters.py vendor/superpowers); then
-    echo "sync: the copy is written, but the reading of its characters failed, as named above" >&2
+    echo "sync: the copy is written, but the reading of its characters did not pass, as given above" >&2
     exit 1
   fi
 fi

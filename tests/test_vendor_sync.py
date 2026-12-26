@@ -31,6 +31,7 @@ but what a test plants.
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import stat
@@ -383,11 +384,10 @@ def test_the_check_passes_the_pinned_copy_and_fails_one_whose_line_endings_alone
 
 
 def quoted(text: str) -> str:
-    """The text as the script's `printf %q` writes it, in the environment that the script
-    runs in."""
+    """The text as the script's `printf %q` writes it, in the locale that the script sets."""
     done = subprocess.run(
         ["bash", "-c", 'printf %q "$1"', "bash", text],
-        env=isolated(),
+        env={**isolated(), "LC_ALL": "C"},
         check=True,
         capture_output=True,
         text=True,
@@ -558,10 +558,11 @@ def test_the_sync_refuses_a_pinned_file_that_holds_a_carriage_return(
 
 # R338: a refresh names each character that the list refuses, once it has written the files.
 
+# What the file holds after two letters, the character, and what is said of it.
 REFUSED = {
-    "a visible character": ("\u00a9", ":1:3 holds ", NOT_LISTED),
-    "a character that nobody sees": ("\u200b", ":1:3 holds ", NEVER_LISTED),
-    "an escape": ("\\u202e", ":1:3 writes ", f" by an escape{NEVER_LISTED}"),
+    "a visible character": ("\u00a9", "\u00a9", "holds {}" + NOT_LISTED),
+    "a character that nobody sees": ("\u200b", "\u200b", "holds {}" + NEVER_LISTED),
+    "an escape": ("\\u202e", "\u202e", "writes {} by an escape" + NEVER_LISTED),
 }
 
 
@@ -569,7 +570,7 @@ REFUSED = {
 def test_a_refresh_that_brings_a_character_that_the_list_refuses_writes_it_and_names_it(
     world: World, case: str
 ) -> None:
-    text, where, reason = REFUSED[case]
+    text, character, said = REFUSED[case]
     assert sync(world, world.tagged, "v1.0.0").returncode == 0
     bare = world.remotes / "owner" / "superpowers.git"
     blob = git("hash-object", "-w", "--stdin", cwd=bare, stdin=f"ab{text}\n")
@@ -577,9 +578,8 @@ def test_a_refresh_that_brings_a_character_that_the_list_refuses_writes_it_and_n
     # Run from elsewhere, as a person can, since the script finds its own repository.
     done = sync(world, commit, "v2.0.0")
     assert done.returncode == 1
-    character = "\u202e" if case == "an escape" else text
     path = "vendor/superpowers/skills/new.md"
-    assert f"{path}{where}{named(character)}{reason}\n" in done.stderr
+    assert f"{path}:1:3 {said.format(named(character))}\n" in done.stderr
     assert done.stderr.isascii()
     assert "re-materialised" in done.stdout
     assert (world.repo / path).read_bytes() == f"ab{text}\n".encode()
@@ -593,6 +593,35 @@ def test_a_refresh_that_brings_only_what_the_list_gives_passes(world: World) -> 
     commit = craft(world, "skills", added=(f"100644 blob {blob}\tnew.md",))
     done = sync(world, commit, "v2.0.0")
     assert (done.returncode, done.stderr) == (0, "")
+
+
+def test_a_refresh_with_no_python_to_read_the_characters_with_writes_nothing(
+    tmp_path: Path, world: World
+) -> None:
+    before = vendored(world)
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    for tool in ("bash", "git"):
+        found = shutil.which(tool)
+        assert found
+        (tools / tool).write_text(
+            f"#!{shutil.which('bash')}\nPATH={quoted(os.environ['PATH'])}\n"
+            f'exec {quoted(found)} "$@"\n'
+        )
+        (tools / tool).chmod(0o755)
+    bash = shutil.which("bash")
+    assert bash
+    done = subprocess.run(
+        [bash, str(world.repo / "scripts" / SCRIPT.name)],
+        env={**isolated(), "PATH": str(tools)},
+        capture_output=True,
+        text=True,
+    )
+    assert (done.returncode, done.stdout) == (2, "")
+    assert done.stderr == (
+        "sync: a refresh needs python3, which reads the characters of the files\n"
+    )
+    assert vendored(world) == before
 
 
 def test_a_refresh_leaves_no_file_beside_the_copy(world: World) -> None:
@@ -1118,6 +1147,21 @@ def test_a_path_that_the_base_s_check_refuses_to_write_fails_it(world: World) ->
     assert "gives the path vendor/superpowers/skills/GIT~1/config, which the check does not" in (
         done.stderr
     )
+
+
+@pytest.mark.parametrize("args", [(), ("--check",)], ids=["refresh", "check"])
+def test_a_path_that_hides_text_is_said_in_printable_ascii(
+    world: World, args: tuple[str, ...]
+) -> None:
+    """T264: a refresh prints to a terminal or a session, through no filter, and in a locale of
+    UTF-8 bash quotes such a path with each character as it is."""
+    bare = world.remotes / "owner" / "superpowers.git"
+    link = git("hash-object", "-w", "--stdin", cwd=bare, stdin="../../outside")
+    commit = craft(world, "skills", added=(f"120000 blob {link}\ta\u202e\U000e0041",))
+    done = sync(world, commit, "v2.0.0", *args, environment={"LC_ALL": "C.UTF-8"})
+    assert done.returncode == 1
+    assert "gives $'skills/a\\342\\200\\256\\363\\240\\201\\201' the mode 120000" in done.stderr
+    assert done.stderr.isascii()
 
 
 def test_a_path_with_a_line_feed_reaches_the_log_quoted(world: World) -> None:

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import os
 import re
+import stat
 import sys
 import unicodedata
 from collections.abc import Iterator, Sequence
@@ -91,14 +92,30 @@ ESCAPE = re.compile(
     r"\\(?:u\{([0-9A-Fa-f]+)\}|u([0-9A-Fa-f]{1,4})|U([0-9A-Fa-f]{1,8})|x([0-9A-Fa-f]{1,2})"
     r"|N\{([^{}\n]*)\})"
 )
+# The paths that git's patterns of `wording.MARKDOWN` take, which know the case of the letters
+# of ASCII alone.
+MARKDOWN_PATH = re.compile(
+    rf"(?:{'|'.join(map(re.escape, MARKDOWN_ENDINGS))}|(?:\A|/){re.escape(MARKDOWN_NAME)})\Z",
+    re.IGNORECASE | re.ASCII,
+)
 # Why a file may not hold a character.
 NOT_ASCII = ", which is not printable ASCII"
-NOT_LISTED = ", which the list does not give; the owner decides whether it does"
+OWNER = "; the owner decides whether it does"
+NOT_LISTED = f", which the list does not give{OWNER}"
 NEVER_LISTED = (
     ", which the list does not give and may not, since it gives only punctuation and symbols"
     " that show"
 )
-MARKDOWN_ALONE = ", which the list gives for Markdown alone"
+MARKDOWN_ALONE = f", which the list gives for Markdown alone, not for this kind of file{OWNER}"
+# What the reading takes a path for that has gone since its folder was listed.
+MISSING = ("missing", b"")
+
+
+def may_be_listed(character: str) -> bool:
+    """Whether the list may give a character: punctuation or a symbol that shows, or one that
+    this Python's Unicode database does not know, which a later one can tell (T255)."""
+    category = unicodedata.category(character)
+    return category == "Cn" or (category.startswith(("P", "S")) and ord(character) not in BLANK)
 
 
 def refused(character: str, before: str, others: bool, markdown: bool) -> str:
@@ -113,51 +130,50 @@ def refused(character: str, before: str, others: bool, markdown: bool) -> str:
         if before in SELECTED:
             return ""
         after = named(before) if before else "the start of a line"
-        return f" right after {after}, after which the list does not give it"
+        may = OWNER if before and may_be_listed(before) else " and may not"
+        return f" right after {after}, after which the list does not give it{may}"
     entry = LISTED.get(character)
     if entry is None:
-        category = unicodedata.category(character)
-        if category != "Cn" and (category[0] not in "PS" or ord(character) in BLANK):
-            return NEVER_LISTED
-        return NOT_LISTED
+        return NOT_LISTED if may_be_listed(character) else NEVER_LISTED
     return MARKDOWN_ALONE if entry.markdown_only and not markdown else ""
+
+
+def escaped(found: re.Match[str]) -> int | None:
+    """The code that an escape writes, or None where it writes no character: a name that
+    Unicode gives to none, or to more than one, or a code past the last."""
+    if found[5] is None:
+        code = int(next(filter(None, found.groups())), 16)
+        return code if code <= 0x10FFFF else None
+    try:
+        named_so = unicodedata.lookup(found[5])
+    except KeyError:
+        return None
+    return ord(named_so) if len(named_so) == 1 else None
 
 
 def escapes(line: str) -> Iterator[tuple[int, str, str]]:
     """Each character that an escape on the line writes, with its column and the character
     before it, so that a surrogate pair is read as the character that it writes and variation
     selector 16 as what follows the character before it, as a loader reads them."""
-    runs: list[list[tuple[int, int]]] = []
-    end = -1
+    written = []
     for found in ESCAPE.finditer(line):
-        if found[5] is not None:
-            try:
-                written = unicodedata.lookup(found[5])
-            except KeyError:
-                continue
-            if len(written) != 1:
-                continue
-            code = ord(written)
-        else:
-            code = int(next(group for group in found.groups() if group), 16)
-        if runs and found.start() == end:
-            runs[-1].append((found.start() + 1, code))
-        else:
-            runs.append([(found.start() + 1, code)])
-        end = found.end()
-    for run in runs:
-        start = run[0][0] - 1
-        before = line[start - 1] if start else ""
-        index = 0
-        while index < len(run):
-            column, code = run[index]
-            index += 1
-            if 0xD800 <= code < 0xDC00 and index < len(run) and 0xDC00 <= run[index][1] < 0xE000:
-                code = 0x10000 + ((code - 0xD800) << 10) + run[index][1] - 0xDC00
+        code = escaped(found)
+        if code is not None:
+            written.append((found.start(), found.end(), code))
+    before, end, index = "", 0, 0
+    while index < len(written):
+        start, stop, code = written[index]
+        if start != end:
+            before = line[start - 1]
+        index += 1
+        if index < len(written) and written[index][0] == stop:
+            low = written[index][2]
+            if 0xD800 <= code < 0xDC00 <= low < 0xE000:
+                code = 0x10000 + ((code - 0xD800) << 10) + low - 0xDC00
+                stop = written[index][1]
                 index += 1
-            if code <= 0x10FFFF:
-                yield column, chr(code), before
-                before = chr(code)
+        yield start + 1, chr(code), before
+        before, end = chr(code), stop
 
 
 def refused_characters(path: str, text: str, where: str, others: bool, markdown: bool) -> list[str]:
@@ -166,12 +182,11 @@ def refused_characters(path: str, text: str, where: str, others: bool, markdown:
     name = shown_path(path)
     problems = []
     for number, line in enumerate(text.split("\n"), 1):
-        before = ""
         for column, character in enumerate(line, 1):
-            reason = refused(character, before, others, markdown)
+            # Nothing comes before a line's first character, where this slice is empty.
+            reason = refused(character, line[column - 2 : column - 1], others, markdown)
             if reason:
                 problems.append(f"{name}:{number}:{column}{where} holds {named(character)}{reason}")
-            before = character
         if others:
             for column, character, before in escapes(line):
                 reason = refused(character, before, others, markdown)
@@ -186,8 +201,7 @@ def refused_characters(path: str, text: str, where: str, others: bool, markdown:
 def is_markdown(path: str) -> bool:
     """Whether a path is one that `wording.MARKDOWN` has git list as Markdown, told without
     git, which lists no file that it does not track."""
-    name = path.rpartition("/")[2].lower()
-    return name == MARKDOWN_NAME or name.endswith(MARKDOWN_ENDINGS)
+    return bool(MARKDOWN_PATH.search(path))
 
 
 def paths_below(root: Path, folder: str, problems: list[str]) -> list[str]:
@@ -207,24 +221,31 @@ def paths_below(root: Path, folder: str, problems: list[str]) -> list[str]:
     return sorted(found)
 
 
+def executable(file: Path) -> bool:
+    """Whether git would record a file as executable once it is staged, where the system keeps
+    that of a file."""
+    return bool(file.stat().st_mode & stat.S_IXUSR)
+
+
 def refresh_problems(root: Path, folders: Sequence[str]) -> list[str]:
     """What the files that others write below these folders of the working tree hold that the
     list refuses, each file that cannot be read as text, and that there was none to read
     (R338). A file is read as git will stage it (R276)."""
     problems: list[str] = []
     kinds: dict[str, str] = {}
-    read = 0
+    read = False  # pragma: no mutate - None is as false
     for folder in folders:
         for path in paths_below(root, folder, problems):
-            if not written_by_others(path):
+            kind, data = in_working_tree(root, path, kinds) or MISSING
+            # A link can stand in the place of a folder whose files others write.
+            if not written_by_others(f"{path}/" if kind == "link" else path):
                 continue
-            read += 1
-            kind, data = in_working_tree(root, path, kinds) or ("missing", b"")
+            read = True
             if kind != "file":
                 problems.append(f"{shown_path(path)} is no file that can be read: {kind}")
                 continue
             try:
-                text = staged_bytes(path, data, False).decode("utf-8")
+                text = staged_bytes(path, data, executable(root / path)).decode()
             except UnicodeDecodeError:
                 problems.append(f"{shown_path(path)} is not UTF-8, so it cannot be read as text")
                 continue

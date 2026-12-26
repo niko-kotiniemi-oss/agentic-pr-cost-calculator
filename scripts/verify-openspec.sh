@@ -297,7 +297,7 @@ if skills_differ; then failed=yes; fi
 # run that writes it, though the skills of an update differ too, so that it is known
 # before a push (R338, DR-349). -B as below.
 if ! python3 -B scripts/characters.py .claude/skills; then
-  echo "verify-openspec: the skills are written, but the reading of their characters failed, as named above" >&2
+  echo "verify-openspec: the skills are written, but the reading of their characters did not pass, as given above" >&2
   failed=yes
 fi
 [ -z "$failed" ] || exit 1

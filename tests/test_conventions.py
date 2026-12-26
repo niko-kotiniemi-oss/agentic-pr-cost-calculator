@@ -117,6 +117,7 @@ from characters import (
     VISIBLE,
     Visible,
     escapes,
+    is_markdown,
     refused,
     refused_characters,
 )
@@ -154,7 +155,7 @@ from test_roadmap import (
     saved_with_windows_line_endings,
     session_free_environment,
 )
-from wording import BACKTICKS, CELL_BORDER, MARKDOWN, Block, block_lines, code_spans, reading
+from wording import BACKTICKS, CELL_BORDER, Block, block_lines, code_spans, reading
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -425,13 +426,6 @@ def tracked_entries(root: Path) -> list[Entry]:
     """Each path that git's index tracks, as `conventions.tracked_entries` reads it, with no
     global or system configuration."""
     return conventions.tracked_entries(root, isolated_environment(root))
-
-
-def markdown_files(root: Path) -> set[str]:
-    """The tracked paths that `scripts/wording.py` reads as Markdown."""
-    done = git(root, "ls-files", "-z", "--", *MARKDOWN)
-    done.check_returncode()
-    return {path for path in done.stdout.decode("utf-8", "surrogateescape").split("\0") if path}
 
 
 def blobs(root: Path, oids: Iterable[str]) -> dict[str, bytes | None]:
@@ -769,7 +763,6 @@ def character_problems(root: Path, exceptions: Iterable[Excepted] = EXCEPTIONS) 
     entries = tracked_entries(root)
     if not entries:
         return [f"git lists no tracked file, so {READ_NOTHING}"]
-    markdown = markdown_files(root)
     passed = {excepted.path for excepted in exceptions if media(excepted.path)}
     contents = blobs(root, (entry.oid for entry in entries if entry.mode != GITLINK))
     problems = path_problems(entry.path for entry in entries)
@@ -793,7 +786,7 @@ def character_problems(root: Path, exceptions: Iterable[Excepted] = EXCEPTIONS) 
         read += 1
         index = ("link" if entry.mode == LINK else "file", indexed)
         tree = in_working_tree(root, entry.path, folders)
-        others, page = bool(written_by_others(entry.path)), entry.path in markdown
+        others, page = bool(written_by_others(entry.path)), is_markdown(entry.path)
         for where, (kind, data) in versions(entry, index, tree):
             problems += version_problems(entry, where, kind, data, others, page, passed)
         if (
@@ -1331,7 +1324,6 @@ def page_problems(root: Path) -> list[str]:
     working tree holds it, where it differs (R272, R273). A version that is no file of UTF-8
     text, and an object that this clone lacks, it leaves to the test of characters, which
     names each."""
-    markdown = markdown_files(root)
     entries = [
         entry
         for entry in tracked_entries(root)
@@ -1360,7 +1352,7 @@ def page_problems(root: Path) -> list[str]:
             except UnicodeDecodeError:
                 continue
             modelines += modeline_problems(entry.path, text, where)
-            if entry.path in markdown:
+            if is_markdown(entry.path):
                 read += 1
                 problems += page_text_problems(entry.path, text, where)
     return others + modelines + (problems if read else [PAGES_READ_NOTHING])
@@ -1822,9 +1814,10 @@ def test_variation_selector_16_after_a_character_not_listed_for_it_fails(
 ) -> None:
     path = "vendor/superpowers/skills/a/SKILL.md"
     after = named(before) if before else "the start of a line"
+    may = "; the owner decides whether it does" if before == "\u2014" else " and may not"
     assert character_problems(plant(tmp_path, {path: f"{before}{SELECTOR}\n"})) == [
         f"{path}:1:{column} holds {named(SELECTOR)} right after {after}, after which the list "
-        "does not give it"
+        f"does not give it{may}"
     ]
 
 

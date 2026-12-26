@@ -2448,6 +2448,11 @@ CI SHALL compare every path under `vendor/superpowers/`, whatever its name, with
 - **WHEN** the pinned commit gives, under a vendored path, a link, a submodule, or a file whose path git's checkout refuses with the protections of NTFS and HFS+ on, such as one through `.` or `..`, or through a folder that git, Windows or macOS opens as `.git`, as `.git` in any case, `.git.`, `git~1` and `.git` with a character that HFS+ ignores are, whatever the person's configuration turns off
 - **THEN** the sync, with and without `--check`, stops and names it, and writes nothing outside the folder that it writes the copy into
 
+#### Scenario: What the sync says of a path that it does not copy is printable ASCII
+
+- **WHEN** the pinned commit gives a path that the sync refuses, such as a link, whose name holds a character beyond printable ASCII, and the sync runs, with and without `--check`, in a locale that shows such a character
+- **THEN** the sync names the path in printable ASCII, with each such character given by its bytes
+
 #### Scenario: A pinned file that holds a carriage return stops the sync
 
 - **WHEN** the pinned commit gives a vendored file that holds a carriage return, which git either commits as a line feed, so that the copy would no longer match that commit, or keeps, where the test of characters refuses it in a file that others write
@@ -3382,7 +3387,7 @@ A refresh by `scripts/sync-superpowers.sh` or `scripts/verify-openspec.sh` SHALL
 
 #### Scenario: A file that cannot be read as text fails the refresh's reading
 
-- **WHEN** the refresh's reading meets a file that is not UTF-8, a link or anything else but a file, one that cannot be opened, or a folder that it cannot list
+- **WHEN** the refresh's reading meets a file that is not UTF-8, a link or anything else but a file, a link in the place of a skill's folder among them, one that cannot be opened, or a folder that it cannot list
 - **THEN** it fails and names it, and follows no link
 
 #### Scenario: A reading of the refreshed files that finds none fails
@@ -3392,5 +3397,10 @@ A refresh by `scripts/sync-superpowers.sh` or `scripts/verify-openspec.sh` SHALL
 
 #### Scenario: What a refresh says of a character is printable ASCII
 
-- **WHEN** a file whose path holds a line feed, a space or a character beyond printable ASCII holds a character that the list refuses
+- **WHEN** a file whose path holds a line feed, a space or a character beyond printable ASCII holds a character that the list refuses, or is one that the refresh's reading cannot read as text
 - **THEN** what the refresh's reading prints is printable ASCII and line feeds, with each such character of the path given by its code point
+
+#### Scenario: A refresh of Superpowers with no Python writes nothing
+
+- **WHEN** `scripts/sync-superpowers.sh` runs without an option where no `python3` is found
+- **THEN** it stops before it writes any file, and says that it needs one to read the characters of the files

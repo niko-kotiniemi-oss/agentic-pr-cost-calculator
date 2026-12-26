@@ -505,7 +505,7 @@ def test_a_skill_that_brings_a_character_that_the_list_refuses_is_written_and_na
 
 
 def test_a_new_skill_s_character_is_named_before_git_tracks_the_skill(repo: Path) -> None:
-    planted = "mkdir .claude/skills/openspec-new; printf '\\u00a9\\n' > "
+    planted = "mkdir .claude/skills/openspec-new; printf '\\302\\251\\n' > "
     done = run(repo, FAKE_RUNS=f"{planted}.claude/skills/openspec-new/SKILL.md")
     assert done.returncode == 1
     path = ".claude/skills/openspec-new/SKILL.md"
