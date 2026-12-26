@@ -9,9 +9,11 @@
 #      lists, and nothing else in the working tree changes between the CLI's first
 #      call and the script's end, apart from the files inside a folder that git
 #      ignores as a whole and that was there before.
-#   3. Every spec and change validates under --strict, and there was something
+#   3. The generated skills hold no character that the list of what others' files
+#      may hold refuses.
+#   4. Every spec and change validates under --strict, and there was something
 #      to validate.
-#   4. That CLI lists and shows every spec and change, and each requirement, as
+#   5. That CLI lists and shows every spec and change, and each requirement, as
 #      tests/test_spec_form.py reads them, and there was something to compare.
 #
 # Run it alone: a file that another process writes in the working tree while it
@@ -289,7 +291,16 @@ fi
 for skill in ${present[@]+"${present[@]}"}; do rm -rf "$skill"; done
 mkdir -p .claude/skills
 cp -RL "${written[@]}" .claude/skills/
-if skills_differ; then exit 1; fi
+failed=
+if skills_differ; then failed=yes; fi
+# Each character that the list of what others' files may hold refuses is named in the
+# run that writes it, though the skills of an update differ too, so that it is known
+# before a push (R338, DR-349). -B as below.
+if ! python3 -B scripts/characters.py .claude/skills; then
+  echo "verify-openspec: the skills are written, but the reading of their characters failed, as named above" >&2
+  failed=yes
+fi
+[ -z "$failed" ] || exit 1
 compared=yes
 
 echo "--- every spec and change validates, strictly ---"

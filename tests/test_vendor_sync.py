@@ -19,7 +19,10 @@ reads each path as the name that it is whatever they say of how git reads one,
 works whatever object format git gives a new repository, replaces each vendored
 path wherever the clone lies, and says how to write the copy again where a
 vendored file holds a carriage return, which the commit's do not (R275, R276,
-DR-275, DR-281, DR-284).
+DR-349, DR-281, DR-284).
+
+A refresh reads what it wrote, and fails and names each character that the list of what
+others' files may hold refuses, with the files left written (R338, DR-349).
 
 These tests run the real script against a local upstream, never the network,
 with no git variable of the session's and no global or system configuration
@@ -36,7 +39,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from conventions import NO_WINDOWS_LINE_ENDINGS, tracked_entries, written_by_others
+from characters import NEVER_LISTED, NOT_LISTED
+from conventions import NO_WINDOWS_LINE_ENDINGS, named, tracked_entries, written_by_others
 from test_roadmap import (
     GIT_ENVIRONMENT,
     isolated_environment,
@@ -46,6 +50,8 @@ from test_roadmap import (
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "sync-superpowers.sh"
+# What a refresh reads the characters of its files with (R338).
+READING = ("characters.py", "conventions.py", "wording.py")
 VENDORED = [".claude-plugin/plugin.json", "skills/a/SKILL.md", "hooks/run-hook.cmd"]
 VENDORED += ["hooks/session-start", "LICENSE"]
 # What upstream's release gives each file, with line feeds; the start hook's text is one that
@@ -125,7 +131,8 @@ def build_world(tmp_path: Path, attributes: str | None = None) -> World:
     repo = tmp_path / "repo"
     (repo / "scripts").mkdir(parents=True)
     git("init", "-q", cwd=repo)
-    shutil.copy(SCRIPT, repo / "scripts" / SCRIPT.name)
+    for name in (SCRIPT.name, *READING):
+        shutil.copy(SCRIPT.parent / name, repo / "scripts" / name)
     (repo / "vendor" / "superpowers").mkdir(parents=True)
     return World(repo, remotes, tagged, untagged)
 
@@ -547,6 +554,52 @@ def test_the_sync_refuses_a_pinned_file_that_holds_a_carriage_return(
     )
     assert said in done.stderr
     assert vendored(world) == before
+
+
+# R338: a refresh names each character that the list refuses, once it has written the files.
+
+REFUSED = {
+    "a visible character": ("\u00a9", ":1:3 holds ", NOT_LISTED),
+    "a character that nobody sees": ("\u200b", ":1:3 holds ", NEVER_LISTED),
+    "an escape": ("\\u202e", ":1:3 writes ", f" by an escape{NEVER_LISTED}"),
+}
+
+
+@pytest.mark.parametrize("case", REFUSED)
+def test_a_refresh_that_brings_a_character_that_the_list_refuses_writes_it_and_names_it(
+    world: World, case: str
+) -> None:
+    text, where, reason = REFUSED[case]
+    assert sync(world, world.tagged, "v1.0.0").returncode == 0
+    bare = world.remotes / "owner" / "superpowers.git"
+    blob = git("hash-object", "-w", "--stdin", cwd=bare, stdin=f"ab{text}\n")
+    commit = craft(world, "skills", added=(f"100644 blob {blob}\tnew.md",))
+    # Run from elsewhere, as a person can, since the script finds its own repository.
+    done = sync(world, commit, "v2.0.0")
+    assert done.returncode == 1
+    character = "\u202e" if case == "an escape" else text
+    path = "vendor/superpowers/skills/new.md"
+    assert f"{path}{where}{named(character)}{reason}\n" in done.stderr
+    assert done.stderr.isascii()
+    assert "re-materialised" in done.stdout
+    assert (world.repo / path).read_bytes() == f"ab{text}\n".encode()
+    # The way to let such a character in is the owner's, so no word of it is given.
+    assert "add" not in done.stderr and "characters.py" not in done.stderr
+
+
+def test_a_refresh_that_brings_only_what_the_list_gives_passes(world: World) -> None:
+    bare = world.remotes / "owner" / "superpowers.git"
+    blob = git("hash-object", "-w", "--stdin", cwd=bare, stdin="A dash \u2014 passes.\n")
+    commit = craft(world, "skills", added=(f"100644 blob {blob}\tnew.md",))
+    done = sync(world, commit, "v2.0.0")
+    assert (done.returncode, done.stderr) == (0, "")
+
+
+def test_a_refresh_leaves_no_file_beside_the_copy(world: World) -> None:
+    assert sync(world, world.tagged, "v1.0.0").returncode == 0
+    assert sorted(path.name for path in (world.repo / "scripts").iterdir()) == sorted(
+        (SCRIPT.name, *READING)
+    )
 
 
 # R275: a refresh that stops, on what the pinned commit gives or on a fetch that fails, leaves

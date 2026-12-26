@@ -10,9 +10,10 @@ uncommitted work, there before and after the run, passes. Before it changes a sk
 with 2 when it can make no temporary folder or cannot read the working tree, and with 1 at a
 link or a file in a skill's place or a file that git does not track among the skills; it gives
 the CLI alone a home of its own, and names the OpenSpec skills that the person keeps for every
-project (R334, design decision 29). These tests run the script in a repository of their own,
-with a stand-in for the CLI that writes what each test asks, in the call that it names, so that
-no test installs OpenSpec or uses the network.
+project (R334, design decision 29). It names each character of the skills that the list of what
+others' files may hold refuses, once it has written them (R338). These tests run the script in
+a repository of their own, with a stand-in for the CLI that writes what each test asks, in the
+call that it names, so that no test installs OpenSpec or uses the network.
 """
 
 from __future__ import annotations
@@ -25,9 +26,11 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from characters import NOT_LISTED
+from conventions import named
 from test_conventions import refusing_git
 from test_roadmap import GIT_ENVIRONMENT, session_free_environment
-from test_vendor_sync import IDENTITY
+from test_vendor_sync import IDENTITY, READING
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "verify-openspec.sh"
@@ -124,6 +127,10 @@ def repository(root: Path) -> Path:
     generated skills, a README and an ignore file, committed, and the stand-in CLI."""
     files = {
         "scripts/verify-openspec.sh": SCRIPT.read_text(encoding="utf-8"),
+        **{
+            f"scripts/{name}": (SCRIPT.parent / name).read_text(encoding="utf-8")
+            for name in READING
+        },
         "package-lock.json": json.dumps(
             {"packages": {"node_modules/@fission-ai/openspec": {"version": "9.9.9"}}}
         ),
@@ -475,6 +482,34 @@ def test_a_tracked_skill_that_the_cli_does_not_write_fails(repo: Path) -> None:
     done = run(repo)
     assert done.returncode == 1, done.stderr
     assert f"D\t{planted}" in done.stderr
+
+
+# R338: the check names each character that the list refuses, once it has written the skills.
+
+
+@pytest.mark.parametrize("staged", [False, True], ids=["as first written", "once staged"])
+def test_a_skill_that_brings_a_character_that_the_list_refuses_is_written_and_named(
+    repo: Path, staged: bool
+) -> None:
+    text = "Copyright \u00a9"
+    if staged:
+        (repo / SKILL).write_text(f"{text}\n", encoding="utf-8")
+        subprocess.run(["git", "add", "--", SKILL], cwd=repo, check=True, env=environment())
+    done = run(repo, FAKE_SKILL=text)
+    assert done.returncode == 1
+    assert f"{SKILL}:1:11 holds {named(chr(0xA9))}{NOT_LISTED}\n" in done.stderr
+    # Both are named in one run where the skill differs from what git tracks too.
+    assert (DIFFER in done.stderr) is not staged
+    assert (repo / SKILL).read_text(encoding="utf-8") == f"{text}\n"
+    assert done.stderr.count(named(chr(0xA9))) == 1
+
+
+def test_a_new_skill_s_character_is_named_before_git_tracks_the_skill(repo: Path) -> None:
+    planted = "mkdir .claude/skills/openspec-new; printf '\\u00a9\\n' > "
+    done = run(repo, FAKE_RUNS=f"{planted}.claude/skills/openspec-new/SKILL.md")
+    assert done.returncode == 1
+    path = ".claude/skills/openspec-new/SKILL.md"
+    assert f"{path}:1:1 holds {named(chr(0xA9))}{NOT_LISTED}\n" in done.stderr
 
 
 # R334: what the check does before it changes a skill, and whose home and settings it uses.

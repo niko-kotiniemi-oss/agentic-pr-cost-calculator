@@ -352,4 +352,11 @@ else
     mv "${copy}/${path}" "${DEST}/${path}"
   done
   echo "sync: vendor/superpowers re-materialised from ${REPO}@${SHA}"
+  # Read only now, since the owner decides on a visible character that the list
+  # does not give by reading the file that holds it in the update's diff (R338,
+  # DR-349). -B, so that no bytecode that its imports would write lands here.
+  if ! (cd "$ROOT" && python3 -B scripts/characters.py vendor/superpowers); then
+    echo "sync: the copy is written, but the reading of its characters failed, as named above" >&2
+    exit 1
+  fi
 fi
