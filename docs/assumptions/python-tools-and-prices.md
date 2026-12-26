@@ -100,7 +100,7 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A31. Upstream releases and lock files are what they claim to be.
 
-- **Rests on it:** R26, R34, R324, T28, T35, T63, T66, T329, T332, T333, T334, T335, T336, T338, T339, T344, DR-041, DR-042, DR-068, DR-111, DR-126, DR-142, DR-328, DR-330, DR-331, DR-334
+- **Rests on it:** R26, R34, R324, R337, T28, T35, T63, T66, T329, T332, T333, T334, T335, T336, T338, T339, T344, T357, DR-041, DR-042, DR-068, DR-111, DR-126, DR-142, DR-328, DR-330, DR-331, DR-334, DR-344
 - **If it is wrong:** Code could come in through a pin, a lock or an install that passes every check, and run with the owner's credentials in sessions and CI (T28, T35, T63, T66). Only the owner's review of the diff would stop it. Writing the lock could run a package's build code with the writer's account (T338), and a tool's fix for a vulnerability could wait 14 days to enter the lock, or a package's new release, or a file added to one, enter it with no wait (T339).
 - **Fact:** A release tag in an upstream repository marks a release that its maintainers published honestly, so a pin that such a tag names can be trusted.
   - **Relied on:** R34, T28, T35, T63, DR-041, DR-068, DR-142
@@ -114,6 +114,9 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** `npm ci` installs exactly the versions that `package-lock.json` holds.
   - **Relied on:** T35, T66, DR-042, DR-126
   - **Checked:** not yet: none will, since no task plans a test of it
+- **Fact:** npm writes into the lock, and installs, the version that `overrides` in `package.json` gives a package, whatever version the package that brings it asks for.
+  - **Relied on:** R337, T357, DR-344
+  - **Checked:** not yet: none will, since no test may reach npm's registry, though the test of the overrides reads the version that the lock holds
 - **Fact:** pip with `--require-hashes` and `--only-binary :all:` installs only what the lock lists, at the listed hashes, and builds nothing, while a dependency that no lock holds resolves to its newest release at every install; with `--require-hashes` alone, pip installs the build dependencies of a package that it builds from its source distribution by name, with no hash.
   - **Relied on:** T28, T66, T329, T332, T333, T344, DR-042, DR-126, DR-328, DR-330, DR-334
   - **Checked:** tested: `tests/test_lock.py::test_a_package_that_the_lock_does_not_list_is_refused`, `tests/test_lock.py::test_a_package_whose_file_does_not_match_the_lock_is_refused`, `tests/test_lock.py::test_a_package_offered_only_as_its_source_is_not_built`, `tests/test_lock.py::test_a_package_that_no_lock_holds_installs_its_newest_release`, `tests/test_lock.py::test_with_hashes_alone_pip_installs_a_build_dependency_with_no_hash`
@@ -260,7 +263,7 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A30. Renovate proposes updates as it is configured to, and its wait catches bad releases.
 
-- **Rests on it:** R26, T28, T35, T64, T66, T231, T245, T329, T332, T335, T338, T339, T344, DR-028, DR-041, DR-111, DR-145, DR-328, DR-331, DR-334
+- **Rests on it:** R26, R263, T28, T35, T64, T66, T231, T245, T329, T332, T335, T338, T339, T344, T357, DR-028, DR-041, DR-111, DR-145, DR-328, DR-331, DR-334, DR-344, DR-345
 - **If it is wrong:** Updates and vulnerability fixes would stop, arrive before anyone could find a problem in them, or open without the owner's approval (T28, T64, T66), and a malicious release that stays unnoticed past the wait would be proposed like any other, with the owner's review of its diff as the last defence (T35). A configuration that the test reads as merging nothing, or a preset that the test lists, could still let Renovate merge its own pull requests (T231).
 - **Fact:** Renovate is installed on the repository and runs.
   - **Relied on:** R26, T28, DR-028, DR-111, DR-145
@@ -274,6 +277,12 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** Renovate proposes a fix for a known vulnerability at once, even a major one, without the wait and without approval, once it learns of the vulnerability.
   - **Relied on:** R26, T28, T339, DR-028, DR-111
   - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach
+- **Fact:** Renovate proposes no fix for a vulnerability where every version that the package which brings the vulnerable one asks for is vulnerable.
+  - **Relied on:** DR-345
+  - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach; it proposed none for the three alerts that GitHub listed for cross-spawn in December 2026, which OpenSpec 1.16.1 asks for at one exact version
+- **Fact:** Renovate proposes updates of the versions that `overrides` in `package.json` gives.
+  - **Relied on:** R263, T357, DR-344
+  - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach; the source of its release 45.51.4, read on 2026-12-25, reads `overrides` beside the other sections of dependencies
 - **Fact:** Renovate merges a pull request of its own only where its configuration, or a preset that it extends, sets `automerge` or another key of that family to `true`, and it reads a preset that another repository serves again at each run, so that a change there reaches its next run with no diff here.
   - **Relied on:** T231
   - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach
@@ -296,23 +305,32 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A32. OpenSpec behaves as the checks expect.
 
-- **Rests on it:** R73, R74, R100, R173, R174, R175, R177, R178, T35, T124, DR-024, DR-042, DR-079, DR-105, DR-143, DR-193, DR-194, DR-196
+- **Rests on it:** R73, R74, R100, R173, R174, R175, R177, R178, R333, R334, R335, T35, T124, T351, T352, T354, T358, T362, DR-024, DR-042, DR-079, DR-105, DR-143, DR-193, DR-194, DR-196, DR-343, DR-346, DR-348
 - **If it is wrong:** The check of the generated skills could fail with no hand edit made, or pass while a person's settings shaped the skills that agents load (T35), and the documentation checks and the check of the specs' form could fail with nothing wrong in the documents, or pass a spec that OpenSpec reads otherwise than the check (T124).
 - **Fact:** OpenSpec's pinned command-line tool writes the same skills every time it runs, whatever a person's own OpenSpec settings.
-  - **Relied on:** T35, DR-042, DR-143
+  - **Relied on:** T35, DR-042, DR-143, DR-343
   - **Checked:** not yet: none will, since CI's regeneration of the skills shows only that they match in CI, not under a person's own settings
 - **Fact:** OpenSpec keeps the file layout that the documentation checks read.
   - **Relied on:** R73, R74, R100, R173, R174, R175, R177, DR-079, DR-193
   - **Checked:** not yet: none will, since it is about OpenSpec's later releases, though the documentation checks fail where it does not hold
 - **Fact:** OpenSpec's pinned command-line tool reads each spec that the check of the specs' form passes as that check reads it.
   - **Relied on:** R178, T124, DR-196
-  - **Checked:** observed: `tests/test_spec_form.py`, 2026-11-09, OpenSpec, version `1.14.1`, build `sha512-IU9ggB7UYMDU47S0R59NH2ngJp+CK2X/r1B8+QU2Fm8LLBPFatQRO1Ia7B8nO3FHbTE7xRXAIs9NcuUF8Beeag==`
+  - **Checked:** observed: `tests/test_spec_form.py`, 2026-12-25, OpenSpec, version `2.4.1`, build `sha512-sHQEVw9/o4K4CVLONr8kt2zIAUqruOw8snOz7AS4SdaXuecGLLJgkyO0/GXC5pD6ad2SLltXkm57+Cs4gGlI+A==`
 - **Fact:** OpenSpec asks that each requirement state one behaviour in 500 characters or fewer, measured on its trimmed lines that are not blank.
   - **Relied on:** DR-105, DR-194
   - **Checked:** not yet: none will, since it is about what OpenSpec's later releases ask
 - **Fact:** Node is needed only for the OpenSpec command-line tool.
   - **Relied on:** DR-024, DR-042
   - **Checked:** not yet: none will, since no task plans a test of it
+- **Fact:** OpenSpec takes a project's configuration from `openspec/config.yaml`, or from `openspec/config.yml` where there is none, in the nearest folder named `openspec` at or above the folder that it is run in, and a schema from that folder's `schemas/`, then from the person's own data folder, before its own of the same name.
+  - **Relied on:** R335, T352, DR-348
+  - **Checked:** not yet: none will, since no test runs OpenSpec; in a trial on 2026-12-25, OpenSpec 2.4.1 gave what each of these files said as its own instructions
+- **Fact:** OpenSpec writes its skills to the folders that its `init` is given, and nothing outside the home, settings, data, state, cache and temporary folders that its environment names.
+  - **Relied on:** R333, R334, T351, T354, T358, DR-343
+  - **Checked:** not yet: none will, since no test runs OpenSpec, though the check fails on a file that it does not list in those folders or in the repository
+- **Fact:** `openspec feedback`, run where GitHub's program `gh` finds no account, posts nothing, and prints the title, the text and a link to a filled-in form.
+  - **Relied on:** T362, DR-346
+  - **Checked:** not yet: none will, since no test runs OpenSpec; in a trial on 2026-12-25 with a stand-in for `gh`, OpenSpec 2.4.1 did so
 
 ### A59. The development tools support Python 3.11, and report code that needs a newer Python.
 
