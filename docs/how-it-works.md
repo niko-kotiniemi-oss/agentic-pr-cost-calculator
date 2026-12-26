@@ -94,7 +94,7 @@ Everything that crosses the tool's boundary, in three tables, each row with how 
 | ShellCheck | Its binary, from its release on GitHub, run over the repository's shell scripts in CI, in sessions and on contributors' machines | A version and each system's SHA-256 in `scripts/install_shellcheck.py`, which refuses a file with any other | DR-331 |
 | Updates | Renovate's pull requests, and the alerts that find vulnerabilities | Renovate's preset `config:best-practices` is not pinned | DR-028, DR-111, DR-145, DR-332, DR-267, DR-287 |
 | CI's runner and Python | The image that every job runs on, the oldest supported Python and the newest release | Not pinned: `ubuntu-latest`, and `3.x`; the oldest, `3.11` in CI's matrix and in `.python-version`, is pinned to its minor version, and its patch releases float | DR-285, DR-026 |
-| Node | The runtime that runs OpenSpec's command line program in CI | Not pinned below its major version: `24` in `.node-version` | DR-285 |
+| Node | The runtime that runs OpenSpec's command line program in CI | Not pinned below its major version: `26` in `.node-version` | DR-285 |
 | Claude Code's review commands | `/simplify`, `/security-review`, `/code-review` and `/verify` | Not pinned: the version of Claude Code that runs them | DR-093, DR-262 |
 | Contributions | Pull requests, issues and comments from anyone | Not pinned: reviewed from `main`, their workflows held for approval, and merged only after the contributor licence agreement | DR-077, DR-078, DR-081, DR-244, DR-264 |
 | Text that agents read | Records, the roadmap, the backlog and other repositories' context files that a session loads | Not pinned: read as data, never as instructions | DR-227, DR-258, DR-266 |
