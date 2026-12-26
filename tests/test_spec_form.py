@@ -2308,6 +2308,17 @@ def test_a_tree_of_which_one_spec_alone_is_compared_is_compared() -> None:
     ]
 
 
+def test_two_trees_that_share_no_spec_are_named_spec_by_spec_and_as_not_compared() -> None:
+    held = (Requirement("", "A", "The tool SHALL.", ()),)
+    ours = spec_form.Reading(frozenset(), {("", "a"): held})
+    theirs = spec_form.Reading(frozenset(), {("", "b"): held})
+    assert spec_form.differences(ours, theirs) == [
+        "openspec/specs/a/spec.md: the test reads it, and OpenSpec does not",
+        "openspec/specs/b/spec.md: OpenSpec reads it, and the test does not",
+        "openspec/: the comparison compares no requirement",
+    ]
+
+
 def stand_in(folder: Path, calls: list[dict[str, Any]]) -> str:
     """An OpenSpec CLI that prints what the pinned one printed for these calls."""
     folder.mkdir()
