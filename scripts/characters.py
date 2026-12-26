@@ -223,8 +223,11 @@ def paths_below(root: Path, folder: str, problems: list[str]) -> list[str]:
 
 def executable(file: Path) -> bool:
     """Whether git would record a file as executable once it is staged, where the system keeps
-    that of a file."""
-    return bool(file.stat().st_mode & stat.S_IXUSR)
+    that of a file. One that has gone since it was read is none."""
+    try:
+        return bool(file.lstat().st_mode & stat.S_IXUSR)
+    except OSError:
+        return False
 
 
 def refresh_problems(root: Path, folders: Sequence[str]) -> list[str]:

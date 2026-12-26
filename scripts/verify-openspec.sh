@@ -115,7 +115,8 @@ while at < len(fields):
             held = hashlib.sha256(file.read()).hexdigest()
     else:
         held = ""
-    entries.append(f"{status} {shown} {held}".rstrip())
+    # In printable ASCII, so that no name or target hides anything in what is said (T264).
+    entries.append(ascii(f"{status} {shown} {held}".rstrip())[1:-1])
 print("\n".join(sorted(entries)))
 PY
 }
@@ -147,10 +148,11 @@ for top in ("project", "home", "config", "data", "state", "cache", "temporary"):
             path = os.path.join(folder, name)
             shown = os.path.relpath(path, scratch).replace(os.sep, "/")
             target = os.path.realpath(path)
+            said = ascii(shown)[1:-1]  # So that no name hides anything in it (T264).
             if not LISTED.fullmatch(shown):
-                problems.append(f"{shown}, which this check does not list")
+                problems.append(f"{said}, which this check does not list")
             elif os.path.commonpath([root, target]) != root or not os.path.exists(target):
-                problems.append(f"{shown}, a link that leads out of {top}/ or nowhere")
+                problems.append(f"{said}, a link that leads out of {top}/ or nowhere")
 if problems:
     print("verify-openspec: the pinned CLI wrote in its scratch folders:", file=sys.stderr)
     print("\n".join(sorted(problems)), file=sys.stderr)

@@ -11,6 +11,7 @@ run the two refreshes on a made-up release, and `tests/test_conventions.py` hold
 
 from __future__ import annotations
 
+import ast
 import os
 import subprocess
 import sys
@@ -25,6 +26,7 @@ from characters import (
     NOT_LISTED,
     SELECTOR,
     escapes,
+    executable,
     is_markdown,
     main,
     may_be_listed,
@@ -200,7 +202,7 @@ def test_an_executable_file_that_holds_a_carriage_return_fails(tmp_path: Path) -
     path = f"{SKILLS}/a/helper"
     root = plant(tmp_path, {".gitattributes": "* text=auto eol=lf\n", path: "true\r\n"})
     assert refresh_problems(root, FOLDERS[:1]) == character_problems(root) == []
-    (root / path).chmod(0o755)
+    (root / path).chmod(0o744)
     git(root, "add", "--", path).check_returncode()
     reason = f"holds {named(chr(13))}{NEVER_LISTED}"
     assert refresh_problems(root, FOLDERS[:1]) == [f"{path}:1:5 {reason}"]
@@ -268,6 +270,7 @@ def test_the_list_may_give_only_punctuation_and_symbols_that_show() -> None:
         (r"\N{NOT A NAME}\ufe0f", [(15, SELECTOR, "}")]),
         (r"\N{LATIN SMALL LETTER R WITH TILDE}\ufe0f", [(36, SELECTOR, "}")]),
         (r"\u{10ffff}\u{110000}\ufe0f", [(1, "\U0010ffff", ""), (21, SELECTOR, "}")]),
+        (r"\N{}\ufe0f", [(5, SELECTOR, "}")]),
         # The first and the last of each half of a surrogate pair, and what is next to them.
         (r"\ud800\udc00", [(1, "\U00010000", "")]),
         (r"\udbff\udfff", [(1, "\U0010ffff", "")]),
@@ -324,9 +327,26 @@ def test_each_character_of_a_line_is_held_wherever_it_stands(
     assert found == itself + by_escape
 
 
+def test_the_reading_imports_nothing_but_the_standard_library_and_the_scripts() -> None:
+    """CI's `openspec` job installs no package, though the runner's own Python may have some."""
+    own = {"characters", "conventions", "wording"}
+    imported = set()
+    for name in own:
+        for node in ast.walk(ast.parse((SCRIPT.parent / f"{name}.py").read_text("utf-8"))):
+            if isinstance(node, ast.Import):
+                imported |= {alias.name.partition(".")[0] for alias in node.names}
+            elif isinstance(node, ast.ImportFrom):
+                imported.add((node.module or "").partition(".")[0])
+    assert {"conventions", "wording", "re"} <= imported
+    assert imported - own <= sys.stdlib_module_names
+
+
+def test_a_file_that_goes_before_its_mode_is_read_is_no_executable_one(tmp_path: Path) -> None:
+    assert not executable(tmp_path / "gone")
+
+
 def run(root: Path, *folders: str) -> subprocess.CompletedProcess[bytes]:
-    """The script as a refresh runs it. That it needs no package shows in CI's `openspec` job,
-    which installs none: without the installed packages the mutation gate could not run it."""
+    """The script as a refresh runs it."""
     return subprocess.run(
         [sys.executable, "-B", str(SCRIPT), *folders],
         cwd=root,

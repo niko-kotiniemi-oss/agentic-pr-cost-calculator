@@ -42,7 +42,7 @@ A refresh, once it has written the files, reads them against the same list, thro
 - The sync's `--check` and the base commit's check read no character: the test reads the same files in the same run of CI.
 - `scripts/verify-openspec.sh` is the refresh and CI's check in one, so its job fails beside the test's on such a character.
 - The list is one table in a script that both the refresh and the test read, so an edit of it lets a character past both, in a diff that the owner reads (T253).
-- The refresh of Superpowers needs a Python that this repository supports, as the check of OpenSpec's skills already did, and stops before it writes a file where there is none (R338).
+- The refresh of Superpowers needs a Python that this repository supports, as the check of OpenSpec's skills already did, and stops before it writes a file where there is none that can load the reading (R338).
 - On the oldest supported Python the list's check passes over a character that its Unicode database does not yet know, which every later Python in CI checks (T255).
 - An update of Superpowers or OpenSpec that brings a new visible character takes one more step, which its failure names, and one whose character only a joiner or a combining mark shows waits for the owner's decision on the rule (T255).
 - A tab is allowed in these files, since it shows as space and hides nothing.

@@ -276,6 +276,17 @@ def test_a_file_that_the_cli_writes_in_its_scratch_home_fails(repo: Path, when: 
     assert f"home/{written}, which this check does not list" in done.stderr
 
 
+@pytest.mark.parametrize("folder", ["repo", "home"])
+def test_a_file_that_the_cli_writes_under_a_name_that_hides_text_is_named_in_printable_ascii(
+    repo: Path, folder: str
+) -> None:
+    """T264: a person or a session runs the check through no filter."""
+    done = run(repo, FAKE_WRITES="a\u202e\x1b\U000e0041.md", FAKE_FROM=folder)
+    assert done.returncode == 1
+    assert r"a\u202e\x1b\U000e0041.md" in done.stderr
+    assert done.stderr.isascii() and "\x1b" not in done.stderr
+
+
 @pytest.mark.parametrize("folder", ["config", "data", "state", "cache", "temporary"])
 def test_a_file_that_the_cli_writes_in_another_of_its_scratch_folders_fails(
     repo: Path, folder: str

@@ -595,31 +595,34 @@ def test_a_refresh_that_brings_only_what_the_list_gives_passes(world: World) -> 
     assert (done.returncode, done.stderr) == (0, "")
 
 
+@pytest.mark.parametrize("case", ["none", "one that cannot run the reading"])
 def test_a_refresh_with_no_python_to_read_the_characters_with_writes_nothing(
-    tmp_path: Path, world: World
+    tmp_path: Path, world: World, case: str
 ) -> None:
     before = vendored(world)
-    tools = tmp_path / "tools"
-    tools.mkdir()
-    for tool in ("bash", "git"):
-        found = shutil.which(tool)
-        assert found
-        (tools / tool).write_text(
-            f"#!{shutil.which('bash')}\nPATH={quoted(os.environ['PATH'])}\n"
-            f'exec {quoted(found)} "$@"\n'
-        )
-        (tools / tool).chmod(0o755)
     bash = shutil.which("bash")
     assert bash
+    tools = {
+        "git": f'PATH={quoted(os.environ["PATH"])}\nexec {quoted(shutil.which("git") or "")} "$@"'
+    }
+    tools["dirname"] = f'exec {quoted(shutil.which("dirname") or "")} "$@"'
+    if case != "none":
+        tools["python3"] = "echo 'an older Python' >&2\nexit 1"
+    folder = tmp_path / "tools"
+    folder.mkdir()
+    for name, text in tools.items():
+        (folder / name).write_text(f"#!{bash}\n{text}\n")
+        (folder / name).chmod(0o755)
     done = subprocess.run(
         [bash, str(world.repo / "scripts" / SCRIPT.name)],
-        env={**isolated(), "PATH": str(tools)},
+        env={**isolated(), "PATH": str(folder)},
         capture_output=True,
         text=True,
     )
     assert (done.returncode, done.stdout) == (2, "")
-    assert done.stderr == (
-        "sync: a refresh needs python3, which reads the characters of the files\n"
+    assert done.stderr.endswith(
+        "sync: a refresh reads the characters of the files with python3, which cannot run "
+        "scripts/characters.py here\n"
     )
     assert vendored(world) == before
 
@@ -1162,6 +1165,23 @@ def test_a_path_that_hides_text_is_said_in_printable_ascii(
     assert done.returncode == 1
     assert "gives $'skills/a\\342\\200\\256\\363\\240\\201\\201' the mode 120000" in done.stderr
     assert done.stderr.isascii()
+
+
+@pytest.mark.parametrize("args", [(), ("--check",)], ids=["refresh", "check"])
+def test_a_file_whose_name_is_too_long_to_write_is_said_in_printable_ascii(
+    world: World, args: tuple[str, ...]
+) -> None:
+    """T264: bash gives such a name as it is where it cannot open the file itself."""
+    bare = world.remotes / "owner" / "superpowers.git"
+    blob = git("hash-object", "-w", "--stdin", cwd=bare, stdin="Text.\n")
+    name = "a\u202e" + "x" * 300
+    commit = craft(world, "skills", added=(f"100644 blob {blob}\t{name}",))
+    before = vendored(world)
+    done = sync(world, commit, "v2.0.0", *args, environment={"LC_ALL": "C.UTF-8"})
+    assert done.returncode == 1
+    assert f"gives the path {quoted(f'skills/{name}')}, which the sync cannot write" in done.stderr
+    assert done.stderr.isascii()
+    assert vendored(world) == before
 
 
 def test_a_path_with_a_line_feed_reaches_the_log_quoted(world: World) -> None:
