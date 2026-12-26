@@ -311,9 +311,10 @@ DATED_RULE = {
 
 
 def undated_update_problems(config: dict[str, Any]) -> list[str]:
-    """Whether one package rule, which matches the two registries and nothing else, holds an
-    update with no date, and each other place below the top level that sets what Renovate does
-    with one, since a later rule could let it through again."""
+    """Whether a package rule, which matches the two registries and nothing else, holds an
+    update with no date; each other place below the top level that sets what Renovate does
+    with one, since a later rule could let it through again; and each place that sets
+    `internalChecksFilter`, whose default alone keeps back what waits."""
     held = [
         f"renovate.json.packageRules[{number}]"
         for number, rule in enumerate(config.get("packageRules", []))
@@ -328,7 +329,12 @@ def undated_update_problems(config: dict[str, Any]) -> list[str]:
     problems += [
         f"{where}.{key} sets what Renovate does with an update that it cannot date"
         for where, key, _ in keys_at_any_depth(config)
-        if key == "minimumReleaseAgeBehaviour" and where not in ["renovate.json", *held[:1]]
+        if key == "minimumReleaseAgeBehaviour" and where not in ["renovate.json", *held]
+    ]
+    problems += [
+        f"{where}.{key} can let through an update that still waits"
+        for where, key, _ in keys_at_any_depth(config)
+        if key == "internalChecksFilter"
     ]
     return problems
 
@@ -379,6 +385,22 @@ def test_another_setting_for_undated_updates_is_reported(
     assert undated_update_problems({"packageRules": [DATED_RULE, *rules], **others}) == [
         f"renovate.json.{where}.minimumReleaseAgeBehaviour sets what Renovate does with an update"
         " that it cannot date"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("rules", "others", "where"),
+    [
+        ([], {"internalChecksFilter": "none"}, ""),
+        ([{"matchPackageNames": ["ruff"], "internalChecksFilter": "flexible"}], {}, "1"),
+    ],
+)
+def test_a_setting_that_lets_through_what_waits_is_reported(
+    rules: list[dict[str, Any]], others: dict[str, Any], where: str
+) -> None:
+    path = f".packageRules[{where}]" if where else ""
+    assert undated_update_problems({"packageRules": [DATED_RULE, *rules], **others}) == [
+        f"renovate.json{path}.internalChecksFilter can let through an update that still waits"
     ]
 
 
