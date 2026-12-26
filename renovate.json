@@ -30,6 +30,14 @@
       "minimumReleaseAge": "14 days"
     },
     {
+      "description": "Hold an update from the Python Package Index or npm until Renovate learns when it was released. Where the index's JSON fails, Renovate reads the package's page instead, which gives its newest release alone and no date, and the top-level setting would propose that release at once. The daily check names an update that is held too long. Vulnerability fixes skip the wait, so they need no date (DR-349).",
+      "matchDatasources": [
+        "pypi",
+        "npm"
+      ],
+      "minimumReleaseAgeBehaviour": "timestamp-required"
+    },
+    {
       "description": "Pinning a version already in use is not an upgrade, so it is not delayed.",
       "matchUpdateTypes": [
         "pin",

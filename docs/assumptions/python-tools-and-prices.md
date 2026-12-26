@@ -263,14 +263,17 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A30. Renovate proposes updates as it is configured to, and its wait catches bad releases.
 
-- **Rests on it:** R26, R263, T28, T35, T64, T66, T231, T245, T329, T332, T335, T338, T339, T344, T357, DR-028, DR-041, DR-111, DR-145, DR-328, DR-331, DR-334, DR-344, DR-345
+- **Rests on it:** R26, R263, T28, T35, T64, T66, T231, T245, T329, T332, T335, T338, T339, T344, T357, DR-028, DR-041, DR-111, DR-145, DR-328, DR-331, DR-334, DR-344, DR-345, DR-349
 - **If it is wrong:** Updates and vulnerability fixes would stop, arrive before anyone could find a problem in them, or open without the owner's approval (T28, T64, T66), and a malicious release that stays unnoticed past the wait would be proposed like any other, with the owner's review of its diff as the last defence (T35). A configuration that the test reads as merging nothing, or a preset that the test lists, could still let Renovate merge its own pull requests (T231).
 - **Fact:** Renovate is installed on the repository and runs.
   - **Relied on:** R26, T28, DR-028, DR-111, DR-145
   - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach; the daily check of R263, outside the tests, warns the owner when it stops proposing updates, and on 2026-11-20 a run of it started by hand, as at 2026-12-20, failed and the owner confirmed that GitHub's notice of the failed run reached them
-- **Fact:** Renovate waits 14 days after a release before it proposes an update that it can date, and proposes at once an update that it cannot date.
-  - **Relied on:** R26, T28, T66, T335, T344, DR-028, DR-331
-  - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach
+- **Fact:** Renovate waits 14 days after a release before it proposes an update that it can date, holds one from the Python Package Index or npm that it cannot date until it can, and proposes at once any other that it cannot date.
+  - **Relied on:** R26, T28, T66, T335, T344, DR-028, DR-331, DR-349
+  - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach; before the rule of DR-349, it proposed 12 releases of Python tools here before their 14 days, from 2026-10-30 to 2026-12-26, and in dry runs of its release 44.256.0 on 2026-12-26 the rule held each update whose date was withheld from it
+- **Fact:** Where the Python Package Index's JSON for a package fails, Renovate reads the package's page there instead, which gives its newest release alone and no date.
+  - **Relied on:** T28, DR-349
+  - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach; its release 44.256.0 did so in a dry run on 2026-12-26, and the source of its release 45.54.4, read that day, falls back in the same way
 - **Fact:** Renovate holds a major update on its dependency dashboard, and opens no pull request for it until the owner approves it there.
   - **Relied on:** R26, T64, DR-111
   - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach

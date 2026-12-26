@@ -48,6 +48,16 @@ The oldest supported Python SHALL rise only when its version nears its end of li
 - **WHEN** Renovate finds a minor or patch update that has been out for the wait the configuration sets
 - **THEN** it opens a pull request without waiting for approval
 
+#### Scenario: An update whose release date Renovate does not know waits
+
+- **WHEN** Renovate finds an update of a package from the Python Package Index or the npm registry that fixes no known vulnerability, and learns no date for its release, as when the index's JSON does not answer
+- **THEN** it opens no pull request for the update, and moves no open one to it, until it learns the date and the wait has passed
+
+#### Scenario: A configuration that would propose an undated update fails CI
+
+- **WHEN** Renovate's configuration holds no package rule that matches the data sources `pypi` and `npm` alone and sets `minimumReleaseAgeBehaviour` to `timestamp-required`, or sets that key in any other place below its top level
+- **THEN** a test fails and names what is missing, or the setting by its path
+
 #### Scenario: A vulnerability fix is not held back
 
 - **WHEN** Renovate finds an update that fixes a known vulnerability, whatever its type
