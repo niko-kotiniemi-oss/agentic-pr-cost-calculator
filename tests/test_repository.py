@@ -300,6 +300,110 @@ def test_renovate_waits_fourteen_days_for_every_datable_update() -> None:
     assert rules and all(r.get("minimumReleaseAge") == "14 days" for r in rules)
 
 
+# R26: Renovate holds an update from the two registries that the daily check reads until it
+# learns the release's date. When the Python Package Index's JSON fails, Renovate reads the
+# package's page instead, which gives its newest release alone and no date, and
+# `timestamp-optional`, the top level's setting, proposes such an update at once (DR-349).
+DATED_RULE = {
+    "matchDatasources": ["pypi", "npm"],
+    "minimumReleaseAgeBehaviour": "timestamp-required",
+}
+
+
+def undated_update_problems(config: dict[str, Any]) -> list[str]:
+    """Whether a package rule, which matches the two registries and nothing else, holds an
+    update with no date; each other place below the top level that sets what Renovate does
+    with one, since a later rule could let it through again; and each place that sets
+    `internalChecksFilter`, whose default alone keeps back what waits."""
+    held = [
+        f"renovate.json.packageRules[{number}]"
+        for number, rule in enumerate(config.get("packageRules", []))
+        if {key: value for key, value in rule.items() if key != "description"} == DATED_RULE
+    ]
+    problems = []
+    if not held:
+        problems.append(
+            "Renovate would propose an update from PyPI or npm whose release date it does not"
+            " know: no package rule holds one"
+        )
+    problems += [
+        f"{where}.{key} sets what Renovate does with an update that it cannot date"
+        for where, key, _ in keys_at_any_depth(config)
+        if key == "minimumReleaseAgeBehaviour" and where not in ["renovate.json", *held]
+    ]
+    problems += [
+        f"{where}.{key} can let through an update that still waits"
+        for where, key, _ in keys_at_any_depth(config)
+        if key == "internalChecksFilter"
+    ]
+    return problems
+
+
+def test_renovate_holds_an_update_whose_release_date_it_does_not_know() -> None:
+    assert undated_update_problems(renovate()) == []
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        {**DATED_RULE, "matchDatasources": ["pypi"]},
+        {**DATED_RULE, "matchUpdateTypes": ["major"]},
+        {**DATED_RULE, "minimumReleaseAgeBehaviour": "timestamp-optional"},
+    ],
+)
+def test_a_rule_that_lets_an_undated_update_through_is_reported(rule: dict[str, Any]) -> None:
+    config = {"minimumReleaseAgeBehaviour": "timestamp-optional", "packageRules": [rule]}
+    assert undated_update_problems(config) == [
+        "Renovate would propose an update from PyPI or npm whose release date it does not know:"
+        " no package rule holds one",
+        "renovate.json.packageRules[0].minimumReleaseAgeBehaviour sets what Renovate does with"
+        " an update that it cannot date",
+    ]
+
+
+def test_a_configuration_with_no_rule_for_undated_updates_is_reported() -> None:
+    assert undated_update_problems({"minimumReleaseAgeBehaviour": "timestamp-optional"}) == [
+        "Renovate would propose an update from PyPI or npm whose release date it does not know:"
+        " no package rule holds one"
+    ]
+
+
+UNDATED_LET_IN = {"minimumReleaseAgeBehaviour": "timestamp-optional"}
+
+
+@pytest.mark.parametrize(
+    ("rules", "others", "where"),
+    [
+        ([{"matchPackageNames": ["ruff"], **UNDATED_LET_IN}], {}, "packageRules[1]"),
+        ([{"patch": UNDATED_LET_IN}], {}, "packageRules[1].patch"),
+        ([], {"pip-compile": UNDATED_LET_IN}, "pip-compile"),
+    ],
+)
+def test_another_setting_for_undated_updates_is_reported(
+    rules: list[dict[str, Any]], others: dict[str, Any], where: str
+) -> None:
+    assert undated_update_problems({"packageRules": [DATED_RULE, *rules], **others}) == [
+        f"renovate.json.{where}.minimumReleaseAgeBehaviour sets what Renovate does with an update"
+        " that it cannot date"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("rules", "others", "where"),
+    [
+        ([], {"internalChecksFilter": "none"}, ""),
+        ([{"matchPackageNames": ["ruff"], "internalChecksFilter": "flexible"}], {}, "1"),
+    ],
+)
+def test_a_setting_that_lets_through_what_waits_is_reported(
+    rules: list[dict[str, Any]], others: dict[str, Any], where: str
+) -> None:
+    path = f".packageRules[{where}]" if where else ""
+    assert undated_update_problems({"packageRules": [DATED_RULE, *rules], **others}) == [
+        f"renovate.json{path}.internalChecksFilter can let through an update that still waits"
+    ]
+
+
 def vulnerability_fix_delays(config: dict[str, Any]) -> list[str]:
     """What would hold a vulnerability fix back: a release age, an approval, or alerts off."""
     alerts = config.get("vulnerabilityAlerts", {})

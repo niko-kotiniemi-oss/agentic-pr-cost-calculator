@@ -158,13 +158,13 @@ Each threat is also rated as if its answer were not built, beside its ratings wi
 
 ### 10. The oldest supported Python, and how dependencies move
 
-*Records:* DR-025, DR-026, DR-027, DR-028, DR-111, DR-134, DR-267 and DR-332.
+*Records:* DR-025, DR-026, DR-027, DR-028, DR-111, DR-134, DR-267, DR-332 and DR-349.
 
 Ruff and mypy check against the oldest supported version that `requires-python` in `pyproject.toml` gives, CI runs the tests on it and on the newest release, which the matrix names as `3.x` so that it moves without an edit, and a test checks that every other copy of the version agrees with it (R99).
 
 The hook is a copied file that runs with whatever `python3` and `git` the machine has, so nothing installs it against `requires-python`. So its first statement checks the Python version, and its first git command the git version, against the floors that R32 gives. The git floor is part of the public surface (decision 11) and the README states it.
 
-`.python-version` keeps the Python that the project develops on at the oldest supported release, so Renovate proposes no update of it, by a rule for the manager that reads it alone, and Renovate merges nothing on its own (R259, R260, decision 21). A daily check warns the owner when Renovate stops proposing updates (R263, decision 22).
+`.python-version` keeps the Python that the project develops on at the oldest supported release, so Renovate proposes no update of it, by a rule for the manager that reads it alone, and Renovate merges nothing on its own (R259, R260, decision 21). A daily check warns the owner when Renovate stops proposing updates (R263, decision 22). An update from the Python Package Index or npm whose release date Renovate does not learn is held until it does, since the page that Renovate reads where the index's JSON fails gives a package's newest release with no date (R26, DR-349).
 
 ### 11. Releases by semantic version, from a tag, with a bill of materials
 

@@ -24,7 +24,7 @@ from typing import Any
 import pytest
 import renovate_watch as watch
 import yaml
-from test_repository import environment_without
+from test_repository import DATED_RULE, environment_without
 
 ROOT = Path(__file__).resolve().parents[1]
 RECORDED = ROOT / "tests" / "fixtures" / "renovate-watch"
@@ -1673,6 +1673,12 @@ def workflow_problems(doc: dict[Any, Any]) -> list[str]:
 def test_the_check_s_wait_is_the_one_that_renovate_s_configuration_sets() -> None:
     config = json.loads((ROOT / "renovate.json").read_text(encoding="utf-8"))
     assert configured_wait(config) == watch.WAIT
+
+
+def test_the_registries_whose_undated_updates_wait_are_those_that_the_check_reads() -> None:
+    # An update that Renovate holds because it learns no date for it shows in no pull request,
+    # so this check must read its registry to name it once it is overdue (R26, DR-349).
+    assert DATED_RULE["matchDatasources"] == list(watch.REGISTRIES)
 
 
 DESIGNED = {
