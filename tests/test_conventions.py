@@ -162,7 +162,8 @@ class Visible(NamedTuple):
 # that adds it, and `list_problems` holds each entry to punctuation or a symbol that does not
 # show as blank, under the name that Unicode gives it. On 2026-11-22 those files held these
 # twenty, the first seven in files other than Markdown too, and variation selector 16 only
-# after the warning sign.
+# after the warning sign. Superpowers 7.1.0 brought the en dash into a script too, in a
+# pattern that reads a plan's headings.
 VISIBLE = (
     Visible(0x2014, "EM DASH", markdown_only=False),
     Visible(0x2026, "HORIZONTAL ELLIPSIS", markdown_only=False),
@@ -173,7 +174,7 @@ VISIBLE = (
     Visible(0x1F50D, "LEFT-POINTING MAGNIFYING GLASS", markdown_only=False),
     Visible(0x00A7, "SECTION SIGN", markdown_only=True),
     Visible(0x00D7, "MULTIPLICATION SIGN", markdown_only=True),
-    Visible(0x2013, "EN DASH", markdown_only=True),
+    Visible(0x2013, "EN DASH", markdown_only=False),
     Visible(0x2190, "LEFTWARDS ARROW", markdown_only=True),
     Visible(0x2260, "NOT EQUAL TO", markdown_only=True),
     Visible(0x2264, "LESS-THAN OR EQUAL TO", markdown_only=True),
