@@ -530,6 +530,25 @@ def test_a_scratch_folder_that_the_check_cannot_write_in_stops_the_run(
     assert not scratch.exists()
 
 
+def test_a_line_of_the_wrapper_that_cannot_be_written_stops_the_run(
+    repo: Path, tmp_path: Path
+) -> None:
+    """One write to a file fails, that of the line that gives the folder for state, as on a
+    disk that is full for a moment, and those before and after it succeed. bash reads the
+    file that `BASH_ENV` names before it runs the check."""
+    failing = tmp_path.parent / f"{tmp_path.name}-env"
+    failing.write_text(
+        'printf() { if [ -f /dev/stdout ] && [[ "$*" == *XDG_STATE_HOME* ]]; then return 1;'
+        ' fi; builtin printf "$@"; }\n',
+        encoding="utf-8",
+    )
+    before = tree(repo)
+    done = run(repo, BASH_ENV=str(failing))
+    assert done.returncode == 2, done.stderr
+    assert "cannot write in the temporary folder" in done.stderr
+    assert tree(repo) == before
+
+
 def test_a_cli_that_does_not_start_stops_the_run_with_its_own_message(repo: Path) -> None:
     cli = repo / "node_modules/.bin/openspec"
     cli.write_text("#!/usr/bin/env bash\necho 'no version is set' >&2\nexit 3\n", "utf-8")
