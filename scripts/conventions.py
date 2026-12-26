@@ -2,7 +2,7 @@
 working tree, and how a character and a path are shown in printable ASCII.
 
 `tests/test_conventions.py` describes these rules and holds them (R268, R269, R272, R276;
-design decision 23; DR-274, DR-275, DR-281). The roadmap's test reads here which files
+design decision 23; DR-274, DR-349, DR-281). The roadmap's test reads here which files
 others write, so that the two tests never tell them in two ways (R209), every check that
 reads the bytes of a file of this repository from the working tree takes them through
 `staged_bytes`, as git will stage them, and the specs' form shows a spec's text with

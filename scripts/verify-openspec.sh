@@ -9,9 +9,11 @@
 #      lists, and nothing else in the working tree changes between the CLI's first
 #      call and the script's end, apart from the files inside a folder that git
 #      ignores as a whole and that was there before.
-#   3. Every spec and change validates under --strict, and there was something
+#   3. The generated skills hold no character that the list of what others' files
+#      may hold refuses.
+#   4. Every spec and change validates under --strict, and there was something
 #      to validate.
-#   4. That CLI lists and shows every spec and change, and each requirement, as
+#   5. That CLI lists and shows every spec and change, and each requirement, as
 #      tests/test_spec_form.py reads them, and there was something to compare.
 #
 # Run it alone: a file that another process writes in the working tree while it
@@ -113,7 +115,8 @@ while at < len(fields):
             held = hashlib.sha256(file.read()).hexdigest()
     else:
         held = ""
-    entries.append(f"{status} {shown} {held}".rstrip())
+    # In printable ASCII, so that no name or target hides anything in what is said (T264).
+    entries.append(ascii(f"{status} {shown} {held}".rstrip())[1:-1])
 print("\n".join(sorted(entries)))
 PY
 }
@@ -145,10 +148,11 @@ for top in ("project", "home", "config", "data", "state", "cache", "temporary"):
             path = os.path.join(folder, name)
             shown = os.path.relpath(path, scratch).replace(os.sep, "/")
             target = os.path.realpath(path)
+            said = ascii(shown)[1:-1]  # So that no name hides anything in it (T264).
             if not LISTED.fullmatch(shown):
-                problems.append(f"{shown}, which this check does not list")
+                problems.append(f"{said}, which this check does not list")
             elif os.path.commonpath([root, target]) != root or not os.path.exists(target):
-                problems.append(f"{shown}, a link that leads out of {top}/ or nowhere")
+                problems.append(f"{said}, a link that leads out of {top}/ or nowhere")
 if problems:
     print("verify-openspec: the pinned CLI wrote in its scratch folders:", file=sys.stderr)
     print("\n".join(sorted(problems)), file=sys.stderr)
@@ -289,7 +293,16 @@ fi
 for skill in ${present[@]+"${present[@]}"}; do rm -rf "$skill"; done
 mkdir -p .claude/skills
 cp -RL "${written[@]}" .claude/skills/
-if skills_differ; then exit 1; fi
+failed=
+if skills_differ; then failed=yes; fi
+# Each character that the list of what others' files may hold refuses is named in the
+# run that writes it, though the skills of an update differ too, so that it is known
+# before a push (R338, DR-349). -B as below.
+if ! python3 -B scripts/characters.py .claude/skills; then
+  echo "verify-openspec: the skills are written, but the reading of their characters did not pass, as given above" >&2
+  failed=yes
+fi
+[ -z "$failed" ] || exit 1
 compared=yes
 
 echo "--- every spec and change validates, strictly ---"
