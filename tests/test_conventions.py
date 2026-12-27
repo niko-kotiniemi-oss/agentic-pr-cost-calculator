@@ -1620,13 +1620,15 @@ def plant(
 
 
 def refusing_git(folder: Path, command: str) -> str:
-    """The PATH with a folder first on it whose `git` refuses this command, in words that hold
-    a byte that is not UTF-8, and hands every other command to the real one."""
+    """The PATH with a folder first on it whose `git` refuses each call that begins with this
+    command, in words that hold a byte that is not UTF-8, and hands every other one to the real
+    git."""
     real = shutil.which("git")
     assert real
     folder.mkdir()
     (folder / "git").write_text(
-        f"#!/usr/bin/env bash\n[ \"$1\" = {command} ] && echo $'refused \\xff' >&2 && exit 128\n"
+        f'#!/usr/bin/env bash\ncase "$*" in "{command}"*)'
+        " echo $'refused \\xff' >&2; exit 128 ;; esac\n"
         f'exec "{real}" "$@"\n',
         encoding="utf-8",
     )

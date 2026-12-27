@@ -158,6 +158,21 @@ WAY_BACK = (
 )
 
 
+def no_upstream(world: World) -> dict[str, str]:
+    """The variable that has the sync ask an upstream that does not exist, so that a sync that
+    asked it anything would say so."""
+    return {"SYNC_REMOTE_BASE": (world.remotes.parent / "nowhere").as_uri()}
+
+
+def with_programs(folder: Path, **programs: str) -> str:
+    """A `PATH` on which these programs, each given as the text of its script, come first."""
+    folder.mkdir()
+    for name, text in programs.items():
+        (folder / name).write_text(f"#!/bin/bash\n{text}\n", encoding="utf-8")
+        (folder / name).chmod(0o755)
+    return f"{folder}{os.pathsep}{os.environ['PATH']}"
+
+
 def sync(
     world: World,
     sha: str,
@@ -167,15 +182,17 @@ def sync(
     ending: str = "\n",
     extra: str = "",
 ) -> subprocess.CompletedProcess[str]:
-    """The script run with a lock that pins this commit and tag, each of its lines ending
-    as given, and these lines after them, in an environment with only what is given."""
+    """The script run from its repository's folder with a lock that pins this commit and tag,
+    each of its lines ending as given, and these lines after them, in an environment with only
+    what is given."""
     lock = world.repo / "vendor" / "superpowers" / "UPSTREAM.lock"
     lines = (f"repo=owner/superpowers{ending}sha={sha}{ending}tag={tag}{ending}{extra}").encode()
     lock.write_bytes(lines)
     if "\r\n" in ending:
         assert b"\r\n" in lock.read_bytes(), f"{lock.name}: the test {NO_WINDOWS_LINE_ENDINGS}"
     return subprocess.run(
-        ["bash", str(world.repo / "scripts" / SCRIPT.name), *args],
+        ["bash", f"scripts/{SCRIPT.name}", *args],
+        cwd=world.repo,
         env={**isolated(), "SYNC_REMOTE_BASE": world.remotes.as_uri(), **(environment or {})},
         capture_output=True,
         text=True,
@@ -228,6 +245,65 @@ def test_a_tag_upstream_does_not_have_is_refused(world: World) -> None:
     done = sync(world, world.tagged, "v9.9.9", "--check")
     assert done.returncode == 1
     assert "tag v9.9.9 of owner/superpowers names nothing" in done.stderr
+
+
+@pytest.mark.parametrize("args", [(), ("--check",)], ids=["refresh", "check"])
+def test_an_upstream_that_cannot_be_asked_is_not_one_without_the_tag(
+    world: World, args: tuple[str, ...]
+) -> None:
+    done = sync(world, world.tagged, "v1.0.0", *args, environment=no_upstream(world))
+    assert done.returncode == 2
+    assert "sync: cannot ask owner/superpowers what the tag v1.0.0 names" in done.stderr
+    assert "names nothing" not in done.stderr
+
+
+@pytest.mark.parametrize("args", [(), ("--check",)], ids=["refresh", "check"])
+def test_a_lock_that_cannot_be_read_is_not_one_without_its_lines(
+    tmp_path: Path, world: World, args: tuple[str, ...]
+) -> None:
+    path = with_programs(tmp_path / "bin", cat="exit 1")
+    done = sync(world, world.tagged, "v1.0.0", *args, environment={"PATH": path})
+    assert done.returncode == 2
+    assert "sync: cannot read UPSTREAM.lock" in done.stderr
+    assert "is missing" not in done.stderr
+
+
+@pytest.mark.parametrize("args", [(), ("--check",)], ids=["refresh", "check"])
+def test_the_sync_works_in_its_own_repository_whatever_folder_a_variable_names(
+    tmp_path: Path, world: World, args: tuple[str, ...]
+) -> None:
+    """`cd` looks for a relative path in the folders that `CDPATH` names first, and prints the
+    one that it enters there."""
+    (tmp_path / "other" / "scripts").mkdir(parents=True)
+    if args:
+        assert sync(world, world.tagged, "v1.0.0").returncode == 0
+    given = {"CDPATH": str(tmp_path / "other")}
+    done = sync(world, world.tagged, "v1.0.0", *args, environment=given)
+    assert done.returncode == 0, done.stderr
+    assert vendored(world) == released(world)
+    assert files_below(tmp_path / "other") == {}
+
+
+@pytest.mark.parametrize("args", [(), ("--check",)], ids=["refresh", "check"])
+@pytest.mark.parametrize("failing", ["exit 1", "exit 0"], ids=["it fails", "it names none"])
+def test_a_sync_that_can_make_no_temporary_folder_stops(
+    tmp_path: Path, world: World, failing: str, args: tuple[str, ...]
+) -> None:
+    """With no name for the folder, each path in it would lie at the root of the disk, and
+    `links` is the first that the sync writes."""
+
+    def at_the_root() -> int | None:
+        links = Path("/links")
+        return links.stat().st_mtime_ns if links.exists() else None
+
+    assert sync(world, world.tagged, "v1.0.0").returncode == 0
+    before, root = files_below(world.repo / "vendor"), at_the_root()
+    given = {"PATH": with_programs(tmp_path / "bin", mktemp=failing)}
+    done = sync(world, world.tagged, "v1.0.0", *args, environment=given)
+    assert done.returncode == 2
+    assert "sync: cannot make a temporary folder" in done.stderr
+    assert at_the_root() == root
+    assert files_below(world.repo / "vendor") == before
 
 
 def test_a_missing_vendored_file_fails_the_check_and_is_named(world: World) -> None:
@@ -718,7 +794,7 @@ def files_below(folder: Path) -> dict[str, tuple[int, bytes]]:
 
 
 # R275: a link in the vendored copy, or one that leads to it, stops the sync before it reads
-# or writes anything.
+# the copy or writes anything but its own temporary folder.
 
 LINKED = {
     "a vendored folder": "vendor/superpowers/hooks",
@@ -745,12 +821,57 @@ def test_a_link_in_the_vendored_copy_stops_the_sync_before_it_reads_or_writes(
         outside /= min(files_below(outside), key=len)
     outside.write_bytes(b"Not upstream's.\n")
     before = files_below(tmp_path)
-    done = sync(world, world.tagged, "v1.0.0", *args)
+    done = sync(world, world.tagged, "v1.0.0", *args, environment=no_upstream(world))
+    # It stops there, before it asks upstream anything, which would stop it otherwise, or
+    # compares anything.
     assert done.returncode == 1
     assert LINK.format(path=LINKED[case]) in done.stderr
-    # It stops there, before it fetches or compares anything.
     assert "DIFFERS" not in done.stderr
     assert link.is_symlink()
+    assert files_below(tmp_path) == before
+
+
+@pytest.mark.parametrize("args", [(), ("--check",)], ids=["refresh", "check"])
+@pytest.mark.parametrize("found", [True, False], ids=["a link found first", "none found"])
+def test_a_copy_that_cannot_be_searched_for_links_stops_the_sync(
+    tmp_path: Path, world: World, found: bool, args: tuple[str, ...]
+) -> None:
+    """A stand-in `find` fails once it has searched, as on a folder that it cannot read, which
+    the person who runs the tests, such as root, may be able to read."""
+    assert sync(world, world.tagged, "v1.0.0").returncode == 0
+    if found:
+        (world.repo / LINKED["a vendored file"]).unlink()
+        (world.repo / LINKED["a vendored file"]).symlink_to(tmp_path / "outside")
+    real = shutil.which("find")
+    assert real is not None
+    path = with_programs(tmp_path / "bin", find=f'"{real}" "$@"\nexit 1')
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    before = files_below(world.repo / "vendor")
+    given = {"PATH": path, "TMPDIR": str(scratch), **no_upstream(world)}
+    done = sync(world, world.tagged, "v1.0.0", *args, environment=given)
+    assert done.returncode == 2
+    assert "sync: cannot search vendor/superpowers for links" in done.stderr
+    assert (LINK.format(path=LINKED["a vendored file"]) in done.stderr) is found
+    assert files_below(world.repo / "vendor") == before
+    assert list(scratch.iterdir()) == []
+
+
+@pytest.mark.parametrize("args", [(), ("--check",)], ids=["refresh", "check"])
+def test_a_sync_that_cannot_learn_which_variables_name_a_repository_stops(
+    tmp_path: Path, world: World, args: tuple[str, ...]
+) -> None:
+    assert sync(world, world.tagged, "v1.0.0").returncode == 0
+    other = another_repository(tmp_path)
+    before = files_below(tmp_path)
+    real = shutil.which("git")
+    assert real is not None
+    refusing = 'case "$*" in *--local-env-vars*) exit 128 ;; esac\nexec '
+    path = with_programs(tmp_path.parent / f"{tmp_path.name}-bin", git=f'{refusing}"{real}" "$@"')
+    given = {"PATH": path, "GIT_DIR": str(other / ".git")}
+    done = sync(world, world.tagged, "v1.0.0", *args, environment=given)
+    assert done.returncode == 2
+    assert "sync: git cannot say which variables name a repository" in done.stderr
     assert files_below(tmp_path) == before
 
 
@@ -822,15 +943,15 @@ def test_the_sync_keeps_the_configuration_that_git_s_variables_give(
 ) -> None:
     # A base that names nothing, which the configuration that the variables give rewrites to
     # the local upstream, so that the sync fetches only where it keeps them.
-    nowhere = (world.remotes.parent / "nowhere").as_uri()
+    nowhere = no_upstream(world)["SYNC_REMOTE_BASE"]
     key, value = f"url.{world.remotes.as_uri()}/.insteadOf", f"{nowhere}/"
     given = (
         {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": key, "GIT_CONFIG_VALUE_0": value}
         if form == "GIT_CONFIG_COUNT"
         else {"GIT_CONFIG_PARAMETERS": f"'{key}'='{value}'"}
     )
-    unconfigured = sync(world, world.tagged, "v1.0.0", environment={"SYNC_REMOTE_BASE": nowhere})
-    assert unconfigured.returncode == 1
+    unconfigured = sync(world, world.tagged, "v1.0.0", environment=no_upstream(world))
+    assert unconfigured.returncode == 2
     done = sync(world, world.tagged, "v1.0.0", environment={"SYNC_REMOTE_BASE": nowhere, **given})
     assert done.returncode == 0, done.stderr
     assert vendored(world) == released(world)

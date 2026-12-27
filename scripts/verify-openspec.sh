@@ -26,6 +26,8 @@
 # Exit 1 when a property does not hold, 2 when the check cannot run.
 set -euo pipefail
 
+# `cd` looks for a relative path in the folders that a person's CDPATH names first.
+unset CDPATH
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 OPENSPEC=node_modules/.bin/openspec
@@ -65,7 +67,8 @@ wrapper() {
 }
 # The wrapper is written at once, since bash goes on past a failure in a condition, so
 # that a line that could not be written alone would leave a wrapper without it.
-if ! { mkdir "$SCRATCH"/{bin,project,home,temporary} && printf '%s\n' "$(wrapper)" >"$CLI" && chmod +x "$CLI"; }; then
+text=$(wrapper)
+if ! { mkdir "$SCRATCH"/{bin,project,home,temporary} && printf '%s\n' "$text" >"$CLI" && chmod +x "$CLI"; }; then
   echo "verify-openspec: cannot write in the temporary folder $SCRATCH" >&2
   exit 2
 fi
@@ -173,9 +176,11 @@ untracked_skills() {
     awk '/^(\?\?|!!| A) /'
 }
 skills_differ() {
-  local drift unlisted
-  if ! drift=$(git -c diff.autoRefreshIndex=true --no-replace-objects diff --name-status -- "${SKILLS[@]}") ||
-    ! unlisted=$(untracked_skills); then
+  local drift unlisted readable=yes
+  drift=$(git -c diff.autoRefreshIndex=true --no-replace-objects diff --name-status -- "${SKILLS[@]}") || readable=
+  # shellcheck disable=SC2310 # it is one pipeline, whose failure pipefail gives
+  unlisted=$(untracked_skills) || readable=
+  if [ -z "$readable" ]; then
     echo "verify-openspec: cannot compare the generated skills with what git tracks" >&2
     return 0
   fi
@@ -184,10 +189,13 @@ skills_differ() {
   [ -z "$drift" ] || echo "$drift" >&2
   [ -z "$unlisted" ] || echo "$unlisted" >&2
   echo "verify-openspec: after an update of OpenSpec, stage each by its path once you have read it, and run this again" >&2
+  # They differ, whether or not the message could be written (T364).
+  return 0
 }
 # The first snapshot is taken before the CLI's first call and before any skill
 # is emptied, and the second when the script ends, on whatever path it ends, so
 # that a file that any call of the CLI writes fails the check.
+# shellcheck disable=SC2310 # it is one command, whose status it gives
 before=$(outside_skills) || {
   echo "verify-openspec: cannot read the working tree" >&2
   exit 2
@@ -196,7 +204,10 @@ compared=
 compare_at_the_end() {
   code=$?
   trap - EXIT
-  if ! after=$(outside_skills); then
+  local after readable=yes
+  # shellcheck disable=SC2310 # it is one command, whose status it gives
+  after=$(outside_skills) || readable=
+  if [ -z "$readable" ]; then
     echo "verify-openspec: cannot read the working tree" >&2
     code=2
   elif [ "$before" != "$after" ]; then
@@ -208,7 +219,9 @@ compare_at_the_end() {
   # What the calls after the comparison wrote among the skills or in the scratch
   # folders; what the ones before it wrote has been named by then.
   if [ -n "$compared" ]; then
+    # shellcheck disable=SC2310 # it reads each of its commands that can fail
     if skills_differ; then code=1; fi
+    # shellcheck disable=SC2310 # it is one command, whose status it gives
     unlisted_writes || code=1
   fi
   rm -rf "$SCRATCH"
@@ -256,11 +269,17 @@ for path in ${present[@]+"${present[@]}"}; do
     exit 1
   fi
 done
-if [ -z "$(git ls-files -- "${SKILLS[@]}")" ]; then
+cannot_read() {
+  echo "verify-openspec: cannot read what git tracks among the generated skills" >&2
+  exit 2
+}
+tracked=$(git ls-files -- "${SKILLS[@]}") || cannot_read
+if [ -z "$tracked" ]; then
   echo "verify-openspec: git tracks no generated OpenSpec skill" >&2
   exit 1
 fi
-own=$(untracked_skills)
+# shellcheck disable=SC2310 # it is one pipeline, whose failure pipefail gives
+own=$(untracked_skills) || cannot_read
 if [ -n "$own" ]; then
   echo "verify-openspec: git does not track these files among the generated skills:" >&2
   echo "$own" >&2
@@ -284,7 +303,7 @@ echo "--- the generated skills are what the pinned CLI writes ---"
 # .claude/skills/. They are written into an empty project, so that every byte comes
 # from the CLI, and copied here as plain files, since git tracks no link here (R252).
 (cd "$SCRATCH/project" && "$CLI" init --tools claude --scope project --force . >/dev/null)
-unlisted_writes || exit 1
+unlisted_writes
 written=("$SCRATCH"/project/.claude/skills/*)
 if [ ! -e "${written[0]}" ]; then
   echo "verify-openspec: the pinned CLI wrote no skill" >&2
@@ -294,6 +313,7 @@ for skill in ${present[@]+"${present[@]}"}; do rm -rf "$skill"; done
 mkdir -p .claude/skills
 cp -RL "${written[@]}" .claude/skills/
 failed=
+# shellcheck disable=SC2310 # it reads each of its commands that can fail
 if skills_differ; then failed=yes; fi
 # Each character that the list of what others' files may hold refuses is named in the
 # run that writes it, though the skills of an update differ too, so that it is known

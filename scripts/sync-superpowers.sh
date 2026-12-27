@@ -29,8 +29,13 @@ fi
 # exports, would have git fetch into, read and write that repository rather than
 # the sync's own and this one. Git lists them, and the sync drops each but the two
 # that carry the person's configuration, as git does when it works in another
-# repository.
-for variable in $(git rev-parse --local-env-vars); do
+# repository. Asked in the loop's own list, a git that failed would name none, and the
+# sync would drop none.
+variables=$(git rev-parse --local-env-vars) || {
+  echo "sync: git cannot say which variables name a repository" >&2
+  exit 2
+}
+for variable in $variables; do
   case "$variable" in
     GIT_CONFIG_PARAMETERS | GIT_CONFIG_COUNT) ;;
     *) unset "$variable" ;;
@@ -44,6 +49,9 @@ unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PA
 # path of a release hides nothing in what the sync says of it (T264).
 export LC_ALL=C
 
+# `cd` looks for a relative path in the folders that a person's CDPATH names first, and
+# prints the one that it enters there.
+unset CDPATH
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEST="${ROOT}/vendor/superpowers"
 LOCK="${DEST}/UPSTREAM.lock"
@@ -59,19 +67,32 @@ fi
 
 # A link in the copy, or one that leads to it, would have the refresh delete and
 # write files outside the copy, and the check compare them, so the sync stops on
-# each before it reads or writes anything.
-links() {
-  if [ -L "${ROOT}/vendor" ]; then
-    printf '%s\0' "${ROOT}/vendor"
-  elif [ -e "$DEST" ] || [ -L "$DEST" ]; then
-    find "$DEST" -type l -print0
-  fi
-}
+# each before it reads the copy or writes anything but its own temporary folder. A
+# search that failed may have passed a link over, so the sync stops on that too, once
+# it has named the links that the search did find.
+# With no name for that folder, each path in it would lie at the root of the disk.
+work="$(mktemp -d)" || work=
+if [ -z "$work" ]; then
+  echo "sync: cannot make a temporary folder" >&2
+  exit 2
+fi
+trap 'rm -rf "$work"' EXIT
+: >"${work}/links"
+searched=1
+if [ -L "${ROOT}/vendor" ]; then
+  printf '%s\0' "${ROOT}/vendor" >"${work}/links"
+elif [ -e "$DEST" ] || [ -L "$DEST" ]; then
+  find "$DEST" -type l -print0 >"${work}/links" || searched=0
+fi
 linked=0
 while IFS= read -r -d '' link; do
   printf 'sync: %q is a link, which the sync does not follow\n' "${link#"${ROOT}/"}" >&2
   linked=1
-done < <(links)
+done <"${work}/links"
+if [ "$searched" = 0 ]; then
+  echo "sync: cannot search vendor/superpowers for links" >&2
+  exit 2
+fi
 [ "$linked" = 0 ] || exit 1
 
 # The vendored subset, and the only paths this script touches: the plugin
@@ -84,13 +105,16 @@ PATHS=(.claude-plugin skills hooks/run-hook.cmd hooks/session-start LICENSE)
 # The lock as git would stage it: a carriage return before a line feed is part of
 # the line's end, so that a lock that an editor saved with Windows line endings
 # reads as one saved with line feeds.
-LOCK_TEXT="$(cat "$LOCK"; printf x)"
-LOCK_TEXT=${LOCK_TEXT%x}
-LOCK_TEXT=${LOCK_TEXT//$'\r\n'/$'\n'}
+load_lock() {
+  LOCK_TEXT="$(cat "$LOCK" && printf x)" || {
+    echo "sync: cannot read UPSTREAM.lock" >&2
+    exit 2
+  }
+  LOCK_TEXT=${LOCK_TEXT%x}
+  LOCK_TEXT=${LOCK_TEXT//$'\r\n'/$'\n'}
+}
+load_lock
 read_lock() { printf '%s' "$LOCK_TEXT" | sed -n "s/^$1=//p"; }
-
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
 
 if [ -n "$COMMIT" ]; then
   # The pull request's tree, read from git's objects: no checkout, so no
@@ -152,9 +176,7 @@ if [ -n "$COMMIT" ]; then
     exit 1
   }
   LOCK="$THEIR_LOCK"
-  LOCK_TEXT="$(cat "$LOCK"; printf x)"
-  LOCK_TEXT=${LOCK_TEXT%x}
-  LOCK_TEXT=${LOCK_TEXT//$'\r\n'/$'\n'}
+  load_lock
   for key in repo vendored_paths; do
     case "$key" in repo) base="$BASE_REPO" ;; *) base="$BASE_PATHS" ;; esac
     theirs="$(read_lock "$key")"
@@ -184,14 +206,14 @@ fi
 # open pull requests that no release contains. So the lock's tag must name the
 # lock's commit: an annotated tag through its peeled line, a lightweight one
 # directly.
-tagged_commit() {
-  local refs
-  refs="$(git ls-remote "$URL" "refs/tags/${TAG}" "refs/tags/${TAG}^{}")"
-  printf '%s\n' "$refs" | awk -v plain="refs/tags/${TAG}" -v peeled="refs/tags/${TAG}^{}" '
-    $2 == plain { direct = $1 } $2 == peeled { commit = $1 }
-    END { print (commit != "" ? commit : direct) }'
+refs="$(git ls-remote "$URL" "refs/tags/${TAG}" "refs/tags/${TAG}^{}")" || {
+  echo "sync: cannot ask ${REPO} what the tag ${TAG} names" >&2
+  exit 2
 }
-named="$(tagged_commit)"
+named="$(printf '%s\n' "$refs" |
+  awk -v plain="refs/tags/${TAG}" -v peeled="refs/tags/${TAG}^{}" '
+    $2 == plain { direct = $1 } $2 == peeled { commit = $1 }
+    END { print (commit != "" ? commit : direct) }')"
 if [ "$named" != "$SHA" ]; then
   echo "sync: tag ${TAG} of ${REPO} names ${named:-nothing}, not ${SHA}" >&2
   exit 1
