@@ -344,6 +344,11 @@ The capability names the spec that holds the requirement. Each capability is one
 | R330 | non-functional | `project-standards` | The scripts survive mutation testing |
 | R331 | non-functional | `project-standards` | The tests load only the pytest plugins that their test lists |
 | R332 | non-functional | `project-standards` | The tests get none of the session's git variables |
+| R333 | non-functional | `project-standards` | The generated skills are exactly what the pinned OpenSpec writes, kept as plain files |
+| R334 | non-functional | `project-standards` | The check of the generated skills leaves a person's own files alone |
+| R335 | non-functional | `project-standards` | OpenSpec's configuration steers agents only by what its test lists |
+| R336 | non-functional | `project-standards` | OpenSpec's commands that reach outside ask first or are denied |
+| R337 | non-functional | `project-standards` | An npm package's version is overridden only while its reason holds |
 
 IDs are stable: a requirement keeps its ID while it exists, and a new one takes the next free number, so the rows follow the order in which requirements were added rather than the order of the specs. A requirement that a later change removes leaves the table, and its ID is listed below with the change that removed it, never to be used again.
 

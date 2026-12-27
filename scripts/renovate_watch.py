@@ -124,8 +124,8 @@ def normal(name: str, registry: str) -> str:
 
 def pins(root: Path) -> list[Pin]:
     """The tools that `requirements-dev.in` and `package.json`'s development and runtime
-    dependencies pin, in that order. The lock, `requirements-dev.txt`, also holds every
-    package that the tools bring, which is not read.
+    dependencies pin, and the packages that its overrides pin, in that order. The lock,
+    `requirements-dev.txt`, also holds every package that the tools bring, which is not read.
 
     Raises ReadError for a file that is missing or cannot be read, a line or a version
     that is not an exact pin, and a tree that pins nothing."""
@@ -145,7 +145,8 @@ def pins(root: Path) -> list[Pin]:
         found.append(Pin(pinned["name"], pinned["version"], "pypi"))
     try:
         package = json.loads((root / "package.json").read_bytes().decode())
-        sections = [package.get(key, {}) for key in ("devDependencies", "dependencies")]
+        keys = ("devDependencies", "dependencies", "overrides")
+        sections = [package.get(key, {}) for key in keys]
     except (OSError, ValueError, AttributeError) as error:
         raise ReadError(f"could not read package.json: {type(error).__name__}") from None
     for section in sections:

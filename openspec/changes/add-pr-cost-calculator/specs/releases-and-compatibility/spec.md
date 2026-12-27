@@ -417,11 +417,11 @@ Renovate SHALL give each pull request that updates the pinned OpenSpec or the ve
 
 ### Requirement: A daily check warns the owner when Renovate stops proposing updates
 
-A workflow SHALL run every day and on demand, with a token that only reads, and SHALL fail, naming each finding, when a minor or patch release of a tool that `requirements-dev.in` or `package.json` pins is newer than its pin, more than 17 days old, Renovate's wait of 14 days and 3 days of grace, and proposed by no pull request of Renovate's in its major line, or when Renovate itself has done nothing for more than 5 days, or when it cannot read what it needs. Tests SHALL fail otherwise.
+A workflow SHALL run every day and on demand, with a token that only reads, and SHALL fail, naming each finding, when a minor or patch release of a tool that `requirements-dev.in` or `package.json` pins or overrides is newer than its pin, more than 17 days old, Renovate's wait of 14 days and 3 days of grace, and proposed by no pull request of Renovate's in its major line, or when Renovate has done nothing for more than 5 days, or when it cannot read what it needs. Tests SHALL fail otherwise.
 
 #### Scenario: An update that Renovate has not proposed in time fails the check
 
-- **WHEN** a release of a pinned tool with the same first number as its pin and a higher version, neither a pre-release nor withdrawn, was published more than 17 days before the check's time, and no pull request that `renovate[bot]` opened, open or closed, proposes that version, or a later one with the same first number, by a title that names the tool and the version
+- **WHEN** a release of a pinned tool, or of a package that `package.json` overrides, with the same first number as its pin and a higher version, neither a pre-release nor withdrawn, was published more than 17 days before the check's time, and no pull request that `renovate[bot]` opened, open or closed, proposes that version, or a later one with the same first number, by a title that names the tool and the version
 - **THEN** the run fails and names the tool, its pin, the version and the day that it was published
 
 #### Scenario: An update inside its wait, a major update or one already proposed passes

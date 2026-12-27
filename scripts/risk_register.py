@@ -97,7 +97,7 @@ ROW_ID = re.compile(r"^\| \[(T\d+)\]\(")
 # gives them. Under `python3 -I` this script cannot import that module, so it keeps this copy,
 # which the register's test holds to it.
 OTHERS_WRITE = re.compile(
-    r"vendor/superpowers/(?!UPSTREAM\.lock\Z)|\.claude/skills/openspec-[^/]+/"
+    r"vendor/superpowers/(?!UPSTREAM\.lock\Z)|\.claude/skills/openspec(?:-[^/]+)?/"
 )
 # What the roadmap's rule forbids, the table's `|` among them, since nothing that the page
 # copies from the threat model stands as a separator (R246).

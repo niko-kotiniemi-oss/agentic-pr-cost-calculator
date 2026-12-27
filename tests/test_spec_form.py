@@ -1762,14 +1762,22 @@ def recorded_calls(program: str, root: Path, env: dict[str, str]) -> list[dict[s
 
 
 def record(cli: str) -> None:
-    """Rewrites the recording with what the CLI at this path prints for each tree, its own
-    settings kept in a scratch folder, as `scripts/verify-openspec.sh` keeps them."""
+    """Rewrites the recording with what the CLI at this path prints for each tree, its home,
+    settings, data, state and cache kept in scratch folders. It starts the `node` that the
+    person's own home gives, since a version manager's stand-in for it can look there."""
     program = str(Path(cli).resolve())
+    asked = ["node", "-p", "process.execPath"]
+    node = subprocess.run(asked, capture_output=True, text=True, check=True).stdout.strip()
     with tempfile.TemporaryDirectory() as scratch:
         env = {
             **os.environ,
+            "PATH": f"{Path(node).parent}{os.pathsep}{os.environ['PATH']}",
+            "HOME": f"{scratch}/home",
+            "USERPROFILE": f"{scratch}/home",
             "XDG_CONFIG_HOME": f"{scratch}/config",
             "XDG_DATA_HOME": f"{scratch}/data",
+            "XDG_STATE_HOME": f"{scratch}/state",
+            "XDG_CACHE_HOME": f"{scratch}/cache",
             "DO_NOT_TRACK": "1",
             "OPENSPEC_TELEMETRY": "0",
             "OPENSPEC_NO_UPDATE_CHECK": "1",

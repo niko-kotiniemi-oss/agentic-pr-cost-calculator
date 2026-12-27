@@ -887,7 +887,8 @@ def test_the_editors_configuration_unsets_its_settings_only_for_the_files_that_o
     the checks read, so that an editor writes it as they expect (R268, DR-274)."""
     own = ["vendor/notes.md", "vendor/tool.py", "vendor/tool.sh", ".claude/skills/a/SKILL.md"]
     tracked = [entry.path for entry in tracked_entries(ROOT, isolated_environment(ROOT))]
-    paths = [*tracked, *own, "vendor/superpowers/b/SKILL.md", ".claude/skills/openspec-b/a.md"]
+    skills = [".claude/skills/openspec-b/a.md", ".claude/skills/openspec/references/a.md"]
+    paths = [*tracked, *own, "vendor/superpowers/b/SKILL.md", *skills]
     assert any(map(written_by_others, paths)) and not all(map(written_by_others, paths))
     for path in paths:
         given = editor_settings(path)

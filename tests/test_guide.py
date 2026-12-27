@@ -1106,6 +1106,7 @@ def test_the_opening_s_inline_code_passes_only_as_the_opening_gives_it(tmp_path:
     [
         ("`vendor/superpowers/skills/a/SKILL.md`", "under vendor/superpowers/"),
         ("`.claude/skills/openspec-a/SKILL.md`", "under .claude/skills/openspec-a/"),
+        ("`.claude/skills/openspec/SKILL.md`", "under .claude/skills/openspec/"),
         ("`vendor`", "which holds vendor/superpowers/"),
         ("`vendor/`", "which holds vendor/superpowers/"),
         ("`vendor/superpowers`", "which holds vendor/superpowers/"),
