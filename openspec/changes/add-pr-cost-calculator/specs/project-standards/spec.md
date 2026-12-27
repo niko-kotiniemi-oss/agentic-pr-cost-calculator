@@ -2473,6 +2473,11 @@ CI SHALL compare every path under `vendor/superpowers/`, whatever its name, with
 - **WHEN** `vendor`, `vendor/superpowers/`, or a folder or file below it, is a link
 - **THEN** the sync, with and without `--check`, stops and names it before it reads or writes anything, and the link and what it leads to stay as they were
 
+#### Scenario: A vendored copy that the sync cannot search for links stops it
+
+- **WHEN** the search of `vendor/superpowers/` for links fails, as on a folder that it cannot read
+- **THEN** the sync, with and without `--check`, stops and says so before it fetches or writes anything
+
 #### Scenario: The sync reads and writes no repository that a person's git variables name
 
 - **WHEN** the sync runs, with and without `--check`, with a variable that names a repository, such as `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY` or `GIT_COMMON_DIR`, naming another repository or a part of one, or with one that changes how git reads a path, such as `GIT_LITERAL_PATHSPECS`, `GIT_GLOB_PATHSPECS`, `GIT_NOGLOB_PATHSPECS` or `GIT_ICASE_PATHSPECS`
@@ -3014,12 +3019,22 @@ The tests SHALL load a Hypothesis profile in CI that derandomises every property
 
 ### Requirement: Every shell script passes shellcheck
 
-Every shell script that this repository writes, by its extension or its first line, outside the vendored copy of Superpowers, SHALL pass the ShellCheck that `scripts/install_shellcheck.py` pins, in a test and in CI, running only the binary in `.tools/`, where the script writes it, and the check SHALL name each script that it examined and fail when it examined none; a directive in a script SHALL turn a warning off only by its code, with its reason beside it.
+Every shell script that this repository writes, by its extension or its first line, outside the vendored copy of Superpowers, SHALL pass, in a test and in CI, the ShellCheck that `scripts/install_shellcheck.py` pins, run only from `.tools/`, with its optional checks `check-extra-masked-returns` and `check-set-e-suppressed` on. It SHALL name each script examined and fail on none. A directive SHALL turn a warning off only by its code, with its reason beside it, below the script's first command.
 
 #### Scenario: A script that shellcheck warns of fails a test
 
 - **WHEN** a shell script that this repository writes holds a line that shellcheck warns of
 - **THEN** a test fails and names the script, the line and shellcheck's code for the warning
+
+#### Scenario: A failure that a shell script hides fails a test
+
+- **WHEN** a shell script that this repository writes runs a command inside another that hides its failure, as `cd "$(mktemp -d)"` hides one of `mktemp`, or sets `errexit` and calls a function of its own in a condition, where bash goes on past a command of the function that fails
+- **THEN** a test fails and names the script, the line and ShellCheck's code, SC2312 or SC2310
+
+#### Scenario: An optional check that ShellCheck does not run fails the check
+
+- **WHEN** ShellCheck does not warn of a planted line that one of the two optional checks names, as where the check asks for it by a name that ShellCheck does not know, which ShellCheck passes over without a word
+- **THEN** the check of the shell scripts fails and names the optional check
 
 #### Scenario: A check of shell scripts that found none fails
 
@@ -3029,6 +3044,11 @@ Every shell script that this repository writes, by its extension or its first li
 #### Scenario: A directive that turns a warning off without its reason fails a test
 
 - **WHEN** a shell script that this repository writes holds a ShellCheck directive, on a line of its own or beside code, wherever on its line, that turns off every warning, a range of them, ShellCheck's extended analysis, whose warnings no code names, or a warning with no reason beside it
+- **THEN** a test fails and names the script and the line
+
+#### Scenario: A directive that turns a warning off for a whole script fails a test
+
+- **WHEN** a ShellCheck directive that turns a warning off, with its reason or without, stands above the first command of a shell script that this repository writes, where ShellCheck reads it as holding for every line of the script
 - **THEN** a test fails and names the script and the line
 
 #### Scenario: A ShellCheck other than the pinned one fails the check
@@ -3240,6 +3260,11 @@ The tests SHALL run without each variable whose name begins with `GIT_` that the
 - **WHEN** git tracks the skill `openspec` or an `openspec-*` skill with a file changed or added, or one that the pinned OpenSpec does not write, or lacks a file or a skill that it writes
 - **THEN** the check fails and names each file that differs, and the working tree then holds what the pinned OpenSpec writes
 
+#### Scenario: Skills that differ fail the check even where it cannot say so
+
+- **WHEN** the generated skills differ from what git tracks, and the check's message about them cannot be written
+- **THEN** the check fails all the same
+
 #### Scenario: A file that OpenSpec writes beside its skills fails the check
 
 - **WHEN** the pinned OpenSpec writes, into the scratch project or into the home, settings, data, state, cache or temporary folder that the check gives it, a file or a link that the check does not list, such as an `AGENTS.md`, a `.mcp.json`, a `.claude/settings.json` with a hook or a skill in the home folder
@@ -3283,6 +3308,11 @@ The tests SHALL run without each variable whose name begins with `GIT_` that the
 
 - **WHEN** a folder named `openspec` or `openspec-*` under `.claude/skills/` holds a file that git does not track, one that it ignores or of which it was told the name alone included
 - **THEN** the check stops, names the file, says to stage it where an update of OpenSpec brought it, and changes nothing in the working tree
+
+#### Scenario: A check that cannot read what git tracks stops
+
+- **WHEN** git fails as the check asks it which generated skills it tracks
+- **THEN** the check stops with 2, says that it cannot read what git tracks rather than that git tracks no skill, and changes nothing in the working tree
 
 #### Scenario: OpenSpec gets a home of its own, and git the person's
 
