@@ -2426,7 +2426,7 @@ CI SHALL compare every path under `vendor/superpowers/`, whatever its name, with
 #### Scenario: A vendored file that the pinned commit does not give fails CI
 
 - **WHEN** a file or folder below `vendor/superpowers/`, other than `vendor/superpowers/UPSTREAM.lock`, is not among what the pinned commit gives, whatever its name, `UPSTREAM.lock` included
-- **THEN** the vendor check fails and names it by its path from the repository's root, on every machine alike
+- **THEN** the vendor check fails and names it by its path from the repository's root
 
 #### Scenario: A vendored file that differs from the pinned commit's fails CI
 
@@ -3315,10 +3315,15 @@ Every run of the tests SHALL give each test, before pytest reads its file, hard 
 - **WHEN** the tests of the surroundings, which write what a planted test sees to a file, run where the environment holds a variable that they do not need, such as a token
 - **THEN** no file that they leave holds its value
 
+#### Scenario: A pytest that a test starts runs none of the installed Python's tests
+
+- **WHEN** a test starts pytest in a folder that holds that pytest's own temporary folder, with a Python that is in no virtual environment
+- **THEN** pytest runs the tests in that folder alone, and none of those that lie where Python is installed
+
 #### Scenario: What git does comes through its changed words
 
 - **WHEN** a test, or a program that it starts, runs `git`
-- **THEN** git gets the same input and the same `PATH`, but for the folder of what changes its words, writes the same output, to the byte, and, where no signal ends it, exits with the same status as it does by itself, and only its message changes, in which each vowel is a capital and each line ends in a letter beyond ASCII, so that a reader still reads it, while a git that writes no message gives none
+- **THEN** git gets the same input and the same `PATH`, but for the folder of what changes its words, writes the same output, to the byte, and, where no signal ends it, exits with the same status as it does by itself, and only its message changes, whatever the session's language, in which each vowel is a capital and each line ends in a letter beyond ASCII, so that a reader still reads it, while a git that writes no message gives none
 
 #### Scenario: Another git beside the one with changed words runs once
 

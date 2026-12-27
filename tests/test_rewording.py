@@ -1184,12 +1184,14 @@ def test_a_base_that_shares_no_history_with_head_exits_2(
         ("main", "docs/page.md"),
         ("HEAD", "docs/page.md"),
         ("main", os.fsdecode(b"docs/caf\xe9.md")),
+        ("main", "docs/\x1b]0;page.md"),
         ("main", "openspec/changes/demo/specs/thing/spec.md"),
     ],
     ids=[
         "a page",
         "a page of HEAD",
         "a page whose name is not UTF-8",
+        "a page whose name holds a control character",
         "a spec, read for its titles",
     ],
 )
@@ -1205,12 +1207,13 @@ def test_a_git_command_that_fails_where_it_should_not_exits_2_with_git_s_words(
     (tmp_path / ".git" / "objects" / gone[:2] / gone[2:]).unlink()
     # The script names the page itself, by the command that failed, since git's words, which it
     # gives as the git that runs says them (R339), can leave it out in another version. A byte that
-    # is not UTF-8 gives a replacement character. The script gives git the base by its id.
+    # is not UTF-8 gives a replacement character, and a control character, which a terminal would
+    # obey, its escape. The script gives git the base by its id.
     named = "HEAD" if commit == "HEAD" else git(tmp_path, "rev-parse", commit)
     asked = ["git", "cat-file", "blob", f"{named}:{path}"]
     refused = subprocess.run(asked, cwd=tmp_path, capture_output=True, check=False)
     assert refused.returncode != 0 and refused.stderr
-    said = os.fsencode(" ".join(asked)) + b": " + refused.stderr
+    said = os.fsencode(" ".join(asked).replace("\x1b", r"\x1b")) + b": " + refused.stderr
     assert rewording(tmp_path, monkeypatch, capsys) == (
         2,
         "",

@@ -358,7 +358,7 @@ def test_a_path_named_as_the_lock_below_the_vendored_root_fails_the_check(
     # By its path from the repository's root: a newer `diff` puts a path that holds a shell's signs,
     # as the clone's own can, between quotes, which an older one does not.
     assert named in done.stderr
-    assert str(world.repo) not in done.stderr
+    assert world.repo.parent.name not in done.stderr
 
 
 def test_the_check_passes_the_pinned_copy_whatever_the_root_lock_holds(world: World) -> None:

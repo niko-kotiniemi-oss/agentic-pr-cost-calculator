@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.11 standard library, pytest, a POSIX `sh` with `sed` for the stand-in, mypy, ruff, mutmut 3.10.0. No new package.
 
-**Spec:** R339, R340 and R330's scenarios on named tests in `openspec/changes/add-pr-cost-calculator/specs/project-standards/spec.md`; design decision 31; DR-352 to DR-354; T348 and T365 to T373. The owner approved the design on 2026-12-27.
+**Spec:** R339, R340 and R330's scenarios on named tests in `openspec/changes/add-pr-cost-calculator/specs/project-standards/spec.md`; design decision 31; DR-352 to DR-354; T348 and T365 to T374. The owner approved the design on 2026-12-27.
 
 ## Global Constraints
 
@@ -109,6 +109,7 @@
   - the tests get their Python by a path in the folder with the hard name, and the six older tests that rested on its path quote it;
   - the tests that a path is absent look for a part of it in printable ASCII, and those of the surroundings start pytest with nothing of the session that it does not need;
   - the use and the imports that Windows lacks are planted in each folder of code, and each example of the gate's command names files that git tracks;
+  - the link to Python has a name that starts with a dot, since a pytest that a test starts would otherwise look for tests through it, as the check of these answers and CI found;
   - the gate stops at a name after `--tests` that is in no test file, `scripts/rewording.py` names the page that it could not read, and a test holds the sentence of `CLAUDE.md` that neither option counts.
 - [ ] Run the four review lanes in contexts of their own, post their findings, then the resolutions, under one index comment.
 - [ ] Mark it ready, and hand it to the owner.

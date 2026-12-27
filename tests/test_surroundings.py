@@ -326,6 +326,24 @@ def test_a_temporary_folder_that_another_user_owns_stops_the_run(tmp_path: Path)
     assert f"{folder} is not owned by the current user" in done.stdout
 
 
+def test_a_pytest_that_a_test_starts_runs_none_of_the_installed_python_s_tests(
+    tmp_path: Path,
+) -> None:
+    """Where the folder in which it looks for tests holds its own temporary folder, and there the
+    link to the folder that Python is installed in, which here is no virtual environment, since
+    pytest passes over one of those by itself."""
+    installed = tmp_path / "installed"
+    (installed / "bin").mkdir(parents=True)
+    (installed / "test_python.py").write_text(
+        "def test_python():\n    raise ValueError\n", encoding="utf-8"
+    )
+    (tmp_path / "started").mkdir()
+    more = f"\nsys.executable = {str(installed / 'bin' / 'python')!r}\n"
+    done = run(tmp_path / "started", PASSES, more=more)
+    assert done.returncode == 0, done.stdout
+    assert "1 passed" in done.stdout
+
+
 # --- The option ---------------------------------------------------------------------------
 
 
@@ -491,6 +509,24 @@ def test_git_gets_the_rest_of_the_path_and_no_file_that_the_stand_in_opened(
         capture_output=True,
     )
     assert done.stdout == b"/a:/b"
+
+
+def test_the_words_of_git_are_changed_as_bytes_whatever_the_session_s_language(
+    tmp_path: Path,
+) -> None:
+    """Since a `sed` can stop at a byte that is no text in that language, and lose the message."""
+    git = plant(tmp_path / "own", "echo a message >&2\n")
+    sed = git.with_name("sed")
+    sed.write_text('#!/bin/sh\ncat > /dev/null\nprintf %s "$LC_ALL"\n', encoding="utf-8")
+    sed.chmod(0o755)
+    (tmp_path / "programs").mkdir()
+    conftest.word_git_otherwise(tmp_path / "programs", str(git))
+    done = subprocess.run(
+        [tmp_path / "programs" / "git"],
+        env={"LC_ALL": "da_DK.UTF-8", "PATH": f"{git.parent}{os.pathsep}{os.environ['PATH']}"},
+        capture_output=True,
+    )
+    assert done.stderr == b"C"
 
 
 @pytest.mark.parametrize("before", [True, False], ids=["before it", "after it"])

@@ -153,7 +153,7 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A22. The test tools can do what the testing decision records ask of them.
 
-- **Rests on it:** R330, R331, R339, T4, T10, T43, T52, T331, T340, T341, T342, T343, T344, T347, T348, T349, T365, T370, T371, DR-024, DR-084, DR-088, DR-092, DR-098, DR-136, DR-326, DR-334, DR-335, DR-336, DR-337, DR-338, DR-342, DR-352, DR-354
+- **Rests on it:** R330, R331, R339, T4, T10, T43, T52, T331, T340, T341, T342, T343, T344, T347, T348, T349, T365, T370, T371, T374, DR-024, DR-084, DR-088, DR-092, DR-098, DR-136, DR-326, DR-334, DR-335, DR-336, DR-337, DR-338, DR-342, DR-352, DR-354
 - **If it is wrong:** A secret scanner that refuses a ledger file would fail the agent's commit and push it toward `--no-verify` (T10, T43). Expected failures, coverage, mutation or property tests that cannot do what the decision records ask would leave CI green without meaning it, and weaken the answers to T4 and T52.
 - **Fact:** detect-secrets, with its default plugins and filters, raises no finding on a hexadecimal hash whose key ends in `_id`, though it flags such a hash elsewhere.
   - **Relied on:** T10, T43, DR-136
@@ -252,8 +252,11 @@ The assumptions about Python, about the development tools of this repository, an
   - **Relied on:** R339, DR-352
   - **Checked:** tested: `tests/test_surroundings.py::test_this_run_has_the_surroundings`
 - **Fact:** pytest makes a session's temporary folders below the folder that `PYTEST_DEBUG_TEMPROOT` names, and as the session ends removes there those of the user's sessions before the last three, and none elsewhere, so that where one holds a link, it removes the link and not what the link names.
-  - **Relied on:** T343, T370, DR-336, DR-352
+  - **Relied on:** T343, T370, T374, DR-336, DR-352
   - **Checked:** tested: `tests/test_under_mutmut.py::test_another_process_s_temporary_folder_is_pytest_s`, `tests/test_under_mutmut.py::test_a_mutant_s_process_uses_a_temporary_folder_of_its_own_and_leaves_the_others`, `tests/test_surroundings.py::test_the_tests_folders_lie_where_the_session_s_do_and_pytest_clears_them`
+- **Fact:** pytest, as it looks for tests in a folder, enters no folder below it whose name begins with a dot, nor a link of such a name, unless its settings say otherwise.
+  - **Relied on:** R339, T374, DR-352
+  - **Checked:** tested: `tests/test_surroundings.py::test_a_pytest_that_a_test_starts_runs_none_of_the_installed_python_s_tests`
 - **Fact:** A session of pytest's leaves the files that its tests wrote in their temporary folders, and with `tmp_path_retention_policy=failed` one whose tests all pass leaves none.
   - **Relied on:** T343, DR-336
   - **Checked:** tested: `tests/test_mutation.py::test_a_session_of_mutmut_s_leaves_no_folder_for_a_mutant_s_process_to_remove`

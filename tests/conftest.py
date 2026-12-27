@@ -93,7 +93,8 @@ GIVEN = {
 # The stand-in for git. It takes its own folder off PATH and runs git by its whole path, so that
 # another `git` before or after it on PATH does not call it back, and gives git's message with
 # each vowel as a capital and a letter beyond ASCII at each line's end. CI's log would give an
-# accent in place of a capital as a code point, which nobody reads (R278).
+# accent in place of a capital as a code point, which nobody reads (R278). `sed` reads the message
+# as bytes, since it can stop at one that is no text in the session's language.
 STAND_IN = """#!/bin/sh
 own=@OWN@
 rest=:$PATH:
@@ -170,8 +171,9 @@ def surround(config: pytest.Config) -> None:
             word_git_otherwise(programs, git)
             patch.setenv("PATH", str(programs), prepend=os.pathsep)
         # The Python that a test starts, by a link to the folder that it is installed in, so that
-        # its path holds the same signs.
-        python = folders.getbasetemp() / "python"
+        # its path holds the same signs. A pytest that a test starts would look for tests through
+        # the link, and run the installed Python's own, but for the dot that its name starts with.
+        python = folders.getbasetemp() / ".python"
         python.symlink_to(Path(sys.executable).parents[1])
         patch.setattr(sys, "executable", str(python.joinpath(*Path(sys.executable).parts[-2:])))
     # Windows reads the last two. Python keeps the folder that it found first.
