@@ -39,7 +39,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "rewording.py"
 # The way that the docstring gives to run the default branch's copies (T94): a folder of
 # their own, one `git show` line for each file, and the run.
 PROCEDURE = re.compile(
-    r"\n    copy=\$\(mktemp -d\)\n"
+    r'\n    copy=\$\(mktemp -d "\$\{TMPDIR:-/tmp\}/tmp\.X{10}"\)\n'
     r"((?:    git show refs/remotes/origin/main:scripts/\S+ > \"\$copy/\S+\"\n)+)"
     r"    python3 \"\$copy/rewording\.py\"\n"
 )

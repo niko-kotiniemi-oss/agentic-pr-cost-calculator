@@ -71,7 +71,7 @@ fi
 # search that failed may have passed a link over, so the sync stops on that too, once
 # it has named the links that the search did find.
 # With no name for that folder, each path in it would lie at the root of the disk.
-work="$(mktemp -d)" || work=
+work="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")" || work=
 if [ -z "$work" ]; then
   echo "sync: cannot make a temporary folder" >&2
   exit 2

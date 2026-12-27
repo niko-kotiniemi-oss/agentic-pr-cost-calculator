@@ -43,7 +43,7 @@ fi
 #
 # This folder is removed at the end, so a failure to make it has to stop the run here:
 # an empty name in the `cd` below would put the repository's own path in its place.
-SCRATCH="$(mktemp -d)" || SCRATCH=
+SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")" || SCRATCH=
 if [ -z "$SCRATCH" ]; then
   echo "verify-openspec: cannot make a temporary folder" >&2
   exit 2

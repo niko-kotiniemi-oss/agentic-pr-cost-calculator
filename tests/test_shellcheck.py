@@ -91,6 +91,13 @@ OPTIONAL = {
 # (T337).
 CODE = re.compile(r"(?:SC)?[0-9]+")
 READING = re.compile(r"(?:SC)?0*1[0-9]{3}")
+# The one form in which a script calls `mktemp`: with a path below the folder that `TMPDIR`
+# names, or `/tmp` where it names none (R339).
+PLACED = re.compile(r'''mktemp(?: -[dq]+)* "\$\{TMPDIR:-/tmp\}/[^"]+"''')
+UNPLACED = (
+    'calls mktemp with no path that starts with "${TMPDIR:-/tmp}/", without which mktemp can'
+    " pass over TMPDIR, as macOS's can"
+)
 
 
 def is_shell_script(path: str, first_line: bytes) -> bool:
@@ -271,6 +278,46 @@ def test_every_shell_script_that_this_repository_writes_passes_shellcheck() -> N
 
 def test_the_check_examines_each_shell_script_that_this_repository_writes() -> None:
     assert shell_scripts(ROOT) == SCRIPTS
+
+
+def unplaced(root: Path) -> list[str]:
+    """Each line, but a comment, of a shell script that this repository writes that calls
+    `mktemp` in another form than PLACED, so that its temporary folder can lie elsewhere than
+    where the session's do (R339)."""
+    return [
+        f"{path}:{number} {UNPLACED}"
+        for path in shell_scripts(root)
+        for number, line in enumerate((root / path).read_text("utf-8").splitlines(), 1)
+        if "mktemp" in PLACED.sub("", line) and not line.lstrip().startswith("#")
+    ]
+
+
+def test_each_shell_script_makes_its_temporary_folder_where_tmpdir_says() -> None:
+    assert unplaced(ROOT) == []
+    calls = [(ROOT / path).read_text("utf-8").count("mktemp") for path in SCRIPTS]
+    assert sum(calls) > 0, "no shell script calls mktemp"
+
+
+@pytest.mark.parametrize(
+    ("line", "named"),
+    [
+        ('work="$(mktemp -d)"', True),
+        ("work=$(mktemp)", True),
+        ('work="$(mktemp -d "/tmp/tmp.XXXXXXXXXX")"', True),
+        ('work="$(mktemp -d "$TMPDIR/tmp.XXXXXXXXXX")"', True),
+        ("work=$(mktemp -d ${TMPDIR:-/tmp}/tmp.XXXXXXXXXX)", True),
+        ('work="$(mktemp -d -t tmp.XXXXXXXXXX)"', True),
+        ('a=$(mktemp "${TMPDIR:-/tmp}/a.XXXXXX") b=$(mktemp)', True),
+        ('work="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"', False),
+        ('file=$(mktemp "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")', False),
+        ("  # What mktemp makes is removed at the end.", False),
+    ],
+)
+def test_a_shell_script_that_leaves_the_place_of_its_temporary_folder_open_is_named(
+    tmp_path: Path, line: str, named: bool
+) -> None:
+    root = plant(tmp_path / "clone", {"run.sh": f"#!/bin/bash\n{line}\n"})
+    assert unplaced(root) == ([f"run.sh:2 {UNPLACED}"] if named else [])
 
 
 def test_no_shell_script_turns_a_warning_off_without_its_reason() -> None:

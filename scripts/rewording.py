@@ -22,7 +22,7 @@ Its output is a pull request's account of its own rewording, so run the copies o
 script, of `scripts/wording.py` and of `scripts/conventions.py`, which `scripts/wording.py`
 imports, that the default branch holds, not the pull request's (T94):
 
-    copy=$(mktemp -d)
+    copy=$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")
     git show refs/remotes/origin/main:scripts/rewording.py > "$copy/rewording.py"
     git show refs/remotes/origin/main:scripts/wording.py > "$copy/wording.py"
     git show refs/remotes/origin/main:scripts/conventions.py > "$copy/conventions.py"
