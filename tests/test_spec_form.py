@@ -76,6 +76,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -2327,12 +2328,22 @@ def test_two_trees_that_share_no_spec_are_named_spec_by_spec_and_as_not_compared
     ]
 
 
+def program(folder: Path, text: str) -> str:
+    """An OpenSpec CLI written in Python. A shell starts it, since the first line of a program
+    cannot name a Python whose path holds a space."""
+    (folder / "openspec.py").write_text(text, encoding="utf-8")
+    cli = folder / "openspec"
+    command = shlex.join([sys.executable, str(folder / "openspec.py")])
+    cli.write_text(f'#!/bin/sh\nexec {command} "$@"\n', encoding="utf-8")
+    cli.chmod(0o755)
+    return str(cli)
+
+
 def stand_in(folder: Path, calls: list[dict[str, Any]]) -> str:
     """An OpenSpec CLI that prints what the pinned one printed for these calls."""
     folder.mkdir()
-    script = folder / "openspec"
-    script.write_text(
-        f"#!{sys.executable}\n"
+    return program(
+        folder,
         "import json, sys\n"
         f"CALLS = json.loads({json.dumps(calls)!r})\n"
         "call = next(each for each in CALLS if each['args'] == sys.argv[1:])\n"
@@ -2340,10 +2351,7 @@ def stand_in(folder: Path, calls: list[dict[str, Any]]) -> str:
         "print(out if isinstance(out, str) else json.dumps(out, indent=2))\n"
         "print(call['stderr'], end='', file=sys.stderr)\n"
         "sys.exit(call['exit'])\n",
-        encoding="utf-8",
     )
-    script.chmod(0o755)
-    return str(script)
 
 
 @pytest.mark.parametrize(
@@ -2400,14 +2408,9 @@ def test_what_the_cli_prints_that_is_not_utf_8_is_still_shown(
     capsys: pytest.CaptureFixture[str],
     stream: str,
 ) -> None:
-    cli = tmp_path / "openspec"
-    cli.write_text(
-        f"#!{sys.executable}\nimport sys\nsys.{stream}.buffer.write(b'caf\\xe9')\nsys.exit(3)\n",
-        encoding="utf-8",
-    )
-    cli.chmod(0o755)
+    cli = program(tmp_path, f"import sys\nsys.{stream}.buffer.write(b'caf\\xe9')\nsys.exit(3)\n")
     monkeypatch.chdir(tree(tmp_path / "tree", AGREEING))
-    assert spec_form.main([str(cli)]) == 1
+    assert spec_form.main([cli]) == 1
     assert capsys.readouterr() == (
         "",
         "".join(

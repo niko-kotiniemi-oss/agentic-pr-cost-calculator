@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import shlex
 import shutil
 import subprocess
 import sys
@@ -146,7 +147,7 @@ def test_a_zip_that_holds_another_file_fails() -> None:
 
 def run_hook(root: Path, payload: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["bash", "-c", COMMAND.replace("python3", sys.executable, 1)],
+        ["bash", "-c", COMMAND.replace("python3", shlex.quote(sys.executable), 1)],
         input=payload,
         env={**session_free_environment(), "CLAUDE_PLUGIN_ROOT": str(root)},
         capture_output=True,

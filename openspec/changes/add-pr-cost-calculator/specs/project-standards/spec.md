@@ -2426,7 +2426,7 @@ CI SHALL compare every path under `vendor/superpowers/`, whatever its name, with
 #### Scenario: A vendored file that the pinned commit does not give fails CI
 
 - **WHEN** a file or folder below `vendor/superpowers/`, other than `vendor/superpowers/UPSTREAM.lock`, is not among what the pinned commit gives, whatever its name, `UPSTREAM.lock` included
-- **THEN** the vendor check fails and names it
+- **THEN** the vendor check fails and names it by its path from the repository's root, on every machine alike
 
 #### Scenario: A vendored file that differs from the pinned commit's fails CI
 
@@ -3265,13 +3265,18 @@ mutmut SHALL change the code of `scripts/`, and of the tool's package once it ex
 
 #### Scenario: Named tests that the gate cannot run stop it
 
-- **WHEN** `--tests` stands with no script before it or with no test after it, or a test that it names is in no file that git tracks
+- **WHEN** `--tests` stands with no script before it or with no test after it, or a name after it is in no test file that git tracks, such as that of a second script
 - **THEN** the gate fails before mutmut runs, and says which of these it met
 
 #### Scenario: A workflow that names the gate's tests fails a test
 
 - **WHEN** the command of a step of a workflow gives the gate `--tests`
 - **THEN** a test fails, since a mutant that CI's gate must catch would then be tried by those tests alone
+
+#### Scenario: An example of the gate's command that names a file that git does not track fails a test
+
+- **WHEN** a command of the gate on a page that this repository writes, or the gate's own help, names a Python file that git does not track, so that a person who copies it gets no run
+- **THEN** a test fails and names the file
 
 ### Requirement: The tests load only the pytest plugins that their test lists
 
@@ -3293,11 +3298,11 @@ The tests SHALL run without each variable whose name begins with `GIT_` that the
 
 ### Requirement: The tests run in the same hard surroundings on every machine
 
-Every run of the tests SHALL give each test, before pytest reads its file, the hard surroundings that a test lists, whatever the session holds: a temporary folder named with a space, an apostrophe, a dollar sign and a letter beyond ASCII, a `git` that words its messages otherwise, colour asked for, a proxy with a password, and variables of Claude Code's. `--plain-surroundings`, on pytest's command line alone, SHALL turn them off, and one step of CI SHALL give it. Tests SHALL fail otherwise.
+Every run of the tests SHALL give each test, before pytest reads its file, hard surroundings that a test lists, whatever the session holds: a temporary folder named with a space, an apostrophe, a dollar sign and a letter beyond ASCII, a Python by a path in it, a `git` that words its messages otherwise, colour asked for, a proxy with a password and Claude Code's variables. `--plain-surroundings`, on the command line alone, SHALL turn them off, as one step of CI SHALL. Tests SHALL fail otherwise.
 
 #### Scenario: A test that rests on its machine fails where it is written
 
-- **WHEN** a planted test passes only where its temporary folder's path holds no space, no apostrophe, no dollar sign or no letter beyond ASCII, where git's message holds git's own words, where a program writes no colour, where a proxy asks for no password, or where no variable gives a folder of Claude Code's
+- **WHEN** a planted test passes only where its temporary folder's path holds no space, no apostrophe, no dollar sign or no letter beyond ASCII, where the path of the Python that it starts holds no space, where git's message holds git's own words, where a program writes no colour, where a proxy asks for no password, or where no variable gives a folder of Claude Code's
 - **THEN** it fails in a run of the tests, which names `--plain-surroundings` at its end, and passes in a run with that option
 
 #### Scenario: What the session holds reaches no test
@@ -3305,10 +3310,15 @@ Every run of the tests SHALL give each test, before pytest reads its file, the h
 - **WHEN** the tests start where the environment holds variables whose names hold `CLAUDE`, `COLOR` or `PROXY`, in capitals or not, such as a session's token, `NO_COLOR` or `https_proxy`
 - **THEN** neither a test's file as pytest reads it, nor a test, nor a process that a test starts gets what the session gave them, with `--plain-surroundings` or without it, and each gets every other variable of the session's that the surroundings do not set
 
+#### Scenario: No file that the tests of the surroundings leave holds what the session holds
+
+- **WHEN** the tests of the surroundings, which write what a planted test sees to a file, run where the environment holds a variable that they do not need, such as a token
+- **THEN** no file that they leave holds its value
+
 #### Scenario: What git does comes through its changed words
 
 - **WHEN** a test, or a program that it starts, runs `git`
-- **THEN** git reads the same input and writes the same output, to the byte, and exits with the same status as it does by itself, and only its message changes, in which each vowel is a capital and each line ends in a letter beyond ASCII, so that a reader still reads it, while a git that writes no message gives none
+- **THEN** git gets the same input and the same `PATH`, but for the folder of what changes its words, writes the same output, to the byte, and, where no signal ends it, exits with the same status as it does by itself, and only its message changes, in which each vowel is a capital and each line ends in a letter beyond ASCII, so that a reader still reads it, while a git that writes no message gives none
 
 #### Scenario: Another git beside the one with changed words runs once
 
@@ -3318,7 +3328,7 @@ Every run of the tests SHALL give each test, before pytest reads its file, the h
 #### Scenario: The tests' folders lie where the session's do, and pytest clears them
 
 - **WHEN** several runs of the tests fail, one after another, where `TMPDIR` names the one folder in which the session can write
-- **THEN** what pytest and Python give a test as a temporary folder lies below that folder, in pytest's own folder for the person, in which pytest keeps those of the newest three runs, and the runs leave nothing beside it
+- **THEN** what pytest and Python give a test as a temporary folder lies below that folder, in pytest's own folder for the person, in which pytest keeps those of the newest three runs, the runs leave nothing beside it, and what a link in a folder that pytest removes names, such as the environment of the tests' Python, stays
 
 #### Scenario: A temporary folder that another user owns stops the run
 
@@ -3334,6 +3344,11 @@ Every run of the tests SHALL give each test, before pytest reads its file, the h
 
 - **WHEN** a run with `--plain-surroundings` ends, whether its tests passed or failed
 - **THEN** its last line says that the tests ran in none of the surroundings
+
+#### Scenario: A root that lets a run with either option count fails a test
+
+- **WHEN** the root `CLAUDE.md`, its spacing aside, lacks the sentence "A run of the mutation gate with `--tests`, or of the tests with `--plain-surroundings`, does not count (DR-352, DR-354)."
+- **THEN** a test fails and names it
 
 #### Scenario: A step of CI that turns the surroundings off fails a test
 

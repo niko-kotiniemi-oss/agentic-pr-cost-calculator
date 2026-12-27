@@ -346,7 +346,8 @@ elif [ "$MODE" = "--check" ]; then
   # built here, and the comparison leaves out no other path, whatever its name.
   cp "$LOCK" "${probe}/UPSTREAM.lock"
   differs=0
-  diff -r "$probe" "$DEST" >"${work}/report" 2>&1 || differs=1
+  # From the root, so that `diff` names a vendored file as git does, on every machine.
+  (cd "$ROOT" && diff -r "$probe" vendor/superpowers) >"${work}/report" 2>&1 || differs=1
   # Each file's mode, which `diff` does not compare, as git's index gives it,
   # which is what a commit holds on any system, and a carriage return, which no
   # pinned file holds, as a clone made with core.autocrlf set to true before the

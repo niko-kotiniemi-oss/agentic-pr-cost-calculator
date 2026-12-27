@@ -27,6 +27,8 @@ LACKED = (
     *("crypt", "curses", "dbm.gnu", "dbm.ndbm", "fcntl", "grp", "nis", "ossaudiodev", "posix"),
     *("pty", "pwd", "readline", "resource", "spwd", "syslog", "termios", "tty"),
 )
+# Each folder whose Python code this repository's own settings have both read.
+FOLDERS = ("scripts", "skeleton", "tests")
 USES = '''\
 """A planted script."""
 
@@ -69,15 +71,15 @@ def test_a_name_that_python_lacks_on_windows_fails_the_second_reading_and_is_nam
     tmp_path: Path,
 ) -> None:
     # mypy passes an import of what is only empty there, which ruff refuses below.
-    passed = '"""Planted."""\n\nimport fcntl\n'
-    files = {"scripts/planted.py": USES, "skeleton/one.py": passed, "tests/another.py": passed}
-    root = configured(tmp_path, files)
+    files = {"scripts/passed.py": '"""Planted."""\n\nimport fcntl\n'}
+    root = configured(tmp_path, {**files, **{f"{name}/in_{name}.py": USES for name in FOLDERS}})
     lacks = 'error: Module has no attribute "{}"'
     status, said = mypy(root, "win32")
     assert status == 1
-    assert [line.partition(";")[0].partition("  [")[0] for line in said] == [
-        f"scripts/planted.py:9: {lacks.format('mkfifo')}",
-        f"scripts/planted.py:10: {lacks.format('SIGKILL')}",
+    assert sorted(line.partition(";")[0].partition("  [")[0] for line in said) == [
+        f"{name}/in_{name}.py:{line}: {lacks.format(lacked)}"
+        for name in FOLDERS
+        for line, lacked in ((10, "SIGKILL"), (9, "mkfifo"))
     ]
     assert mypy(root, "linux") == (0, [])
 
@@ -96,7 +98,8 @@ def imports(module: str, depth: str) -> str:
 def test_an_import_at_the_top_of_a_file_of_each_module_that_windows_lacks_fails_ruff(
     tmp_path: Path,
 ) -> None:
-    files = {f"scripts/{module}.py": imports(module, "at the top") for module in LACKED}
+    use = {f"{module}.py": imports(module, "at the top") for module in LACKED}
+    files = {f"{folder}/{name}": text for folder in FOLDERS for name, text in use.items()}
     found = [(name, 1, "TID253") for name in sorted(files)]
     assert ruff_check(configured(tmp_path, files)) == (1, found)
 

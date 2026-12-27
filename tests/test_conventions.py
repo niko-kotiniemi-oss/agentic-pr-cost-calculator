@@ -5520,9 +5520,9 @@ def test_everything_that_a_failing_run_of_the_test_of_characters_prints_is_print
             "PYTHONPATH": os.pathsep.join(str(ROOT / folder) for folder in ("tests", "scripts")),
         },
     )
-    # Pytest itself names the folder that it runs in, whose name can hold a letter beyond ASCII
-    # (R339), and which is no path of the tree.
-    printed = (done.stdout + done.stderr).replace(os.fsencode(tmp_path), b"")
+    # Pytest itself names the folder that it runs in and its Python, by paths that can hold a letter
+    # beyond ASCII (R339) and that are none of the tree's.
+    printed = (done.stdout + done.stderr).replace(os.fsencode(tmp_path.parent), b"")
     assert done.returncode == 1, printed.decode("ascii", "backslashreplace")
     assert b"U+202E RIGHT-TO-LEFT OVERRIDE" in printed
     assert b"U+E0069" in printed and b"U+000A" in printed and b"U+001B" in printed

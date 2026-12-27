@@ -6,13 +6,13 @@
 - **Status:** accepted
 - **Decided by:** the owner, 2026-12-27
 - **Requirements:** R339
-- **Threats:** T365, T366, T367, T369, T370, T371
+- **Threats:** T365, T366, T367, T369, T370, T371, T372, T373
 - **Replaces:** none
 - **Closed by:** none
 
 ## Context
 
-A test passes on the machine where it is written and fails elsewhere where it rests on something of that machine that nobody gave it. Issue 90 lists fourteen such tests: CI found two, after a push, and the reviewers the other twelve by hand. Among what they rested on are git's words, which change with its version and its language, a temporary folder whose name is plain, a program that writes no colour, a proxy that asks for no password, and a person who has not set Claude Code's own variables. Issue 85 lists older tests that rest on git's language. A script that rests on such a thing passes with its tests, and fails for the person who runs it.
+A test passes on the machine where it is written and fails elsewhere where it rests on something of that machine that nobody gave it. Issue 90 lists fourteen such tests: CI found two, after a push, and the reviewers the other twelve by hand. Among what they rested on are git's words, which change with its version and its language, a temporary folder or a Python whose path is plain, a program that writes no colour, a proxy that asks for no password, and a person who has not set Claude Code's own variables. Issue 85 lists older tests that rest on git's language. A script that rests on such a thing passes with its tests, and fails for the person who runs it.
 
 The issue asks for a script that runs the test files that a branch changes in such surroundings, one after another, and names each test that passes without one and fails with it.
 
@@ -21,6 +21,7 @@ The issue asks for a script that runs the test files that a branch changes in su
 `tests/conftest.py` gives every run of the tests the same surroundings as the session starts, before pytest reads a test's file (R339). It first takes away what the session holds of them, so that a run is the same in a person's shell, an agent's session and CI, and then gives:
 
 - pytest's own temporary folder for the person under a name with a space, an apostrophe, a dollar sign and a letter beyond ASCII, by the variable `LOGNAME`, from which pytest takes the person's name, and a folder in it for what Python and `mktemp` make, by `TMPDIR`;
+- the Python that runs the tests, for each process that they start with it, by a link in that folder to the folder that it is installed in, so that its path holds the same signs;
 - a stand-in for `git`, first on the `PATH`, which runs the git that was found as the session started and passes on its message with each vowel a capital and a letter beyond ASCII at each line's end;
 - variables that ask for colour, that name a proxy with a password at an address where nothing listens, and that are Claude Code's own and name planted folders.
 
@@ -40,14 +41,16 @@ Each shell script that this repository writes gives `mktemp` the folder in which
 
 ## Consequences
 
-- On 2026-12-27, at `a20ee13`, 80 cases of 52 older tests in 11 files failed in these surroundings and none of them without, most on the folder's name. They are mended with this change, none dropped or skipped: they quote a path that they put into a command, ask git for its own words by the same command or read its status, and turn colour off where they read what a program writes. `scripts/base_checks.py` left it to git's message to name the ref and the address that it could not fetch, and names them itself now. `.claude/hooks/session-start.sh` gave the session a `PATH` in which the session's shell would have read a dollar sign of the project's own path again, which its test did not show, and quotes each folder now.
+- On 2026-12-27, at `a20ee13` and on one machine, 93 cases of 58 older tests in 13 files failed in these surroundings and none of them without, most on the folder's name. CI's machine added two cases of one more test, since its version of `diff` puts a folder's hard name in quotes. All are mended with this change, none dropped or skipped: they quote a path that they put into a command or a program, ask git for its own words by the same command or read its status, and turn colour off where they read what a program writes. `scripts/base_checks.py` left it to git's message to name the ref and the address that it could not fetch, and `scripts/rewording.py` the page that it could not read, and each names them itself now. `scripts/sync-superpowers.sh` compares the vendored copy by its path from the root, which needs no quotes. `.claude/hooks/session-start.sh` gave the session a `PATH` in which the session's shell would have read a dollar sign of the project's own path again, which its test did not show, and quotes each folder now.
 - Once the surroundings were built, two tests of `tests/test_under_mutmut.py` passed in them alone, which the first run of every test without them found.
 - The walking skeleton recognises no command that holds a dollar sign, so its tests give the repository's path from the folder where the command runs. The tool's own tests will run in these surroundings too, and so show whether it reads such a path where a command writes it out.
+- A test that something is absent can pass in them for the wrong reason, since a program can write a path with such signs otherwise, as JSON writes a letter beyond ASCII as an escape. Two tests of the walking skeleton's ledger file did so once the surroundings were built, and look for a part of the path in printable ASCII now, as `tests/CLAUDE.md` asks of each (T372).
+- What reaches the tests from the session, but for what the surroundings and DR-341 take away, still does, a token among it. The tests of the surroundings, which write down what a planted test sees, start it with nothing of the session that it does not need (T373).
 - A failure can come from the surroundings rather than from the change, and git's message then stands in it with its vowels as capitals. So a failing run ends with a line that names the option, and a plain run's last line says that it had none of the surroundings.
 - git takes longer, by a shell and a `sed` for each call. `tests/test_vendor_sync.py`, which called git 7,289 times, took 189 seconds of processor time in the trial's surroundings on 2026-12-27, and 173 seconds without them.
 - A program that a test starts and that asks who runs it gets the hard name, unless it asks the system rather than `LOGNAME`.
-- On Windows no stand-in for git is written, since a shell script is no program there, and the other surroundings are the same.
-- They do not find a test that rests on how a machine ends a process or numbers its files, on what git writes to its standard output, on the words of another program, such as bash's, or on an environment that it gives a program itself, without these variables.
+- On Windows no stand-in for git is written, since a shell script is no program there, nor a link to Python, for which Windows asks for a right of its own, and the other surroundings are the same.
+- They do not find a test that rests on the path of the clone itself, on how a machine ends a process or numbers its files, on what git writes to its standard output, on the words of another program, such as bash's, or on an environment that it gives a program itself, without these variables.
 
 ## Scope
 
@@ -55,4 +58,4 @@ This covers what a test gets from the session in which it runs, other than git's
 
 ## What reversing it would change
 
-How hard it is to reverse: reversible. The lines of `tests/conftest.py` that give the surroundings, `tests/test_surroundings.py`, the option in the job `windows-line-endings`, its test, R339 and the answers of T365 to T367 and T369 to T371 would go. The mended tests and scripts could stay as they are.
+How hard it is to reverse: reversible. The lines of `tests/conftest.py` that give the surroundings, `tests/test_surroundings.py`, the option in the job `windows-line-endings`, its test, R339 and the answers of T365 to T367 and T369 to T373 would go. The mended tests and scripts could stay as they are.

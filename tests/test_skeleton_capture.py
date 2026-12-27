@@ -362,7 +362,9 @@ def test_a_recognised_commit_after_calls_holds_one_ledger_file(session: Session)
     }
     assert all(line["day"] == "2026-11-16" and line["output_tokens"] == 20 for line in lines)
     text = git(session.repo, session.env, "show", f"HEAD:{files[0]}")
-    for planted in (SECRET, first, "planted-session-identifier", str(session.repo), "end_turn"):
+    # JSON writes a letter beyond ASCII of the repository's path otherwise, so a part of the path
+    # that it writes as it is stands for the whole.
+    for planted in (SECRET, first, "planted-session-identifier", session.root.name, "end_turn"):
         assert planted not in text
     assert session.staged() == []
     assert session.waiting() == 0
@@ -577,7 +579,7 @@ def test_each_runs_log_line_holds_names_and_counts_only(session: Session) -> Non
     session.commit()
     session.commit(f"cd {session.path()} && git commit --amend -m x")
     log_text = (session.common_dir / "pr-cost-skeleton" / "log.jsonl").read_text()
-    for planted in (SECRET, MESSAGE_ID, "planted-session-identifier", str(session.root), "model-a"):
+    for planted in (SECRET, MESSAGE_ID, "planted-session-identifier", session.root.name, "model-a"):
         assert planted not in log_text
     entries = session.log()
     assert len(entries) == 5

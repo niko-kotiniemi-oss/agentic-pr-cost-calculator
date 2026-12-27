@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import difflib
 import functools
+import os
 import re
 import subprocess
 import sys
@@ -428,7 +429,9 @@ def main(argv: list[str], root: Path) -> int:
         print(f"rewording: {refusal}", file=sys.stderr)
         return 2
     except subprocess.CalledProcessError as failed:
-        print(f"rewording: {failed.stderr.decode(errors='replace').strip()}", file=sys.stderr)
+        # The command names what git could not read, which git's own words can leave out.
+        said = os.fsencode(" ".join(failed.cmd)) + b": " + failed.stderr.strip()
+        print(f"rewording: {said.decode(errors='replace')}", file=sys.stderr)
         return 2
     sys.stdout.write(text.encode(errors="surrogateescape").decode(errors="replace"))
     return 0

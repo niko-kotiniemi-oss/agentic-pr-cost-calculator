@@ -470,7 +470,7 @@ def test_the_gate_fails_where_it_holds_no_file(tmp_path: Path, gate: Gate) -> No
 # --- The tests that a person names --------------------------------------------------------
 
 OF_A = "tests/test_a.py"
-WITH_TESTS = {**FILES, OF_A: "", "tests/test_b.py": ""}
+WITH_TESTS = {**FILES, OF_A: "", "tests/test_b.py": "", "tests/conftest.py": ""}
 
 
 def test_the_gate_has_mutmut_run_the_named_tests_and_a_pass_says_that_they_are_not_all(
@@ -521,10 +521,12 @@ ASKS_FOR_TESTS = (
         *(
             (
                 [A, "--tests", OF_A, test],
-                f"--tests names {test}, which is in no file that git tracks: give it"
+                f"--tests names {test}, which is in no test file that git tracks: give it"
                 f" {ASKS_FOR_TESTS}",
             )
             for test in (
+                A,
+                "tests/conftest.py",
                 "tests/test_new.py",
                 "tests/test_new.py::test_one",
                 "tests/test_none.py",

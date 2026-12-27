@@ -251,9 +251,9 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** pytest gives its plugins the maker of its temporary folders as the configuration's `_tmp_path_factory` by the time that the session starts.
   - **Relied on:** R339, DR-352
   - **Checked:** tested: `tests/test_surroundings.py::test_this_run_has_the_surroundings`
-- **Fact:** pytest makes a session's temporary folders below the folder that `PYTEST_DEBUG_TEMPROOT` names, and as the session ends removes there those of the user's sessions before the last three, and none elsewhere.
+- **Fact:** pytest makes a session's temporary folders below the folder that `PYTEST_DEBUG_TEMPROOT` names, and as the session ends removes there those of the user's sessions before the last three, and none elsewhere, so that where one holds a link, it removes the link and not what the link names.
   - **Relied on:** T343, T370, DR-336, DR-352
-  - **Checked:** tested: `tests/test_under_mutmut.py::test_another_process_s_temporary_folder_is_pytest_s`, `tests/test_under_mutmut.py::test_a_mutant_s_process_uses_a_temporary_folder_of_its_own_and_leaves_the_others`
+  - **Checked:** tested: `tests/test_under_mutmut.py::test_another_process_s_temporary_folder_is_pytest_s`, `tests/test_under_mutmut.py::test_a_mutant_s_process_uses_a_temporary_folder_of_its_own_and_leaves_the_others`, `tests/test_surroundings.py::test_the_tests_folders_lie_where_the_session_s_do_and_pytest_clears_them`
 - **Fact:** A session of pytest's leaves the files that its tests wrote in their temporary folders, and with `tmp_path_retention_policy=failed` one whose tests all pass leaves none.
   - **Relied on:** T343, DR-336
   - **Checked:** tested: `tests/test_mutation.py::test_a_session_of_mutmut_s_leaves_no_folder_for_a_mutant_s_process_to_remove`

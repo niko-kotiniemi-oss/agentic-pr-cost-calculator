@@ -31,7 +31,7 @@ ruff's rule `TID253` refuses an import, at the top of a file and outside such a 
 
 ## Consequences
 
-- At `a20ee13`, the second reading named 18 uses in 8 files, and ruff one import, at the top of `tests/test_mutation_gate.py`. Each is kept from Windows by a test of the system, carries its reason, or gives way to a number that every system has.
+- At `a20ee13`, the second reading gave 18 errors in 8 files, for 16 uses, and ruff one import, at the top of `tests/test_mutation_gate.py`. Each is kept from Windows by a test of the system, carries its reason, or gives way to a number that every system has.
 - The list of modules is kept by hand. On 2026-12-27 mypy's list of types showed 14 of the 17 to give nothing on Windows, and no other module; it does not show it of `curses` or of the two of `dbm`.
 - A test that needs such a name says on Windows that it is skipped, and why.
 - An update of mypy brings a newer list of types, which can name more uses, and its pull request shows them.

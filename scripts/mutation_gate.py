@@ -22,7 +22,7 @@ Usage: python scripts/mutation_gate.py [FILE ... [--tests TEST ...]]
 
 Run it at the repository's root, with the scripts to run, such as `scripts/wording.py`, or
 with none for every one that mutmut changes. With test files or single tests after `--tests`,
-such as `tests/test_wording.py`, mutmut runs those in place of every test, so that a person can
+such as `tests/test_glossary.py`, mutmut runs those in place of every test, so that a person can
 try the tests of a changed script before a push; such a pass does not stand in for CI's gate,
 which runs every test (DR-354). It needs the mutmut and the pytest that the lock installs, on
 Linux and on a Mac with Apple silicon alone (DR-334), and imports the standard library only.
@@ -409,10 +409,12 @@ def problems_of(
     changed = changed_files(root)
     files = chosen(changed, given)
     tracked = [entry.path for entry in tracked_entries(root)]
+    test_files = [path for path in tracked if Path(path).name.startswith("test_")]
     for test in named:
-        if test.partition("::")[0] not in tracked:
+        if test.partition("::")[0] not in test_files:
             raise GateError(
-                f"{TESTS} names {test}, which is in no file that git tracks: give it {ASKED_FOR}"
+                f"{TESTS} names {test}, which is in no test file that git tracks: give it"
+                f" {ASKED_FOR}"
             )
     say(f"mutmut runs over {', '.join(files)}, which can take minutes")
     sources = {path: (root / path).read_bytes() for path in changed}

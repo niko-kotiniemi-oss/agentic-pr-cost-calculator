@@ -3,10 +3,10 @@
 R339 in `project-standards`, design decision 31 of `add-pr-cost-calculator` and DR-352 give what
 these tests hold. As a session starts, `tests/conftest.py` takes away what the session holds of
 the surroundings and gives each test hard ones: pytest's own temporary folder under an awkward
-name, a stand-in for git that words git's messages otherwise, and variables that ask for colour,
-name a proxy with a password and are Claude Code's. `--plain-surroundings` turns them off. The
-planted tests below run in a process of their own, with a copy of this folder's conftest, for a
-person named alice whose own temporary folder is `own`.
+name, a Python by a path in it, a stand-in for git that words git's messages otherwise, and
+variables that ask for colour, name a proxy with a password and are Claude Code's.
+`--plain-surroundings` turns them off. The planted tests below run in a process of their own, with
+a copy of this folder's conftest, for a person named alice whose own temporary folder is `own`.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ import conftest
 import pytest
 from test_conventions import WINDOWS_JOB
 from test_no_network import workflows_running_the_tests
+from test_repository import ROOT
 
 PLAIN = "--plain-surroundings"
 # The surroundings as every run has to give them: the name of the folder in which pytest makes a
@@ -52,9 +53,9 @@ SET = ("LOGNAME", "PATH", *TEMPORARY)
 
 
 def outside(folder: Path, **variables: str) -> dict[str, str]:
-    """The environment in which alice starts the planted tests of this folder."""
-    # What this run's own pytest is given is not alice's, a place for temporary folders among it.
-    own = {name: value for name, value in os.environ.items() if not name.startswith("PYTEST_")}
+    """The environment in which alice starts the planted tests of this folder. It holds nothing else
+    of this session's, whose tokens a planted test would write to its files."""
+    own = {name: os.environ[name] for name in ("HOME", "PATH", "SYSTEMROOT") if name in os.environ}
     alice = {"LOGNAME": "alice", "TMPDIR": str(folder / "own"), "USER": "bob"}
     return {**own, **alice, **variables}
 
@@ -87,8 +88,8 @@ def last_line(done: subprocess.CompletedProcess[str]) -> str:
 
 # --- Each surrounding is there ------------------------------------------------------------
 
-# A test for each surrounding that passes only without it. A test's folder is given by its path
-# from the session's own temporary folder, which in this run has a hard name too.
+# A test for each surrounding that passes only without it. A test's folder and Python's are given
+# by their paths from the session's own temporary folder, which in this run has a hard name too.
 WEAK = """
 import os
 import shlex
@@ -118,6 +119,10 @@ def test_no_dollar_sign(folder):
 
 def test_no_letter_beyond_ascii(folder):
     folder.encode("ascii")
+
+
+def test_no_space_in_the_path_of_python():
+    assert " " not in sys.executable.partition(os.environ["OWN"])[2]
 
 
 def test_git_s_own_words():
@@ -164,11 +169,13 @@ def test_this_run_has_the_surroundings(request: pytest.FixtureRequest, tmp_path:
     assert done.returncode == 1
     if request.config.getoption(PLAIN):
         assert held(os.environ) == {}
-        assert FOLDER not in str(tmp_path)
+        assert FOLDER not in str(tmp_path) + sys.executable
         assert not done.stderr.endswith("\u00f8\n")
     else:
         assert held(os.environ) == {**GIVEN, **{name: os.environ[name] for name in PLANTED}}
         assert FOLDER in str(tmp_path)
+        # Windows asks for a right to make the link.
+        assert sys.platform == "win32" or FOLDER in sys.executable
         assert done.stderr.endswith("\u00f8\n")
 
 
@@ -220,6 +227,17 @@ def test_what_the_session_holds_reaches_no_test(tmp_path: Path, given: tuple[str
         assert left["KEPT"] == "the session's"
 
 
+def test_no_file_that_the_planted_tests_leave_holds_what_this_session_holds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Such as a token, which would stand there in plain text for as long as pytest keeps it."""
+    monkeypatch.setenv("A_TOKEN", "the token of this session")
+    assert run(tmp_path, SEES).returncode == 0
+    left = [path for path in tmp_path.rglob("*") if path.is_file()]
+    assert tmp_path / "seen" in left
+    assert [path for path in left if b"the token of this session" in path.read_bytes()] == []
+
+
 # --- The tests' folders -------------------------------------------------------------------
 
 PLACES = """
@@ -250,6 +268,8 @@ def test_the_tests_folders_lie_where_the_session_s_do_and_pytest_clears_them(
     assert list(folder.parent.iterdir()) == [folder]
     left = sorted(path.name for path in folder.iterdir() if not path.is_symlink())
     assert left == ["pytest-2", "pytest-3", "pytest-4"]
+    # Each folder that pytest removed held a link to the folder that this Python is installed in.
+    assert Path(sys.executable).is_file()
     # Windows gives a folder to one person otherwise.
     assert sys.platform == "win32" or folder.stat().st_mode & 0o077 == 0
 
@@ -267,13 +287,14 @@ def test_a_process_has_its_own_surroundings_back_once_the_session_ends(tmp_path:
     """As mutmut's has to, which runs pytest more than once."""
     twice = """
 import os
+import sys
 import tempfile
 
 import pytest
 
-own = dict(os.environ), tempfile.gettempdir()
+own = dict(os.environ), tempfile.gettempdir(), sys.executable
 assert pytest.main() == pytest.main() == 0
-assert own == (dict(os.environ), tempfile.gettempdir())
+assert own == (dict(os.environ), tempfile.gettempdir(), sys.executable)
 """
     write(tmp_path, PASSES)
     subprocess.run([sys.executable, "-c", twice], cwd=tmp_path, env=outside(tmp_path), check=True)
@@ -339,6 +360,17 @@ def test_a_run_that_passes_in_the_surroundings_names_no_option(tmp_path: Path) -
     done = run(tmp_path, PASSES)
     assert done.returncode == 0, done.stdout
     assert PLAIN not in done.stdout
+
+
+NEITHER_COUNTS = (
+    "A run of the mutation gate with `--tests`, or of the tests with `--plain-surroundings`, does"
+    " not count (DR-352, DR-354)."
+)
+
+
+def test_the_root_says_that_a_run_with_either_option_does_not_count() -> None:
+    """Since each ends as a pass does, by whose exit code an agent goes."""
+    assert NEITHER_COUNTS in " ".join((ROOT / "CLAUDE.md").read_text(encoding="utf-8").split())
 
 
 # --- CI's one run without them ------------------------------------------------------------
@@ -441,6 +473,24 @@ def test_what_git_does_comes_through_its_changed_words(
     assert done.returncode == 7
     assert done.stdout == b"<-c><a  b><><$x>\x00in\xff\xff\x00"
     assert done.stderr == heard.encode()
+
+
+@pytest.mark.parametrize("path", ["{own}:/a:/b", "/a:{own}:/b", "/a:/b:{own}"])
+def test_git_gets_the_rest_of_the_path_and_no_file_that_the_stand_in_opened(
+    tmp_path: Path, path: str
+) -> None:
+    """And no empty entry on the path, which would name the folder that git runs in."""
+    git = plant(
+        tmp_path / "own", "printf %s \"$PATH\"\n(echo >&3) 2> /dev/null && printf ' and a file'\n"
+    )
+    (tmp_path / "programs").mkdir()
+    conftest.word_git_otherwise(tmp_path / "programs", str(git))
+    done = subprocess.run(
+        [tmp_path / "programs" / "git"],
+        env={"PATH": path.format(own=tmp_path / "programs")},
+        capture_output=True,
+    )
+    assert done.stdout == b"/a:/b"
 
 
 @pytest.mark.parametrize("before", [True, False], ids=["before it", "after it"])

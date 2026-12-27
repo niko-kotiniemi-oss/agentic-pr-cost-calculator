@@ -4,11 +4,11 @@
 
 **Goal:** Build task 1.72 of `add-pr-cost-calculator`: a test or a script that rests on its machine fails where it is written, the code is read as on Windows too, and new tests can be tried against planted faults before a push (issues 90, 121 and 85).
 
-**Architecture:** `tests/conftest.py` gives every run of the tests the same surroundings before pytest reads a test's file: pytest's own temporary folder under an awkward name, a stand-in for git that words git's messages otherwise, and variables that ask for colour, name a proxy and are Claude Code's. One option of pytest's turns them off, and one job of CI uses it. mypy reads the code a second time as on Windows, and ruff refuses what Windows cannot import. `scripts/mutation_gate.py` can start mutmut with the tests that it is given.
+**Architecture:** `tests/conftest.py` gives every run of the tests the same surroundings before pytest reads a test's file: pytest's own temporary folder under an awkward name, a path in it to the tests' own Python, a stand-in for git that words git's messages otherwise, and variables that ask for colour, name a proxy and are Claude Code's. One option of pytest's turns them off, and one job of CI uses it. mypy reads the code a second time as on Windows, and ruff refuses what Windows cannot import. `scripts/mutation_gate.py` can start mutmut with the tests that it is given.
 
 **Tech Stack:** Python 3.11 standard library, pytest, a POSIX `sh` with `sed` for the stand-in, mypy, ruff, mutmut 3.10.0. No new package.
 
-**Spec:** R339, R340 and R330's scenarios on named tests in `openspec/changes/add-pr-cost-calculator/specs/project-standards/spec.md`; design decision 31; DR-352 to DR-354; T348 and T365 to T371. The owner approved the design on 2026-12-27.
+**Spec:** R339, R340 and R330's scenarios on named tests in `openspec/changes/add-pr-cost-calculator/specs/project-standards/spec.md`; design decision 31; DR-352 to DR-354; T348 and T365 to T373. The owner approved the design on 2026-12-27.
 
 ## Global Constraints
 
@@ -80,7 +80,7 @@
 **Files:** Modify `pyproject.toml`, `.github/workflows/ci.yml`, `scripts/mutation_gate.py`, `tests/conftest.py`, `tests/test_conventions.py`, `tests/test_characters.py`, `tests/test_mutation_gate.py`, `tests/test_printable_log.py`, `tests/test_spec_form.py` and `tests/test_under_mutmut.py`. Create `tests/test_read_as_on_windows.py`.
 
 - [x] Write the failing tests: a planted file that imports each module that Windows lacks, as DR-353 lists them, at its top is named by ruff with this repository's settings, and one that does so in a function or under a test of the system is not; CI's job `python` that leaves out `mypy --platform win32` is named.
-- [x] Add `TID253` with those modules, guard or skip each of the 18 uses that mypy names, with its reason, and add the step to CI.
+- [x] Add `TID253` with those modules, guard or skip each of the 16 uses that mypy names, with its reason, and add the step to CI.
 - [x] Run `mypy`, `mypy --platform win32` and `mypy --platform darwin`; commit.
 
 ### Task 6: The gate with named tests
@@ -103,6 +103,12 @@
 ### Task 8: The pull request
 
 - [ ] Push, open it as a draft, and read what CI's Python 3.15 says.
-- [ ] Have the threats looked for again, against what was built, in a context apart from this one, one reviewer for each boundary.
+- [x] Have the threats looked for again, against what was built, in a context apart from this one, one reviewer for each boundary.
+- [x] Answer what they found, tests first:
+  - `scripts/sync-superpowers.sh` compares the vendored copy by its path from the root, since some versions of `diff`, CI's among them, put a folder's hard name in quotes;
+  - the tests get their Python by a path in the folder with the hard name, and the six older tests that rested on its path quote it;
+  - the tests that a path is absent look for a part of it in printable ASCII, and those of the surroundings start pytest with nothing of the session that it does not need;
+  - the use and the imports that Windows lacks are planted in each folder of code, and each example of the gate's command names files that git tracks;
+  - the gate stops at a name after `--tests` that is in no test file, `scripts/rewording.py` names the page that it could not read, and a test holds the sentence of `CLAUDE.md` that neither option counts.
 - [ ] Run the four review lanes in contexts of their own, post their findings, then the resolutions, under one index comment.
 - [ ] Mark it ready, and hand it to the owner.

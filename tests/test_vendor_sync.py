@@ -355,7 +355,10 @@ def test_a_path_named_as_the_lock_below_the_vendored_root_fails_the_check(
     done = sync(world, world.tagged, "v1.0.0", "--check")
     assert done.returncode == 1
     assert "DIFFERS" in done.stderr
+    # By its path from the repository's root: a newer `diff` puts a path that holds a shell's signs,
+    # as the clone's own can, between quotes, which an older one does not.
     assert named in done.stderr
+    assert str(world.repo) not in done.stderr
 
 
 def test_the_check_passes_the_pinned_copy_whatever_the_root_lock_holds(world: World) -> None:
@@ -736,9 +739,11 @@ def stopping(tmp_path: Path, world: World, case: str) -> tuple[str, str, dict[st
     the tag is read, with a number that the test has it say, since each git words the failure
     in its own way (R339)."""
     if case == "a fetch that fails":
+        # It reads what git gives it first: git says that the pipe broke, and not the number, where
+        # it ends before git has written that, as on a busy machine.
         configuration = tmp_path / "gitconfig"
         configuration.write_bytes(
-            b'[uploadpack]\n\tpackObjectsHook = "echo 4711 >&2; false"\n',
+            b'[uploadpack]\n\tpackObjectsHook = "cat > /dev/null; echo 4711 >&2; false"\n',
         )
         return world.tagged, "v1.0.0", {"GIT_CONFIG_GLOBAL": str(configuration)}, "4711"
     if case == "a release that lacks a vendored path":

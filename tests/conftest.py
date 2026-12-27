@@ -23,10 +23,11 @@ index of a person's own, to which a test's git would write.
 
 R339, design decision 31 and DR-352 give the hard surroundings. As a session starts, before
 pytest reads a test's file, this process takes away what the session holds of them and gets a
-temporary folder with an awkward name, a stand-in for git that words git's messages otherwise,
-and variables that ask for colour, name a proxy with a password and are Claude Code's, and each
-process that a test starts with its environment gets them too, so that a test or a script that
-rests on its machine fails where it is written. The option `--plain-surroundings` turns them off.
+temporary folder with an awkward name, its own Python by a path in that folder, a stand-in for git
+that words git's messages otherwise, and variables that ask for colour, name a proxy with a
+password and are Claude Code's, and each process that a test starts with its environment gets them
+too, so that a test or a script that rests on its machine fails where it is written. The option
+`--plain-surroundings` turns them off.
 
 R330, design decision 28, DR-335 and DR-336 give what this file does for mutmut, which runs these
 tests from a copy of the repository, in a process of its own for each mutant. A test imports
@@ -117,8 +118,8 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 
 def is_taken(name: str) -> bool:
-    """Whether a variable of the session's colours a program's output, names a proxy or is Claude
-    Code's, so that no test gets it."""
+    """Whether no test gets a variable of the session's with this name, one that colours what a
+    program writes, names a proxy or names Claude Code."""
     return any(word in name.upper() for word in ("CLAUDE", "COLOR", "PROXY"))
 
 
@@ -162,11 +163,17 @@ def surround(config: pytest.Config) -> None:
     for name in ("CLAUDE_CONFIG_DIR", "CLAUDE_PROJECT_DIR"):
         patch.setenv(name, str(folders.mktemp("claude")))
     git = shutil.which("git")
-    # A shell script is no program on Windows.
-    if git is not None and sys.platform != "win32":
-        programs = folders.mktemp("programs")
-        word_git_otherwise(programs, git)
-        patch.setenv("PATH", str(programs), prepend=os.pathsep)
+    # A shell script is no program on Windows, which also asks for a right to make a link.
+    if sys.platform != "win32":
+        if git is not None:
+            programs = folders.mktemp("programs")
+            word_git_otherwise(programs, git)
+            patch.setenv("PATH", str(programs), prepend=os.pathsep)
+        # The Python that a test starts, by a link to the folder that it is installed in, so that
+        # its path holds the same signs.
+        python = folders.getbasetemp() / "python"
+        python.symlink_to(Path(sys.executable).parents[1])
+        patch.setattr(sys, "executable", str(python.joinpath(*Path(sys.executable).parts[-2:])))
     # Windows reads the last two. Python keeps the folder that it found first.
     for name in ("TMPDIR", "TEMP", "TMP"):
         patch.setenv(name, str(folders.getbasetemp()))

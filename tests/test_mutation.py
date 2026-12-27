@@ -32,6 +32,7 @@ import mutation_gate
 import pytest
 from conventions import written_by_others
 from test_coverage import ci_workflow, runs_as_python
+from test_documentation import written_pages
 from test_no_network import (
     GATE,
     OUTSIDE,
@@ -623,6 +624,44 @@ def test_a_job_that_has_the_gate_try_a_mutant_by_some_of_the_tests_alone_is_name
         " of the tests alone"
     ]
     assert named_tests_problems("ci.yml", gate_workflow(HELD)) == []
+
+
+def unknown_files(text: str, tracked: Iterable[str]) -> list[str]:
+    """Each Python file that this text names and git does not track."""
+    return [name for name in re.findall(r"[\w./-]+\.py", text) if name not in tracked]
+
+
+def gate_commands(page: str) -> str:
+    """The commands of the gate's that a page gives, each up to the end of its code or line."""
+    return "\n".join(re.findall(rf"{re.escape(GATE)} [^`\n]*", page))
+
+
+def test_each_example_of_the_gate_s_command_names_files_that_git_tracks() -> None:
+    """So that a person who copies one gets a run of the gate (R330)."""
+    tracked = tracked_files()
+    commands = {
+        str(page.relative_to(ROOT)): gate_commands(page.read_text(encoding="utf-8"))
+        for page in written_pages(ROOT)
+    }
+    assert " --tests " in commands["CONTRIBUTING.md"]
+    commands["scripts/mutation_gate.py"] = str(mutation_gate.__doc__)
+    assert "`tests/" in commands["scripts/mutation_gate.py"]
+    assert [
+        (place, name) for place, given in commands.items() for name in unknown_files(given, tracked)
+    ] == []
+
+
+def test_an_example_that_names_a_file_that_git_does_not_track_is_named() -> None:
+    page = f"""Not `c.py`, but `{GATE} scripts/a.py --tests tests/test_a.py::test_one`, or:
+
+```sh
+{GATE} scripts/b.py
+```
+"""
+    assert unknown_files(gate_commands(page), ["scripts/mutation_gate.py", "scripts/a.py"]) == [
+        "tests/test_a.py",
+        "scripts/b.py",
+    ]
 
 
 def test_a_later_run_of_a_pull_request_alone_replaces_the_one_in_progress() -> None:
