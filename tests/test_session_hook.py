@@ -371,7 +371,9 @@ def test_every_step_runs_within_the_budget(tmp_path: Path) -> None:
 
 
 def test_the_hook_puts_the_tools_on_the_session_s_path_once(tmp_path: Path) -> None:
-    project = tmp_path / "project"
+    """As a shell reads the file that Claude Code gives each command, whatever the signs of a
+    shell's that the project's path holds."""
+    project = tmp_path / 'a "`$(echo)` project'
     project.mkdir()
     env_file = tmp_path / "env"
     for run in ("first", "second"):
@@ -379,8 +381,16 @@ def test_the_hook_puts_the_tools_on_the_session_s_path_once(tmp_path: Path) -> N
         done, _ = run_hook(tmp_path / run, project, env_file=env_file)
         assert done.returncode == 0, done.stderr
         assert done.stdout == ""
-    assert env_file.read_text(encoding="utf-8") == (
-        f'export PATH="{project}/.venv/bin:{project}/node_modules/.bin:$PATH"\n'
+    assert env_file.read_text(encoding="utf-8").count("\n") == 1
+    done = subprocess.run(
+        ["bash", "-c", '. "$1" && printf %s "$PATH"', "bash", str(env_file)],
+        env={"PATH": SYSTEM},
+        capture_output=True,
+        text=True,
+    )
+    assert (done.stdout, done.stderr) == (
+        f"{project}/.venv/bin:{project}/node_modules/.bin:{SYSTEM}",
+        "",
     )
 
 

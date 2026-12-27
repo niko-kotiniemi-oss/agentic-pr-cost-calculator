@@ -88,7 +88,8 @@ within python3 -I scripts/install_shellcheck.py >&2 ||
   failed+=("ShellCheck by scripts/install_shellcheck.py")
 
 if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
-  line="export PATH=\"$PWD/.venv/bin:$PWD/node_modules/.bin:\$PATH\""
+  # The shell that reads the line gets each folder as it is, whatever signs its name holds.
+  printf -v line 'export PATH=%q:%q:%s' "$PWD/.venv/bin" "$PWD/node_modules/.bin" "\"\$PATH\""
   grep -qxF -- "$line" "$CLAUDE_ENV_FILE" 2>/dev/null ||
     printf '%s\n' "$line" >>"$CLAUDE_ENV_FILE" ||
     failed+=("the tools on the session's PATH, since it could not write CLAUDE_ENV_FILE")
