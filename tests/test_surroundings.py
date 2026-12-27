@@ -20,9 +20,12 @@ import subprocess
 import sys
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 import conftest
 import pytest
+from test_conventions import WINDOWS_JOB
+from test_no_network import workflows_running_the_tests
 
 PLAIN = "--plain-surroundings"
 # The surroundings as every run has to give them: the name of the folder in which pytest makes a
@@ -52,7 +55,8 @@ def outside(folder: Path, **variables: str) -> dict[str, str]:
     """The environment in which alice starts the planted tests of this folder."""
     # What this run's own pytest is given is not alice's, a place for temporary folders among it.
     own = {name: value for name, value in os.environ.items() if not name.startswith("PYTEST_")}
-    return {**own, "LOGNAME": "alice", "TMPDIR": str(folder / "own"), **variables}
+    alice = {"LOGNAME": "alice", "TMPDIR": str(folder / "own"), "USER": "bob"}
+    return {**own, **alice, **variables}
 
 
 def write(folder: Path, planted: str, more: str = "") -> None:
@@ -246,6 +250,8 @@ def test_the_tests_folders_lie_where_the_session_s_do_and_pytest_clears_them(
     assert list(folder.parent.iterdir()) == [folder]
     left = sorted(path.name for path in folder.iterdir() if not path.is_symlink())
     assert left == ["pytest-2", "pytest-3", "pytest-4"]
+    # Windows gives a folder to one person otherwise.
+    assert sys.platform == "win32" or folder.stat().st_mode & 0o077 == 0
 
 
 PASSES = "def test_passes():\n    pass\n"
@@ -333,6 +339,66 @@ def test_a_run_that_passes_in_the_surroundings_names_no_option(tmp_path: Path) -
     done = run(tmp_path, PASSES)
     assert done.returncode == 0, done.stdout
     assert PLAIN not in done.stdout
+
+
+# --- CI's one run without them ------------------------------------------------------------
+
+
+def option_problems(name: str, workflow: Any) -> list[str]:
+    """Each job of a workflow that holds PLAIN, wherever it stands in the job, but for CI's job
+    WINDOWS_JOB, which holds it once, in the step whose command `tests/test_conventions.py`
+    gives."""
+    due = {("ci.yml", WINDOWS_JOB): 1}
+    return [
+        f"{name}: the job `{job}` gives {PLAIN} {given} times, not {expected}"
+        for job, body in workflow["jobs"].items()
+        if (given := json.dumps(body).count(PLAIN)) != (expected := due.get((name, job), 0))
+    ]
+
+
+def test_one_job_of_ci_s_alone_runs_the_tests_without_the_surroundings() -> None:
+    """So that a test which passes in the surroundings alone fails there, and one that rests on
+    its machine in every other job."""
+    assert [
+        problem
+        for name, workflow in workflows_running_the_tests().items()
+        for problem in option_problems(name, workflow)
+    ] == []
+
+
+def workflow_of(name: str, **keys: Any) -> dict[str, Any]:
+    """A workflow with one job of this name, which runs the tests without the surroundings, and
+    these keys beside its steps."""
+    return {"jobs": {name: {"steps": [{"run": f"pytest {PLAIN}"}], **keys}}}
+
+
+@pytest.mark.parametrize(
+    ("file", "workflow", "problems"),
+    [
+        ("ci.yml", workflow_of(WINDOWS_JOB), []),
+        ("ci.yml", workflow_of("python"), [f"the job `python` gives {PLAIN} 1 times, not 0"]),
+        (
+            "nightly.yml",
+            workflow_of(WINDOWS_JOB),
+            [f"the job `{WINDOWS_JOB}` gives {PLAIN} 1 times, not 0"],
+        ),
+        (
+            "ci.yml",
+            workflow_of(WINDOWS_JOB, steps=[{"run": "pytest"}]),
+            [f"the job `{WINDOWS_JOB}` gives {PLAIN} 0 times, not 1"],
+        ),
+        (
+            "ci.yml",
+            workflow_of(WINDOWS_JOB, env={"PYTEST_ADDOPTS": PLAIN}),
+            [f"the job `{WINDOWS_JOB}` gives {PLAIN} 2 times, not 1"],
+        ),
+    ],
+    ids=["the one", "another job", "another workflow", "the one without it", "elsewhere in it"],
+)
+def test_a_job_of_a_workflow_that_gives_the_option_otherwise_is_named(
+    file: str, workflow: dict[str, Any], problems: list[str]
+) -> None:
+    assert option_problems(file, workflow) == [f"{file}: {problem}" for problem in problems]
 
 
 # --- The stand-in for git -----------------------------------------------------------------

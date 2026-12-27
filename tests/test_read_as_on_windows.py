@@ -68,8 +68,9 @@ def mypy(root: Path, system: str) -> tuple[int, list[str]]:
 def test_a_name_that_python_lacks_on_windows_fails_the_second_reading_and_is_named(
     tmp_path: Path,
 ) -> None:
-    empty = '"""Planted."""\n'
-    files = {"scripts/planted.py": USES, "skeleton/one.py": empty, "tests/another.py": empty}
+    # mypy passes an import of what is only empty there, which ruff refuses below.
+    passed = '"""Planted."""\n\nimport fcntl\n'
+    files = {"scripts/planted.py": USES, "skeleton/one.py": passed, "tests/another.py": passed}
     root = configured(tmp_path, files)
     lacks = 'error: Module has no attribute "{}"'
     status, said = mypy(root, "win32")

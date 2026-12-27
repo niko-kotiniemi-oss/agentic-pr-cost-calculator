@@ -85,20 +85,20 @@
 
 ### Task 6: The gate with named tests
 
-**Files:** Modify `scripts/mutation_gate.py`, `tests/test_mutation_gate.py`, `tests/test_mutmut.py`, `tests/test_mutation.py` and `docs/assumptions/python-tools-and-prices.md` (A22).
+**Files:** Modify `scripts/mutation_gate.py`, `tests/test_mutation_gate.py`, `tests/test_mutation.py` and `docs/assumptions/python-tools-and-prices.md` (A22).
 
-**Interfaces, in `scripts/mutation_gate.py`:** `parted(argv: Sequence[str]) -> tuple[list[str], list[str]]`, the scripts and the tests that a command names; `NAMED: str`, the code by which a Python of its own sets mutmut's tests before it starts mutmut; `mutmut(arguments, root, tests=())`.
+**Interfaces, in `scripts/mutation_gate.py`:** `parted(argv: Sequence[str]) -> tuple[Sequence[str], Sequence[str]]`, the scripts and the tests that a command names; `NAMED: str`, the code by which a Python of its own sets mutmut's tests before it starts mutmut; `mutmut(arguments, root, tests=())`.
 
-- [ ] Write the failing tests: `--tests` with no script before it, no test after it, or a path that git does not track stops the gate before mutmut runs; a pass names the tests and says that CI's gate runs every test; the pinned mutmut runs the named tests alone, and names a fault that they miss; a workflow that gives the option fails.
-- [ ] Write the code; run the gate over `scripts/characters.py` with `--tests tests/test_characters.py`, and at `9dfc4bc` and `3b24d69`; commit.
+- [x] Write the failing tests: `--tests` with no script before it, no test after it, or a path that git does not track stops the gate before mutmut runs; a pass names the tests and says that CI's gate runs every test; the pinned mutmut runs the named tests alone, and names a fault that they miss; a workflow that gives the option fails.
+- [x] Write the code; run the gate over `scripts/characters.py` with `--tests tests/test_characters.py`, and at `9dfc4bc` and `3b24d69`; commit.
 
 ### Task 7: CI and the pages
 
-**Files:** Modify `.github/workflows/ci.yml`, `tests/test_conventions.py`, `CONTRIBUTING.md`, `CLAUDE.md`, `tests/CLAUDE.md`, `docs/how-it-works.md`, `docs/patterns.md` (Held by, Rests on and Where we stand of "Tests are hermetic"), `docs/assumptions/` and `docs/glossary.md`.
+**Files:** Modify `.github/workflows/ci.yml`, `tests/test_conventions.py`, `CONTRIBUTING.md`, `CLAUDE.md`, `tests/CLAUDE.md`, `docs/how-it-works.md`, `docs/patterns.md` (Held by, Rests on and Where we stand of "Tests are hermetic"), `docs/assumptions/`, `tests/test_surroundings.py` and `tests/test_read_as_on_windows.py`. The glossary holds the tool's own words alone, so it gains none.
 
-- [ ] Write the failing test: the job `windows-line-endings` runs `pytest --plain-surroundings`, and any other step of a workflow that gives the option is named.
-- [ ] Change the job, and write the pages.
-- [ ] Run every check of `CLAUDE.md`; tick task 1.72; commit.
+- [x] Write the failing test: the job `windows-line-endings` runs `pytest --plain-surroundings`, and any other step of a workflow that gives the option is named.
+- [x] Change the job, and write the pages.
+- [x] Run every check of `CLAUDE.md`; tick task 1.72; commit.
 
 ### Task 8: The pull request
 
