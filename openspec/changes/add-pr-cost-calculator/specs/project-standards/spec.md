@@ -2483,6 +2483,16 @@ CI SHALL compare every path under `vendor/superpowers/`, whatever its name, with
 - **WHEN** git fails as the sync asks it which variables name a repository, so that one that a person exports, such as `GIT_DIR`, would stay set
 - **THEN** the sync, with and without `--check`, stops before it fetches or writes anything
 
+#### Scenario: A sync that cannot start its work says why and stops
+
+- **WHEN** the sync can make no temporary folder, `mktemp` naming none included, cannot read the lock, or cannot ask upstream what the lock's tag names
+- **THEN** the sync, with and without `--check`, stops with 2 and says which, rather than that the lock lacks a line or that the tag names nothing, and writes nothing in the vendored copy or at the root of the disk
+
+#### Scenario: The sync works in its own repository whatever CDPATH names
+
+- **WHEN** the sync runs by a relative path where the person's `CDPATH` names a folder that holds a `scripts` folder of its own
+- **THEN** the sync, with and without `--check`, reads and writes the repository that holds the script, and nothing in the other folder
+
 #### Scenario: The sync reads and writes no repository that a person's git variables name
 
 - **WHEN** the sync runs, with and without `--check`, with a variable that names a repository, such as `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY` or `GIT_COMMON_DIR`, naming another repository or a part of one, or with one that changes how git reads a path, such as `GIT_LITERAL_PATHSPECS`, `GIT_GLOB_PATHSPECS`, `GIT_NOGLOB_PATHSPECS` or `GIT_ICASE_PATHSPECS`
@@ -3024,7 +3034,7 @@ The tests SHALL load a Hypothesis profile in CI that derandomises every property
 
 ### Requirement: Every shell script passes shellcheck
 
-Every shell script that this repository writes, by its extension or its first line, outside the vendored copy of Superpowers, SHALL pass, in a test and in CI, the ShellCheck that `scripts/install_shellcheck.py` pins, only from `.tools/`, with its optional checks `check-extra-masked-returns` and `check-set-e-suppressed` on. It SHALL name each script examined and fail where it examined none. A directive SHALL turn a warning off only by its code, with its reason, below the script's first command.
+Every shell script that this repository writes, by its extension or first line, outside the vendored copy of Superpowers, SHALL pass, in a test and in CI, the ShellCheck that `scripts/install_shellcheck.py` pins, run only from `.tools/`, with its optional checks `check-extra-masked-returns` and `check-set-e-suppressed` on. The check SHALL name each script examined and fail where there is none. A directive SHALL turn a warning off only by its code, with a reason, below the script's first command.
 
 #### Scenario: A script that shellcheck warns of fails a test
 
@@ -3056,9 +3066,14 @@ Every shell script that this repository writes, by its extension or its first li
 - **WHEN** a ShellCheck directive that turns a warning off, with its reason or without, stands above the first command of a shell script that this repository writes, where ShellCheck reads it as holding for every line of the script, a line that is blank, holds only a comment or holds only a backslash being no command
 - **THEN** a test fails and names the script and the line
 
-#### Scenario: A directive that turns off what ShellCheck says of a script that it cannot read fails a test
+#### Scenario: A directive that turns off a code of ShellCheck's parser fails a test
 
-- **WHEN** a ShellCheck directive in a shell script that this repository writes turns off a code from SC1000 to SC1999, with its reason or without, by which ShellCheck says what it could not read, and with some of which off it reads no line of the script and says nothing
+- **WHEN** a ShellCheck directive in a shell script that this repository writes turns off, with its reason or without, a code from SC1000 to SC1999, by which ShellCheck says how it read the script, with some of which off it reads no line of a script and says nothing
+- **THEN** a test fails and names the script and the line
+
+#### Scenario: A directive in a form that the test does not read fails it
+
+- **WHEN** a ShellCheck directive in a shell script that this repository writes holds anything but pairs with a space between them, none of whose values holds a quote, a `#` or another `=`, and a reason after them, such as `disable="all x"`, `source=a#b disable=all` or `disable=SC2034disable=all`, each of which ShellCheck obeys
 - **THEN** a test fails and names the script and the line
 
 #### Scenario: A ShellCheck other than the pinned one fails the check
@@ -3323,6 +3338,11 @@ The tests SHALL run without each variable whose name begins with `GIT_` that the
 
 - **WHEN** git fails as the check asks it which generated skills it tracks, or which files among them it does not
 - **THEN** the check stops with 2, says that it cannot read what git tracks rather than that git tracks no skill, and changes nothing in the working tree
+
+#### Scenario: The check reads its own repository whatever CDPATH names
+
+- **WHEN** the check runs by a relative path where the person's `CDPATH` names a folder that holds a `scripts` folder of its own
+- **THEN** the check reads and writes the skills of the repository that holds the script
 
 #### Scenario: OpenSpec gets a home of its own, and git the person's
 

@@ -49,6 +49,9 @@ unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PA
 # path of a release hides nothing in what the sync says of it (T264).
 export LC_ALL=C
 
+# `cd` looks for a relative path in the folders that a person's CDPATH names first, and
+# prints the one that it enters there.
+unset CDPATH
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEST="${ROOT}/vendor/superpowers"
 LOCK="${DEST}/UPSTREAM.lock"
@@ -67,7 +70,12 @@ fi
 # each before it reads the copy or writes anything but its own temporary folder. A
 # search that failed may have passed a link over, so the sync stops on that too, once
 # it has named the links that the search did find.
-work="$(mktemp -d)"
+# With no name for that folder, each path in it would lie at the root of the disk.
+work="$(mktemp -d)" || work=
+if [ -z "$work" ]; then
+  echo "sync: cannot make a temporary folder" >&2
+  exit 2
+fi
 trap 'rm -rf "$work"' EXIT
 : >"${work}/links"
 searched=1
@@ -97,9 +105,15 @@ PATHS=(.claude-plugin skills hooks/run-hook.cmd hooks/session-start LICENSE)
 # The lock as git would stage it: a carriage return before a line feed is part of
 # the line's end, so that a lock that an editor saved with Windows line endings
 # reads as one saved with line feeds.
-LOCK_TEXT="$(cat "$LOCK"; printf x)"
-LOCK_TEXT=${LOCK_TEXT%x}
-LOCK_TEXT=${LOCK_TEXT//$'\r\n'/$'\n'}
+load_lock() {
+  LOCK_TEXT="$(cat "$LOCK" && printf x)" || {
+    echo "sync: cannot read UPSTREAM.lock" >&2
+    exit 2
+  }
+  LOCK_TEXT=${LOCK_TEXT%x}
+  LOCK_TEXT=${LOCK_TEXT//$'\r\n'/$'\n'}
+}
+load_lock
 read_lock() { printf '%s' "$LOCK_TEXT" | sed -n "s/^$1=//p"; }
 
 if [ -n "$COMMIT" ]; then
@@ -162,9 +176,7 @@ if [ -n "$COMMIT" ]; then
     exit 1
   }
   LOCK="$THEIR_LOCK"
-  LOCK_TEXT="$(cat "$LOCK"; printf x)"
-  LOCK_TEXT=${LOCK_TEXT%x}
-  LOCK_TEXT=${LOCK_TEXT//$'\r\n'/$'\n'}
+  load_lock
   for key in repo vendored_paths; do
     case "$key" in repo) base="$BASE_REPO" ;; *) base="$BASE_PATHS" ;; esac
     theirs="$(read_lock "$key")"
@@ -194,14 +206,14 @@ fi
 # open pull requests that no release contains. So the lock's tag must name the
 # lock's commit: an annotated tag through its peeled line, a lightweight one
 # directly.
-tagged_commit() {
-  local refs
-  refs="$(git ls-remote "$URL" "refs/tags/${TAG}" "refs/tags/${TAG}^{}")"
-  printf '%s\n' "$refs" | awk -v plain="refs/tags/${TAG}" -v peeled="refs/tags/${TAG}^{}" '
-    $2 == plain { direct = $1 } $2 == peeled { commit = $1 }
-    END { print (commit != "" ? commit : direct) }'
+refs="$(git ls-remote "$URL" "refs/tags/${TAG}" "refs/tags/${TAG}^{}")" || {
+  echo "sync: cannot ask ${REPO} what the tag ${TAG} names" >&2
+  exit 2
 }
-named="$(tagged_commit)"
+named="$(printf '%s\n' "$refs" |
+  awk -v plain="refs/tags/${TAG}" -v peeled="refs/tags/${TAG}^{}" '
+    $2 == plain { direct = $1 } $2 == peeled { commit = $1 }
+    END { print (commit != "" ? commit : direct) }')"
 if [ "$named" != "$SHA" ]; then
   echo "sync: tag ${TAG} of ${REPO} names ${named:-nothing}, not ${SHA}" >&2
   exit 1

@@ -22,7 +22,9 @@ Asked by a name that it does not know, ShellCheck 0.11.0 says nothing and runs i
 
 The check of R327 gives ShellCheck both optional checks by name on its command line. The script that the check plants for ShellCheck to warn of holds one line for each of them, and the check fails, naming the optional check, where ShellCheck does not warn of its line.
 
-Each line that the two name is written so that its failure stops the script, or keeps a directive that turns the warning off for that line, with its reason beside it. A directive turns a warning off only below its script's first command, since ShellCheck reads one above it as holding for the whole script, later lines included, and a test fails on one there. The test refuses a directive that turns off a code from SC1000 to SC1999 too, by which ShellCheck says what it could not read: with SC1064, SC1072 and SC1073 off, ShellCheck 0.11.0 reads no line of a script that holds a form it cannot parse, and says nothing of any.
+Each line that the two name is written so that its failure stops the script, or keeps a directive that turns the warning off for that line, with its reason beside it. A directive turns a warning off only below its script's first command, since ShellCheck reads one above it as holding for the whole script, later lines included, and a test fails on one there. The test refuses a directive that turns off a code from SC1000 to SC1999 too, by which ShellCheck says how it read the script: with SC1064, SC1072 and SC1073 off, ShellCheck 0.11.0 reads no line of a script that holds a form it cannot parse, and says nothing of any. Some codes of that range come with a script that ShellCheck reads in full, and the test refuses those too, since no line of this repository needs one off and a list of the others would have to follow each release.
+
+The test takes a directive in one form alone, pairs with a space between them and then the reason, and refuses every other. ShellCheck 0.11.0 obeys `disable="all x"`, `source=a#b disable=all` and `disable=SC2034disable=all` too, and a test that followed how it reads each form would pass the one that it read otherwise.
 
 ## Alternatives
 
@@ -39,9 +41,12 @@ Each line that the two name is written so that its failure stops the script, or 
 - The other six are calls in `scripts/verify-openspec.sh` that keep a directive with its reason. One of the functions that they call gave as its result whether its last message could be written, so that skills that differed passed as the same where it could not; it now gives its result whatever becomes of its messages.
 - The two do not name every failure that a script hides, and what they miss rests on the review (T364). Shown with ShellCheck 0.11.0:
   - `check-set-e-suppressed` names nothing in a script that does not set `errexit`, as the start hook does not, on purpose, and gives SC2311, for a function whose output a variable takes, in no script that sets `pipefail`, as the other two do.
-  - Neither names a command in the list of a `for`, in the word of a `case`, in the name of a file that a redirection opens or as an array's only entry; one that is not the last of a substitution; or a group or a subshell in a condition, where bash goes on past a failure as it does in a function.
+  - `check-set-e-suppressed` takes a script to set `errexit` by `set` or its first line, not by `shopt -so errexit`.
+  - Neither names a command in the list of a `for`, in the word of a `case`, in the name of a file that a redirection opens, as an array's only entry, in arithmetic or in the value that a variable has by default; one that runs in the background; one that is not the last of a substitution; or a group or a subshell in a condition, where bash goes on past a failure as it does in a function.
   - `check-extra-masked-returns` takes a few commands, such as `dirname` and `printf`, as ones that do not fail.
   - `|| true` or `|| :` quiets it for all that stands before it, a whole group included, with no reason beside it, as ShellCheck's own message suggests.
+- The reviews of the build found failures that neither check names in lines from before it, and they are mended with it: where `mktemp` named no folder, the sync wrote at the root of the disk; where it could not read the lock or ask upstream, it said that the lock lacked a line or that the tag named nothing. And `cd` could enter another folder where a person's `CDPATH` names one, so each of the three scripts drops that variable.
+- The sync makes its temporary folder before it looks for links, so that it can keep what the search gives. DR-284 says that it stops on a link before it reads or writes anything: it still does so before it reads the copy, fetches, or writes anything else.
 - An update of ShellCheck can name more lines or fewer, and its pull request shows which.
 
 ## Scope
@@ -50,4 +55,4 @@ This covers which of ShellCheck's checks the check of the shell scripts runs, an
 
 ## What reversing it would change
 
-How hard it is to reverse: reversible. The two names and the planted script's lines in `tests/test_shellcheck.py`, the scenarios of R327 on them, on a directive above a script's first command and on one that turns off a code from SC1000 to SC1999, and the answers of T335, T337 and T364 would change. The scripts could stay as they are.
+How hard it is to reverse: reversible. The two names and the planted script's lines in `tests/test_shellcheck.py`, the scenarios of R327 on them, on a directive above a script's first command, on one that turns off a code from SC1000 to SC1999 and on one in another form, and the answers of T335, T337 and T364 would change. The scripts could stay as they are.

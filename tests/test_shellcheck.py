@@ -56,11 +56,15 @@ FINDING = re.compile(
 # before them, a string's text and a comment after a command among them, which ShellCheck
 # refuses, and reads each one of a line, the reason of one ending where the next begins:
 # reading one more than ShellCheck reads fails the check, never passes it.
-DIRECTIVE = re.compile(
-    r"#\s*shellcheck\s+(?P<pairs>[^#]*)(?:#(?P<reason>(?:(?!#\s*shellcheck\s).)*))?"
+DIRECTIVE = re.compile(r"#\s*shellcheck\s+(?P<text>(?:(?!#\s*shellcheck\s).)*)", re.DOTALL)
+# The one form in which the check takes a directive: pairs that spaces part, no value of which
+# holds a space, a quote, a `#` or an `=`, and then a reason. ShellCheck reads more forms,
+# such as a value in quotes or two pairs with nothing between them, and the check refuses each
+# rather than follow how ShellCheck reads it.
+FORM = re.compile(
+    r"""(?P<pairs>[a-z-]+=[^\s"'#=]+(?:\s+[a-z-]+=[^\s"'#=]+)*)(?:\s+\#(?P<reason>.*))?""",
+    re.DOTALL,
 )
-# A pair of a directive, whose value ShellCheck also reads in quotes.
-PAIR = re.compile(r"""(?P<key>[\w-]+)=(?P<value>"[^"]*"|'[^']*'|\S*)""")
 # How long ShellCheck may take before the check stops it.
 TIMEOUT = 120
 # A script that ShellCheck warns of, with SC2086 and with the code of each optional check in
@@ -81,9 +85,11 @@ OPTIONAL = {
     "check-extra-masked-returns": "SC2312",
     "check-set-e-suppressed": "SC2310",
 }
-# The codes by which ShellCheck says what of a script it could not read. With some of them off
-# it can read no line of a script and say nothing (T337).
-UNREAD = re.compile(r"(?:SC)?0*1\d{3}")
+# A code as a directive gives it, and one by which ShellCheck says how it read a script, from
+# SC1000 to SC1999: with some of these off it can read no line of a script and say nothing
+# (T337).
+CODE = re.compile(r"(?:SC)?[0-9]+")
+READING = re.compile(r"(?:SC)?0*1[0-9]{3}")
 
 
 def is_shell_script(path: str, first_line: bytes) -> bool:
@@ -121,8 +127,9 @@ def shell_scripts(root: Path) -> list[str]:
 
 def shellcheck_problems(tools: Path, root: Path = ROOT) -> list[str]:
     """What keeps the shell scripts under root from passing the pinned ShellCheck: no binary
-    in tools, one of another version, or one that warns of nothing in CANARY, a script that
-    it warns of, by its path, its line and its code, or no script to examine."""
+    in tools, one of another version, or one that warns of nothing in CANARY, an optional check
+    that it did not run there, a script that it warns of, by its path, its line and its code,
+    or no script to examine."""
     binary = install_shellcheck.binary(tools, platform.system())
     if not binary.is_file():
         return [f"{binary} holds no ShellCheck: run `python3 -I scripts/install_shellcheck.py`"]
@@ -193,11 +200,13 @@ def shellcheck_problems(tools: Path, root: Path = ROOT) -> list[str]:
 def directive_problems(root: Path, scripts: list[str]) -> list[str]:
     """Each directive of the scripts that turns off every warning, a range of them rather
     than each by its code, ShellCheck's extended analysis, whose warnings no code names, a
-    code by which ShellCheck says what it could not read, or a warning with no reason beside
-    it or for the whole script, by the script's path and the line (T337)."""
+    code by which ShellCheck says how it read the script, or a warning with no reason beside
+    it or for the whole script, and each in another form than FORM, by the script's path and
+    the line (T337)."""
     problems = []
     for path in scripts:
-        lines = (root / path).read_text(encoding="utf-8").splitlines()
+        # ShellCheck ends a line at a line feed alone.
+        lines = (root / path).read_text(encoding="utf-8").split("\n")
         # ShellCheck reads a directive that no command stands above as holding for the whole
         # script, and a line that is blank, a comment or a backslash alone as no command.
         whole = True
@@ -205,17 +214,21 @@ def directive_problems(root: Path, scripts: list[str]) -> list[str]:
             at = f"{path}:{number}"
             whole = whole and line.strip(" \t\\")[:1] in ("", "#")
             for found in DIRECTIVE.finditer(line):
-                problems += pair_problems(at, found, whole=whole)
+                form = FORM.fullmatch(found["text"].strip())
+                if form is None:
+                    problems.append(f"{at}: a directive is in a form that the check does not read")
+                else:
+                    problems += pair_problems(at, form, whole=whole)
     return problems
 
 
 def pair_problems(at: str, found: re.Match[str], *, whole: bool) -> list[str]:
     """What a directive found at `at`, which holds for the whole script or not, turns off that
     the check refuses: every warning, a range of them, ShellCheck's extended analysis, a code
-    of UNREAD, or a warning with no reason beside it or for the whole script."""
+    of READING, or a warning with no reason beside it or for the whole script."""
     problems = []
-    for pair in PAIR.finditer(found["pairs"]):
-        key, value = pair["key"], pair["value"].strip("\"'")
+    for pair in found["pairs"].split():
+        key, _, value = pair.partition("=")
         if key == "extended-analysis" and value != "true":
             problems.append(
                 f"{at}: a directive turns off ShellCheck's extended analysis, whose"
@@ -231,10 +244,12 @@ def pair_problems(at: str, found: re.Match[str], *, whole: bool) -> list[str]:
                 f"{at}: a directive turns off {value}, a range, rather than each"
                 " warning by its code"
             )
-        elif any(UNREAD.fullmatch(code) for code in codes):
+        elif not all(CODE.fullmatch(code) for code in codes):
+            problems.append(f"{at}: a directive turns off {value}, which holds what is no code")
+        elif any(READING.fullmatch(code) for code in codes):
             problems.append(
-                f"{at}: a directive turns off {value}, by which ShellCheck says what it could"
-                " not read"
+                f"{at}: a directive turns off {value}, by which ShellCheck says how it read the"
+                " script"
             )
         elif not re.search(r"\w", found["reason"] or ""):
             problems.append(f"{at}: a directive turns off {value} with no reason beside it")
@@ -494,15 +509,17 @@ def test_a_tracked_link_or_submodule_is_not_read_as_a_script(tmp_path: Path) -> 
             "# shellcheck source=/dev/null disable=SC2115 # -",
             "run.sh:2: a directive turns off SC2115 with no reason beside it",
         ),
-        ('# shellcheck disable="all" # a reason', "run.sh:2: a directive turns every warning off"),
-        (
-            "# shellcheck disable='SC2034,all' # a reason",
-            "run.sh:2: a directive turns every warning off",
+        *(
+            (
+                f"# shellcheck disable={code} # a reason",
+                f"run.sh:2: a directive turns off {code}, by which ShellCheck says how it read"
+                " the script",
+            )
+            for code in ("SC1000", "SC1999", "1072", "SC01072", "SC2115,SC1072")
         ),
         (
-            '# shellcheck source=x disable="SC2115,SC1072" # a reason',
-            "run.sh:2: a directive turns off SC2115,SC1072, by which ShellCheck says what it could"
-            " not read",
+            "# shellcheck disable=SC2115,style # a reason",
+            "run.sh:2: a directive turns off SC2115,style, which holds what is no code",
         ),
         (
             "# shellcheck extended-analysis=false # the script is long",
@@ -540,14 +557,38 @@ def test_shellcheck_turns_warnings_off_by_the_directive_on_its_extended_analysis
     assert problem.startswith("bare.sh:3: SC2317 ")
 
 
-@pytest.mark.parametrize("value", ['"all"', "'all'", '"SC2034,SC2115"'])
-def test_shellcheck_reads_the_value_of_a_directive_in_quotes(tmp_path: Path, value: str) -> None:
-    script = CLEAN.replace("rm", f"# shellcheck disable={value}\nrm")
+# Directives that ShellCheck obeys, each of which turns SC2115 off, in a form that the check
+# does not read: a value in quotes, one that holds a `#`, and two pairs with nothing between.
+UNTAKEN = [
+    'disable="all" # a reason',
+    "disable='all x' # a reason",
+    'disable="SC2034,SC2115" # a reason',
+    'disable="SC2115 " # a reason',
+    "source=a#b disable=all",
+    'source="a#b" disable=SC2115 # a reason',
+    "disable=SC2034disable=all # a reason",
+]
+
+
+@pytest.mark.parametrize("text", UNTAKEN)
+def test_a_directive_in_a_form_that_the_check_does_not_read_is_named(
+    tmp_path: Path, text: str
+) -> None:
+    script = CLEAN.replace("rm", f"# shellcheck {text}\nrm")
     root = plant(tmp_path / "clone", {"bare.sh": CLEAN, "off.sh": script})
     [problem] = shellcheck_problems(TOOLS, root)
     assert problem.startswith("bare.sh:3: SC2115 ")
-    [named] = directive_problems(root, ["off.sh"])
-    assert named.startswith("off.sh:3: a directive turns ")
+    assert directive_problems(root, ["bare.sh", "off.sh"]) == [
+        "off.sh:3: a directive is in a form that the check does not read"
+    ]
+
+
+def test_a_form_feed_parts_no_line_of_a_script(tmp_path: Path) -> None:
+    script = "#!/bin/bash\n# shellcheck source=a\fb disable=all\n"
+    root = tree(tmp_path / "clone", {"run.sh": script})
+    assert directive_problems(root, ["run.sh"]) == [
+        "run.sh:2: a directive is in a form that the check does not read"
+    ]
 
 
 # Where ShellCheck reads a directive beside code on its line, each `DIRECTIVE` here, which
@@ -670,16 +711,5 @@ def test_a_directive_that_turns_off_what_shellcheck_could_not_read_is_named(
     problems = shellcheck_problems(TOOLS, root)
     assert problems and all(each.startswith("bare.sh:") for each in problems), problems
     assert directive_problems(root, ["bare.sh", "off.sh"]) == [
-        f"off.sh:4: a directive turns off {codes}, by which ShellCheck says what it could not read"
-    ]
-
-
-@pytest.mark.parametrize("code", ["SC1000", "SC1999", "1072", "SC01072", "SC2115,SC1072"])
-def test_a_directive_that_turns_off_any_code_of_shellcheck_s_reading_is_named(
-    tmp_path: Path, code: str
-) -> None:
-    script = f"#!/bin/bash\nset -e\n# shellcheck disable={code} # a reason\necho run\n"
-    root = tree(tmp_path / "clone", {"run.sh": script})
-    assert directive_problems(root, ["run.sh"]) == [
-        f"run.sh:3: a directive turns off {code}, by which ShellCheck says what it could not read"
+        f"off.sh:4: a directive turns off {codes}, by which ShellCheck says how it read the script"
     ]

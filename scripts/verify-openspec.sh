@@ -26,6 +26,8 @@
 # Exit 1 when a property does not hold, 2 when the check cannot run.
 set -euo pipefail
 
+# `cd` looks for a relative path in the folders that a person's CDPATH names first.
+unset CDPATH
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 OPENSPEC=node_modules/.bin/openspec
@@ -174,10 +176,11 @@ untracked_skills() {
     awk '/^(\?\?|!!| A) /'
 }
 skills_differ() {
-  local drift unlisted
-  # shellcheck disable=SC2310 # it is one command, whose status it gives
-  if ! drift=$(git -c diff.autoRefreshIndex=true --no-replace-objects diff --name-status -- "${SKILLS[@]}") ||
-    ! unlisted=$(untracked_skills); then
+  local drift unlisted readable=yes
+  drift=$(git -c diff.autoRefreshIndex=true --no-replace-objects diff --name-status -- "${SKILLS[@]}") || readable=
+  # shellcheck disable=SC2310 # it is one pipeline, whose failure pipefail gives
+  unlisted=$(untracked_skills) || readable=
+  if [ -z "$readable" ]; then
     echo "verify-openspec: cannot compare the generated skills with what git tracks" >&2
     return 0
   fi
@@ -201,8 +204,10 @@ compared=
 compare_at_the_end() {
   code=$?
   trap - EXIT
+  local after readable=yes
   # shellcheck disable=SC2310 # it is one command, whose status it gives
-  if ! after=$(outside_skills); then
+  after=$(outside_skills) || readable=
+  if [ -z "$readable" ]; then
     echo "verify-openspec: cannot read the working tree" >&2
     code=2
   elif [ "$before" != "$after" ]; then
@@ -273,7 +278,7 @@ if [ -z "$tracked" ]; then
   echo "verify-openspec: git tracks no generated OpenSpec skill" >&2
   exit 1
 fi
-# shellcheck disable=SC2310 # it is one command, whose status it gives
+# shellcheck disable=SC2310 # it is one pipeline, whose failure pipefail gives
 own=$(untracked_skills) || cannot_read
 if [ -n "$own" ]; then
   echo "verify-openspec: git does not track these files among the generated skills:" >&2

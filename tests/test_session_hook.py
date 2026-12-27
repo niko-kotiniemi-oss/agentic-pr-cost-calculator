@@ -240,7 +240,8 @@ def test_the_hook_enters_its_own_project_where_no_variable_names_it(
 ) -> None:
     """The hook finds the project from its own path, and hides no command's failure as it
     does: one of `pwd`, which it does not need, changes nothing. bash reads the file that
-    `BASH_ENV` names before it runs the hook."""
+    `BASH_ENV` names before it runs the hook, and `cd` looks for a relative path in the folders
+    that `CDPATH` names first."""
     project = tmp_path / "project"
     hook = project / ".claude" / "hooks" / HOOK.name
     hook.parent.mkdir(parents=True)
@@ -249,6 +250,8 @@ def test_the_hook_enters_its_own_project_where_no_variable_names_it(
     failing.write_text("pwd() { return 1; }\n", encoding="utf-8")
     outside = tmp_path / "outside"
     outside.mkdir()
+    other = tmp_path / "other"
+    (other / ".claude" / "hooks").mkdir(parents=True)
     started_in, given = {
         "full": (outside, hook),
         "from the project": (project, hook.relative_to(project)),
@@ -260,7 +263,7 @@ def test_the_hook_enters_its_own_project_where_no_variable_names_it(
         hook=given,
         named=False,
         started_in=started_in,
-        env={"BASH_ENV": str(failing)},
+        env={"BASH_ENV": str(failing), "CDPATH": str(other)},
     )
     assert done.returncode == 0, done.stderr
     assert done.stdout == ""

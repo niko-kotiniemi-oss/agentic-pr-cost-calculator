@@ -25,7 +25,8 @@ tell() {
 
 # The hook's own folder comes from its path by bash alone, since a command that failed
 # inside the `cd` would leave it an empty path, and so the folder that the hook started
-# in (T364).
+# in (T364). `cd` looks for a relative path in the folders that CDPATH names first.
+unset CDPATH
 own=${BASH_SOURCE[0]}
 case "$own" in
   */*) own=${own%/*} ;;

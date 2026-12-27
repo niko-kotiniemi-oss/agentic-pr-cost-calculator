@@ -347,12 +347,8 @@ def test_a_check_that_cannot_read_what_git_tracks_stops(
 ) -> None:
     """git fails the first time that the check asks it which generated skills it tracks, or
     which files among them it does not."""
-    real = shutil.which("git")
-    assert real is not None
-    refusing = f'case "$*" in "{asked}"*) exit 128 ;; esac\nexec "{real}" "$@"'
-    path = with_programs(tmp_path.parent / f"{tmp_path.name}-bin", git=refusing)
     before = tree(repo)
-    done = run(repo, PATH=path)
+    done = run(repo, PATH=refusing_git(tmp_path.parent / f"{tmp_path.name}-bin", asked))
     assert done.returncode == 2, done.stderr
     assert "cannot read what git tracks among the generated skills" in done.stderr
     assert "git tracks no generated OpenSpec skill" not in done.stderr
@@ -558,6 +554,17 @@ def test_a_new_skill_s_character_is_named_before_git_tracks_the_skill(repo: Path
 
 
 # R334: what the check does before it changes a skill, and whose home and settings it uses.
+
+
+def test_the_check_reads_its_own_repository_whatever_folder_a_variable_names(
+    repo: Path, tmp_path: Path
+) -> None:
+    """`cd` looks for a relative path in the folders that `CDPATH` names first."""
+    other = tmp_path.parent / f"{tmp_path.name}-other"
+    (other / "scripts").mkdir(parents=True)
+    validating(repo, "[{}]")
+    done = run(repo, CDPATH=str(other))
+    assert done.returncode == 0, done.stderr
 
 
 @pytest.mark.parametrize("failing", ["exit 1", "exit 0"], ids=["it fails", "it names none"])
