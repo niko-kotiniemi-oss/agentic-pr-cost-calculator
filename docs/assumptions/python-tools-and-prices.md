@@ -153,7 +153,7 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A22. The test tools can do what the testing decision records ask of them.
 
-- **Rests on it:** R330, R331, T4, T10, T43, T52, T331, T340, T341, T342, T343, T344, T347, T348, T349, DR-024, DR-084, DR-088, DR-092, DR-098, DR-136, DR-326, DR-334, DR-335, DR-336, DR-337, DR-338, DR-342
+- **Rests on it:** R330, R331, R339, T4, T10, T43, T52, T331, T340, T341, T342, T343, T344, T347, T348, T349, T365, T370, T371, DR-024, DR-084, DR-088, DR-092, DR-098, DR-136, DR-326, DR-334, DR-335, DR-336, DR-337, DR-338, DR-342, DR-352, DR-354
 - **If it is wrong:** A secret scanner that refuses a ledger file would fail the agent's commit and push it toward `--no-verify` (T10, T43). Expected failures, coverage, mutation or property tests that cannot do what the decision records ask would leave CI green without meaning it, and weaken the answers to T4 and T52.
 - **Fact:** detect-secrets, with its default plugins and filters, raises no finding on a hexadecimal hash whose key ends in `_id`, though it flags such a hash elsewhere.
   - **Relied on:** T10, T43, DR-136
@@ -242,8 +242,17 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** mutmut 3.10.0 runs as many mutants' processes at once as the machine has processors, unless it is given another number.
   - **Relied on:** T349, DR-335, DR-336
   - **Checked:** not yet: none will, since no test counts the processes that mutmut runs at once; read in mutmut 3.10.0's source on 2026-12-23
+- **Fact:** mutmut takes the tests that it runs from its setting `pytest_add_cli_args_test_selection` alone, and a process that changes it by `mutmut.configuration.config()` before it starts mutmut's command line has mutmut, and each process that mutmut starts, run those tests in place of the ones that `pyproject.toml` names.
+  - **Relied on:** R330, DR-354
+  - **Checked:** not yet: `add-pr-cost-calculator` task 1.72 checks it
+- **Fact:** pytest names a person's folder of temporary folders `pytest-of-` and the name that Python's `getpass.getuser` gives, which is that of the variable `LOGNAME` before any other, makes it for that person alone, and ends the session where another user owns it.
+  - **Relied on:** R339, T365, T370, T371, DR-352
+  - **Checked:** not yet: `add-pr-cost-calculator` task 1.72 checks it
+- **Fact:** pytest gives its plugins the maker of its temporary folders as the configuration's `_tmp_path_factory`, before the session starts.
+  - **Relied on:** R339, DR-352
+  - **Checked:** not yet: `add-pr-cost-calculator` task 1.72 checks it
 - **Fact:** pytest makes a session's temporary folders below the folder that `PYTEST_DEBUG_TEMPROOT` names, and as the session ends removes there those of the user's sessions before the last three, and none elsewhere.
-  - **Relied on:** T343, DR-336
+  - **Relied on:** T343, T370, DR-336, DR-352
   - **Checked:** tested: `tests/test_under_mutmut.py::test_another_process_s_temporary_folder_is_pytest_s`, `tests/test_under_mutmut.py::test_a_mutant_s_process_uses_a_temporary_folder_of_its_own_and_leaves_the_others`
 - **Fact:** A session of pytest's leaves the files that its tests wrote in their temporary folders, and with `tmp_path_retention_policy=failed` one whose tests all pass leaves none.
   - **Relied on:** T343, DR-336
@@ -337,7 +346,7 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A59. The development tools support Python 3.11, and report code that needs a newer Python.
 
-- **Rests on it:** R25, T55, T56, DR-025, DR-026
+- **Rests on it:** R25, R340, T55, T56, T368, DR-025, DR-026, DR-353
 - **If it is wrong:** A development tool's update that drops Python 3.11 would force a choice between the tool's floor and its test tools (T56), and code that needs a newer Python, or a newer Python that breaks the tool, could ship unseen (T55).
 - **Fact:** The development tools keep supporting Python 3.11.
   - **Relied on:** R25, T56, DR-025
@@ -348,6 +357,9 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** ruff and mypy, set to Python 3.11, report any code that needs a newer Python.
   - **Relied on:** R25, DR-025
   - **Checked:** not yet: none will, since no task plans a test of it; `add-pr-cost-calculator` task 1.5's branch coverage narrows what it leaves
+- **Fact:** mypy, given `--platform win32`, reports each use of a name that Python lacks on Windows but one that a test of `sys.platform` keeps from it, and passes an import of a module that Windows lacks, which ruff's rule `TID253` reports at the top of a file and passes inside a function or under a test of the system.
+  - **Relied on:** R340, T368, DR-353
+  - **Checked:** not yet: `add-pr-cost-calculator` task 1.72 checks it
 
 ### A65. Telemetry stays off where its switches say.
 

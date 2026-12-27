@@ -1,0 +1,108 @@
+# Hard Surroundings Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task, with superpowers:test-driven-development for each task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Build task 1.72 of `add-pr-cost-calculator`: a test or a script that rests on its machine fails where it is written, the code is read as on Windows too, and new tests can be tried against planted faults before a push (issues 90, 121 and 85).
+
+**Architecture:** `tests/conftest.py` gives every run of the tests the same surroundings before pytest reads a test's file: pytest's own temporary folder under an awkward name, a stand-in for git that words git's messages otherwise, and variables that ask for colour, name a proxy and are Claude Code's. One option of pytest's turns them off, and one job of CI uses it. mypy reads the code a second time as on Windows, and ruff refuses what Windows cannot import. `scripts/mutation_gate.py` can start mutmut with the tests that it is given.
+
+**Tech Stack:** Python 3.11 standard library, pytest, a POSIX `sh` with `sed` for the stand-in, mypy, ruff, mutmut 3.10.0. No new package.
+
+**Spec:** R339, R340 and R330's scenarios on named tests in `openspec/changes/add-pr-cost-calculator/specs/project-standards/spec.md`; design decision 31; DR-352 to DR-354; T348 and T365 to T371. The owner approved the design on 2026-12-27.
+
+## Global Constraints
+
+- Every file that this repository writes holds printable ASCII and line feeds, so a letter beyond ASCII is written by its escape (R269).
+- `scripts/` stays on the standard library of Python 3.11 and later (DR-025), under full branch coverage (R328) and the mutation gate (R330).
+- The set-up of the tests stays in `tests/conftest.py` alone, since five test files copy or import that file by itself.
+- No test is dropped, weakened or skipped to pass, other than on Windows for a name that Python lacks there.
+- Each check is seen to fail for the expected reason before the code that passes it, and each commit leaves the suite passing. The suite never runs with `GIT_INDEX_FILE` set.
+- Each commit stages each file by its path.
+
+## Review Focus
+
+- A git command that reads its standard input, or writes bytes that are no text: what goes in and comes out is the same to the byte.
+- A session that can write only below its own `TMPDIR`: everything that the surroundings make lies there.
+- A shell that already asks for no colour, names its own proxy or holds Claude Code's variables: none of them reaches a test.
+- An account that has no name, as in a container that runs under a bare number: the tests run.
+- Failing runs, many times a day: pytest clears their folders as it does today, and nothing lies elsewhere.
+
+## Tasks
+
+### Task 1: What must hold
+
+**Files:** Modify the change's `specs/project-standards/spec.md`, `design.md` and `tasks.md`, `docs/requirements.md`, `docs/features/project-standards.md`, `docs/threat-model.md`, `docs/risk-register.md` (written by its script), `docs/decisions/README.md` and `CHANGELOG.md`. Create DR-352, DR-353 and DR-354.
+
+- [x] Write R339 (the surroundings), R340 (the code read as on Windows), R330's scenarios on named tests, design decision 31, the three records, T365 to T371 with the ratings that the two reviews of the design gave, T348's new text, and task 1.72.
+- [x] Run the tests of the documents (`test_spec_form`, `test_decisions`, `test_threat_model`, `test_documentation`, `test_glossary`, `test_assumptions`) and `scripts/verify-openspec.sh`; commit.
+
+### Task 2: The surroundings
+
+**Files:** Modify `tests/conftest.py`. Create `tests/test_surroundings.py`.
+
+**Interfaces, in `tests/conftest.py`:** `AWKWARD = "it's \u00f8 $x"`, the start of the temporary folder's name; `PROXY = "http://user:secret@127.0.0.1:9"`; `GIVEN: dict[str, str]`, each variable that has the same value in every run; `PLAIN = "--plain-surroundings"`; `STAND_IN: str`, the text of the stand-in for git; `is_taken(name: str) -> bool`, whether a variable of the session's goes; `person() -> str`, the account's name, or `unknown`; `surround(config: pytest.Config) -> None`, called as the session starts, after a mutant's process has its own folder.
+
+- [ ] Write the failing tests, each in a session of pytest of its own under a copy of `tests/conftest.py`:
+  - one weak test for each of the space, the apostrophe, the dollar sign, the letter beyond ASCII, git's words, colour, the proxy and Claude Code's variables fails, and passes with `PLAIN`;
+  - whatever the session holds, a test and a process that it starts get exactly the values of `GIVEN` and planted folders, and with `PLAIN` none of the variables and the session's own `TMPDIR`;
+  - `tmp_path`, `tempfile` and `mktemp` lie below the session's own `TMPDIR`, under a name that begins with `pytest-of-` and AWKWARD, and five failing runs leave three folders there and nothing beside them;
+  - git's status, its standard input and output to the byte, and an empty message come through, and each vowel of a message is a capital, with a letter beyond ASCII at each line's end;
+  - a git that stands before the stand-in and runs the one found before it by its whole path, and one after it that runs the next on `PATH`, run once;
+  - `PLAIN` in a settings file or in `PYTEST_ADDOPTS` stops the run with pytest's status for a wrong use, 4;
+  - a plain run's last line says so, on a pass and on a failure, and a failing run names `PLAIN`;
+  - an account with no name runs the tests;
+  - this very run has the surroundings, or none of them where it is a plain run.
+- [ ] Run them: each fails for its reason.
+- [ ] Write the code. The stand-in takes its own folder off `PATH`, runs the git that was found as the session started by its whole path, and is not written on Windows.
+- [ ] Run them again: they pass, on Python 3.13 here and on 3.11 and the newest in CI. Commit after Task 3.
+
+### Task 3: The 52 older tests
+
+**Files:** Modify `scripts/base_checks.py`, `scripts/mutation_gate.py`, and the 11 test files that fail in the surroundings: `test_base_checks`, `test_conventions`, `test_coverage`, `test_decisions`, `test_mutation_gate`, `test_printable_log`, `test_rewording`, `test_session_hook`, `test_skeleton_capture`, `test_vendor_sync` and `test_verify_openspec`.
+
+- [ ] With Task 2's code in the working tree, see each of the 80 cases fail, and mend it for its reason:
+  - git's words: the test asks git for them, by the same command, and compares; or it reads git's status;
+  - a path in a command or in a program that the test writes: `shlex.quote`;
+  - colour: the test runs pytest with `--color=no`, and ruff with `--output-format=json`;
+  - a letter beyond ASCII in what is compared: the test says what the filter or the check makes of it.
+- [ ] `scripts/base_checks.py` names the ref and the address that it could not fetch itself, and `scripts/mutation_gate.py` has its own pytest print without colour, since it writes what pytest says to a log. A test of each, seen to fail first.
+- [ ] Run each file with and without the surroundings; commit the mends, then Task 2.
+
+### Task 4: The scripts' temporary folders
+
+**Files:** Modify `scripts/sync-superpowers.sh`, `scripts/verify-openspec.sh`, `scripts/rewording.py` (its usage) and `tests/test_shellcheck.py`.
+
+- [ ] Write the failing test: a shell script that this repository writes and that calls `mktemp` with no folder named is named with its line; the two scripts today are.
+- [ ] Have each write `mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX"`; run the tests of both scripts; commit.
+
+### Task 5: The code read as on Windows
+
+**Files:** Modify `pyproject.toml`, `.github/workflows/ci.yml`, `scripts/mutation_gate.py`, `tests/conftest.py`, `tests/test_conventions.py`, `tests/test_characters.py`, `tests/test_mutation_gate.py`, `tests/test_printable_log.py`, `tests/test_spec_form.py` and `tests/test_under_mutmut.py`.
+
+- [ ] Write the failing tests: a planted file that imports each of `curses`, `fcntl`, `grp`, `posix`, `pty`, `pwd`, `readline`, `resource`, `syslog`, `termios` and `tty` at its top is named by ruff with this repository's settings, and one that does so in a function or under a test of the system is not; CI's job `python` that leaves out `mypy --platform win32` is named.
+- [ ] Add `TID253` with those modules, guard or skip each of the 18 uses that mypy names, with its reason, and add the step to CI.
+- [ ] Run `mypy`, `mypy --platform win32` and `mypy --platform darwin`; commit.
+
+### Task 6: The gate with named tests
+
+**Files:** Modify `scripts/mutation_gate.py`, `tests/test_mutation_gate.py`, `tests/test_mutmut.py`, `tests/test_mutation.py` and `docs/assumptions/python-tools-and-prices.md` (A22).
+
+**Interfaces, in `scripts/mutation_gate.py`:** `parted(argv: Sequence[str]) -> tuple[list[str], list[str]]`, the scripts and the tests that a command names; `NAMED: str`, the code by which a Python of its own sets mutmut's tests before it starts mutmut; `mutmut(arguments, root, tests=())`.
+
+- [ ] Write the failing tests: `--tests` with no script before it, no test after it, or a path that git does not track stops the gate before mutmut runs; a pass names the tests and says that CI's gate runs every test; the pinned mutmut runs the named tests alone, and names a fault that they miss; a workflow that gives the option fails.
+- [ ] Write the code; run the gate over `scripts/characters.py` with `--tests tests/test_characters.py`, and at `9dfc4bc` and `3b24d69`; commit.
+
+### Task 7: CI and the pages
+
+**Files:** Modify `.github/workflows/ci.yml`, `tests/test_conventions.py`, `CONTRIBUTING.md`, `CLAUDE.md`, `tests/CLAUDE.md`, `docs/how-it-works.md`, `docs/patterns.md` (Held by, Rests on and Where we stand of "Tests are hermetic"), `docs/assumptions/` and `docs/glossary.md`.
+
+- [ ] Write the failing test: the job `windows-line-endings` runs `pytest --plain-surroundings`, and any other step of a workflow that gives the option is named.
+- [ ] Change the job, and write the pages.
+- [ ] Run every check of `CLAUDE.md`; tick task 1.72; commit.
+
+### Task 8: The pull request
+
+- [ ] Push, open it as a draft, and read what CI's Python 3.15 says.
+- [ ] Have the threats looked for again, against what was built, in a context apart from this one, one reviewer for each boundary.
+- [ ] Run the four review lanes in contexts of their own, post their findings, then the resolutions, under one index comment.
+- [ ] Mark it ready, and hand it to the owner.

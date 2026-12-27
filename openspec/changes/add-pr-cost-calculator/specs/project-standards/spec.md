@@ -3141,7 +3141,7 @@ The tests SHALL run every line and branch of `scripts/` and `skeleton/`, and of 
 
 ### Requirement: The scripts survive mutation testing
 
-mutmut SHALL change the code of `scripts/`, and of the tool's package once it exists, one small fault at a time, with the settings that its test lists, and CI SHALL fail on each such change, a mutant, that no test caught, naming and showing it; a test catches a mutant by failing on it, and passing with none on, or by running past a time or memory limit, each line marked as making no difference and each function that mutmut leaves out SHALL have a reason, and the gate SHALL leave no copy behind.
+mutmut SHALL change the code of `scripts/`, and of the tool's package once it exists, one small fault at a time, with the settings its test lists. CI SHALL run every test over each such change, a mutant, and fail on each that none catches, naming and showing it. A test catches one by failing on it, and passing with none on, or by running past a time or memory limit. Each line marked as making no difference, and each function left out, SHALL have a reason, and the gate SHALL leave no copy behind.
 
 #### Scenario: A mutant that no test caught fails the gate
 
@@ -3258,6 +3258,21 @@ mutmut SHALL change the code of `scripts/`, and of the tool's package once it ex
 - **WHEN** the gate runs on Windows, or on a Mac with an Intel processor, where the lock does not install mutmut, or on another system with a Python beside which there is no mutmut, as where the lock is not installed
 - **THEN** it fails, and says that it does not run on such a system, why, and that CI runs it on Linux, or that the lock installs mutmut, and in each case that mutmut is not to be installed another way
 
+#### Scenario: The gate runs the tests that a person names, and says that they are not all
+
+- **WHEN** a person gives the gate scripts and, after `--tests`, test files or single tests, by their paths from the repository's root
+- **THEN** mutmut runs those tests alone in place of the whole suite, the gate fails on what it otherwise fails on, each mutant that they do not catch among it, and a pass ends with a line that names them and says that it does not stand in for CI's gate, which runs every test
+
+#### Scenario: Named tests that the gate cannot run stop it
+
+- **WHEN** `--tests` stands with no script before it or with no test after it, or a test that it names is in no file that git tracks
+- **THEN** the gate fails before mutmut runs, and says which of these it met
+
+#### Scenario: A workflow that names the gate's tests fails a test
+
+- **WHEN** the command of a step of a workflow gives the gate `--tests`
+- **THEN** a test fails, since a mutant that CI's gate must catch would then be tried by those tests alone
+
 ### Requirement: The tests load only the pytest plugins that their test lists
 
 pytest SHALL load, from the packages that are installed, only the plugins that its test lists, so that a package that a tool brings for its own use, such as one that only mutmut brings, does not run in every run of the tests. Tests SHALL fail otherwise.
@@ -3274,7 +3289,85 @@ The tests SHALL run without each variable whose name begins with `GIT_` that the
 #### Scenario: A test gets none of the session's git variables
 
 - **WHEN** the tests run where the environment holds git's variables, such as the `GIT_DIR` and the `GIT_INDEX_FILE` that git gives a hook in a linked worktree
-- **THEN** neither a test's file as pytest reads it, nor a test, nor a process that a test starts gets one of them, and each gets every other variable that the environment holds
+- **THEN** neither a test's file as pytest reads it, nor a test, nor a process that a test starts gets one of them, and each gets every other variable that the environment holds, but the ones that the tests' surroundings take the place of
+
+### Requirement: The tests run in the same hard surroundings on every machine
+
+Every run of the tests SHALL give each test, before pytest reads its file, the hard surroundings that a test lists, whatever the session holds: a temporary folder named with a space, an apostrophe, a dollar sign and a letter beyond ASCII, a `git` that words its messages otherwise, colour asked for, a proxy with a password, and variables of Claude Code's. `--plain-surroundings`, on pytest's command line alone, SHALL turn them off, and one step of CI SHALL give it. Tests SHALL fail otherwise.
+
+#### Scenario: A test that rests on its machine fails where it is written
+
+- **WHEN** a planted test passes only where its temporary folder's path holds no space, no apostrophe, no dollar sign or no letter beyond ASCII, where git's message holds git's own words, where a program writes no colour, where a proxy asks for no password, or where no variable gives a folder of Claude Code's
+- **THEN** it fails in a run of the tests, which names `--plain-surroundings` at its end, and passes in a run with that option
+
+#### Scenario: What the session holds reaches no test
+
+- **WHEN** the tests start where the environment turns colour on or off, names a proxy or the hosts that need none, or holds variables whose names begin with `CLAUDE`, such as a session's token
+- **THEN** no test, and no process that it starts, gets one of those values, with `--plain-surroundings` or without it, and each gets every other variable of the session's that the surroundings do not set
+
+#### Scenario: What git does comes through its changed words
+
+- **WHEN** a test, or a program that it starts, runs `git`
+- **THEN** git reads the same input and writes the same output, to the byte, and exits with the same status as it does by itself, and only its message changes, in which each vowel is a capital and each line ends in a letter beyond ASCII, so that a reader still reads it, while a git that writes no message gives none
+
+#### Scenario: Another git beside the one with changed words runs once
+
+- **WHEN** a test puts a `git` first on the `PATH` that runs, by its whole path, the one found before it, or a person's own `git` runs the next one on the `PATH`
+- **THEN** each of them runs once for one call, rather than without end
+
+#### Scenario: The tests' folders lie where the session's do, and pytest clears them
+
+- **WHEN** several runs of the tests fail, one after another, where `TMPDIR` names the one folder in which the session can write
+- **THEN** what pytest and Python give a test as a temporary folder lies below that folder, in pytest's own folder for the person, in which pytest keeps those of the newest three runs, and the runs leave nothing beside it
+
+#### Scenario: A temporary folder that another user owns stops the run
+
+- **WHEN** the folder in which pytest makes the person's temporary folders belongs to another user of the machine, who could have put a program there
+- **THEN** the run stops before it runs a test, and names the folder
+
+#### Scenario: The surroundings turned off anywhere but on the command line stop the run
+
+- **WHEN** a settings file that pytest reads, or the variable `PYTEST_ADDOPTS`, gives `--plain-surroundings`
+- **THEN** the run stops before it runs a test, with pytest's status for a wrong use of it, and says that the option counts on the command line alone
+
+#### Scenario: A run without the surroundings says so
+
+- **WHEN** a run with `--plain-surroundings` ends, whether its tests passed or failed
+- **THEN** its last line says that the tests ran in none of the surroundings
+
+#### Scenario: A step of CI that turns the surroundings off fails a test
+
+- **WHEN** a step of a workflow gives `--plain-surroundings`, other than the one by which the job `windows-line-endings` runs the tests, or that one does not give it, so that a test that passes in the hard surroundings alone would pass CI
+- **THEN** a test fails and names the job
+
+#### Scenario: An account with no name runs the tests
+
+- **WHEN** the tests run for an account that the system gives no name, as in a container that runs under a number alone
+- **THEN** they run in the same surroundings
+
+#### Scenario: A shell script that leaves the place of its temporary folder open fails a test
+
+- **WHEN** a shell script that this repository writes calls `mktemp` with no path that begins with the folder that `TMPDIR` names, or `/tmp` where it names none, so that a `mktemp` that passes over that variable, as macOS's can, makes the folder elsewhere
+- **THEN** a test fails and names the script and the line
+
+### Requirement: The Python code is read as on Windows too
+
+CI SHALL have mypy read the Python code that it checks once more, as on Windows, and ruff SHALL refuse an import at the top of a file, outside a test of the system, of each module of the standard library that Windows lacks, so that the code uses what Python lacks on Windows only where a test of the system keeps Windows from it, or where a reason stands beside the use. Tests SHALL fail otherwise.
+
+#### Scenario: A name that Python lacks on Windows fails the second reading
+
+- **WHEN** a Python file that mypy checks uses, outside a test of the system, a name that Python lacks on Windows, such as `os.mkfifo` or `signal.SIGKILL`
+- **THEN** `mypy --platform win32` fails and names the file, the line and the name
+
+#### Scenario: An import of a module that Windows lacks fails ruff
+
+- **WHEN** a Python file that ruff checks imports at its top a module that Windows lacks, such as `fcntl`
+- **THEN** ruff fails and names the file and the line, and passes the same import inside a function or under a test of the system
+
+#### Scenario: A job of CI that does not read the code as on Windows fails a test
+
+- **WHEN** CI's job `python` does not run `mypy --platform win32`
+- **THEN** a test fails and names the job
 
 ### Requirement: The generated skills are exactly what the pinned OpenSpec writes, kept as plain files
 
