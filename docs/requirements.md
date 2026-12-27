@@ -349,6 +349,7 @@ The capability names the spec that holds the requirement. Each capability is one
 | R335 | non-functional | `project-standards` | OpenSpec's configuration steers agents only by what its test lists |
 | R336 | non-functional | `project-standards` | OpenSpec's commands that reach outside ask first or are denied |
 | R337 | non-functional | `project-standards` | An npm package's version is overridden only while its reason holds |
+| R338 | non-functional | `project-standards` | A refresh of the files that others write names each character that their list refuses |
 
 IDs are stable: a requirement keeps its ID while it exists, and a new one takes the next free number, so the rows follow the order in which requirements were added rather than the order of the specs. A requirement that a later change removes leaves the table, and its ID is listed below with the change that removed it, never to be used again.
 

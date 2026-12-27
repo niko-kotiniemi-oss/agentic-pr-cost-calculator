@@ -2377,7 +2377,7 @@ Every tracked path SHALL hold none of the characters `<`, `>`, `:`, `"`, `\`, `|
 
 ### Requirement: The files that others write hold no character that a reader cannot see
 
-Each file that others write SHALL hold, as itself or by an escape, only printable ASCII, tabs, line feeds and the visible characters that its test lists for Markdown or any file, by code point and Unicode name, with variation selector 16 only right after a character listed for it, and the list SHALL give only punctuation and symbols, none that shows as blank, so that an update brings none that cannot be seen, and a visible one only once its pull request lists it. Tests SHALL fail otherwise.
+Each file that others write SHALL hold, as itself or by an escape, only printable ASCII, tabs, line feeds and the visible characters that one list gives for Markdown or any file, by code point and Unicode name, with variation selector 16 only right after a character listed for it, and the list SHALL give only punctuation and symbols, none that shows as blank, so that an update brings none that cannot be seen, and a visible one only once its pull request lists it. Tests SHALL fail otherwise.
 
 #### Scenario: A character that a reader cannot see in a file that others write fails CI
 
@@ -2386,7 +2386,7 @@ Each file that others write SHALL hold, as itself or by an escape, only printabl
 
 #### Scenario: A visible character that the list does not give fails CI
 
-- **WHEN** a file that others write holds a visible character beyond printable ASCII that the test does not list and that the list may give, punctuation or a symbol that shows, such as the copyright sign
+- **WHEN** a file that others write holds a visible character beyond printable ASCII that the list does not give and that it may give, punctuation or a symbol that shows, such as the copyright sign
 - **THEN** a test fails, names the file, the line, the column and the character by its code point and its name, and says that the owner decides whether the list gives it, with no step for adding it
 
 #### Scenario: A character that the list may not give is named as one that it may not give
@@ -2411,7 +2411,7 @@ Each file that others write SHALL hold, as itself or by an escape, only printabl
 
 #### Scenario: A list that gives a character that cannot be seen fails CI
 
-- **WHEN** the test's list gives a character that is not punctuation or a symbol by its Unicode category, such as a letter, a digit or a combining mark, one that shows as blank, such as the blank Braille pattern, or a name other than the one that Unicode gives it
+- **WHEN** the list gives a character that is not punctuation or a symbol by its Unicode category, such as a letter, a digit or a combining mark, one that shows as blank, such as the blank Braille pattern, or a name other than the one that Unicode gives it
 - **THEN** a test fails and names the entry
 
 #### Scenario: A listed character that the oldest supported Python does not know is checked on a later one
@@ -2447,6 +2447,11 @@ CI SHALL compare every path under `vendor/superpowers/`, whatever its name, with
 
 - **WHEN** the pinned commit gives, under a vendored path, a link, a submodule, or a file whose path git's checkout refuses with the protections of NTFS and HFS+ on, such as one through `.` or `..`, or through a folder that git, Windows or macOS opens as `.git`, as `.git` in any case, `.git.`, `git~1` and `.git` with a character that HFS+ ignores are, whatever the person's configuration turns off
 - **THEN** the sync, with and without `--check`, stops and names it, and writes nothing outside the folder that it writes the copy into
+
+#### Scenario: What the sync says of a path that it does not copy is printable ASCII
+
+- **WHEN** the pinned commit gives a path that the sync refuses, such as a link or a file whose name is too long to write, whose name holds a character beyond printable ASCII, and the sync runs, with and without `--check`, in a locale that shows such a character
+- **THEN** the sync names the path in printable ASCII, with each such character given by its bytes
 
 #### Scenario: A pinned file that holds a carriage return stops the sync
 
@@ -3238,12 +3243,12 @@ The tests SHALL run without each variable whose name begins with `GIT_` that the
 #### Scenario: A file that OpenSpec writes beside its skills fails the check
 
 - **WHEN** the pinned OpenSpec writes, into the scratch project or into the home, settings, data, state, cache or temporary folder that the check gives it, a file or a link that the check does not list, such as an `AGENTS.md`, a `.mcp.json`, a `.claude/settings.json` with a hook or a skill in the home folder
-- **THEN** the check fails and names each, before it changes a skill of this repository
+- **THEN** the check fails and names each, in printable ASCII, before it changes a skill of this repository
 
 #### Scenario: A file that OpenSpec writes in this repository fails the check
 
 - **WHEN** any file outside the generated skills changes in the repository's working tree between the check's first call of OpenSpec and its end
-- **THEN** the check fails and names each path
+- **THEN** the check fails and names each path, in printable ASCII
 
 #### Scenario: A link that leads out of the scratch project is never copied
 
@@ -3360,3 +3365,42 @@ The tests SHALL run without each variable whose name begins with `GIT_` that the
 
 - **WHEN** `package.json` overrides the packages that the test lists, each at an exact version, `package-lock.json` holds each at that version alone, and the package that brings it asks for the range that the test gives
 - **THEN** the test passes them
+
+### Requirement: A refresh of the files that others write names each character that their list refuses
+
+A refresh by `scripts/sync-superpowers.sh` or `scripts/verify-openspec.sh` SHALL, once it has written the files that others write, read each of them, whether git tracks it or not, and SHALL fail where one holds, as itself or by an escape, a character that the list of what such files may hold does not let it hold, so that whoever refreshes an update learns of it before a push.
+
+#### Scenario: A refresh that brings a character that the list refuses fails and names it
+
+- **WHEN** a refresh of Superpowers or of OpenSpec's skills writes a file, new here or not, that holds, as itself or by an escape, a character that the list does not give for that kind of file, or variation selector 16 right after a character that the list does not give for it, also where the skills that it wrote differ from what git tracks, as each update's first refresh finds them
+- **THEN** the files stay written, unless the sync stops at a carriage return before it writes any, and the refresh fails and names each such character as the test of characters names it, with the file, the line, the column, its code point and its name, and never by itself, and says that the owner decides whether the list gives it, with no step for adding it, or that the list may not give it
+
+#### Scenario: A refresh whose files hold only what the list gives passes
+
+- **WHEN** each file that a refresh writes holds only printable ASCII, tabs, line feeds and the characters that the list gives for its kind of file
+- **THEN** the refresh names no character and does not fail for one
+
+#### Scenario: The refresh says of a file what the test of characters says
+
+- **WHEN** the refresh and the test of characters read the same files that others write, whatever the folder and the ending of each name, some holding a character that the list refuses, as itself or by an escape, some what it gives, and some Windows line endings
+- **THEN** each names the same characters in the same words, but for a character that only a loader decodes and for a file's path, which the test alone names
+
+#### Scenario: A file that cannot be read as text fails the refresh's reading
+
+- **WHEN** the refresh's reading meets a file that is not UTF-8, a link or anything else but a file, a link in the place of a skill's folder among them, one that cannot be opened, or a folder that it cannot list
+- **THEN** it fails and names it, and follows no link
+
+#### Scenario: A reading of the refreshed files that finds none fails
+
+- **WHEN** the folder that the refresh's reading is given holds no file that others write
+- **THEN** it fails and says that it read none
+
+#### Scenario: What a refresh says of a character is printable ASCII
+
+- **WHEN** a file whose path holds a line feed, a space or a character beyond printable ASCII holds a character that the list refuses, or is one that the refresh's reading cannot read as text
+- **THEN** what the refresh's reading prints is printable ASCII and line feeds, with each such character of the path given by its code point
+
+#### Scenario: A refresh of Superpowers with no Python writes nothing
+
+- **WHEN** `scripts/sync-superpowers.sh` runs without an option where no `python3` is found, or the one found cannot run `scripts/characters.py`
+- **THEN** it stops before it writes any file, and says that it cannot read the characters of the files
