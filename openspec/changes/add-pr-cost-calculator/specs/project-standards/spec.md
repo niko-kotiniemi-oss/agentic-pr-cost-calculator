@@ -3302,8 +3302,8 @@ Every run of the tests SHALL give each test, before pytest reads its file, the h
 
 #### Scenario: What the session holds reaches no test
 
-- **WHEN** the tests start where the environment turns colour on or off, names a proxy or the hosts that need none, or holds variables whose names begin with `CLAUDE`, such as a session's token
-- **THEN** no test, and no process that it starts, gets one of those values, with `--plain-surroundings` or without it, and each gets every other variable of the session's that the surroundings do not set
+- **WHEN** the tests start where the environment holds variables whose names hold `CLAUDE`, `COLOR` or `PROXY`, in capitals or not, such as a session's token, `NO_COLOR` or `https_proxy`
+- **THEN** neither a test's file as pytest reads it, nor a test, nor a process that a test starts gets what the session gave them, with `--plain-surroundings` or without it, and each gets every other variable of the session's that the surroundings do not set
 
 #### Scenario: What git does comes through its changed words
 

@@ -1,0 +1,405 @@
+"""Every run of the tests has the same hard surroundings.
+
+R339 in `project-standards`, design decision 31 of `add-pr-cost-calculator` and DR-352 give what
+these tests hold. As a session starts, `tests/conftest.py` takes away what the session holds of
+the surroundings and gives each test hard ones: pytest's own temporary folder under an awkward
+name, a stand-in for git that words git's messages otherwise, and variables that ask for colour,
+name a proxy with a password and are Claude Code's. `--plain-surroundings` turns them off. The
+planted tests below run in a process of their own, with a copy of this folder's conftest, for a
+person named alice whose own temporary folder is `own`.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+from collections.abc import Mapping
+from pathlib import Path
+
+import conftest
+import pytest
+
+PLAIN = "--plain-surroundings"
+# The surroundings as every run has to give them: the name of the folder in which pytest makes a
+# person's temporary folders, before the person's own, and the variables of one value everywhere.
+FOLDER = "pytest-of-it's \u00f8 $x-"
+PROXY = "http://user:secret@127.0.0.1:9"
+GIVEN = {
+    "ALL_PROXY": PROXY,
+    "CLAUDECODE": "1",
+    "CLICOLOR_FORCE": "1",
+    "FORCE_COLOR": "1",
+    "HTTPS_PROXY": PROXY,
+    "HTTP_PROXY": PROXY,
+    "PYTHON_COLORS": "1",
+    "all_proxy": PROXY,
+    "http_proxy": PROXY,
+    "https_proxy": PROXY,
+}
+# The variables that name a planted folder, those that name the folder for temporary files on one
+# system or another, and all those, beside these, whose value every run changes.
+PLANTED = ("CLAUDE_CONFIG_DIR", "CLAUDE_PROJECT_DIR")
+TEMPORARY = ("TEMP", "TMP", "TMPDIR")
+SET = ("LOGNAME", "PATH", *TEMPORARY)
+
+
+def outside(folder: Path, **variables: str) -> dict[str, str]:
+    """The environment in which alice starts the planted tests of this folder."""
+    # What this run's own pytest is given is not alice's, a place for temporary folders among it.
+    own = {name: value for name, value in os.environ.items() if not name.startswith("PYTEST_")}
+    return {**own, "LOGNAME": "alice", "TMPDIR": str(folder / "own"), **variables}
+
+
+def write(folder: Path, planted: str, more: str = "") -> None:
+    """Write planted tests, with a copy of this folder's conftest and `more` below it."""
+    (folder / "own").mkdir(exist_ok=True)
+    text = Path(str(conftest.__file__)).read_text(encoding="utf-8")
+    (folder / "conftest.py").write_text(text + more, encoding="utf-8")
+    (folder / "test_planted.py").write_text(planted, encoding="utf-8")
+
+
+def run(
+    folder: Path, planted: str, *given: str, more: str = "", **variables: str
+) -> subprocess.CompletedProcess[str]:
+    """Run planted tests by a pytest of their own."""
+    write(folder, planted, more)
+    return subprocess.run(
+        [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "--color=no", *given],
+        cwd=folder,
+        env=outside(folder, **variables),
+        capture_output=True,
+        encoding="utf-8",
+    )
+
+
+def last_line(done: subprocess.CompletedProcess[str]) -> str:
+    return done.stdout.splitlines()[-1]
+
+
+# --- Each surrounding is there ------------------------------------------------------------
+
+# A test for each surrounding that passes only without it. A test's folder is given by its path
+# from the session's own temporary folder, which in this run has a hard name too.
+WEAK = """
+import os
+import shlex
+import subprocess
+import sys
+import urllib.request
+
+import pytest
+
+
+@pytest.fixture
+def folder(tmp_path):
+    return str(tmp_path.relative_to(os.environ["OWN"]))
+
+
+def test_no_space(folder):
+    assert folder.split() == [folder]
+
+
+def test_no_apostrophe(folder):
+    assert shlex.split(f"'{folder}'") == [folder]
+
+
+def test_no_dollar_sign(folder):
+    subprocess.run(["sh", "-c", f'test -d "{folder}"'], cwd=os.environ["OWN"], check=True)
+
+
+def test_no_letter_beyond_ascii(folder):
+    folder.encode("ascii")
+
+
+def test_git_s_own_words():
+    done = subprocess.run(["git", "no-command"], capture_output=True, text=True)
+    assert "is not a git command" in done.stderr
+
+
+def test_no_colour():
+    says = "import os; print('red' if 'FORCE_COLOR' in os.environ else 'plain')"
+    done = subprocess.run([sys.executable, "-c", says], capture_output=True, text=True)
+    assert done.stdout == "plain\\n"
+
+
+def test_no_password():
+    assert "@" not in urllib.request.getproxies().get("http", "")
+
+
+def test_no_folder_of_claude_code_s():
+    assert "CLAUDE_CONFIG_DIR" not in os.environ
+"""
+
+
+def test_a_test_that_rests_on_its_machine_fails_where_it_is_written(tmp_path: Path) -> None:
+    git = plant(tmp_path / "programs", "echo \"git: '$1' is not a git command.\" >&2\nexit 1\n")
+    path = f"{git.parent}{os.pathsep}{os.environ['PATH']}"
+    hard = run(tmp_path, WEAK, OWN=str(tmp_path / "own"), PATH=path)
+    failed = re.findall(r"^FAILED test_planted\.py::(\w+)", hard.stdout, re.M)
+    assert sorted(failed) == sorted(re.findall(r"^def (test_\w+)", WEAK, re.M))
+    assert PLAIN in last_line(hard)
+    plain = run(tmp_path, WEAK, PLAIN, OWN=str(tmp_path / "own"), PATH=path)
+    assert plain.returncode == 0, plain.stdout
+    assert "none of the hard surroundings" in last_line(plain)
+
+
+def held(environ: Mapping[str, str]) -> dict[str, str]:
+    """The variables of this environment that the surroundings take away and give."""
+    words = ("CLAUDE", "COLOR", "PROXY")
+    return {n: v for n, v in environ.items() if any(word in n.upper() for word in words)}
+
+
+def test_this_run_has_the_surroundings(request: pytest.FixtureRequest, tmp_path: Path) -> None:
+    """In each run of the tests, or none of them where its command line turns them off."""
+    done = subprocess.run(["git", "no-command"], capture_output=True, text=True)
+    assert done.returncode == 1
+    if request.config.getoption(PLAIN):
+        assert held(os.environ) == {}
+        assert FOLDER not in str(tmp_path)
+        assert not done.stderr.endswith("\u00f8\n")
+    else:
+        assert held(os.environ) == {**GIVEN, **{name: os.environ[name] for name in PLANTED}}
+        assert FOLDER in str(tmp_path)
+        assert done.stderr.endswith("\u00f8\n")
+
+
+# --- What the session holds ---------------------------------------------------------------
+
+SEES = """
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+SEEN = [dict(os.environ)]
+
+
+def test_sees():
+    says = "import json, os; print(json.dumps(dict(os.environ)))"
+    done = subprocess.run([sys.executable, "-c", says], capture_output=True, check=True)
+    Path("seen").write_text(json.dumps([*SEEN, dict(os.environ), json.loads(done.stdout)]))
+"""
+SESSION = {
+    "CLAUDE_CODE_TOKEN": "the session's",
+    "CLAUDE_CONFIG_DIR": "the session's",
+    "CLICOLOR": "0",
+    "NO_COLOR": "1",
+    "https_proxy": "http://the.session:1",
+    "npm_config_noproxy": "*",
+}
+
+
+@pytest.mark.parametrize("given", [(), (PLAIN,)], ids=["with them", "without them"])
+def test_what_the_session_holds_reaches_no_test(tmp_path: Path, given: tuple[str, ...]) -> None:
+    """Neither a test's file as pytest reads it, nor a test, nor a process that a test starts."""
+    session = outside(tmp_path, **SESSION, KEPT="the session's")
+    done = run(tmp_path, SEES, *given, **SESSION, KEPT="the session's")
+    assert done.returncode == 0, done.stdout
+    for seen in json.loads((tmp_path / "seen").read_text(encoding="utf-8")):
+        if given:
+            assert held(seen) == {}
+            left = {name: value for name, value in session.items() if name not in held(session)}
+        else:
+            folders = {name: Path(seen[name]) for name in PLANTED}
+            assert held(seen) == {**GIVEN, **{name: str(path) for name, path in folders.items()}}
+            for path in [*folders.values(), *(Path(seen[name]) for name in TEMPORARY)]:
+                assert path.is_dir()
+                assert path.is_relative_to(tmp_path / "own" / f"{FOLDER}alice")
+            left = {n: v for n, v in session.items() if n not in {*held(session), *SET}}
+        assert left.items() <= seen.items()
+        assert left["KEPT"] == "the session's"
+
+
+# --- The tests' folders -------------------------------------------------------------------
+
+PLACES = """
+import json
+import subprocess
+import tempfile
+from pathlib import Path
+
+
+def test_places(tmp_path):
+    made = subprocess.run(["sh", "-c", 'mktemp -d "$TMPDIR/tmp.XXXXXXXXXX"'], capture_output=True)
+    Path("places").write_text(
+        json.dumps([str(tmp_path), tempfile.mkdtemp(), made.stdout.decode()[:-1]])
+    )
+    raise ValueError
+"""
+
+
+def test_the_tests_folders_lie_where_the_session_s_do_and_pytest_clears_them(
+    tmp_path: Path,
+) -> None:
+    folder = tmp_path / "own" / f"{FOLDER}alice"
+    for _ in range(5):
+        assert run(tmp_path, PLACES).returncode == 1
+        for place in json.loads((tmp_path / "places").read_text(encoding="utf-8")):
+            assert Path(place).is_dir()
+            assert Path(place).is_relative_to(folder)
+    assert list(folder.parent.iterdir()) == [folder]
+    left = sorted(path.name for path in folder.iterdir() if not path.is_symlink())
+    assert left == ["pytest-2", "pytest-3", "pytest-4"]
+
+
+PASSES = "def test_passes():\n    pass\n"
+
+
+def test_a_pytest_that_a_test_starts_has_the_same_folder_name(tmp_path: Path) -> None:
+    name = f"{FOLDER}alice".removeprefix("pytest-of-")
+    assert run(tmp_path, PASSES, LOGNAME=name).returncode == 0
+    assert [path.name for path in (tmp_path / "own").iterdir()] == [f"{FOLDER}alice"]
+
+
+def test_a_process_has_its_own_surroundings_back_once_the_session_ends(tmp_path: Path) -> None:
+    """As mutmut's has to, which runs pytest more than once."""
+    twice = """
+import os
+import tempfile
+
+import pytest
+
+own = dict(os.environ), tempfile.gettempdir()
+assert pytest.main() == pytest.main() == 0
+assert own == (dict(os.environ), tempfile.gettempdir())
+"""
+    write(tmp_path, PASSES)
+    subprocess.run([sys.executable, "-c", twice], cwd=tmp_path, env=outside(tmp_path), check=True)
+
+
+def test_an_account_with_no_name_runs_the_tests(tmp_path: Path) -> None:
+    nameless = """
+import pwd
+
+
+def nobody(uid):
+    raise KeyError(uid)
+
+
+pwd.getpwuid = nobody
+"""
+    unset = dict.fromkeys(("LOGNAME", "USER", "LNAME", "USERNAME"), "")
+    done = run(tmp_path, PASSES, more=nameless, **unset)
+    assert done.returncode == 0, done.stdout
+    assert [path.name for path in (tmp_path / "own").iterdir()] == [f"{FOLDER}unknown"]
+
+
+def test_a_temporary_folder_that_another_user_owns_stops_the_run(tmp_path: Path) -> None:
+    stranger = "\nME = os.getuid()\nos.getuid = lambda: ME + 1\n"
+    done = run(tmp_path, PASSES, more=stranger)
+    assert done.returncode != 0
+    assert "passed" not in done.stdout
+    folder = tmp_path / "own" / f"{FOLDER}alice"
+    assert f"{folder} is not owned by the current user" in done.stdout
+
+
+# --- The option ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("place", ["pytest.ini", "PYTEST_ADDOPTS"])
+def test_the_surroundings_turned_off_anywhere_but_on_the_command_line_stop_the_run(
+    tmp_path: Path, place: str
+) -> None:
+    if place == "PYTEST_ADDOPTS":
+        done = run(tmp_path, PASSES, PYTEST_ADDOPTS=PLAIN)
+    else:
+        (tmp_path / place).write_text(f"[pytest]\naddopts = {PLAIN}\n", encoding="utf-8")
+        done = run(tmp_path, PASSES)
+    assert done.returncode == pytest.ExitCode.USAGE_ERROR
+    assert "passed" not in done.stdout
+    assert f"{PLAIN} counts on pytest's command line alone" in done.stderr
+
+
+def test_a_run_without_the_surroundings_that_fails_says_so_last(tmp_path: Path) -> None:
+    done = run(tmp_path, "def test_fails():\n    raise ValueError\n", PLAIN)
+    assert done.returncode == 1
+    assert "none of the hard surroundings" in last_line(done)
+    assert done.stdout.count(PLAIN) == 1
+
+
+def test_a_run_whose_test_file_cannot_be_read_names_the_option_last(tmp_path: Path) -> None:
+    done = run(tmp_path, "raise ValueError\n")
+    assert done.returncode == pytest.ExitCode.INTERRUPTED
+    assert PLAIN in last_line(done)
+
+
+def test_a_run_that_passes_in_the_surroundings_names_no_option(tmp_path: Path) -> None:
+    done = run(tmp_path, PASSES)
+    assert done.returncode == 0, done.stdout
+    assert PLAIN not in done.stdout
+
+
+# --- The stand-in for git -----------------------------------------------------------------
+
+
+def plant(folder: Path, text: str) -> Path:
+    """Write a `git` of this shell text into a new folder."""
+    folder.mkdir()
+    git = folder / "git"
+    git.write_text(f"#!/bin/sh\n{text}", encoding="utf-8")
+    git.chmod(0o755)
+    return git
+
+
+@pytest.mark.parametrize(
+    ("message", "heard"),
+    [
+        ("", ""),
+        ("fatal: no\nTry \u00e9 again\n", "fAtAl: nO \u00f8\nTrY \u00e9 AgAIn \u00f8\n"),
+        ("no line feed", "nO lInE fEEd \u00f8\n"),
+        ("100%s \\n $x\n", "100%s \\n $x \u00f8\n"),
+    ],
+    ids=["none", "two lines", "no line feed", "signs of a shell's"],
+)
+def test_what_git_does_comes_through_its_changed_words(
+    tmp_path: Path, message: str, heard: str
+) -> None:
+    said = shlex.quote(message)
+    git = plant(
+        tmp_path / "own",
+        f"printf '<%s>' \"$@\"\ncat\nprintf '\\377\\000'\nprintf %s {said} >&2\nexit 7\n",
+    )
+    (tmp_path / "it's").mkdir()
+    conftest.word_git_otherwise(tmp_path / "it's", str(git))
+    done = subprocess.run(
+        [tmp_path / "it's" / "git", "-c", "a  b", "", "$x"],
+        input=b"\x00in\xff",
+        capture_output=True,
+    )
+    assert done.returncode == 7
+    assert done.stdout == b"<-c><a  b><><$x>\x00in\xff\xff\x00"
+    assert done.stderr == heard.encode()
+
+
+@pytest.mark.parametrize("before", [True, False], ids=["before it", "after it"])
+def test_another_git_beside_the_one_with_changed_words_runs_once(
+    tmp_path: Path, before: bool
+) -> None:
+    """One that a test puts before it, and that runs by its whole path the one found before it, and
+    a person's own after it, which takes its own folder off `PATH` and runs the next one."""
+    calls = shlex.quote(str(tmp_path / "calls"))
+    # The fifth call stops a round without end.
+    counts = f'echo >> {calls}\n[ "$(wc -l < {calls})" -lt 5 ] || exit 9\n'
+    programs = tmp_path / "programs"
+    programs.mkdir()
+    if before:
+        conftest.word_git_otherwise(programs, str(shutil.which("git")))
+        git = plant(tmp_path / "test", f'{counts}exec {shlex.quote(str(programs))}/git "$@"\n')
+        path = [git.parent, programs]
+    else:
+        own = shlex.quote(str(tmp_path / "own"))
+        rest = f"PATH=$(printf %s \"$PATH\" | tr : '\\n' | grep -vxF {own} | paste -sd : -)\n"
+        git = plant(tmp_path / "own", f'{counts}{rest}exec git "$@"\n')
+        conftest.word_git_otherwise(programs, str(git))
+        path = [programs, git.parent]
+    environ = {**os.environ, "PATH": os.pathsep.join([*map(str, path), os.environ["PATH"]])}
+    done = subprocess.run(["git", "--version"], env=environ, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.startswith("git version ")
+    assert (tmp_path / "calls").read_text(encoding="utf-8") == "\n"
