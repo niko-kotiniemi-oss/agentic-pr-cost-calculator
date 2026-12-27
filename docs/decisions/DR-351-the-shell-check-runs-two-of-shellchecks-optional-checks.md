@@ -6,7 +6,7 @@
 - **Status:** accepted
 - **Decided by:** the change `add-pr-cost-calculator`, as the owner asked on 2026-12-27
 - **Requirements:** R275, R327, R333, R334
-- **Threats:** T335, T337, T364
+- **Threats:** T274, T335, T337, T364
 - **Replaces:** none
 - **Closed by:** none
 
@@ -42,7 +42,7 @@ The test takes a directive in one form alone, pairs with a space between them an
 - The two do not name every failure that a script hides, and what they miss rests on the review (T364). Shown with ShellCheck 0.11.0:
   - `check-set-e-suppressed` names nothing in a script that does not set `errexit`, as the start hook does not, on purpose, and gives SC2311, for a function whose output a variable takes, in no script that sets `pipefail`, as the other two do.
   - `check-set-e-suppressed` takes a script to set `errexit` by `set` or its first line, not by `shopt -so errexit`.
-  - Neither names a command in the list of a `for`, in the word of a `case`, in the name of a file that a redirection opens, as an array's only entry, in arithmetic or in the value that a variable has by default; one that runs in the background; one that is not the last of a substitution; or a group or a subshell in a condition, where bash goes on past a failure as it does in a function.
+  - Neither names a command in the list of a `for`, in the word of a `case`, in the name of a file that a redirection opens or in arithmetic whose result a variable takes; one that runs in the background; one that is not the last of a substitution; or a group or a subshell in a condition, where bash goes on past a failure as it does in a function.
   - `check-extra-masked-returns` takes a few commands, such as `dirname` and `printf`, as ones that do not fail.
   - `|| true` or `|| :` quiets it for all that stands before it, a whole group included, with no reason beside it, as ShellCheck's own message suggests.
 - The reviews of the build found failures that neither check names in lines from before it, and they are mended with it: where `mktemp` named no folder, the sync wrote at the root of the disk; where it could not read the lock or ask upstream, it said that the lock lacked a line or that the tag named nothing. And `cd` could enter another folder where a person's `CDPATH` names one, so each of the three scripts drops that variable.
@@ -55,4 +55,4 @@ This covers which of ShellCheck's checks the check of the shell scripts runs, an
 
 ## What reversing it would change
 
-How hard it is to reverse: reversible. The two names and the planted script's lines in `tests/test_shellcheck.py`, the scenarios of R327 on them, on a directive above a script's first command, on one that turns off a code from SC1000 to SC1999 and on one in another form, and the answers of T335, T337 and T364 would change. The scripts could stay as they are.
+How hard it is to reverse: reversible. The two names and the planted script's lines in `tests/test_shellcheck.py`, the scenarios of R327 on them, on a directive above a script's first command, on one that turns off a code from SC1000 to SC1999 and on one in another form, and the answers of T274, T335, T337 and T364 would change. The scripts could stay as they are.

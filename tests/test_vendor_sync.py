@@ -289,13 +289,20 @@ def test_the_sync_works_in_its_own_repository_whatever_folder_a_variable_names(
 def test_a_sync_that_can_make_no_temporary_folder_stops(
     tmp_path: Path, world: World, failing: str, args: tuple[str, ...]
 ) -> None:
-    """With no name for the folder, each path in it would lie at the root of the disk."""
+    """With no name for the folder, each path in it would lie at the root of the disk, and
+    `links` is the first that the sync writes."""
+
+    def at_the_root() -> int | None:
+        links = Path("/links")
+        return links.stat().st_mtime_ns if links.exists() else None
+
     assert sync(world, world.tagged, "v1.0.0").returncode == 0
-    before = files_below(world.repo / "vendor")
+    before, root = files_below(world.repo / "vendor"), at_the_root()
     given = {"PATH": with_programs(tmp_path / "bin", mktemp=failing)}
     done = sync(world, world.tagged, "v1.0.0", *args, environment=given)
     assert done.returncode == 2
     assert "sync: cannot make a temporary folder" in done.stderr
+    assert at_the_root() == root
     assert files_below(world.repo / "vendor") == before
 
 

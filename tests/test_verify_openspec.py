@@ -355,6 +355,33 @@ def test_a_check_that_cannot_read_what_git_tracks_stops(
     assert tree(repo) == before
 
 
+@pytest.mark.parametrize(
+    ("asked", "status", "said"),
+    [
+        ("status --porcelain --no-renames", 1, "cannot compare the generated skills with what git"),
+        ("status --porcelain=v1", 2, "cannot read the working tree"),
+    ],
+    ids=["the skills", "the working tree"],
+)
+def test_a_run_in_which_git_fails_after_the_skills_are_written_fails(
+    repo: Path, tmp_path: Path, asked: str, status: int, said: str
+) -> None:
+    """git gives this answer once, before the check writes a skill, and fails from then on."""
+    real = shutil.which("git")
+    assert real is not None
+    beside = tmp_path.parent / f"{tmp_path.name}-bin"
+    stand_in = (
+        f'case "$*" in "{asked}"*) mkdir "{beside}/asked" 2>/dev/null || exit 128 ;; esac\n'
+        f'exec "{real}" "$@"'
+    )
+    validating(repo, "[{}]")
+    done = run(repo, PATH=with_programs(beside, git=stand_in))
+    assert (beside / "asked").is_dir()
+    assert done.returncode == status, done.stderr
+    assert said in done.stderr
+    assert "changed during the run" not in done.stderr
+
+
 def test_skills_that_differ_fail_where_the_check_cannot_say_so(repo: Path, tmp_path: Path) -> None:
     """The last of the check's messages about them cannot be written, as where the output is a
     full disk. bash reads the file that `BASH_ENV` names before it runs the check."""

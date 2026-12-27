@@ -59,10 +59,11 @@ FINDING = re.compile(
 DIRECTIVE = re.compile(r"#\s*shellcheck\s+(?P<text>(?:(?!#\s*shellcheck\s).)*)", re.DOTALL)
 # The one form in which the check takes a directive: pairs that spaces part, no value of which
 # holds a space, a quote, a `#` or an `=`, and then a reason. ShellCheck reads more forms,
-# such as a value in quotes or two pairs with nothing between them, and the check refuses each
+# such as a value in quotes, two pairs with nothing between them or a tab as a part of a value,
+# since only a space or a line feed ends one for ShellCheck, and the check refuses each
 # rather than follow how ShellCheck reads it.
 FORM = re.compile(
-    r"""(?P<pairs>[a-z-]+=[^\s"'#=]+(?:\s+[a-z-]+=[^\s"'#=]+)*)(?:\s+\#(?P<reason>.*))?""",
+    r"""(?P<pairs>[a-z-]+=[^\s"'#=]+(?:\x20+[a-z-]+=[^\s"'#=]+)*)(?:\x20+\#(?P<reason>.*))?""",
     re.DOTALL,
 )
 # How long ShellCheck may take before the check stops it.
@@ -205,8 +206,8 @@ def directive_problems(root: Path, scripts: list[str]) -> list[str]:
     the line (T337)."""
     problems = []
     for path in scripts:
-        # ShellCheck ends a line at a line feed alone.
-        lines = (root / path).read_text(encoding="utf-8").split("\n")
+        # ShellCheck ends a line at a line feed alone, and `read_text` at a carriage return too.
+        lines = (root / path).read_bytes().decode("utf-8").split("\n")
         # ShellCheck reads a directive that no command stands above as holding for the whole
         # script, and a line that is blank, a comment or a backslash alone as no command.
         whole = True
@@ -558,7 +559,8 @@ def test_shellcheck_turns_warnings_off_by_the_directive_on_its_extended_analysis
 
 
 # Directives that ShellCheck obeys, each of which turns SC2115 off, in a form that the check
-# does not read: a value in quotes, one that holds a `#`, and two pairs with nothing between.
+# does not read: a value in quotes, one that holds a `#`, two pairs with nothing between, and
+# a character that parts words elsewhere, and a line for some readers, but no value here.
 UNTAKEN = [
     'disable="all" # a reason',
     "disable='all x' # a reason",
@@ -567,6 +569,10 @@ UNTAKEN = [
     "source=a#b disable=all",
     'source="a#b" disable=SC2115 # a reason',
     "disable=SC2034disable=all # a reason",
+    "source=/dev/null\t# disable=all",
+    "source=/dev/null\v# disable=all",
+    "source=/dev/null\N{NO-BREAK SPACE}# disable=all",
+    "source=/dev/null\r disable=all",
 ]
 
 

@@ -4292,7 +4292,7 @@ The trust boundaries:
 - **What could happen:** the refresh deletes each vendored path and writes the pinned commit's files again, and `rm`, `mkdir`, the shell's `>` and `chmod` each follow a link that the copy already holds. As the threat review against what was built found, with `vendor/superpowers/hooks` a link to a folder outside the copy, the refresh exited 0 after it deleted the files there that bear the vendored names and wrote upstream's hooks there, executable, while the link stayed, and the check's `diff -r` follows links too, so a link whose target holds the pinned bytes passed it. The test of the context files fails on a tracked link (R252), so such a link is one that the person's own clone holds.
 - **Answer:** the sync, with and without `--check`, stops on a link at `vendor`, at `vendor/superpowers/` or below it, and names it, before it reads the copy, fetches, or writes anything but its own temporary folder (R275, DR-284, DR-351).
 - **Residual:** a link made while the sync runs is not seen.
-- **Held by:** `project-standards`: "A link in the vendored copy stops the sync"; DR-284; `add-pr-cost-calculator` task 1.52
+- **Held by:** `project-standards`: "A link in the vendored copy stops the sync"; DR-284; DR-351; `add-pr-cost-calculator` task 1.52
 
 ### T275. The way back that the checks give throws away an edit not yet staged
 
