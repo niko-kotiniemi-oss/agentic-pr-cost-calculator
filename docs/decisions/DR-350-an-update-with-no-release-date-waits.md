@@ -32,7 +32,7 @@ A package rule of `renovate.json` matches the data sources `pypi` and `npm`, and
 
 - DR-028 still holds, and this record adds to it. Its consequence that an update which Renovate cannot date is proposed without the wait now describes only sources other than these two.
 - While the index's JSON fails, an open pull request in the same major line as the newest release stays at the release that it proposes, and the next run that reads the dates carries on from there. By Renovate's source, one in an older major line can be closed, since the page does not name its release, and is opened again once the dates are read.
-- An update whose date never comes is held until the owner asks for it on the dependency dashboard, which lists it. The daily check, which reads the dates itself, names a minor or patch one once it is more than 17 days old (R263). A major one waits for the owner on the dashboard in any case (DR-111).
+- An update whose date never comes is held until the owner asks for it on the dependency dashboard, which lists it. The daily check, which reads the dates itself, names a minor or patch one once it is more than 17 days old, or names the tool as not read where the index's JSON fails for it too (R263). A major one waits for the owner on the dashboard in any case (DR-111).
 - A vulnerability's fix is still proposed at once, dated or not, since `vulnerabilityAlerts` sets no wait, and Renovate asks for a date only where there is one (R26). While the index's JSON fails, the fix can be proposed as the tool's newest release, since the page names no other. The lock's bound keeps that release out until an exemption is written for it (DR-328).
 
 ## Scope
