@@ -5,12 +5,12 @@ Python reads as source, by its extension or by a first line that runs Python, de
 its first two lines no encoding but UTF-8. Every tracked path holds only printable ASCII but
 the space, and differs from every other path, and from each folder that holds one, in more
 than the case of its letters (R268, DR-274). The files that others write, which
-`scripts/conventions.py` gives, may also hold tabs and the visible characters that `VISIBLE`
-lists, each for Markdown alone or for any file, and variation selector 16 only right after a
-character listed for it. A character that an escape writes by its code, `\\u` and four
-hexadecimal digits or up to six in braces, `\\U` and eight or `\\x` and two, is held as that
-character, and so is each character that a skill's front matter gives once YAML reads it
-(R269, DR-275). The list gives only punctuation and symbols, by their Unicode categories,
+`scripts/conventions.py` gives, may also hold tabs and the visible characters that `VISIBLE` of
+`scripts/characters.py` lists, each for Markdown alone or for any file, and variation selector
+16 only right after a character listed for it. A character that an escape writes by its code,
+`\\u` and four hexadecimal digits or up to six in braces, `\\U` and eight or `\\x` and two, is
+held as that character, and so is each character that a skill's front matter gives once YAML
+reads it (R269, DR-349). The list gives only punctuation and symbols, by their Unicode categories,
 none in `BLANK`, each under the name that Unicode gives it; on the oldest supported Python,
 an entry that its Unicode database does not know is passed over, and every later Python
 checks it (T255).
@@ -107,6 +107,20 @@ import conventions
 import pytest
 import windows_line_endings
 import yaml
+from characters import (
+    BLANK,
+    MARKDOWN_ALONE,
+    NEVER_LISTED,
+    NOT_ASCII,
+    NOT_LISTED,
+    SELECTOR,
+    VISIBLE,
+    Visible,
+    escapes,
+    is_markdown,
+    refused,
+    refused_characters,
+)
 from conventions import (
     EXECUTABLE,
     FILE,
@@ -141,67 +155,11 @@ from test_roadmap import (
     saved_with_windows_line_endings,
     session_free_environment,
 )
-from wording import BACKTICKS, CELL_BORDER, MARKDOWN, Block, block_lines, code_spans, reading
+from wording import BACKTICKS, CELL_BORDER, Block, block_lines, code_spans, reading
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class Visible(NamedTuple):
-    """A visible character beyond printable ASCII that a file that others write may hold,
-    by its code point and its Unicode name: in Markdown alone or in any file, and whether
-    variation selector 16 may follow it."""
-
-    code_point: int
-    name: str
-    markdown_only: bool
-    selector: bool = False
-
-
-# What the files that others write may hold beyond printable ASCII, tabs and line feeds
-# (R269, DR-275). The owner decides whether the list gives a character, in the pull request
-# that adds it, and `list_problems` holds each entry to punctuation or a symbol that does not
-# show as blank, under the name that Unicode gives it. In December 2026 those files held these
-# twenty-one, the first seven in files other than Markdown too, and variation selector 16 only
-# after the warning sign. Superpowers 7.1.0 brought the en dash into a script too, in a
-# pattern that reads a plan's headings.
-VISIBLE = (
-    Visible(0x2014, "EM DASH", markdown_only=False),
-    Visible(0x2026, "HORIZONTAL ELLIPSIS", markdown_only=False),
-    Visible(0x2192, "RIGHTWARDS ARROW", markdown_only=False),
-    Visible(0x26A0, "WARNING SIGN", markdown_only=False, selector=True),
-    Visible(0x2705, "WHITE HEAVY CHECK MARK", markdown_only=False),
-    Visible(0x1F3AF, "DIRECT HIT", markdown_only=False),
-    Visible(0x1F50D, "LEFT-POINTING MAGNIFYING GLASS", markdown_only=False),
-    Visible(0x00A7, "SECTION SIGN", markdown_only=True),
-    Visible(0x00D7, "MULTIPLICATION SIGN", markdown_only=True),
-    Visible(0x2013, "EN DASH", markdown_only=False),
-    Visible(0x2019, "RIGHT SINGLE QUOTATION MARK", markdown_only=True),
-    Visible(0x2190, "LEFTWARDS ARROW", markdown_only=True),
-    Visible(0x2260, "NOT EQUAL TO", markdown_only=True),
-    Visible(0x2264, "LESS-THAN OR EQUAL TO", markdown_only=True),
-    Visible(0x2265, "GREATER-THAN OR EQUAL TO", markdown_only=True),
-    Visible(0x2500, "BOX DRAWINGS LIGHT HORIZONTAL", markdown_only=True),
-    Visible(0x2514, "BOX DRAWINGS LIGHT UP AND RIGHT", markdown_only=True),
-    Visible(0x251C, "BOX DRAWINGS LIGHT VERTICAL AND RIGHT", markdown_only=True),
-    Visible(0x2713, "CHECK MARK", markdown_only=True),
-    Visible(0x2717, "BALLOT X", markdown_only=True),
-    Visible(0x274C, "CROSS MARK", markdown_only=True),
-)
-LISTED = {chr(entry.code_point): entry for entry in VISIBLE}
-SELECTED = frozenset(chr(entry.code_point) for entry in VISIBLE if entry.selector)
-# Variation selector 16, which asks for a character's emoji form and shows as nothing itself.
-SELECTOR = "\ufe0f"
-# Characters of those categories that show as blank, which no entry may give: the blank
-# Braille pattern, which a check by category alone once let through (DR-152), and the
-# musical null notehead, which a font draws as nothing.
-BLANK = frozenset({0x2800, 0x1D159})
-
-# An escape that writes a character by its code, as JSON, JavaScript, YAML and bash allow
-# it, the last with fewer digits too, or by its name, as Python allows it (T263).
-ESCAPE = re.compile(
-    r"\\(?:u\{([0-9A-Fa-f]+)\}|u([0-9A-Fa-f]{1,4})|U([0-9A-Fa-f]{1,8})|x([0-9A-Fa-f]{1,2})"
-    r"|N\{([^{}\n]*)\})"
-)
 # PEP 263's declaration of a source file's encoding, which Python reads on either of its
 # first two lines.
 CODING = re.compile(r"^[ \t\f]*#.*?coding[:=][ \t]*([-\w.]+)")
@@ -212,17 +170,10 @@ PYTHON_LINE = re.compile(r"#!.*python")
 LINK, GITLINK = "120000", "160000"
 IN_INDEX = ", in git's index,"
 IN_TREE = ", in the working tree,"
-NOT_ASCII = ", which is not printable ASCII"
-NOT_LISTED = ", which the list does not give; the owner decides whether it does"
 # The files that a loader decodes, by the extension that names their format in any case, and
 # what the test says of one that its loader cannot read (R268).
 LOADERS = {".json": "JSON", ".toml": "TOML", ".yaml": "YAML", ".yml": "YAML"}
 UNLOADED = " is not {} that the test can read, so the test cannot read its strings"
-NEVER_LISTED = (
-    ", which the list does not give and may not, since it gives only punctuation and symbols"
-    " that show"
-)
-MARKDOWN_ALONE = ", which the list gives for Markdown alone"
 READ_NOTHING = "the test of characters read no tracked file"
 # What the test of characters says of a script whose working tree holds a carriage return
 # that git's index does not, as one in a clone made before the attributes does (R276, T267).
@@ -477,13 +428,6 @@ def tracked_entries(root: Path) -> list[Entry]:
     return conventions.tracked_entries(root, isolated_environment(root))
 
 
-def markdown_files(root: Path) -> set[str]:
-    """The tracked paths that `scripts/wording.py` reads as Markdown."""
-    done = git(root, "ls-files", "-z", "--", *MARKDOWN)
-    done.check_returncode()
-    return {path for path in done.stdout.decode("utf-8", "surrogateescape").split("\0") if path}
-
-
 def blobs(root: Path, oids: Iterable[str]) -> dict[str, bytes | None]:
     """Each object's bytes, read through one `git cat-file --batch`, or None for one that
     this clone lacks. Git fetches none: in a partial clone, where it would fetch a missing
@@ -518,65 +462,6 @@ def blobs(root: Path, oids: Iterable[str]) -> dict[str, bytes | None]:
         found[pending[read]] = None
         pending = pending[read + 1 :]
     return found
-
-
-def refused(character: str, before: str, others: bool, markdown: bool) -> str:
-    """Why a file may not hold a character that follows another, or nothing when it may."""
-    if " " <= character <= "~" or character == "\n":
-        return ""
-    if not others:
-        return NOT_ASCII
-    if character == "\t":
-        return ""
-    if character == SELECTOR:
-        if before in SELECTED:
-            return ""
-        after = named(before) if before else "the start of a line"
-        return f" right after {after}, after which the list does not give it"
-    entry = LISTED.get(character)
-    if entry is None:
-        category = unicodedata.category(character)
-        if category != "Cn" and (category[0] not in "PS" or ord(character) in BLANK):
-            return NEVER_LISTED
-        return NOT_LISTED
-    return MARKDOWN_ALONE if entry.markdown_only and not markdown else ""
-
-
-def escapes(line: str) -> Iterator[tuple[int, str, str]]:
-    """Each character that an escape on the line writes, with its column and the character
-    before it, so that a surrogate pair is read as the character that it writes and variation
-    selector 16 as what follows the character before it, as a loader reads them."""
-    runs: list[list[tuple[int, int]]] = []
-    end = -1
-    for found in ESCAPE.finditer(line):
-        if found[5] is not None:
-            try:
-                written = unicodedata.lookup(found[5])
-            except KeyError:
-                continue
-            if len(written) != 1:
-                continue
-            code = ord(written)
-        else:
-            code = int(next(group for group in found.groups() if group), 16)
-        if runs and found.start() == end:
-            runs[-1].append((found.start() + 1, code))
-        else:
-            runs.append([(found.start() + 1, code)])
-        end = found.end()
-    for run in runs:
-        start = run[0][0] - 1
-        before = line[start - 1] if start else ""
-        index = 0
-        while index < len(run):
-            column, code = run[index]
-            index += 1
-            if 0xD800 <= code < 0xDC00 and index < len(run) and 0xDC00 <= run[index][1] < 0xE000:
-                code = 0x10000 + ((code - 0xD800) << 10) + run[index][1] - 0xDC00
-                index += 1
-            if code <= 0x10FFFF:
-                yield column, chr(code), before
-                before = chr(code)
 
 
 def scalars(node: yaml.Node | None, seen: set[int]) -> Iterator[yaml.ScalarNode]:
@@ -730,23 +615,7 @@ def text_problems(path: str, text: str, where: str, others: bool, markdown: bool
     from a file, each that the front matter of a page that this repository writes or of a
     skill gives, and the encoding that a file that this repository writes declares to
     Python."""
-    name = shown_path(path)
-    problems = []
-    for number, line in enumerate(text.split("\n"), 1):
-        before = ""
-        for column, character in enumerate(line, 1):
-            reason = refused(character, before, others, markdown)
-            if reason:
-                problems.append(f"{name}:{number}:{column}{where} holds {named(character)}{reason}")
-            before = character
-        if others:
-            for column, character, before in escapes(line):
-                reason = refused(character, before, others, markdown)
-                if reason:
-                    problems.append(
-                        f"{name}:{number}:{column}{where} writes {named(character)} by an "
-                        f"escape{reason}"
-                    )
+    problems = refused_characters(path, text, where, others, markdown)
     if not others:
         problems += encoding_problems(path, text, where)
     problems += loaded_problems(path, text, where, others)
@@ -894,7 +763,6 @@ def character_problems(root: Path, exceptions: Iterable[Excepted] = EXCEPTIONS) 
     entries = tracked_entries(root)
     if not entries:
         return [f"git lists no tracked file, so {READ_NOTHING}"]
-    markdown = markdown_files(root)
     passed = {excepted.path for excepted in exceptions if media(excepted.path)}
     contents = blobs(root, (entry.oid for entry in entries if entry.mode != GITLINK))
     problems = path_problems(entry.path for entry in entries)
@@ -918,7 +786,7 @@ def character_problems(root: Path, exceptions: Iterable[Excepted] = EXCEPTIONS) 
         read += 1
         index = ("link" if entry.mode == LINK else "file", indexed)
         tree = in_working_tree(root, entry.path, folders)
-        others, page = bool(written_by_others(entry.path)), entry.path in markdown
+        others, page = bool(written_by_others(entry.path)), is_markdown(entry.path)
         for where, (kind, data) in versions(entry, index, tree):
             problems += version_problems(entry, where, kind, data, others, page, passed)
         if (
@@ -1456,7 +1324,6 @@ def page_problems(root: Path) -> list[str]:
     working tree holds it, where it differs (R272, R273). A version that is no file of UTF-8
     text, and an object that this clone lacks, it leaves to the test of characters, which
     names each."""
-    markdown = markdown_files(root)
     entries = [
         entry
         for entry in tracked_entries(root)
@@ -1485,7 +1352,7 @@ def page_problems(root: Path) -> list[str]:
             except UnicodeDecodeError:
                 continue
             modelines += modeline_problems(entry.path, text, where)
-            if entry.path in markdown:
+            if is_markdown(entry.path):
                 read += 1
                 problems += page_text_problems(entry.path, text, where)
     return others + modelines + (problems if read else [PAGES_READ_NOTHING])
@@ -1947,9 +1814,10 @@ def test_variation_selector_16_after_a_character_not_listed_for_it_fails(
 ) -> None:
     path = "vendor/superpowers/skills/a/SKILL.md"
     after = named(before) if before else "the start of a line"
+    may = "; the owner decides whether it does" if before == "\u2014" else " and may not"
     assert character_problems(plant(tmp_path, {path: f"{before}{SELECTOR}\n"})) == [
         f"{path}:1:{column} holds {named(SELECTOR)} right after {after}, after which the list "
-        "does not give it"
+        f"does not give it{may}"
     ]
 
 

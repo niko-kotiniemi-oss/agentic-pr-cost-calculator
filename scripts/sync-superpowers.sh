@@ -40,10 +40,22 @@ done
 # GIT_LITERAL_PATHSPECS, which would have the check read no mode from git's
 # index, so the sync drops each, and git reads every path as the name it is.
 unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
+# In this locale `%q` writes every character beyond ASCII by its bytes, so that a
+# path of a release hides nothing in what the sync says of it (T264).
+export LC_ALL=C
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEST="${ROOT}/vendor/superpowers"
 LOCK="${DEST}/UPSTREAM.lock"
+
+# A refresh reads the characters of what it writes with Python, so it stops here,
+# before it writes anything, where there is none that can load that reading.
+if [ -z "$MODE" ] && ! python3 -I -B -c \
+  'import sys; sys.path.insert(0, sys.argv[1]); import characters' "${ROOT}/scripts"; then
+  echo "sync: a refresh reads the characters of the files with python3, which cannot run" \
+    "scripts/characters.py here" >&2
+  exit 2
+fi
 
 # A link in the copy, or one that leads to it, would have the refresh delete and
 # write files outside the copy, and the check compare them, so the sync stops on
@@ -230,6 +242,13 @@ materialise() {
       return 1
     fi
     case "$path" in */*) mkdir -p "${into}/${path%/*}" ;; esac
+    # Opened by itself first, since bash names a file that it cannot open, such as one
+    # whose name is too long, as the release gives it (T264).
+    if ! { : >"${into}/${path}"; } 2>/dev/null; then
+      printf 'sync: %s gives the path %q, which the sync cannot write\n' \
+        "${REPO}@${SHA}" "$path" >&2
+      return 1
+    fi
     git -C "${work}/src" cat-file blob "$oid" >"${into}/${path}"
     chmod "$perm" "${into}/${path}"
     # Git commits a carriage return before a line feed as a line feed, so that
@@ -352,4 +371,11 @@ else
     mv "${copy}/${path}" "${DEST}/${path}"
   done
   echo "sync: vendor/superpowers re-materialised from ${REPO}@${SHA}"
+  # Read only now, since the owner decides on a visible character that the list
+  # does not give by reading the file that holds it in the update's diff (R338,
+  # DR-349). -B, so that no bytecode that its imports would write lands here.
+  if ! (cd "$ROOT" && python3 -B scripts/characters.py vendor/superpowers); then
+    echo "sync: the copy is written, but the reading of its characters did not pass, as given above" >&2
+    exit 1
+  fi
 fi

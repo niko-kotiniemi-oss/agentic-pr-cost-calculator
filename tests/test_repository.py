@@ -303,7 +303,7 @@ def test_renovate_waits_fourteen_days_for_every_datable_update() -> None:
 # R26: Renovate holds an update from the two registries that the daily check reads until it
 # learns the release's date. When the Python Package Index's JSON fails, Renovate reads the
 # package's page instead, which gives its newest release alone and no date, and
-# `timestamp-optional`, the top level's setting, proposes such an update at once (DR-349).
+# `timestamp-optional`, the top level's setting, proposes such an update at once (DR-350).
 DATED_RULE = {
     "matchDatasources": ["pypi", "npm"],
     "minimumReleaseAgeBehaviour": "timestamp-required",

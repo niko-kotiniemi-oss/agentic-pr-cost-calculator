@@ -1677,7 +1677,7 @@ def test_the_check_s_wait_is_the_one_that_renovate_s_configuration_sets() -> Non
 
 def test_the_registries_whose_undated_updates_wait_are_those_that_the_check_reads() -> None:
     # An update that Renovate holds because it learns no date for it shows in no pull request,
-    # so this check must read its registry to name it once it is overdue (R26, DR-349).
+    # so this check must read its registry to name it once it is overdue (R26, DR-350).
     assert DATED_RULE["matchDatasources"] == list(watch.REGISTRIES)
 
 

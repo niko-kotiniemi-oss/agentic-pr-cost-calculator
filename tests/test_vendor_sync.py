@@ -19,7 +19,10 @@ reads each path as the name that it is whatever they say of how git reads one,
 works whatever object format git gives a new repository, replaces each vendored
 path wherever the clone lies, and says how to write the copy again where a
 vendored file holds a carriage return, which the commit's do not (R275, R276,
-DR-275, DR-281, DR-284).
+DR-349, DR-281, DR-284).
+
+A refresh reads what it wrote, and fails and names each character that the list of what
+others' files may hold refuses, with the files left written (R338, DR-349).
 
 These tests run the real script against a local upstream, never the network,
 with no git variable of the session's and no global or system configuration
@@ -28,6 +31,7 @@ but what a test plants.
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import stat
@@ -36,7 +40,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from conventions import NO_WINDOWS_LINE_ENDINGS, tracked_entries, written_by_others
+from characters import NEVER_LISTED, NOT_LISTED
+from conventions import NO_WINDOWS_LINE_ENDINGS, named, tracked_entries, written_by_others
 from test_roadmap import (
     GIT_ENVIRONMENT,
     isolated_environment,
@@ -46,6 +51,8 @@ from test_roadmap import (
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "sync-superpowers.sh"
+# What a refresh reads the characters of its files with (R338).
+READING = ("characters.py", "conventions.py", "wording.py")
 VENDORED = [".claude-plugin/plugin.json", "skills/a/SKILL.md", "hooks/run-hook.cmd"]
 VENDORED += ["hooks/session-start", "LICENSE"]
 # What upstream's release gives each file, with line feeds; the start hook's text is one that
@@ -125,7 +132,8 @@ def build_world(tmp_path: Path, attributes: str | None = None) -> World:
     repo = tmp_path / "repo"
     (repo / "scripts").mkdir(parents=True)
     git("init", "-q", cwd=repo)
-    shutil.copy(SCRIPT, repo / "scripts" / SCRIPT.name)
+    for name in (SCRIPT.name, *READING):
+        shutil.copy(SCRIPT.parent / name, repo / "scripts" / name)
     (repo / "vendor" / "superpowers").mkdir(parents=True)
     return World(repo, remotes, tagged, untagged)
 
@@ -376,11 +384,10 @@ def test_the_check_passes_the_pinned_copy_and_fails_one_whose_line_endings_alone
 
 
 def quoted(text: str) -> str:
-    """The text as the script's `printf %q` writes it, in the environment that the script
-    runs in."""
+    """The text as the script's `printf %q` writes it, in the locale that the script sets."""
     done = subprocess.run(
         ["bash", "-c", 'printf %q "$1"', "bash", text],
-        env=isolated(),
+        env={**isolated(), "LC_ALL": "C"},
         check=True,
         capture_output=True,
         text=True,
@@ -547,6 +554,84 @@ def test_the_sync_refuses_a_pinned_file_that_holds_a_carriage_return(
     )
     assert said in done.stderr
     assert vendored(world) == before
+
+
+# R338: a refresh names each character that the list refuses, once it has written the files.
+
+# What the file holds after two letters, the character, and what is said of it.
+REFUSED = {
+    "a visible character": ("\u00a9", "\u00a9", "holds {}" + NOT_LISTED),
+    "a character that nobody sees": ("\u200b", "\u200b", "holds {}" + NEVER_LISTED),
+    "an escape": ("\\u202e", "\u202e", "writes {} by an escape" + NEVER_LISTED),
+}
+
+
+@pytest.mark.parametrize("case", REFUSED)
+def test_a_refresh_that_brings_a_character_that_the_list_refuses_writes_it_and_names_it(
+    world: World, case: str
+) -> None:
+    text, character, said = REFUSED[case]
+    assert sync(world, world.tagged, "v1.0.0").returncode == 0
+    bare = world.remotes / "owner" / "superpowers.git"
+    blob = git("hash-object", "-w", "--stdin", cwd=bare, stdin=f"ab{text}\n")
+    commit = craft(world, "skills", added=(f"100644 blob {blob}\tnew.md",))
+    # Run from elsewhere, as a person can, since the script finds its own repository.
+    done = sync(world, commit, "v2.0.0")
+    assert done.returncode == 1
+    path = "vendor/superpowers/skills/new.md"
+    assert f"{path}:1:3 {said.format(named(character))}\n" in done.stderr
+    assert done.stderr.isascii()
+    assert "re-materialised" in done.stdout
+    assert (world.repo / path).read_bytes() == f"ab{text}\n".encode()
+    # The way to let such a character in is the owner's, so no word of it is given.
+    assert "add" not in done.stderr and "characters.py" not in done.stderr
+
+
+def test_a_refresh_that_brings_only_what_the_list_gives_passes(world: World) -> None:
+    bare = world.remotes / "owner" / "superpowers.git"
+    blob = git("hash-object", "-w", "--stdin", cwd=bare, stdin="A dash \u2014 passes.\n")
+    commit = craft(world, "skills", added=(f"100644 blob {blob}\tnew.md",))
+    done = sync(world, commit, "v2.0.0")
+    assert (done.returncode, done.stderr) == (0, "")
+
+
+@pytest.mark.parametrize("case", ["none", "one that cannot run the reading"])
+def test_a_refresh_with_no_python_to_read_the_characters_with_writes_nothing(
+    tmp_path: Path, world: World, case: str
+) -> None:
+    before = vendored(world)
+    bash = shutil.which("bash")
+    assert bash
+    tools = {
+        "git": f'PATH={quoted(os.environ["PATH"])}\nexec {quoted(shutil.which("git") or "")} "$@"'
+    }
+    tools["dirname"] = f'exec {quoted(shutil.which("dirname") or "")} "$@"'
+    if case != "none":
+        tools["python3"] = "echo 'an older Python' >&2\nexit 1"
+    folder = tmp_path / "tools"
+    folder.mkdir()
+    for name, text in tools.items():
+        (folder / name).write_text(f"#!{bash}\n{text}\n")
+        (folder / name).chmod(0o755)
+    done = subprocess.run(
+        [bash, str(world.repo / "scripts" / SCRIPT.name)],
+        env={**isolated(), "PATH": str(folder)},
+        capture_output=True,
+        text=True,
+    )
+    assert (done.returncode, done.stdout) == (2, "")
+    assert done.stderr.endswith(
+        "sync: a refresh reads the characters of the files with python3, which cannot run "
+        "scripts/characters.py here\n"
+    )
+    assert vendored(world) == before
+
+
+def test_a_refresh_leaves_no_file_beside_the_copy(world: World) -> None:
+    assert sync(world, world.tagged, "v1.0.0").returncode == 0
+    assert sorted(path.name for path in (world.repo / "scripts").iterdir()) == sorted(
+        (SCRIPT.name, *READING)
+    )
 
 
 # R275: a refresh that stops, on what the pinned commit gives or on a fetch that fails, leaves
@@ -1065,6 +1150,38 @@ def test_a_path_that_the_base_s_check_refuses_to_write_fails_it(world: World) ->
     assert "gives the path vendor/superpowers/skills/GIT~1/config, which the check does not" in (
         done.stderr
     )
+
+
+@pytest.mark.parametrize("args", [(), ("--check",)], ids=["refresh", "check"])
+def test_a_path_that_hides_text_is_said_in_printable_ascii(
+    world: World, args: tuple[str, ...]
+) -> None:
+    """T264: a refresh prints to a terminal or a session, through no filter, and in a locale of
+    UTF-8 bash quotes such a path with each character as it is."""
+    bare = world.remotes / "owner" / "superpowers.git"
+    link = git("hash-object", "-w", "--stdin", cwd=bare, stdin="../../outside")
+    commit = craft(world, "skills", added=(f"120000 blob {link}\ta\u202e\U000e0041",))
+    done = sync(world, commit, "v2.0.0", *args, environment={"LC_ALL": "C.UTF-8"})
+    assert done.returncode == 1
+    assert "gives $'skills/a\\342\\200\\256\\363\\240\\201\\201' the mode 120000" in done.stderr
+    assert done.stderr.isascii()
+
+
+@pytest.mark.parametrize("args", [(), ("--check",)], ids=["refresh", "check"])
+def test_a_file_whose_name_is_too_long_to_write_is_said_in_printable_ascii(
+    world: World, args: tuple[str, ...]
+) -> None:
+    """T264: bash gives such a name as it is where it cannot open the file itself."""
+    bare = world.remotes / "owner" / "superpowers.git"
+    blob = git("hash-object", "-w", "--stdin", cwd=bare, stdin="Text.\n")
+    name = "a\u202e" + "x" * 300
+    commit = craft(world, "skills", added=(f"100644 blob {blob}\t{name}",))
+    before = vendored(world)
+    done = sync(world, commit, "v2.0.0", *args, environment={"LC_ALL": "C.UTF-8"})
+    assert done.returncode == 1
+    assert f"gives the path {quoted(f'skills/{name}')}, which the sync cannot write" in done.stderr
+    assert done.stderr.isascii()
+    assert vendored(world) == before
 
 
 def test_a_path_with_a_line_feed_reaches_the_log_quoted(world: World) -> None:

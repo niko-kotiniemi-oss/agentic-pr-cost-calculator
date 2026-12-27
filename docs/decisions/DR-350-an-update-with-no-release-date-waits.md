@@ -1,4 +1,4 @@
-# DR-349: An update from PyPI or npm whose release date Renovate does not know waits until it does
+# DR-350: An update from PyPI or npm whose release date Renovate does not know waits until it does
 
 - **Type:** technical
 - **Boundary:** incoming
