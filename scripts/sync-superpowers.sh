@@ -29,8 +29,13 @@ fi
 # exports, would have git fetch into, read and write that repository rather than
 # the sync's own and this one. Git lists them, and the sync drops each but the two
 # that carry the person's configuration, as git does when it works in another
-# repository.
-for variable in $(git rev-parse --local-env-vars); do
+# repository. Asked in the loop's own list, a git that failed would name none, and the
+# sync would drop none.
+variables=$(git rev-parse --local-env-vars) || {
+  echo "sync: git cannot say which variables name a repository" >&2
+  exit 2
+}
+for variable in $variables; do
   case "$variable" in
     GIT_CONFIG_PARAMETERS | GIT_CONFIG_COUNT) ;;
     *) unset "$variable" ;;
@@ -59,19 +64,27 @@ fi
 
 # A link in the copy, or one that leads to it, would have the refresh delete and
 # write files outside the copy, and the check compare them, so the sync stops on
-# each before it reads or writes anything.
-links() {
-  if [ -L "${ROOT}/vendor" ]; then
-    printf '%s\0' "${ROOT}/vendor"
-  elif [ -e "$DEST" ] || [ -L "$DEST" ]; then
-    find "$DEST" -type l -print0
-  fi
-}
+# each before it reads the copy or writes anything but its own temporary folder. A
+# search that failed may have passed a link over, so the sync stops on that too, once
+# it has named the links that the search did find.
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+: >"${work}/links"
+searched=1
+if [ -L "${ROOT}/vendor" ]; then
+  printf '%s\0' "${ROOT}/vendor" >"${work}/links"
+elif [ -e "$DEST" ] || [ -L "$DEST" ]; then
+  find "$DEST" -type l -print0 >"${work}/links" || searched=0
+fi
 linked=0
 while IFS= read -r -d '' link; do
   printf 'sync: %q is a link, which the sync does not follow\n' "${link#"${ROOT}/"}" >&2
   linked=1
-done < <(links)
+done <"${work}/links"
+if [ "$searched" = 0 ]; then
+  echo "sync: cannot search vendor/superpowers for links" >&2
+  exit 2
+fi
 [ "$linked" = 0 ] || exit 1
 
 # The vendored subset, and the only paths this script touches: the plugin
@@ -88,9 +101,6 @@ LOCK_TEXT="$(cat "$LOCK"; printf x)"
 LOCK_TEXT=${LOCK_TEXT%x}
 LOCK_TEXT=${LOCK_TEXT//$'\r\n'/$'\n'}
 read_lock() { printf '%s' "$LOCK_TEXT" | sed -n "s/^$1=//p"; }
-
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
 
 if [ -n "$COMMIT" ]; then
   # The pull request's tree, read from git's objects: no checkout, so no

@@ -23,7 +23,15 @@ tell() {
   printf ' "additionalContext": "%s"}}\n' "$message"
 }
 
-cd "${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}" || {
+# The hook's own folder comes from its path by bash alone, since a command that failed
+# inside the `cd` would leave it an empty path, and so the folder that the hook started
+# in (T364).
+own=${BASH_SOURCE[0]}
+case "$own" in
+  */*) own=${own%/*} ;;
+  *) own=. ;;
+esac
+cd "${CLAUDE_PROJECT_DIR:-$own/../..}" || {
   tell "anything, since it could not enter the project's folder"
   exit 0
 }

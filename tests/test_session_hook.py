@@ -99,10 +99,15 @@ def run_hook(
     sleep: str = SLEEPS,
     env_file: Path | None = None,
     system: Mapping[str, str] | None = None,
+    named: bool = True,
+    started_in: Path | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
     """Run the hook with stand-ins for its steps' commands, which log each run, and for
     `timeout`, which the hook never calls, so that a call to it is logged too; `system` gives
-    stand-ins for other commands of the system by their names."""
+    stand-ins for other commands of the system by their names. `named` says whether
+    `CLAUDE_PROJECT_DIR` names the project, `started_in` gives the folder that the hook starts
+    in, rather than one outside the project, and `env` more variables."""
     if shutil.which("setsid", path=SYSTEM) is None:
         pytest.skip(
             "the hook starts each step with util-linux's setsid, which this system lacks, as"
@@ -118,24 +123,26 @@ def run_hook(
         (bin_dir / name).write_text(text)
         (bin_dir / name).chmod(0o755)
     log = tmp_path / "ran.log"
-    started_in = tmp_path / "elsewhere"
-    started_in.mkdir()
-    env = {
+    if started_in is None:
+        started_in = tmp_path / "elsewhere"
+        started_in.mkdir()
+    given = {
         "PATH": f"{bin_dir}:{SYSTEM}",
         "CLAUDE_CODE_REMOTE": "true",
-        "CLAUDE_PROJECT_DIR": str(project),
+        **({"CLAUDE_PROJECT_DIR": str(project)} if named else {}),
         "STAND_IN_LOG": str(log),
         "STAND_IN_FAILS": "|".join(fails),
         "STAND_IN_SLEEPS": "|".join(sleeps),
         "STAND_IN_SLEEP": sleep,
         "HOME": os.environ.get("HOME", str(tmp_path)),
         **({"CLAUDE_ENV_FILE": str(env_file)} if env_file else {}),
+        **(env or {}),
     }
     try:
         done = subprocess.run(
             ["bash", str(hook)],
             cwd=started_in,
-            env=env,
+            env=given,
             capture_output=True,
             text=True,
             timeout=ENDS_WITHIN,
@@ -225,6 +232,39 @@ def test_the_hook_runs_nothing_when_it_cannot_enter_the_project(tmp_path: Path) 
     assert done.returncode == 0, done.stderr
     assert ran == []
     assert message(done) == TOLD.format("anything, since it could not enter the project's folder")
+
+
+@pytest.mark.parametrize("path", ["full", "from the project", "from its own folder"])
+def test_the_hook_enters_its_own_project_where_no_variable_names_it(
+    tmp_path: Path, path: str
+) -> None:
+    """The hook finds the project from its own path, and hides no command's failure as it
+    does: one of `pwd`, which it does not need, changes nothing. bash reads the file that
+    `BASH_ENV` names before it runs the hook."""
+    project = tmp_path / "project"
+    hook = project / ".claude" / "hooks" / HOOK.name
+    hook.parent.mkdir(parents=True)
+    shutil.copy(HOOK, hook)
+    failing = tmp_path / "env"
+    failing.write_text("pwd() { return 1; }\n", encoding="utf-8")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    started_in, given = {
+        "full": (outside, hook),
+        "from the project": (project, hook.relative_to(project)),
+        "from its own folder": (hook.parent, Path(hook.name)),
+    }[path]
+    done, ran = run_hook(
+        tmp_path,
+        project,
+        hook=given,
+        named=False,
+        started_in=started_in,
+        env={"BASH_ENV": str(failing)},
+    )
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == ""
+    assert len(ran) == 6 and all(line.endswith(f" {project}") for line in ran), ran
 
 
 def with_budget(tmp_path: Path, seconds: int) -> Path:

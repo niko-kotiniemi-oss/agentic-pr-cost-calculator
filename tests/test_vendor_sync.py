@@ -158,6 +158,15 @@ WAY_BACK = (
 )
 
 
+def with_programs(folder: Path, **programs: str) -> str:
+    """A `PATH` on which these programs, each given as the text of its script, come first."""
+    folder.mkdir()
+    for name, text in programs.items():
+        (folder / name).write_text(f"#!/bin/bash\n{text}\n", encoding="utf-8")
+        (folder / name).chmod(0o755)
+    return f"{folder}{os.pathsep}{os.environ['PATH']}"
+
+
 def sync(
     world: World,
     sha: str,
@@ -751,6 +760,50 @@ def test_a_link_in_the_vendored_copy_stops_the_sync_before_it_reads_or_writes(
     # It stops there, before it fetches or compares anything.
     assert "DIFFERS" not in done.stderr
     assert link.is_symlink()
+    assert files_below(tmp_path) == before
+
+
+@pytest.mark.parametrize("args", [(), ("--check",)], ids=["refresh", "check"])
+@pytest.mark.parametrize("found", [True, False], ids=["a link found first", "none found"])
+def test_a_copy_that_cannot_be_searched_for_links_stops_the_sync(
+    tmp_path: Path, world: World, found: bool, args: tuple[str, ...]
+) -> None:
+    """A stand-in `find` fails once it has searched, as on a folder that it cannot read, which
+    the person who runs the tests, such as root, may be able to read."""
+    assert sync(world, world.tagged, "v1.0.0").returncode == 0
+    if found:
+        (world.repo / LINKED["a vendored file"]).unlink()
+        (world.repo / LINKED["a vendored file"]).symlink_to(tmp_path / "outside")
+    real = shutil.which("find")
+    assert real is not None
+    path = with_programs(tmp_path / "bin", find=f'"{real}" "$@"\nexit 1')
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    before = files_below(world.repo / "vendor")
+    given = {"PATH": path, "TMPDIR": str(scratch)}
+    done = sync(world, world.tagged, "v1.0.0", *args, environment=given)
+    assert done.returncode == 2
+    assert "sync: cannot search vendor/superpowers for links" in done.stderr
+    assert (LINK.format(path=LINKED["a vendored file"]) in done.stderr) is found
+    assert files_below(world.repo / "vendor") == before
+    assert list(scratch.iterdir()) == []
+
+
+@pytest.mark.parametrize("args", [(), ("--check",)], ids=["refresh", "check"])
+def test_a_sync_that_cannot_learn_which_variables_name_a_repository_stops(
+    tmp_path: Path, world: World, args: tuple[str, ...]
+) -> None:
+    assert sync(world, world.tagged, "v1.0.0").returncode == 0
+    other = another_repository(tmp_path)
+    before = files_below(tmp_path)
+    real = shutil.which("git")
+    assert real is not None
+    refusing = 'case "$*" in *--local-env-vars*) exit 128 ;; esac\nexec '
+    path = with_programs(tmp_path.parent / f"{tmp_path.name}-bin", git=f'{refusing}"{real}" "$@"')
+    given = {"PATH": path, "GIT_DIR": str(other / ".git")}
+    done = sync(world, world.tagged, "v1.0.0", *args, environment=given)
+    assert done.returncode == 2
+    assert "sync: git cannot say which variables name a repository" in done.stderr
     assert files_below(tmp_path) == before
 
 

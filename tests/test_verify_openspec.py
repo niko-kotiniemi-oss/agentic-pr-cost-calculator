@@ -30,7 +30,7 @@ from characters import NOT_LISTED
 from conventions import named
 from test_conventions import refusing_git
 from test_roadmap import GIT_ENVIRONMENT, session_free_environment
-from test_vendor_sync import IDENTITY, READING
+from test_vendor_sync import IDENTITY, READING, with_programs
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "verify-openspec.sh"
@@ -341,6 +341,40 @@ def test_a_repository_that_tracks_no_generated_skill_fails(repo: Path) -> None:
     assert "git tracks no generated OpenSpec skill" in done.stderr
 
 
+@pytest.mark.parametrize("asked", ["ls-files", "status --porcelain --no-renames"])
+def test_a_check_that_cannot_read_what_git_tracks_stops(
+    repo: Path, tmp_path: Path, asked: str
+) -> None:
+    """git fails the first time that the check asks it which generated skills it tracks, or
+    which files among them it does not."""
+    real = shutil.which("git")
+    assert real is not None
+    refusing = f'case "$*" in "{asked}"*) exit 128 ;; esac\nexec "{real}" "$@"'
+    path = with_programs(tmp_path.parent / f"{tmp_path.name}-bin", git=refusing)
+    before = tree(repo)
+    done = run(repo, PATH=path)
+    assert done.returncode == 2, done.stderr
+    assert "cannot read what git tracks among the generated skills" in done.stderr
+    assert "git tracks no generated OpenSpec skill" not in done.stderr
+    assert tree(repo) == before
+
+
+def test_skills_that_differ_fail_where_the_check_cannot_say_so(repo: Path, tmp_path: Path) -> None:
+    """The last of the check's messages about them cannot be written, as where the output is a
+    full disk. bash reads the file that `BASH_ENV` names before it runs the check."""
+    validating(repo, "[{}]")
+    failing = tmp_path.parent / f"{tmp_path.name}-env"
+    failing.write_text(
+        'echo() { case "$*" in *"stage each by its path once"*) return 1 ;; esac;'
+        ' builtin echo "$@"; }\n',
+        encoding="utf-8",
+    )
+    assert run(repo, BASH_ENV=str(failing)).returncode == 0
+    done = run(repo, BASH_ENV=str(failing), FAKE_SKILL="another text")
+    assert DIFFER in done.stderr
+    assert done.returncode == 1, done.stderr
+
+
 def test_a_later_call_that_writes_in_the_scratch_home_or_among_the_skills_fails_a_whole_run(
     repo: Path,
 ) -> None:
@@ -524,15 +558,6 @@ def test_a_new_skill_s_character_is_named_before_git_tracks_the_skill(repo: Path
 
 
 # R334: what the check does before it changes a skill, and whose home and settings it uses.
-
-
-def with_programs(folder: Path, **programs: str) -> str:
-    """A `PATH` on which these programs, each given as the text of its script, come first."""
-    folder.mkdir()
-    for name, text in programs.items():
-        (folder / name).write_text(f"#!/bin/bash\n{text}\n", encoding="utf-8")
-        (folder / name).chmod(0o755)
-    return f"{folder}{os.pathsep}{os.environ['PATH']}"
 
 
 @pytest.mark.parametrize("failing", ["exit 1", "exit 0"], ids=["it fails", "it names none"])
