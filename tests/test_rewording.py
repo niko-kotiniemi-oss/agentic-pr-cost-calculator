@@ -1179,15 +1179,12 @@ def test_a_base_that_shares_no_history_with_head_exits_2(
 
 
 @pytest.mark.parametrize(
-    ("lost", "shown"),
+    ("commit", "path"),
     [
-        ("main:docs/page.md", "docs/page.md"),
-        ("HEAD:docs/page.md", "docs/page.md"),
-        (os.fsdecode(b"main:docs/caf\xe9.md"), "docs/caf\ufffd.md"),
-        (
-            "main:openspec/changes/demo/specs/thing/spec.md",
-            "openspec/changes/demo/specs/thing/spec.md",
-        ),
+        ("main", "docs/page.md"),
+        ("HEAD", "docs/page.md"),
+        ("main", os.fsdecode(b"docs/caf\xe9.md")),
+        ("main", "openspec/changes/demo/specs/thing/spec.md"),
     ],
     ids=[
         "a page",
@@ -1200,16 +1197,20 @@ def test_a_git_command_that_fails_where_it_should_not_exits_2_with_git_s_words(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    lost: str,
-    shown: str,
+    commit: str,
+    path: str,
 ) -> None:
-    path = lost.partition(":")[2]
     history(tmp_path, {path: "The tool.\n"}, {**BEFORE, path: "The calculator.\n"})
-    gone = git(tmp_path, "rev-parse", lost)
+    gone = git(tmp_path, "rev-parse", f"{commit}:{path}")
     (tmp_path / ".git" / "objects" / gone[:2] / gone[2:]).unlink()
-    code, out, err = rewording(tmp_path, monkeypatch, capsys)
-    assert (code, out) == (2, "")
-    assert re.fullmatch(rf"rewording: fatal: .*{re.escape(shown)}.*\n", err), err
+    # What git itself says of that page, in the words of the git that runs (R339), with a
+    # replacement character for a byte that is not UTF-8. The script gives git the base by its id.
+    named = "HEAD" if commit == "HEAD" else git(tmp_path, "rev-parse", commit)
+    asked = ["git", "cat-file", "blob", f"{named}:{path}"]
+    refused = subprocess.run(asked, cwd=tmp_path, capture_output=True, check=False)
+    assert refused.returncode != 0 and refused.stderr
+    said = refused.stderr.decode(errors="replace")
+    assert rewording(tmp_path, monkeypatch, capsys) == (2, "", f"rewording: {said}")
 
 
 def test_the_script_runs_as_a_command(tmp_path: Path) -> None:

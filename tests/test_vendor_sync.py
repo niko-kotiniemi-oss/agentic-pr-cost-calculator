@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -171,6 +172,13 @@ def with_programs(folder: Path, **programs: str) -> str:
         (folder / name).write_text(f"#!/bin/bash\n{text}\n", encoding="utf-8")
         (folder / name).chmod(0o755)
     return f"{folder}{os.pathsep}{os.environ['PATH']}"
+
+
+def read_first(file: Path) -> dict[str, str]:
+    """The variable that has bash read this file before each script that it runs. Bash expands
+    the variable's value as it does text between double quotes, so that a `$` in the path would
+    have it read another file, or none (R339)."""
+    return {"BASH_ENV": re.sub(r"[$`\\]", r"\\\g<0>", str(file))}
 
 
 def sync(
@@ -725,11 +733,14 @@ def stopping(tmp_path: Path, world: World, case: str) -> tuple[str, str, dict[st
     """A pin on which the refresh stops, for the case, as its commit and its tag, with the
     environment that the refresh runs in and what it says there: a crafted release, or the
     tagged one where git's upload of the pinned commit fails, as where the network drops once
-    the tag is read."""
+    the tag is read, with a number that the test has it say, since each git words the failure
+    in its own way (R339)."""
     if case == "a fetch that fails":
         configuration = tmp_path / "gitconfig"
-        configuration.write_bytes(b"[uploadpack]\n\tpackObjectsHook = false\n")
-        return world.tagged, "v1.0.0", {"GIT_CONFIG_GLOBAL": str(configuration)}, "fatal: "
+        configuration.write_bytes(
+            b'[uploadpack]\n\tpackObjectsHook = "echo 4711 >&2; false"\n',
+        )
+        return world.tagged, "v1.0.0", {"GIT_CONFIG_GLOBAL": str(configuration)}, "4711"
     if case == "a release that lacks a vendored path":
         commit = craft(world, "hooks", dropped=("session-start",))
         return commit, "v2.0.0", {}, "gives no hooks/session-start"
@@ -844,7 +855,7 @@ def test_a_copy_that_cannot_be_searched_for_links_stops_the_sync(
         (world.repo / LINKED["a vendored file"]).symlink_to(tmp_path / "outside")
     real = shutil.which("find")
     assert real is not None
-    path = with_programs(tmp_path / "bin", find=f'"{real}" "$@"\nexit 1')
+    path = with_programs(tmp_path / "bin", find=f'{shlex.quote(real)} "$@"\nexit 1')
     scratch = tmp_path / "scratch"
     scratch.mkdir()
     before = files_below(world.repo / "vendor")
@@ -866,8 +877,9 @@ def test_a_sync_that_cannot_learn_which_variables_name_a_repository_stops(
     before = files_below(tmp_path)
     real = shutil.which("git")
     assert real is not None
-    refusing = 'case "$*" in *--local-env-vars*) exit 128 ;; esac\nexec '
-    path = with_programs(tmp_path.parent / f"{tmp_path.name}-bin", git=f'{refusing}"{real}" "$@"')
+    refusing = 'case "$*" in *--local-env-vars*) exit 128 ;; esac\n'
+    stand_in = f'{refusing}exec {shlex.quote(real)} "$@"'
+    path = with_programs(tmp_path.parent / f"{tmp_path.name}-bin", git=stand_in)
     given = {"PATH": path, "GIT_DIR": str(other / ".git")}
     done = sync(world, world.tagged, "v1.0.0", *args, environment=given)
     assert done.returncode == 2
@@ -1005,8 +1017,14 @@ def test_the_check_outside_a_git_repository_fails(world: World) -> None:
     shutil.rmtree(world.repo / ".git")
     ceiling = {"GIT_CEILING_DIRECTORIES": str(world.repo.parent)}
     done = sync(world, world.tagged, "v1.0.0", "--check", environment=ceiling)
-    assert done.returncode != 0
-    assert "not a git repository" in done.stderr
+    # What git itself says of such a folder, in the words of the git that runs (R339).
+    environment = {**isolated(), **ceiling}
+    listing = ["git", "ls-files"]
+    refused = subprocess.run(
+        listing, cwd=world.repo, env=environment, capture_output=True, text=True
+    )
+    assert refused.returncode != 0 and refused.stderr
+    assert (done.returncode, done.stderr) == (refused.returncode, refused.stderr)
 
 
 # R276: the check says how to write the vendored copy again where a vendored file holds a

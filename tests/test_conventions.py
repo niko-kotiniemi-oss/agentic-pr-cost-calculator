@@ -139,6 +139,7 @@ from conventions import (
     written_by_others,
 )
 from test_decisions import (
+    ATTRIBUTE_ENVIRONMENT,
     AUTHOR,
     CODE_SPAN,
     attribute_problems,
@@ -1629,7 +1630,7 @@ def refusing_git(folder: Path, command: str) -> str:
     (folder / "git").write_text(
         f'#!/usr/bin/env bash\ncase "$*" in "{command}"*)'
         " echo $'refused \\xff' >&2; exit 128 ;; esac\n"
-        f'exec "{real}" "$@"\n',
+        f'exec {shlex.quote(real)} "$@"\n',
         encoding="utf-8",
     )
     (folder / "git").chmod(0o755)
@@ -1653,6 +1654,17 @@ def give(root: Path, attributes: str, index: str | None = None) -> Path:
         root, "update-index", "--add", "--cacheinfo", f"{FILE},{oid},.gitattributes"
     ).check_returncode()
     return root
+
+
+def warned_by_git(root: Path, path: str) -> list[str]:
+    """Each line that git warns while it reads what the working tree's attributes give this
+    path, in order and in printable ASCII, in the words of the git that runs, since another
+    git may word them otherwise (R339)."""
+    settings = ("-c", f"core.attributesFile={os.devnull}")
+    done = git(root, *settings, "check-attr", "-a", "--", path, extra=ATTRIBUTE_ENVIRONMENT)
+    lines = done.stderr.decode("utf-8", "surrogateescape").splitlines()
+    assert lines, f"git warned of nothing while it read the attributes of {path}"
+    return sorted(shown(line.strip()) for line in lines)
 
 
 # R268: the files that this repository writes hold only printable ASCII and line feeds.
@@ -2249,7 +2261,11 @@ def test_a_link_is_read_as_the_path_that_it_holds_and_never_followed(tmp_path: P
     outside = tmp_path / "outside.md"
     outside.write_text(planted_line("\u202e"), encoding="utf-8")
     links = {"docs/link.md": str(outside), "docs/up.md": "../../outside.md"}
-    assert character_problems(plant(tmp_path / "repo", {"page.md": "Printable.\n"}, links)) == []
+    # The first link holds the whole path of the tests' own folder, whose name can hold a letter
+    # beyond ASCII (R339): the check names the path for that alone, and never what lies there.
+    told = f"docs/link.md is a link to {shown_path(str(outside))}, beyond printable ASCII"
+    root = plant(tmp_path / "repo", {"page.md": "Printable.\n"}, links)
+    assert character_problems(root) == ([] if str(outside).isascii() else [told])
 
 
 def test_a_file_in_a_folder_that_the_working_tree_holds_as_a_link_is_not_read_through_it(
@@ -3720,9 +3736,7 @@ def test_an_attributes_file_that_a_checkout_re_encodes_is_read_as_git_holds_it(
             for path in REENCODED_FILES
             for each in hidden
         ),
-        f"git warns{IN_TREE}{WARNED}diff+AD0-x is not a valid attribute name: .gitattributes:2",
-        f"git warns{IN_TREE}{WARNED}working-tree-encoding+AD0-UTF-7 is not a valid attribute name:"
-        " .gitattributes:1",
+        *(f"git warns{IN_TREE}{WARNED}{line}" for line in warned_by_git(clone, "docs/patterns.md")),
     ]
     for path, paths in (
         ("docs/decisions/DR-001-a-choice.md", ["docs/decisions/DR-001-a-choice.md"]),
@@ -3840,7 +3854,7 @@ def test_an_attributes_line_that_git_ignores_for_its_length_fails(
     root = give(plant(tmp_path, {"docs/page.md": "Text.\n"}), f"* text\n{long_line(length)}\n")
     assert attribute_line_problems(root) == [f".gitattributes:2{LINE_IGNORED.format(length)}"]
     assert other_attribute_problems(root) == [
-        f"git warns{WARNED}warning: ignoring overly long attributes line 2"
+        f"git warns{WARNED}{line}" for line in warned_by_git(root, "docs/page.md")
     ]
 
 
@@ -3888,28 +3902,22 @@ def test_an_attributes_line_saved_with_a_windows_line_ending_is_measured_as_git_
 
 
 @pytest.mark.parametrize(
-    ("line", "warned"),
+    ("line", "quoted"),
     [
-        (
-            "!docs/page.md ident",
-            [
-                "Use '\\!' for literal leading exclamation.",
-                "warning: Negative patterns are ignored in git attributes",
-            ],
-        ),
-        ("docs/page.md a@b", ["a@b is not a valid attribute name: .gitattributes:1"]),
-        (
-            "docs/page.md \N{RIGHT-TO-LEFT OVERRIDE}",
-            ["U+202E is not a valid attribute name: .gitattributes:1"],
-        ),
+        ("!docs/page.md ident", "'\\!'"),
+        ("docs/page.md 7@8", "7@8"),
+        ("docs/page.md \N{RIGHT-TO-LEFT OVERRIDE}", "U+202E"),
     ],
     ids=["a negative pattern", "a name that no attribute may take", "a hidden name"],
 )
 def test_a_warning_that_git_gives_while_it_reads_the_attributes_fails(
-    tmp_path: Path, line: str, warned: list[str]
+    tmp_path: Path, line: str, quoted: str
 ) -> None:
     root = give(plant(tmp_path, {"docs/page.md": "Text.\n"}), f"{line}\n")
-    assert other_attribute_problems(root) == [f"git warns{WARNED}{each}" for each in warned]
+    problems = other_attribute_problems(root)
+    assert problems == [f"git warns{WARNED}{each}" for each in warned_by_git(root, "docs/page.md")]
+    # What git quotes in its words, whatever the rest of them is.
+    assert quoted in problems[0]
 
 
 def test_a_warning_that_only_the_working_tree_s_attributes_bring_is_named_as_its(
@@ -3917,8 +3925,7 @@ def test_a_warning_that_only_the_working_tree_s_attributes_bring_is_named_as_its
 ) -> None:
     root = give(plant(tmp_path, {"docs/page.md": "Text.\n"}), "!docs/x a\n", index="* text\n")
     assert other_attribute_problems(root) == [
-        f"git warns{IN_TREE}{WARNED}Use '\\!' for literal leading exclamation.",
-        f"git warns{IN_TREE}{WARNED}warning: Negative patterns are ignored in git attributes",
+        f"git warns{IN_TREE}{WARNED}{line}" for line in warned_by_git(root, "docs/page.md")
     ]
 
 
@@ -4041,15 +4048,17 @@ def configured(root: Path, files: Mapping[str, str]) -> Path:
     return root
 
 
-CONCISE = re.compile(r"([^:]+):(\d+):\d+: (\S+) .*")
-
-
-def concise_findings(done: subprocess.CompletedProcess[bytes]) -> list[tuple[str, int, str]]:
-    """Each finding of a run of `ruff check --output-format concise`, by file, line and rule."""
-    return [
-        (found.group(1), int(found.group(2)), found.group(3))
-        for found in map(CONCISE.fullmatch, done.stdout.decode("utf-8").splitlines())
-        if found
+def ruff_check(root: Path) -> tuple[int, list[tuple[str, int, str]]]:
+    """How `ruff check` ends in the folder at root, and each of its findings, by file, line and
+    rule, read from its JSON, which no wish for colour changes (R339)."""
+    done = ruff(root, "check", "--no-cache", "--output-format", "json", ".")
+    return done.returncode, [
+        (
+            Path(os.path.relpath(each["filename"], root.resolve())).as_posix(),
+            each["location"]["row"],
+            each["code"],
+        )
+        for each in json.loads(done.stdout)
     ]
 
 
@@ -4065,9 +4074,7 @@ def test_a_name_that_pep_8_does_not_give_fails_ruff_s_check_and_names_the_rule_a
     tmp_path: Path, definition: str, rule: str
 ) -> None:
     configured(tmp_path, {"names.py": planted_module(definition)})
-    done = ruff(tmp_path, "check", "--no-cache", "--output-format", "concise", ".")
-    assert done.returncode == 1
-    assert concise_findings(done) == [("names.py", 5, rule)]
+    assert ruff_check(tmp_path) == (1, [("names.py", 5, rule)])
 
 
 # Names of each kind that the naming rules check, as PEP 8 gives them.
@@ -4079,8 +4086,7 @@ PEP_8 = (
 
 def test_names_that_pep_8_gives_pass_ruff_s_check(tmp_path: Path) -> None:
     configured(tmp_path, {"names.py": planted_module(PEP_8)})
-    done = ruff(tmp_path, "check", "--no-cache", "--output-format", "concise", ".")
-    assert (done.returncode, concise_findings(done)) == (0, [])
+    assert ruff_check(tmp_path) == (0, [])
 
 
 def test_ruff_s_configuration_leaves_out_the_vendored_copy_alone(tmp_path: Path) -> None:
@@ -4092,11 +4098,8 @@ def test_ruff_s_configuration_leaves_out_the_vendored_copy_alone(tmp_path: Path)
             "tests/vendor/names.py": planted_module(),
         },
     )
-    done = ruff(tmp_path, "check", "--no-cache", "--output-format", "concise", ".")
-    assert concise_findings(done) == [
-        ("tests/vendor/names.py", 5, "N801"),
-        ("vendor/names.py", 5, "N801"),
-    ]
+    findings = [("tests/vendor/names.py", 5, "N801"), ("vendor/names.py", 5, "N801")]
+    assert ruff_check(tmp_path) == (1, findings)
 
 
 # The settings with which a planted repository's own `ruff check` applies the naming rules.
@@ -4169,8 +4172,7 @@ def test_a_name_kept_from_ruff_s_check_fails_the_test_of_names(tmp_path: Path, c
     files, path = KEPT[case]
     root = plant(tmp_path, {"pyproject.toml": SELECTS_NAMING, **files})
     git(root, "add", "-f", "--", path).check_returncode()
-    kept = ruff(root, "check", "--no-cache", "--output-format", "concise", ".")
-    assert (kept.returncode, concise_findings(kept)) == (0, []), "the planted name is not kept"
+    assert ruff_check(root) == (0, []), "the planted name is not kept"
     assert name_problems(root) == [f"{path}:5: {LOWER_CLASS}"]
 
 
@@ -4576,7 +4578,7 @@ def step_passes(doc: Mapping[str, Any], script: str, root: Path) -> bool:
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "step"
         path.write_text(script, encoding="utf-8")
-        command = shlex.split(shell.replace("{0}", str(path)))
+        command = shlex.split(shell.replace("{0}", shlex.quote(str(path))))
         return subprocess.run(command, cwd=root, capture_output=True, check=False).returncode == 0
 
 
@@ -5469,19 +5471,19 @@ from test_conventions import (
 
 
 def test_the_planted_tree():
-    assert not character_problems(Path({root!r}))
+    assert not character_problems(Path({root!a}))
 
 
 def test_the_planted_pages():
-    assert not page_problems(Path({root!r}))
+    assert not page_problems(Path({root!a}))
 
 
 def test_the_planted_attributes():
-    assert not other_attribute_problems(Path({root!r}))
+    assert not other_attribute_problems(Path({root!a}))
 
 
 def test_the_planted_line_endings():
-    assert not line_ending_problems(Path({root!r}))
+    assert not line_ending_problems(Path({root!a}))
 """
 
 
@@ -5514,7 +5516,9 @@ def test_everything_that_a_failing_run_of_the_test_of_characters_prints_is_print
             "PYTHONPATH": os.pathsep.join(str(ROOT / folder) for folder in ("tests", "scripts")),
         },
     )
-    printed = done.stdout + done.stderr
+    # Pytest itself names the folder that it runs in, whose name can hold a letter beyond ASCII
+    # (R339), and which is no path of the tree.
+    printed = (done.stdout + done.stderr).replace(os.fsencode(tmp_path), b"")
     assert done.returncode == 1, printed.decode("ascii", "backslashreplace")
     assert b"U+202E RIGHT-TO-LEFT OVERRIDE" in printed
     assert b"U+E0069" in printed and b"U+000A" in printed and b"U+001B" in printed

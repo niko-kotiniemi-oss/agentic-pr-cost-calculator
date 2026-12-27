@@ -148,8 +148,9 @@ def mutmut(arguments: Sequence[str], root: Path) -> tuple[int, str]:
 
 
 def pytest(tests: Sequence[str], copy: Path) -> tuple[int, str]:
-    """Run these tests in mutmut's copy as a mutant's process does, with no mutant on."""
-    command = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", *tests]
+    """Run these tests in mutmut's copy as a mutant's process does, with no mutant on, and
+    without colour, since what pytest prints goes to a log."""
+    command = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "--color=no", *tests]
     return ran(command, copy, MUTANT_UNDER_TEST=NO_MUTANT)
 
 

@@ -800,9 +800,11 @@ def planted_project(root: Path, *tests: str) -> Path:
 def gate(project: Path) -> subprocess.CompletedProcess[str]:
     """The gate's command, run by bash in a planted project with this Python's coverage.py
     and pytest, and with no variable of coverage.py's that this process was given, so that
-    only the gate measures what runs there."""
+    only the gate measures what runs there. Pytest writes no colour, which a test's own search
+    of what it printed would meet (R339)."""
     environment = environment_without("COVERAGE_")
     environment["PATH"] = os.pathsep.join([str(Path(sys.executable).parent), os.defpath])
+    environment["PYTEST_ADDOPTS"] = "--color=no"
     return subprocess.run(
         ["bash", "-c", GATE],
         cwd=project,

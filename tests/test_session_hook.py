@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -31,6 +32,7 @@ from pathlib import Path
 
 import pytest
 from test_repository import claude_settings
+from test_vendor_sync import read_first
 
 ROOT = Path(__file__).resolve().parents[1]
 HOOK = ROOT / ".claude" / "hooks" / "session-start.sh"
@@ -82,10 +84,10 @@ SYSTEM = "/usr/bin:/bin"
 # or a process group of its own. It writes each watch that it makes late to its log.
 LATE_FOR_THE_WATCH = """#!/bin/sh
 if [ "$1" = sh ]; then
-  printf '%s\\n' "$*" >> "{log}"
+  printf '%s\\n' "$*" >> {log}
   sleep 0.5
 fi
-exec "{setsid}" "$@"
+exec {setsid} "$@"
 """
 
 
@@ -239,15 +241,14 @@ def test_the_hook_enters_its_own_project_where_no_variable_names_it(
     tmp_path: Path, path: str
 ) -> None:
     """The hook finds the project from its own path, and hides no command's failure as it
-    does: one of `pwd`, which it does not need, changes nothing. bash reads the file that
-    `BASH_ENV` names before it runs the hook, and `cd` looks for a relative path in the folders
-    that `CDPATH` names first."""
+    does: one of `pwd`, which it does not need, changes nothing. `cd` looks for a relative path
+    in the folders that `CDPATH` names first."""
     project = tmp_path / "project"
     hook = project / ".claude" / "hooks" / HOOK.name
     hook.parent.mkdir(parents=True)
     shutil.copy(HOOK, hook)
-    failing = tmp_path / "env"
-    failing.write_text("pwd() { return 1; }\n", encoding="utf-8")
+    failing, read = tmp_path / "env", tmp_path / "read"
+    failing.write_text(f"pwd() {{ return 1; }}\n: > {shlex.quote(str(read))}\n", encoding="utf-8")
     outside = tmp_path / "outside"
     outside.mkdir()
     other = tmp_path / "other"
@@ -263,8 +264,9 @@ def test_the_hook_enters_its_own_project_where_no_variable_names_it(
         hook=given,
         named=False,
         started_in=started_in,
-        env={"BASH_ENV": str(failing), "CDPATH": str(other)},
+        env={**read_first(failing), "CDPATH": str(other)},
     )
+    assert read.exists(), "bash did not read the file whose pwd fails"
     assert done.returncode == 0, done.stderr
     assert done.stdout == ""
     assert len(ran) == 6 and all(line.endswith(f" {project}") for line in ran), ran
@@ -347,7 +349,11 @@ def test_a_watch_that_is_late_to_start_ends_with_its_step(tmp_path: Path) -> Non
         tmp_path,
         project,
         hook=with_budget(tmp_path, 20),
-        system={"setsid": LATE_FOR_THE_WATCH.format(log=late, setsid=setsid)},
+        system={
+            "setsid": LATE_FOR_THE_WATCH.format(
+                log=shlex.quote(str(late)), setsid=shlex.quote(setsid)
+            )
+        },
     )
     assert done.returncode == 0, done.stderr
     assert done.stdout == ""

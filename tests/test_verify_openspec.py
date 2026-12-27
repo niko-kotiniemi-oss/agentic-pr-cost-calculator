@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import stat
 import subprocess
@@ -30,7 +31,7 @@ from characters import NOT_LISTED
 from conventions import named
 from test_conventions import refusing_git
 from test_roadmap import GIT_ENVIRONMENT, session_free_environment
-from test_vendor_sync import IDENTITY, READING, with_programs
+from test_vendor_sync import IDENTITY, READING, read_first, with_programs
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "verify-openspec.sh"
@@ -114,6 +115,8 @@ FOLDERS = {
 FOLDERS_OF_THE_SYSTEM = ("TMPDIR", "TMP", "TEMP")
 PAST_THE_COMPARISONS = 7
 DIFFER = "the generated skills differ from what the pinned CLI writes"
+# What the last of the check's messages about skills that differ holds, and no other does.
+LAST_SAID = "stage each by its path once"
 ELSEWHERE = "the pinned CLI wrote in its scratch folders"
 CHANGED = "files outside the generated skills changed during the run"
 
@@ -370,9 +373,10 @@ def test_a_run_in_which_git_fails_after_the_skills_are_written_fails(
     real = shutil.which("git")
     assert real is not None
     beside = tmp_path.parent / f"{tmp_path.name}-bin"
+    once = shlex.quote(str(beside / "asked"))
     stand_in = (
-        f'case "$*" in "{asked}"*) mkdir "{beside}/asked" 2>/dev/null || exit 128 ;; esac\n'
-        f'exec "{real}" "$@"'
+        f'case "$*" in "{asked}"*) mkdir {once} 2>/dev/null || exit 128 ;; esac\n'
+        f'exec {shlex.quote(real)} "$@"'
     )
     validating(repo, "[{}]")
     done = run(repo, PATH=with_programs(beside, git=stand_in))
@@ -384,17 +388,19 @@ def test_a_run_in_which_git_fails_after_the_skills_are_written_fails(
 
 def test_skills_that_differ_fail_where_the_check_cannot_say_so(repo: Path, tmp_path: Path) -> None:
     """The last of the check's messages about them cannot be written, as where the output is a
-    full disk. bash reads the file that `BASH_ENV` names before it runs the check."""
+    full disk."""
     validating(repo, "[{}]")
     failing = tmp_path.parent / f"{tmp_path.name}-env"
     failing.write_text(
-        'echo() { case "$*" in *"stage each by its path once"*) return 1 ;; esac;'
-        ' builtin echo "$@"; }\n',
+        f'echo() {{ case "$*" in *"{LAST_SAID}"*) return 1 ;; esac; builtin echo "$@"; }}\n',
         encoding="utf-8",
     )
-    assert run(repo, BASH_ENV=str(failing)).returncode == 0
-    done = run(repo, BASH_ENV=str(failing), FAKE_SKILL="another text")
+    differing = {"FAKE_SKILL": "another text"}
+    assert LAST_SAID in run(repo, **differing).stderr
+    assert run(repo, **read_first(failing)).returncode == 0
+    done = run(repo, **read_first(failing), **differing)
     assert DIFFER in done.stderr
+    assert LAST_SAID not in done.stderr
     assert done.returncode == 1, done.stderr
 
 
@@ -619,12 +625,13 @@ def test_a_scratch_folder_that_the_check_cannot_write_in_stops_the_run(
     """As on a full disk, where `mktemp` can still make a folder: here something else has the
     name of the folder, or of the program, that the check then writes there."""
     scratch = tmp_path.parent / f"{tmp_path.name}-scratch"
+    named = shlex.quote(str(scratch))
     if taken == "bin":
-        programs = {"mktemp": f'mkdir "{scratch}" && touch "{scratch}/bin" && echo "{scratch}"'}
+        programs = {"mktemp": f"mkdir {named} && touch {named}/bin && echo {named}"}
     else:
         programs = {
-            "mktemp": f'/bin/mkdir "{scratch}" && echo "{scratch}"',
-            "mkdir": f'/bin/mkdir "$@" && /bin/mkdir "{scratch}/bin/openspec"',
+            "mktemp": f"/bin/mkdir {named} && echo {named}",
+            "mkdir": f'/bin/mkdir "$@" && /bin/mkdir {named}/bin/openspec',
         }
     path = with_programs(tmp_path.parent / f"{tmp_path.name}-bin", **programs)
     before = tree(repo)
@@ -639,8 +646,7 @@ def test_a_line_of_the_wrapper_that_cannot_be_written_stops_the_run(
     repo: Path, tmp_path: Path
 ) -> None:
     """One write to a file fails, that of the line that gives the folder for state, as on a
-    disk that is full for a moment, and those before and after it succeed. bash reads the
-    file that `BASH_ENV` names before it runs the check."""
+    disk that is full for a moment, and those before and after it succeed."""
     failing = tmp_path.parent / f"{tmp_path.name}-env"
     failing.write_text(
         'printf() { if [ -f /dev/stdout ] && [[ "$*" == *XDG_STATE_HOME* ]]; then return 1;'
@@ -648,7 +654,7 @@ def test_a_line_of_the_wrapper_that_cannot_be_written_stops_the_run(
         encoding="utf-8",
     )
     before = tree(repo)
-    done = run(repo, BASH_ENV=str(failing))
+    done = run(repo, **read_first(failing))
     assert done.returncode == 2, done.stderr
     assert "cannot write in the temporary folder" in done.stderr
     assert tree(repo) == before
@@ -669,10 +675,11 @@ def test_the_cli_gets_the_node_that_the_person_s_home_folder_gives(
     """A version manager's `node` can be a stand-in that looks in the home folder for the
     one to start, and finds none in the scratch home."""
     home = tmp_path.parent / f"{tmp_path.name}-home"
+    own = shlex.quote(str(home))
     real, stand_in = home / "versions/node", home / "shims/node"
     for program, text in (
-        (real, f"[ \"$*\" != '-p process.execPath' ] || echo '{real}'"),
-        (stand_in, f'[ "$HOME" = "{home}" ] || exit 126\nexec "$HOME/versions/node" "$@"'),
+        (real, f"[ \"$*\" != '-p process.execPath' ] || echo {shlex.quote(str(real))}"),
+        (stand_in, f'[ "$HOME" = {own} ] || exit 126\nexec "$HOME/versions/node" "$@"'),
     ):
         program.parent.mkdir(parents=True)
         program.write_text(f"#!/usr/bin/env bash\n{text}\n", encoding="utf-8")
@@ -840,8 +847,10 @@ def test_the_cli_gets_a_home_of_its_own_and_git_the_person_s(repo: Path, tmp_pat
     wrapper = home / "bin/git"
     wrapper.parent.mkdir()
     real = shutil.which("git")
+    assert real is not None
+    kept, git = shlex.quote(str(seen)), shlex.quote(real)
     wrapper.write_text(
-        f'#!/usr/bin/env bash\necho "$HOME" >> "{seen}"\nexec "{real}" "$@"\n', encoding="utf-8"
+        f'#!/usr/bin/env bash\necho "$HOME" >> {kept}\nexec {git} "$@"\n', encoding="utf-8"
     )
     wrapper.chmod(0o755)
     path = f"{wrapper.parent}{os.pathsep}{os.environ['PATH']}"

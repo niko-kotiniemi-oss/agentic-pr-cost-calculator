@@ -796,7 +796,7 @@ def test_the_tests_of_the_gate_run_where_the_lock_installs_no_mutmut() -> None:
         "sys.platform = 'darwin'\n"
         "platform.machine = lambda: 'x86_64'\n"
         "import pytest\n"
-        "sys.exit(pytest.main(['-p', 'no:cacheprovider', *sys.argv[1:]]))\n"
+        "sys.exit(pytest.main(['-p', 'no:cacheprovider', '--color=no', *sys.argv[1:]]))\n"
     )
     tests = [
         test_the_gate_passes_where_a_test_caught_each_mutant,
@@ -1049,7 +1049,8 @@ def test_pytest_runs_the_tests_that_it_is_given_as_a_mutant_s_process_does_with_
     says = (
         "import os\nfrom pathlib import Path\n\n\n"
         "def test_says(tmp_path):\n"
-        "    print(os.environ['MUTANT_UNDER_TEST'], Path.cwd(), tmp_path, os.environ['KEPT'])\n"
+        "    given = [os.environ[name] for name in ('MUTANT_UNDER_TEST', 'KEPT')]\n"
+        "    print(given[0], Path.cwd(), tmp_path, given[1], sep='|')\n"
         "    assert False\n\n\n"
         "def test_passes():\n    pass\n\n\n"
         "def test_is_not_run():\n    raise SystemExit(9)\n"
@@ -1059,8 +1060,10 @@ def test_pytest_runs_the_tests_that_it_is_given_as_a_mutant_s_process_does_with_
     failed = mutation_gate.pytest(
         ["tests/test_says.py::test_says", "tests/test_says.py::test_passes"], root
     )
+    # Without colour, whatever the surroundings ask for, since the gate writes it to a log.
+    assert "\x1b" not in failed[1], failed[1]
     assert (failed[0], "1 failed, 1 passed" in failed[1]) == (1, True), failed[1]
-    (words,) = [line.split() for line in failed[1].splitlines() if line.endswith(" kept")]
+    (words,) = [line.split("|") for line in failed[1].splitlines() if line.endswith("|kept")]
     assert words[:2] == ["none__mutmut_0", str(root.resolve())]
     assert not Path(words[2]).is_relative_to(tmp_path) and not Path(words[2]).exists()
     assert sorted(path.name for path in root.iterdir()) == ["tests"]
