@@ -14,7 +14,30 @@ target-version = "py311"
 extend-exclude = ["vendor/superpowers"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "N"]
+select = ["E", "F", "W", "I", "B", "UP", "N", "TID253"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+# Each module of the standard library that Windows lacks, whose import at the top of a file
+# would stop Python there, and which `mypy --platform win32` passes (R340, DR-353).
+banned-module-level-imports = [
+    "crypt",
+    "curses",
+    "dbm.gnu",
+    "dbm.ndbm",
+    "fcntl",
+    "grp",
+    "nis",
+    "ossaudiodev",
+    "posix",
+    "pty",
+    "pwd",
+    "readline",
+    "resource",
+    "spwd",
+    "syslog",
+    "termios",
+    "tty",
+]
 
 [tool.mypy]
 strict = true

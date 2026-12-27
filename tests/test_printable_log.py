@@ -222,13 +222,14 @@ def test_the_step_keeps_the_command_s_exit_status(through_the_filter: Run, statu
     assert through_the_filter(*printing(b"", status=status)).returncode == status
 
 
-@pytest.mark.parametrize("stop", [signal.SIGTERM, signal.SIGKILL], ids=["SIGTERM", "SIGKILL"])
+# By their numbers, which POSIX gives, since Python names no SIGKILL on Windows (R340).
+@pytest.mark.parametrize("stop", [15, 9], ids=["SIGTERM", "SIGKILL"])
 def test_a_command_that_a_signal_stops_exits_with_128_and_the_signal_s_number(
-    through_the_filter: Run, stop: signal.Signals
+    through_the_filter: Run, stop: int
 ) -> None:
-    code = f"import os\nos.kill(os.getpid(), {int(stop)})\n"
+    code = f"import os\nos.kill(os.getpid(), {stop})\n"
     run = through_the_filter(sys.executable, "-I", "-c", code)
-    assert (run.returncode, run.stderr) == (128 + int(stop), b"")
+    assert (run.returncode, run.stderr) == (128 + stop, b"")
 
 
 # How a command says that a signal may come. The signal can arrive before a `print` of these

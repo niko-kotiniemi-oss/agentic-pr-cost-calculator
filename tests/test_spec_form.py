@@ -281,6 +281,14 @@ def tree(root: Path, files: Mapping[str, str | bytes]) -> Path:
     return root
 
 
+def pipe(path: Path) -> None:
+    """A named pipe at this path, which holds no byte until a process writes one. Windows has
+    none, so a test that needs one is skipped there (R340)."""
+    if sys.platform == "win32":
+        pytest.skip("Windows has no named pipe")
+    os.mkfifo(path)
+
+
 def passing(root: Path, changes: dict[str, str | bytes] | None = None) -> Path:
     return tree(root, {**PASSING, **(changes or {})})
 
@@ -465,7 +473,7 @@ def test_a_symbolic_link_to_the_whole_folder_fails_and_is_not_followed(tmp_path:
 def test_a_spec_that_is_not_a_regular_file_is_not_read(tmp_path: Path) -> None:
     root = passing(tmp_path)
     (root / "openspec/specs/pipe").mkdir()
-    os.mkfifo(root / "openspec/specs/pipe/spec.md")
+    pipe(root / "openspec/specs/pipe/spec.md")
     assert problems_in(root) == [
         "openspec/specs/pipe/spec.md: is not read as a spec: it is not a regular file"
     ]

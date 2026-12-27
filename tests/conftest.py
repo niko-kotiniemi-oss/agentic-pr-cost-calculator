@@ -241,7 +241,8 @@ def sendmsg(self: socket.socket, buffers: Any, *rest: Any) -> int:
     # only where it is connected, which `connect` refuses, as to the other of a pair.
     if len(rest) >= 3 and rest[2] is not None:
         refuse(f"sends to {named(rest[2])}")
-    return super(socket.socket, self).sendmsg(buffers, *rest)
+    # A socket has no `sendmsg` on Windows, where nothing calls this one.
+    return super(socket.socket, self).sendmsg(buffers, *rest)  # type: ignore[misc,no-any-return,unused-ignore]
 
 
 def looks_up(*given: Any, **options: Any) -> NoReturn:
@@ -345,9 +346,9 @@ def is_bounded(mutant: str, system: str) -> bool:
 
 
 def resident() -> int:
-    """How many bytes of memory this process holds."""
+    """How many bytes of memory this process holds, on Linux, where alone it is asked."""
     pages = Path("/proc/self/statm").read_text(encoding="ascii").split()[1]
-    return int(pages) * os.sysconf("SC_PAGE_SIZE")
+    return int(pages) * os.sysconf("SC_PAGE_SIZE")  # type: ignore[attr-defined,no-any-return,unused-ignore]
 
 
 def stop_past(limit: int) -> None:
@@ -361,7 +362,8 @@ def stop_past(limit: int) -> None:
         sleep(0.05)
     if CAUGHT_BY.is_dir():
         (CAUGHT_BY / f"{MUTANT}.memory").touch()
-    os.kill(os.getpid(), signal.SIGXCPU)
+    # Windows has no such signal, and this runs on Linux alone.
+    os.kill(os.getpid(), signal.SIGXCPU)  # type: ignore[attr-defined,unused-ignore]
 
 
 def write_no_core() -> None:

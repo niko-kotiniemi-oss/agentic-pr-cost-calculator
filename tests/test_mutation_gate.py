@@ -9,7 +9,6 @@ repository's settings of mutmut's and its `tests/conftest.py`.
 
 from __future__ import annotations
 
-import fcntl
 import io
 import json
 import os
@@ -891,6 +890,10 @@ def test_the_gate_fails_before_mutmut_runs_where_git_cannot_list_its_files(
 def held(root: Path) -> Iterator[None]:
     """Hold a clone by the lock that others can share, or raise BlockingIOError where a run of the
     gate holds it. The gate's own lock keeps out this one too, and so another run of the gate."""
+    if sys.platform == "win32":
+        pytest.skip("Windows has no such lock, and the gate does not run there")
+    import fcntl
+
     clone = os.open(root / ".git", os.O_RDONLY)
     try:
         fcntl.flock(clone, fcntl.LOCK_SH | fcntl.LOCK_NB)

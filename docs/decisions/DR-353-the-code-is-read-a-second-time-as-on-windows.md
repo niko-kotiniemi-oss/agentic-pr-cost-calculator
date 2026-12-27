@@ -20,7 +20,7 @@ mypy reads the code for one system, by default the one that it runs on, and know
 
 CI's job `python` runs `mypy --platform win32` after `mypy`, so that each use of a name that Python lacks on Windows fails, unless a test of the system that mypy understands, such as `sys.platform`, keeps Windows from it, or an `ignore` for that use stands beside it with its reason.
 
-ruff's rule `TID253` refuses an import, at the top of a file and outside such a test, of each module of the standard library that Windows lacks: `curses`, `fcntl`, `grp`, `posix`, `pty`, `pwd`, `readline`, `resource`, `syslog`, `termios` and `tty`.
+ruff's rule `TID253` refuses an import, at the top of a file and outside such a test, of each module of the standard library that Windows lacks: `curses`, `dbm.gnu`, `dbm.ndbm`, `fcntl`, `grp`, `posix`, `pty`, `pwd`, `readline`, `resource`, `syslog`, `termios` and `tty`, and `crypt`, `nis`, `ossaudiodev` and `spwd`, which Python 3.11 and 3.12 still have.
 
 ## Alternatives
 
@@ -31,7 +31,8 @@ ruff's rule `TID253` refuses an import, at the top of a file and outside such a 
 
 ## Consequences
 
-- At `a20ee13`, the second reading named 18 uses in 8 files, and ruff one import, at the top of `tests/test_mutation_gate.py`. Each is kept from Windows by a test of the system, or carries its reason.
+- At `a20ee13`, the second reading named 18 uses in 8 files, and ruff one import, at the top of `tests/test_mutation_gate.py`. Each is kept from Windows by a test of the system, carries its reason, or gives way to a number that every system has.
+- The list of modules is kept by hand. On 2026-12-27 mypy's list of types showed 14 of the 17 to give nothing on Windows, and no other module; it does not show it of `curses` or of the two of `dbm`.
 - A test that needs such a name says on Windows that it is skipped, and why.
 - An update of mypy brings a newer list of types, which can name more uses, and its pull request shows them.
 - Neither tool shows how Windows behaves, such as with a file that another process holds open.

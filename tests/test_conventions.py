@@ -156,6 +156,7 @@ from test_roadmap import (
     saved_with_windows_line_endings,
     session_free_environment,
 )
+from test_spec_form import pipe
 from wording import BACKTICKS, CELL_BORDER, Block, block_lines, code_spans, reading
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -2126,8 +2127,7 @@ def left_open(descriptors: Sequence[int], path: Path) -> list[int]:
     ("put", "held", "opens"),
     [
         (lambda path: path.write_bytes(b"Text.\r\n"), ("file", b"Text.\r\n"), 1),
-        # Named only once the test runs, since Windows has no such function.
-        (lambda path: os.mkfifo(path), ("other", b""), 1),
+        (pipe, ("other", b""), 1),
         (lambda path: path.mkdir(), ("unreadable", b""), 1),
         (lambda path: path.symlink_to("outside.md"), ("unreadable", b""), 0),
     ],
@@ -5271,7 +5271,7 @@ def planted_tree(tmp_path_factory: pytest.TempPathFactory) -> Path:
     (root / "docs" / "link.md").symlink_to("page.md")
     (root / "docs" / "linked").symlink_to("folder")
     (root / "linked").symlink_to("docs")
-    os.mkfifo(root / "docs" / "pipe")
+    pipe(root / "docs" / "pipe")
     (planted / "reached").symlink_to(root)
     return planted / "reached"
 

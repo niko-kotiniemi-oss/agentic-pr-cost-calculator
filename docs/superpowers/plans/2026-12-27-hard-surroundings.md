@@ -38,11 +38,11 @@
 
 ### Task 2: The surroundings
 
-**Files:** Modify `tests/conftest.py`. Create `tests/test_surroundings.py`.
+**Files:** Modify `tests/conftest.py` and `tests/test_under_mutmut.py`, of which two tests pass in the surroundings alone. Create `tests/test_surroundings.py`.
 
 **Interfaces, in `tests/conftest.py`:** `AWKWARD = "it's \u00f8 $x"`, the start of the temporary folder's name; `PROXY = "http://user:secret@127.0.0.1:9"`; `GIVEN: dict[str, str]`, each variable that has the same value in every run; `PLAIN = "--plain-surroundings"`; `STAND_IN: str`, the text of the stand-in for git; `is_taken(name: str) -> bool`, whether a variable of the session's goes; `person() -> str`, the account's name, or `unknown`; `surround(config: pytest.Config) -> None`, called as the session starts, after a mutant's process has its own folder.
 
-- [ ] Write the failing tests, each in a session of pytest of its own under a copy of `tests/conftest.py`:
+- [x] Write the failing tests, each in a session of pytest of its own under a copy of `tests/conftest.py`:
   - one weak test for each of the space, the apostrophe, the dollar sign, the letter beyond ASCII, git's words, colour, the proxy and Claude Code's variables fails, and passes with `PLAIN`;
   - whatever the session holds, a test and a process that it starts get exactly the values of `GIVEN` and planted folders, and with `PLAIN` none of the variables and the session's own `TMPDIR`;
   - `tmp_path`, `tempfile` and `mktemp` lie below the session's own `TMPDIR`, under a name that begins with `pytest-of-` and AWKWARD, and five failing runs leave three folders there and nothing beside them;
@@ -52,36 +52,36 @@
   - a plain run's last line says so, on a pass and on a failure, and a failing run names `PLAIN`;
   - an account with no name runs the tests;
   - this very run has the surroundings, or none of them where it is a plain run.
-- [ ] Run them: each fails for its reason.
-- [ ] Write the code. The stand-in takes its own folder off `PATH`, runs the git that was found as the session started by its whole path, and is not written on Windows.
+- [x] Run them: each fails for its reason.
+- [x] Write the code. The stand-in takes its own folder off `PATH`, runs the git that was found as the session started by its whole path, and is not written on Windows.
 - [ ] Run them again: they pass, on Python 3.13 here and on 3.11 and the newest in CI. Commit after Task 3.
 
 ### Task 3: The 52 older tests
 
 **Files:** Modify `scripts/base_checks.py`, `scripts/mutation_gate.py`, and the 11 test files that fail in the surroundings: `test_base_checks`, `test_conventions`, `test_coverage`, `test_decisions`, `test_mutation_gate`, `test_printable_log`, `test_rewording`, `test_session_hook`, `test_skeleton_capture`, `test_vendor_sync` and `test_verify_openspec`.
 
-- [ ] With Task 2's code in the working tree, see each of the 80 cases fail, and mend it for its reason:
+- [x] With Task 2's code in the working tree, see each of the 80 cases fail, and mend it for its reason:
   - git's words: the test asks git for them, by the same command, and compares; or it reads git's status;
   - a path in a command or in a program that the test writes: `shlex.quote`;
   - colour: the test runs pytest with `--color=no`, and ruff with `--output-format=json`;
   - a letter beyond ASCII in what is compared: the test says what the filter or the check makes of it.
-- [ ] `scripts/base_checks.py` names the ref and the address that it could not fetch itself, and `scripts/mutation_gate.py` has its own pytest print without colour, since it writes what pytest says to a log. A test of each, seen to fail first.
-- [ ] Run each file with and without the surroundings; commit the mends, then Task 2.
+- [x] `scripts/base_checks.py` names the ref and the address that it could not fetch itself, and `scripts/mutation_gate.py` has its own pytest print without colour, since it writes what pytest says to a log. A test of each, seen to fail first.
+- [x] Run each file with and without the surroundings; commit the mends, then Task 2.
 
 ### Task 4: The scripts' temporary folders
 
 **Files:** Modify `scripts/sync-superpowers.sh`, `scripts/verify-openspec.sh`, `scripts/rewording.py` (its usage) and `tests/test_shellcheck.py`.
 
-- [ ] Write the failing test: a shell script that this repository writes and that calls `mktemp` with no folder named is named with its line; the two scripts today are.
-- [ ] Have each write `mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX"`; run the tests of both scripts; commit.
+- [x] Write the failing test: a shell script that this repository writes and that calls `mktemp` with no folder named is named with its line; the two scripts today are.
+- [x] Have each write `mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX"`; run the tests of both scripts; commit.
 
 ### Task 5: The code read as on Windows
 
-**Files:** Modify `pyproject.toml`, `.github/workflows/ci.yml`, `scripts/mutation_gate.py`, `tests/conftest.py`, `tests/test_conventions.py`, `tests/test_characters.py`, `tests/test_mutation_gate.py`, `tests/test_printable_log.py`, `tests/test_spec_form.py` and `tests/test_under_mutmut.py`.
+**Files:** Modify `pyproject.toml`, `.github/workflows/ci.yml`, `scripts/mutation_gate.py`, `tests/conftest.py`, `tests/test_conventions.py`, `tests/test_characters.py`, `tests/test_mutation_gate.py`, `tests/test_printable_log.py`, `tests/test_spec_form.py` and `tests/test_under_mutmut.py`. Create `tests/test_read_as_on_windows.py`.
 
-- [ ] Write the failing tests: a planted file that imports each of `curses`, `fcntl`, `grp`, `posix`, `pty`, `pwd`, `readline`, `resource`, `syslog`, `termios` and `tty` at its top is named by ruff with this repository's settings, and one that does so in a function or under a test of the system is not; CI's job `python` that leaves out `mypy --platform win32` is named.
-- [ ] Add `TID253` with those modules, guard or skip each of the 18 uses that mypy names, with its reason, and add the step to CI.
-- [ ] Run `mypy`, `mypy --platform win32` and `mypy --platform darwin`; commit.
+- [x] Write the failing tests: a planted file that imports each module that Windows lacks, as DR-353 lists them, at its top is named by ruff with this repository's settings, and one that does so in a function or under a test of the system is not; CI's job `python` that leaves out `mypy --platform win32` is named.
+- [x] Add `TID253` with those modules, guard or skip each of the 18 uses that mypy names, with its reason, and add the step to CI.
+- [x] Run `mypy`, `mypy --platform win32` and `mypy --platform darwin`; commit.
 
 ### Task 6: The gate with named tests
 

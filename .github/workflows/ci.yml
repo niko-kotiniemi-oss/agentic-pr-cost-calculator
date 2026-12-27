@@ -67,6 +67,9 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy
+      # The code once more, as on Windows, on which no job runs yet: mypy names
+      # each use of what Python lacks there (R340, DR-353).
+      - run: mypy --platform win32
       # AppArmor's setting on GitHub's Ubuntu runner refuses a namespace of a
       # user's own, which the tests' step below makes. The runner's user runs
       # `sudo` with no password, as this step does, so lifting the setting on

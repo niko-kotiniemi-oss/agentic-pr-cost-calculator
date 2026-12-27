@@ -349,7 +349,7 @@ def gate(root: Path, given: Sequence[str], call: Call, call_pytest: Call) -> lis
     clone = os.open(root / ".git", os.O_RDONLY)
     try:
         try:
-            fcntl.flock(clone, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(clone, fcntl.LOCK_EX | fcntl.LOCK_NB)  # type: ignore[attr-defined,unused-ignore]
         except BlockingIOError as error:
             raise GateError(IN_USE) from error
         return problems_of(root, given, call, call_pytest)

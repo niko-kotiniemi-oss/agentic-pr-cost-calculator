@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import importlib
 import os
-import signal
 import subprocess
 import sys
 import tempfile
@@ -22,6 +21,7 @@ from pathlib import Path
 
 import conftest
 import pytest
+from mutation_gate import STOPPED
 from test_repository import ROOT
 from test_spec_form import tree
 
@@ -271,7 +271,7 @@ ENDLESS = "def test_endless():\n    held = []\n    while True:\n        held.app
 def test_a_mutant_that_takes_memory_without_end_is_stopped_by_the_time_limit_s_signal(
     tmp_path: Path,
 ) -> None:
-    assert bounded_run(tmp_path, ENDLESS) == -signal.SIGXCPU
+    assert bounded_run(tmp_path, ENDLESS) == STOPPED
     assert not (tmp_path / "caught-by").exists()
 
 
@@ -280,7 +280,7 @@ def test_a_process_that_stops_itself_for_its_memory_says_so_where_the_gate_made_
 ) -> None:
     """The signal alone does not say who sent it."""
     (tmp_path / "caught-by").mkdir()
-    assert bounded_run(tmp_path, ENDLESS) == -signal.SIGXCPU
+    assert bounded_run(tmp_path, ENDLESS) == STOPPED
     assert [path.name for path in (tmp_path / "caught-by").iterdir()] == [f"{MUTANT}.memory"]
 
 
