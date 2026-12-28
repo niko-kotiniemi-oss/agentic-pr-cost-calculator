@@ -1,0 +1,675 @@
+"""Every action that a workflow uses is a commit that a release tag of a listed repository
+names, and no workflow uses a container image (R34, DR-359, DR-360).
+
+These tests run `scripts/pinned_actions.py` against local repositories, never the network,
+as `tests/test_vendor_sync.py` runs the vendoring script against a local upstream: each
+repository under a source folder of the test's own, by its owner and name, holds commits that
+lightweight and annotated tags name, a moving major tag, a commit that no tag names and a
+branch named like a release tag. They call the script in their own process, where alone
+mutmut switches a mutant of it on (R330), and run it once as CI's step does.
+"""
+
+from __future__ import annotations
+
+import os
+import runpy
+import subprocess
+import sys
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+import pinned_actions
+import pytest
+from pinned_actions import (
+    ALLOWED,
+    Pin,
+    UnreachableError,
+    connection_environment,
+    main,
+    pins_in,
+    problems_of,
+    read_tags,
+    workflow_files,
+)
+from test_decisions import AUTHOR
+from test_repository import load_workflow, workflows
+from test_roadmap import isolated_environment
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts" / "pinned_actions.py"
+
+
+def git(root: Path, *args: str) -> str:
+    done = subprocess.run(
+        ["git", *args],
+        cwd=root,
+        check=True,
+        capture_output=True,
+        env={**isolated_environment(root), **AUTHOR},
+    )
+    return done.stdout.decode().strip()
+
+
+@dataclass
+class Upstream:
+    """A source folder that holds `actions/checkout` as a bare repository, with its commits."""
+
+    source: Path
+    light: str  # what v1.0.0, a lightweight tag, names
+    annotated: str  # what v1.1.0, an annotated tag, names once peeled, and v1 today
+    untagged: str  # what no tag names, and the branch v9.9.9 does
+
+
+@pytest.fixture
+def upstream(tmp_path: Path) -> Upstream:
+    work = tmp_path / "work"
+    work.mkdir()
+    git(work, "init", "-q", "-b", "main")
+    commits = []
+    for number in range(3):
+        (work / "action.yml").write_text(f"name: a{number}\n", encoding="utf-8")
+        git(work, "add", "action.yml")
+        git(work, "commit", "-q", "-m", f"Release {number}")
+        commits.append(git(work, "rev-parse", "HEAD"))
+    git(work, "tag", "v1.0.0", commits[0])
+    git(work, "tag", "-a", "-m", "v1.1.0", "v1.1.0", commits[1])
+    git(work, "tag", "v1", commits[1])
+    git(work, "branch", "v9.9.9", commits[2])
+    source = tmp_path / "source"
+    (source / "actions").mkdir(parents=True)
+    git(tmp_path, "clone", "-q", "--bare", str(work), str(source / "actions" / "checkout"))
+    return Upstream(source, commits[0], commits[1], commits[2])
+
+
+def workflow(*uses: str) -> str:
+    steps = "".join(f"      - uses: {line}\n" for line in uses)
+    return f"on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n{steps}"
+
+
+def check(upstream: Upstream, text: str) -> tuple[list[str], str]:
+    files = [("ci.yml", text)]
+    return problems_of(files, lambda repo: read_tags(repo, str(upstream.source), {}))
+
+
+def test_a_pin_whose_comment_names_its_lightweight_release_tag_passes(upstream: Upstream) -> None:
+    text = workflow(f"actions/checkout@{upstream.light} # v1.0.0")
+    assert check(upstream, text) == ([], "1 pins of 1 repositories")
+
+
+def test_a_pin_whose_comment_names_its_annotated_release_tag_passes(upstream: Upstream) -> None:
+    text = workflow(f"actions/checkout@{upstream.annotated} # v1.1.0")
+    assert check(upstream, text) == ([], "1 pins of 1 repositories")
+
+
+def test_an_action_pinned_to_an_untagged_commit_fails(upstream: Upstream) -> None:
+    text = workflow(f"actions/checkout@{upstream.untagged} # v1.1.0")
+    assert check(upstream, text)[0] == [
+        f"ci.yml:6: actions/checkout's tag v1.1.0 names {upstream.annotated},"
+        f" not the pin {upstream.untagged}"
+    ]
+
+
+def test_a_branch_named_like_a_release_tag_does_not_stand_for_one(upstream: Upstream) -> None:
+    text = workflow(f"actions/checkout@{upstream.untagged} # v9.9.9")
+    assert check(upstream, text)[0] == ["ci.yml:6: actions/checkout has no tag v9.9.9"]
+
+
+def test_a_comment_that_names_another_commit_s_tag_fails(upstream: Upstream) -> None:
+    text = workflow(f"actions/checkout@{upstream.light} # v1.1.0")
+    assert check(upstream, text)[0] == [
+        f"ci.yml:6: actions/checkout's tag v1.1.0 names {upstream.annotated},"
+        f" not the pin {upstream.light}"
+    ]
+
+
+def test_a_comment_that_names_no_tag_of_the_repository_fails(upstream: Upstream) -> None:
+    text = workflow(f"actions/checkout@{upstream.light} # v2.0.0")
+    assert check(upstream, text)[0] == ["ci.yml:6: actions/checkout has no tag v2.0.0"]
+
+
+@pytest.mark.parametrize("tag", ["v1", "1", "v1.1", "1.1"])
+def test_a_comment_that_names_a_moving_tag_fails_and_asks_for_the_release_tag(
+    upstream: Upstream, tag: str
+) -> None:
+    text = workflow(f"actions/checkout@{upstream.annotated} # {tag}")
+    assert check(upstream, text) == (
+        [
+            f"ci.yml:6: pins actions/checkout@{upstream.annotated} with the comment {tag}, a"
+            " moving tag: name the full release tag, such as v1.2.3, that names the commit"
+        ],
+        "0 pins of 0 repositories",
+    )
+
+
+@pytest.mark.parametrize("tag", ["main", "v1.1.0-rc.1", "release-1.1.0"])
+def test_a_comment_that_names_no_release_tag_fails(upstream: Upstream, tag: str) -> None:
+    text = workflow(f"actions/checkout@{upstream.annotated} # {tag}")
+    assert check(upstream, text)[0] == [
+        f"ci.yml:6: pins actions/checkout@{upstream.annotated} with the comment {tag},"
+        " not a release tag"
+    ]
+
+
+def test_a_pin_with_no_comment_fails(upstream: Upstream) -> None:
+    text = workflow(f"actions/checkout@{upstream.annotated}")
+    assert check(upstream, text)[0] == [
+        f"ci.yml:6: pins actions/checkout@{upstream.annotated} with no comment that names its"
+        " release tag"
+    ]
+
+
+@pytest.mark.parametrize("pin", ["v1.1.0", "0123456", "0" * 39, "0" * 41, "A" * 40])
+def test_a_pin_that_is_no_full_commit_fails(upstream: Upstream, pin: str) -> None:
+    text = workflow(f"actions/checkout@{pin} # v1.1.0")
+    assert check(upstream, text)[0] == [
+        f"ci.yml:6: uses actions/checkout@{pin}, which is not pinned to a full commit"
+    ]
+
+
+@pytest.mark.parametrize(
+    "action", ["actions/checkouts", "action/checkout", "someone/checkout", "actions/cache"]
+)
+def test_an_action_from_a_repository_that_the_list_does_not_name_fails(
+    upstream: Upstream, action: str
+) -> None:
+    text = workflow(f"{action}@{upstream.annotated} # v1.1.0")
+    assert check(upstream, text)[0] == [
+        f"ci.yml:6: uses {action}@{upstream.annotated}, whose repository is not on the list"
+    ]
+
+
+def test_the_list_names_the_repositories_that_the_workflows_use_and_no_other() -> None:
+    used = set()
+    for path in workflows():
+        for pin in pins_in(path.name, path.read_text(encoding="utf-8"))[0]:
+            used.add(pin.repo)
+    assert sorted(used) == list(ALLOWED)
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        ("    container: python:3", "gives a `container` image"),
+        ("    services:", "gives a `services` image"),
+        ("    - container:", "gives a `container` image"),
+    ],
+)
+def test_a_container_image_fails(upstream: Upstream, line: str, expected: str) -> None:
+    text = workflow(f"actions/checkout@{upstream.light} # v1.0.0").replace(
+        "    steps:\n", f"{line}\n    steps:\n"
+    )
+    assert check(upstream, text)[0] == [
+        f"ci.yml:5: {expected}, and the check of images is not built"
+    ]
+
+
+def test_an_action_that_runs_an_image_fails(upstream: Upstream) -> None:
+    text = workflow("docker://alpine@sha256:" + "0" * 64)
+    assert check(upstream, text) == (
+        [f"ci.yml:6: uses docker://alpine@sha256:{'0' * 64}, and the check of images is not built"],
+        "0 pins of 0 repositories",
+    )
+
+
+@pytest.mark.parametrize("value", ["actions", "actions/checkout", "@v1"])
+def test_a_use_that_names_no_repository_and_pin_fails(upstream: Upstream, value: str) -> None:
+    assert check(upstream, workflow(value))[0] == [
+        f"ci.yml:6: uses {value}, which names no repository and pin"
+    ]
+
+
+def test_each_line_after_one_that_fails_or_is_passed_over_is_read(upstream: Upstream) -> None:
+    good = f"actions/checkout@{upstream.light} # v1.0.0"
+    text = workflow("./.github/actions/x", good, "docker://alpine", good, "actions", good)
+    text = text.replace("    steps:\n", "    container: x\n    steps:\n")
+    problems, checked = check(upstream, text)
+    assert checked == "3 pins of 1 repositories"
+    assert problems == [
+        "ci.yml:5: gives a `container` image, and the check of images is not built",
+        "ci.yml:9: uses docker://alpine, and the check of images is not built",
+        "ci.yml:11: uses actions, which names no repository and pin",
+    ]
+
+
+def test_what_is_wrong_in_each_workflow_is_named(upstream: Upstream) -> None:
+    files = [("a.yml", workflow("actions")), ("b.yml", workflow("actions"))]
+    problems, _ = problems_of(files, lambda repo: read_tags(repo, str(upstream.source), {}))
+    assert problems == [
+        "a.yml:6: uses actions, which names no repository and pin",
+        "b.yml:6: uses actions, which names no repository and pin",
+    ]
+
+
+def test_a_git_that_cannot_be_run_counts_as_github_out_of_reach(
+    upstream: Upstream, tmp_path: Path
+) -> None:
+    empty = tmp_path / "no-git"
+    empty.mkdir()
+    with pytest.raises(
+        UnreachableError, match="cannot run git to read the tags of actions/checkout"
+    ):
+        read_tags("actions/checkout", str(upstream.source), {"PATH": str(empty)})
+
+
+def test_the_command_reads_tags_with_the_environment_that_it_is_given(
+    tmp_path: Path, upstream: Upstream, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = repository(tmp_path, upstream, f"actions/checkout@{upstream.light} # v1.0.0")
+    empty = tmp_path / "no-git"
+    empty.mkdir()
+    assert main(["--source", str(upstream.source)], {"PATH": str(empty)}, root) == 1
+    assert "cannot run git" in capsys.readouterr().err
+
+
+def test_a_local_action_is_passed_over(upstream: Upstream) -> None:
+    text = workflow("./.github/actions/x", f"actions/checkout@{upstream.light} # v1.0.0")
+    assert check(upstream, text) == ([], "1 pins of 1 repositories")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "uses: 'actions/checkout@{c}' # v1.0.0",
+        'uses: "actions/checkout@{c}" # v1.0.0',
+        "uses: actions/checkout@{c}   #   v1.0.0  ",
+        "uses: actions/checkout/sub/path@{c} # v1.0.0",
+    ],
+)
+def test_each_form_of_a_pin_is_read(upstream: Upstream, line: str) -> None:
+    text = f"jobs:\n  a:\n    steps:\n      - {line.format(c=upstream.light)}\n"
+    assert check(upstream, text) == ([], "1 pins of 1 repositories")
+
+
+def test_a_reusable_workflow_s_pin_is_read(upstream: Upstream) -> None:
+    text = f"jobs:\n  a:\n    uses: actions/checkout/.github/workflows/x.yml@{upstream.light}\n"
+    assert check(upstream, text)[0] == [
+        f"ci.yml:3: pins actions/checkout/.github/workflows/x.yml@{upstream.light} with no"
+        " comment that names its release tag"
+    ]
+
+
+def test_the_line_reader_finds_each_use_that_the_yaml_reader_finds() -> None:
+    """A form of `uses:` that the line reader misses would pass unchecked (T63)."""
+    for path in workflows():
+        text = path.read_text(encoding="utf-8")
+        doc = load_workflow(text)
+        by_yaml = sorted(
+            str(holder["uses"])
+            for job in (doc.get("jobs") or {}).values()
+            for holder in [job, *(job.get("steps") or [])]
+            if "uses" in holder
+        )
+        pins, problems = pins_in(path.name, text)
+        assert problems == []
+        assert sorted(f"{pin.repo}@{pin.commit}" for pin in pins) == by_yaml, path.name
+
+
+def test_no_workflow_gives_the_tests_source() -> None:
+    for path in workflows():
+        assert "--source" not in path.read_text(encoding="utf-8"), path.name
+
+
+def test_a_workflow_that_uses_no_action_fails() -> None:
+    assert problems_of([("ci.yml", "jobs:\n  a:\n    steps:\n      - run: x\n")], dict) == (
+        ["no workflow uses an action, so nothing was checked"],
+        "",
+    )
+    assert problems_of([], dict)[0] == ["no workflow uses an action, so nothing was checked"]
+
+
+def test_a_source_that_cannot_be_reached_fails_and_says_so(upstream: Upstream) -> None:
+    text = workflow(f"actions/checkout@{upstream.light} # v1.0.0")
+    files = [("ci.yml", text)]
+    missing = str(upstream.source / "nowhere")
+    problems, _ = problems_of(files, lambda repo: read_tags(repo, missing, {}))
+    assert len(problems) == 1
+    assert problems[0].startswith(
+        "GitHub could not be reached: cannot read the tags of actions/checkout: "
+    )
+
+
+def test_a_read_that_takes_too_long_fails_and_says_so(upstream: Upstream) -> None:
+    with pytest.raises(
+        UnreachableError, match=r"reading the tags of actions/checkout took over 1e-06 s"
+    ):
+        read_tags("actions/checkout", str(upstream.source), {}, timeout=0.000001)
+
+
+def test_a_failure_with_no_message_says_how_git_exited(
+    upstream: Upstream, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def failing(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess([], 128, "", "")
+
+    monkeypatch.setattr(pinned_actions.subprocess, "run", failing)
+    with pytest.raises(
+        UnreachableError, match="cannot read the tags of actions/checkout: git exited 128"
+    ):
+        read_tags("actions/checkout", str(upstream.source), {})
+
+
+def test_github_is_read_over_https_alone_and_the_tests_source_as_files(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[list[str]] = []
+
+    def recording(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        seen.append(args)
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(pinned_actions.subprocess, "run", recording)
+    read_tags("actions/checkout", None, {})
+    read_tags("actions/checkout", "/s", {})
+    assert seen[0] == [
+        "git", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
+        "ls-remote", "--tags", "--end-of-options", "https://github.com/actions/checkout",
+    ]  # fmt: skip
+    assert seen[1][:7] == [
+        "git", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
+        "-c", "protocol.file.allow=always",
+    ]  # fmt: skip
+    assert seen[1][-1] == str(Path("/s") / "actions/checkout")
+
+
+def test_the_pin_check_follows_no_git_configuration(upstream: Upstream, tmp_path: Path) -> None:
+    """A rewrite of the address that the environment or the clone gives git is not read (T385)."""
+    false = tmp_path / "false"
+    git(
+        tmp_path, "clone", "-q", "--bare", str(upstream.source / "actions" / "checkout"), str(false)
+    )
+    git(false, "tag", "-f", "v1.0.0", upstream.untagged)
+    rewrite = {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": f"url.{false}.insteadOf",
+        "GIT_CONFIG_VALUE_0": str(upstream.source / "actions" / "checkout"),
+        "GIT_DIR": str(false),
+        "HOME": str(tmp_path),
+        "PATH": os.environ["PATH"],
+    }
+    (tmp_path / ".gitconfig").write_text(
+        f'[url "{false}"]\n\tinsteadOf = {upstream.source / "actions" / "checkout"}\n',
+        encoding="utf-8",
+    )
+    tags = read_tags("actions/checkout", str(upstream.source), rewrite)
+    assert tags["v1.0.0"] == upstream.light
+
+
+def test_the_pin_check_reads_no_configuration_of_its_process_or_its_folder(
+    upstream: Upstream, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Neither the variables of the process that runs the check nor the clone that it runs in
+    send its read elsewhere (T385)."""
+    false = tmp_path / "false"
+    real = str(upstream.source / "actions" / "checkout")
+    git(tmp_path, "clone", "-q", "--bare", real, str(false))
+    git(false, "tag", "-f", "v1.0.0", upstream.untagged)
+    clone = tmp_path / "clone"
+    clone.mkdir()
+    git(clone, "init", "-q")
+    git(clone, "config", f"url.{false}.insteadOf", real)
+    monkeypatch.chdir(clone)
+    for name, value in {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": f"url.{false}.insteadOf",
+        "GIT_CONFIG_VALUE_0": real,
+    }.items():
+        monkeypatch.setenv(name, value)
+    tags = read_tags("actions/checkout", str(upstream.source), {"PATH": os.environ["PATH"]})
+    assert tags["v1.0.0"] == upstream.light
+
+
+def test_the_connection_s_environment_keeps_only_what_a_connection_needs() -> None:
+    environ = {
+        "PATH": "/bin",
+        "HTTPS_PROXY": "http://p:1",
+        "https_proxy": "http://p:2",
+        "NO_PROXY": "x",
+        "SSL_CERT_FILE": "/c",
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_DIR": "/d",
+        "GIT_ASKPASS": "/a",
+        "HOME": "/home/person",
+        "XDG_CONFIG_HOME": "/x",
+    }
+    assert connection_environment(environ, "/empty") == {
+        "PATH": "/bin",
+        "SSL_CERT_FILE": "/c",
+        "HTTPS_PROXY": "http://p:1",
+        "https_proxy": "http://p:2",
+        "NO_PROXY": "x",
+        "HOME": "/empty",
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_TERMINAL_PROMPT": "0",
+    }
+
+
+def test_a_peeled_tag_wins_over_its_tag_object_whatever_their_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tag_object, commit = "1" * 40, "2" * 40
+    for lines in (
+        [f"{tag_object}\trefs/tags/v1.0.0", f"{commit}\trefs/tags/v1.0.0^{{}}"],
+        [f"{commit}\trefs/tags/v1.0.0^{{}}", f"{tag_object}\trefs/tags/v1.0.0"],
+    ):
+        listing = "\n".join([*lines, f"{'3' * 40}\trefs/heads/v2.0.0", "junk"]) + "\n"
+
+        def listed(
+            *args: object, out: str = listing, **kwargs: object
+        ) -> subprocess.CompletedProcess[str]:
+            return subprocess.CompletedProcess([], 0, out, "")
+
+        monkeypatch.setattr(pinned_actions.subprocess, "run", listed)
+        assert read_tags("actions/checkout", None, {}) == {"v1.0.0": commit}
+
+
+def test_each_repository_s_tags_are_read_once(upstream: Upstream) -> None:
+    reads: list[str] = []
+
+    def tags_of(repo: str) -> dict[str, str]:
+        reads.append(repo)
+        return read_tags(repo, str(upstream.source), {})
+
+    text = workflow(
+        f"actions/checkout@{upstream.light} # v1.0.0",
+        f"actions/checkout@{upstream.annotated} # v1.1.0",
+    )
+    assert problems_of([("a.yml", text), ("b.yml", text)], tags_of) == (
+        [],
+        "4 pins of 1 repositories",
+    )
+    assert reads == ["actions/checkout"]
+
+
+def test_pins_of_a_repository_that_cannot_be_read_are_named_once(upstream: Upstream) -> None:
+    def unreachable(repo: str) -> dict[str, str]:
+        raise UnreachableError(f"cannot read the tags of {repo}: down")
+
+    text = workflow(
+        f"actions/checkout@{upstream.light} # v1.0.0",
+        f"actions/setup-node@{upstream.light} # v1.0.0",
+    )
+    assert problems_of([("ci.yml", text)], unreachable) == (
+        [
+            "GitHub could not be reached: cannot read the tags of actions/checkout: down",
+            "GitHub could not be reached: cannot read the tags of actions/setup-node: down",
+        ],
+        "2 pins of 2 repositories",
+    )
+
+
+def test_each_pin_is_named_where_it_stands(upstream: Upstream) -> None:
+    pins, _ = pins_in("ci.yml", workflow(f"actions/checkout@{upstream.light} # v1.0.0"))
+    assert pins == [Pin("ci.yml:6", "actions/checkout", upstream.light, "v1.0.0")]
+
+
+# The command, over a repository's workflows.
+
+
+def repository(tmp_path: Path, upstream: Upstream, *uses: str) -> Path:
+    root = tmp_path / "repo"
+    (root / ".github" / "workflows").mkdir(parents=True)
+    (root / ".github" / "workflows" / "ci.yml").write_text(workflow(*uses), encoding="utf-8")
+    (root / ".github" / "workflows" / "notes.txt").write_text("not a workflow\n", encoding="utf-8")
+    git(root, "init", "-q", "-b", "main")
+    git(root, "add", ".github")
+    git(root, "commit", "-q", "-m", "Workflows")
+    return root
+
+
+Run = Callable[..., tuple[int, str, str]]
+
+
+@pytest.fixture
+def run(capsys: pytest.CaptureFixture[str]) -> Run:
+    def running(root: Path, *argv: str) -> tuple[int, str, str]:
+        status = main(list(argv), {"PATH": os.environ["PATH"]}, root)
+        out = capsys.readouterr()
+        return status, out.out, out.err
+
+    return running
+
+
+def test_the_command_passes_the_working_tree_s_pins_and_says_what_it_checked(
+    tmp_path: Path, upstream: Upstream, run: Run
+) -> None:
+    root = repository(tmp_path, upstream, f"actions/checkout@{upstream.light} # v1.0.0")
+    (root / ".github" / "workflows" / "b.yaml").write_text(
+        workflow(f"actions/checkout@{upstream.annotated} # v1.1.0"), encoding="utf-8"
+    )
+    (root / ".github" / "workflows" / "folder.yml").mkdir()
+    assert run(root, "--source", str(upstream.source)) == (
+        0,
+        "pinned_actions: 2 pins of 1 repositories, each a commit that its comment's release tag"
+        " names\n",
+        "",
+    )
+
+
+def test_the_command_fails_and_names_each_wrong_pin(
+    tmp_path: Path, upstream: Upstream, run: Run
+) -> None:
+    root = repository(tmp_path, upstream, f"actions/checkout@{upstream.untagged} # v1.0.0")
+    status, out, err = run(root, "--source", str(upstream.source))
+    assert (status, out) == (1, "")
+    assert err == (
+        f"pinned_actions: ci.yml:6: actions/checkout's tag v1.0.0 names {upstream.light},"
+        f" not the pin {upstream.untagged}\n"
+    )
+
+
+def test_the_command_reads_a_commit_s_workflows_from_git_s_objects(
+    tmp_path: Path, upstream: Upstream, run: Run
+) -> None:
+    root = repository(tmp_path, upstream, f"actions/checkout@{upstream.untagged} # v1.0.0")
+    commit = git(root, "rev-parse", "HEAD")
+    good = workflow(f"actions/checkout@{upstream.light} # v1.0.0")
+    (root / ".github" / "workflows" / "ci.yml").write_text(good, encoding="utf-8")
+    assert run(root, "--source", str(upstream.source))[0] == 0
+    status, _, err = run(root, "--commit", commit, "--source", str(upstream.source))
+    assert status == 1
+    assert "not the pin" in err
+
+
+def test_a_commit_s_link_and_its_other_files_are_not_read_as_workflows(
+    tmp_path: Path, upstream: Upstream
+) -> None:
+    root = repository(tmp_path, upstream, f"actions/checkout@{upstream.light} # v1.0.0")
+    (root / ".github" / "workflows" / "link.yml").symlink_to("ci.yml")
+    (root / ".github" / "workflows" / "b.yaml").write_text("b\n", encoding="utf-8")
+    (root / ".github" / "workflows" / "tab\tname.yml").write_text("t\n", encoding="utf-8")
+    (root / ".github" / "workflows" / "sub.yml").mkdir()
+    (root / ".github" / "workflows" / "sub.yml" / "x.yml").write_text("s\n", encoding="utf-8")
+    git(root, "add", ".github")
+    git(root, "commit", "-q", "-m", "A link")
+    commit = git(root, "rev-parse", "HEAD")
+    assert workflow_files(root, commit) == [
+        ("b.yaml", "b\n"),
+        ("ci.yml", workflow(f"actions/checkout@{upstream.light} # v1.0.0")),
+        ("tab\tname.yml", "t\n"),
+    ]
+
+
+def test_the_command_fails_on_a_commit_that_it_cannot_read(
+    tmp_path: Path, upstream: Upstream, run: Run
+) -> None:
+    root = repository(tmp_path, upstream, f"actions/checkout@{upstream.light} # v1.0.0")
+    status, out, err = run(root, "--commit", "0" * 40)
+    assert (status, out) == (1, "")
+    assert err.startswith(f"pinned_actions: cannot list the workflows of {'0' * 40}: ")
+
+
+def test_the_command_fails_on_a_workflow_that_is_not_utf_8(
+    tmp_path: Path, upstream: Upstream, run: Run
+) -> None:
+    root = repository(tmp_path, upstream, f"actions/checkout@{upstream.light} # v1.0.0")
+    (root / ".github" / "workflows" / "ci.yml").write_bytes(b"\xff\n")
+    status, _, err = run(root)
+    assert status == 1
+    assert err.startswith("pinned_actions: ")
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--other"],
+        ["--commit"],
+        ["--source"],
+        ["--source", "a", "--source", "b"],
+        ["x"],
+    ],
+)
+def test_the_command_takes_only_its_options(tmp_path: Path, argv: list[str], run: Run) -> None:
+    assert run(tmp_path, *argv) == (
+        2,
+        "",
+        "pinned_actions: usage: python3 -I scripts/pinned_actions.py [--commit <id>]"
+        " [--source <folder>]\n",
+    )
+
+
+def test_the_command_refuses_a_commit_that_is_no_full_id(tmp_path: Path, run: Run) -> None:
+    assert run(tmp_path, "--commit", "HEAD") == (
+        2,
+        "",
+        "pinned_actions: --commit is not a full commit ID: 'HEAD'\n",
+    )
+
+
+def test_the_command_reads_its_arguments_and_the_environment_where_none_are_given(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    upstream: Upstream,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = repository(tmp_path, upstream, f"actions/checkout@{upstream.light} # v1.0.0")
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "--source", str(upstream.source)])
+    monkeypatch.setattr(pinned_actions, "ROOT", root)
+    assert main(root=root) == 0
+    assert "1 pins of 1 repositories" in capsys.readouterr().out
+
+
+def test_the_command_runs_as_ci_s_step_runs_it(tmp_path: Path, upstream: Upstream) -> None:
+    root = repository(tmp_path, upstream, f"actions/checkout@{upstream.untagged} # v1.0.0")
+    copy = root / "scripts" / "pinned_actions.py"
+    copy.parent.mkdir()
+    copy.write_bytes(SCRIPT.read_bytes())
+    done = subprocess.run(
+        [sys.executable, "-I", str(copy), "--source", str(upstream.source)],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={"PATH": os.environ["PATH"]},
+    )
+    assert done.returncode == 1, done.stderr
+    assert "not the pin" in done.stderr
+
+
+def test_the_script_s_entry_point_exits_with_main_s_status(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "--other"])
+    with pytest.raises(SystemExit) as stopped:
+        runpy.run_path(str(SCRIPT), run_name="__main__")
+    assert stopped.value.code == 2

@@ -40,7 +40,7 @@ jobs:
       # With no `ref`, the checkout of a `pull_request_target` run is the base
       # branch's commit. Nothing of the pull request is checked out: the script
       # fetches its merge commit and reads it from git's objects alone.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - if: github.event.pull_request.base.ref == 'main'

@@ -48,13 +48,13 @@ jobs:
         # needs a newer one (DR-134).
         python-version: ["3.11", "3.x"]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # The whole history, so that the tests can compare the decision
           # records with the commit named below.
           fetch-depth: 0
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
       - run: |
@@ -111,13 +111,13 @@ jobs:
           - scripts/wording.py scripts/printable_log.py scripts/no_network.py scripts/mutation_gate.py scripts/private_references.py
           - scripts/windows_line_endings.py scripts/renovate_watch.py scripts/conventions.py scripts/characters.py
           - scripts/base_checks.py scripts/rewording.py scripts/risk_register.py scripts/install_shellcheck.py
-          - scripts/spec_form.py
+          - scripts/spec_form.py scripts/pinned_actions.py
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
       - run: |
@@ -134,19 +134,32 @@ jobs:
   openspec:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: scripts/verify-openspec.sh
 
+  # Each action that a workflow uses is a commit that the release tag in its
+  # comment names, read from GitHub's own copy of the action's repository, and no
+  # workflow uses a container image (R34). The base commit's copy of this check
+  # judges a pull request to `main` that changes a workflow; this job runs it on
+  # every push, so that a release tag that moves later is found too.
+  pins:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -I scripts/pinned_actions.py
+
   vendor:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: scripts/sync-superpowers.sh --check
@@ -159,14 +172,14 @@ jobs:
   windows-line-endings:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - run: |
@@ -196,11 +209,11 @@ jobs:
   # its last step reads what each job gave (R276).
   ci:
     if: always()
-    needs: [python, mutation, openspec, vendor, windows-line-endings]
+    needs: [python, mutation, openspec, pins, vendor, windows-line-endings]
     runs-on: ubuntu-latest
     steps:
       # The shell's filter is a file of the repository.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # The one step that runs outside the filter, under GitHub's own shell for

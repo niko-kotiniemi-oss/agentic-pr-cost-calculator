@@ -9,9 +9,10 @@ name to git after `--end-of-options`.
 
 It fetches the merge commit that GitHub tests, fails where it cannot or where that commit
 merges another head than the event's, and runs the base's own vendor check over the
-commit's tree where the pull request changes `vendor/`. The base holds no marketplace
-check until task 6.9 adds them, which the log says where the root marketplace file
-changes. Either way, the log says what was compared, or that nothing in scope changed.
+commit's tree where the pull request changes `vendor/`, and the base's own pin check over
+its workflows where it changes `.github/workflows/` (R34, DR-359). The base holds no
+marketplace check until task 6.9 adds them, which the log says where the root marketplace
+file changes. Either way, the log says what was compared, or that nothing in scope changed.
 
 The event's values reach it only through the environment: `PR_NUMBER`, `HEAD_SHA`, and
 GitHub's own `GITHUB_SERVER_URL` and `GITHUB_REPOSITORY`.
@@ -43,6 +44,7 @@ REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 VENDOR = "vendor"
 COPY = "vendor/superpowers"
 MARKETPLACE = ".claude-plugin/marketplace.json"
+WORKFLOWS = ".github/workflows"
 # What lets Windows or macOS write a path as another, none of which a tracked path here holds
 # (R268, R277): a character beyond printable ASCII, of which macOS leaves some out, a space,
 # which Windows drops at the end of a name and, by a page of Microsoft's, at its start, a `\`,
@@ -192,24 +194,38 @@ def checks(
         )
     if wrong:
         return 1
-    vendored = any(meets(path, VENDOR) for path in changed)
+    # The base's own copy of each check, and the folder whose change it runs for.
+    scripts = ROOT / "scripts"
+    wanted = [
+        (what, command)
+        for what, folder, command in (
+            (
+                "vendor check",
+                VENDOR,
+                ["bash", str(scripts / "sync-superpowers.sh"), "--check-commit"],
+            ),
+            (
+                "pin check",
+                WORKFLOWS,
+                [sys.executable, "-I", str(scripts / "pinned_actions.py"), "--commit"],
+            ),
+        )
+        if any(meets(path, folder) for path in changed)
+    ]
     if any(meets(path, MARKETPLACE) for path in changed):
         print(
             f"base checks: {MARKETPLACE} changed, and the base holds no marketplace check yet;"
             " task 6.9 adds them"
         )
-    elif not vendored:
+    elif not wanted:
         print(f"base checks: nothing in scope changed, so nothing was compared at {merge}")
-    if not vendored:
-        return 0
-    sys.stdout.flush()
-    checked = subprocess.run(
-        ["bash", str(ROOT / "scripts" / "sync-superpowers.sh"), "--check-commit", merge]
-    )
-    print(
-        f"base checks: ran the base's vendor check over {merge}, which exited {checked.returncode}"
-    )
-    return 1 if checked.returncode else 0
+    statuses = []
+    for what, command in wanted:
+        sys.stdout.flush()
+        checked = subprocess.run([*command, merge])
+        print(f"base checks: ran the base's {what} over {merge}, which exited {checked.returncode}")
+        statuses.append(checked.returncode)
+    return 1 if any(statuses) else 0
 
 
 if __name__ == "__main__":

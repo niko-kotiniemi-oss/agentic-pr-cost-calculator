@@ -2,12 +2,13 @@
 
 The job runs `scripts/base_checks.py` from the base branch's checkout. It fetches the merge
 commit that GitHub tests, checks that it merges the pull request's head, and runs the base's
-own vendor check over that commit's tree where the pull request changes `vendor/`, saying in
-its log what it compared or that nothing in scope changed. These tests run the real script
-in a repository of their own, against a local remote that stands in for GitHub, with a stub
-in the base's place of the sync script that says which copy ran: never the network. They run
-it in a process of its own, as the job does, and in their own, where mutmut's mutants of it
-are on (R330).
+own vendor check over that commit's tree where the pull request changes `vendor/`, and its own
+pin check over the commit's workflows where it changes `.github/workflows/`, saying in its log
+what it compared or that nothing in scope changed. These tests run the real script in a
+repository of their own, against a local remote that stands in for GitHub, with stubs in the
+base's place of the sync script and the pin check that say which copy ran: never the network.
+They run it in a process of its own, as the job does, and in their own, where mutmut's mutants
+of it are on (R330).
 """
 
 from __future__ import annotations
@@ -52,6 +53,17 @@ BASE_SYNC = """\
 echo "the base's sync ran with $*"
 exit "$(cat "$(dirname "$0")/status")"
 """
+# The base's copy of the pin check, which does the same with the file `pin-status`.
+BASE_PINS = """\
+import sys
+from pathlib import Path
+print("the base's pin check ran with", *sys.argv[1:], flush=True)
+sys.exit(int((Path(__file__).parent / "pin-status").read_text(encoding="utf-8")))
+"""
+PR_PINS = """\
+print("the pull request's pin check ran")
+"""
+WORKFLOW = ".github/workflows/ci.yml"
 PR_SYNC = """\
 #!/usr/bin/env bash
 echo "the pull request's sync ran"
@@ -96,6 +108,9 @@ def pull(
         "scripts/base_checks.py": SCRIPT.read_text(encoding="utf-8"),
         "scripts/sync-superpowers.sh": BASE_SYNC,
         "scripts/status": "0\n",
+        "scripts/pinned_actions.py": BASE_PINS,
+        "scripts/pin-status": "0\n",
+        WORKFLOW: "on: push\n",
         "vendor/superpowers/LICENSE": "as released\n",
         "README.md": "a readme\n",
     }
@@ -267,6 +282,118 @@ def test_a_pull_request_that_weakens_the_check_and_changes_what_it_checks_runs_t
     assert done.returncode == 1
     assert "the base's sync ran" in done.stdout
     assert "the pull request's sync ran" not in done.stdout
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {WORKFLOW: "on: pull_request\n"},
+        {".github/workflows/new.yml": "on: push\n"},
+        {WORKFLOW: None},
+    ],
+)
+def test_a_pull_request_that_changes_a_workflow_runs_the_base_s_pin_check(
+    tmp_path: Path, run_the_job: RunJob, changes: dict[str, str | None]
+) -> None:
+    case = pull(tmp_path, changes)
+    done = run_the_job(case)
+    assert (done.returncode, done.stderr) == (0, "")
+    assert said(done) == [
+        f"the base's pin check ran with --commit {case.merge}",
+        f"base checks: ran the base's pin check over {case.merge}, which exited 0",
+    ]
+
+
+@pytest.mark.parametrize("status", [1, 2])
+def test_a_pull_request_whose_pins_the_base_refuses_fails(
+    tmp_path: Path, run_the_job: RunJob, status: int
+) -> None:
+    case = pull(tmp_path, {WORKFLOW: "on: pull_request\n"})
+    (case.base / "scripts" / "pin-status").write_text(f"{status}\n", encoding="utf-8")
+    done = run_the_job(case)
+    assert (done.returncode, done.stderr) == (1, "")
+    assert said(done) == [
+        f"the base's pin check ran with --commit {case.merge}",
+        f"base checks: ran the base's pin check over {case.merge}, which exited {status}",
+    ]
+
+
+def test_a_pull_request_that_weakens_the_pin_check_and_changes_a_workflow_runs_the_base_s(
+    tmp_path: Path, run_the_job: RunJob
+) -> None:
+    case = pull(tmp_path, {"scripts/pinned_actions.py": PR_PINS, WORKFLOW: "on: pull_request\n"})
+    (case.base / "scripts" / "pin-status").write_text("1\n", encoding="utf-8")
+    done = run_the_job(case)
+    assert done.returncode == 1
+    assert "the base's pin check ran" in done.stdout
+    assert "the pull request's pin check ran" not in done.stdout
+
+
+def test_a_change_beside_the_workflows_runs_no_pin_check(
+    tmp_path: Path, run_the_job: RunJob
+) -> None:
+    case = pull(tmp_path, {".github/dependabot.yml": "version: 2\n", ".github/workflowsx": "x\n"})
+    done = run_the_job(case)
+    assert (done.returncode, done.stderr) == (0, "")
+    assert said(done) == [
+        f"base checks: nothing in scope changed, so nothing was compared at {case.merge}"
+    ]
+
+
+@pytest.mark.parametrize(("mode", "path"), [(LINK, ".github"), (LINK, ".github/workflows")])
+def test_a_link_in_the_workflows_place_runs_the_pin_check(
+    tmp_path: Path, run_the_job: RunJob, mode: str, path: str
+) -> None:
+    case = pull(tmp_path, {"README.md": "changed\n"})
+    bare = case.server / f"{REPOSITORY}.git"
+    git("read-tree", case.merge, cwd=bare)
+    git("rm", "-q", "-r", "--cached", "--", ".github", cwd=bare)
+    tree = git("write-tree", cwd=bare)
+    parents = ("-p", f"{case.merge}^1", "-p", case.head)
+    merge = git("commit-tree", *parents, "-m", "the merge commit", tree, cwd=bare)
+    git("update-ref", MERGE_REF, merge, cwd=bare)
+    case = with_entry(replace(case, merge=merge), mode, path)
+    done = run_the_job(case)
+    assert (done.returncode, done.stderr) == (0, "")
+    assert said(done) == [
+        f"the base's pin check ran with --commit {case.merge}",
+        f"base checks: ran the base's pin check over {case.merge}, which exited 0",
+    ]
+
+
+@pytest.mark.parametrize(("vendor", "pins", "status"), [(0, 0, 0), (1, 0, 1), (0, 1, 1), (1, 1, 1)])
+def test_a_pull_request_that_changes_both_runs_both_and_fails_where_either_fails(
+    tmp_path: Path, run_the_job: RunJob, vendor: int, pins: int, status: int
+) -> None:
+    case = pull(tmp_path, {"vendor/superpowers/LICENSE": "edited\n", WORKFLOW: "on: x\n"})
+    (case.base / "scripts" / "status").write_text(f"{vendor}\n", encoding="utf-8")
+    (case.base / "scripts" / "pin-status").write_text(f"{pins}\n", encoding="utf-8")
+    done = run_the_job(case)
+    assert (done.returncode, done.stderr) == (status, "")
+    assert said(done) == [
+        f"the base's sync ran with --check-commit {case.merge}",
+        f"base checks: ran the base's vendor check over {case.merge}, which exited {vendor}",
+        f"the base's pin check ran with --commit {case.merge}",
+        f"base checks: ran the base's pin check over {case.merge}, which exited {pins}",
+    ]
+
+
+def test_the_job_runs_the_real_pin_check_over_the_merge_commit(
+    tmp_path: Path, run_the_job: RunJob
+) -> None:
+    """The base's own pin check reads the merge commit's workflows from git's objects: one
+    whose action is pinned by no full commit fails without the network."""
+    case = pull(
+        tmp_path, {WORKFLOW: "jobs:\n  a:\n    steps:\n      - uses: actions/checkout@v1\n"}
+    )
+    real = (ROOT / "scripts" / "pinned_actions.py").read_text(encoding="utf-8")
+    (case.base / "scripts" / "pinned_actions.py").write_text(real, encoding="utf-8")
+    done = run_the_job(case, one_log=True)
+    assert done.returncode == 1
+    assert said(done) == [
+        "pinned_actions: ci.yml:4: uses actions/checkout@v1, which is not pinned to a full commit",
+        f"base checks: ran the base's pin check over {case.merge}, which exited 1",
+    ]
 
 
 def test_a_pull_request_that_changes_the_root_marketplace_file_says_what_the_base_holds(
