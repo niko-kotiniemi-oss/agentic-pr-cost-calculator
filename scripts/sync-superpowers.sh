@@ -77,6 +77,9 @@ if [ -z "$work" ]; then
   exit 2
 fi
 trap 'rm -rf "$work"' EXIT
+# By its whole path, since the check compares the copies from the repository's folder,
+# where a TMPDIR relative to the folder that the sync is started in names another one.
+work="$(cd "$work" && pwd)"
 : >"${work}/links"
 searched=1
 if [ -L "${ROOT}/vendor" ]; then

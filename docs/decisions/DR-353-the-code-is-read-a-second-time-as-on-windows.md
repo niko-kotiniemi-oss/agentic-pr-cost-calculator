@@ -20,7 +20,7 @@ mypy reads the code for one system, by default the one that it runs on, and know
 
 CI's job `python` runs `mypy --platform win32` after `mypy`, so that each use of a name that Python lacks on Windows fails, unless a test of the system that mypy understands, such as `sys.platform`, keeps Windows from it, or an `ignore` for that use stands beside it with its reason.
 
-ruff's rule `TID253` refuses an import, at the top of a file and outside such a test, of each module of the standard library that Windows lacks: `curses`, `dbm.gnu`, `dbm.ndbm`, `fcntl`, `grp`, `posix`, `pty`, `pwd`, `readline`, `resource`, `syslog`, `termios` and `tty`, and `crypt`, `nis`, `ossaudiodev` and `spwd`, which Python 3.11 and 3.12 still have.
+ruff's rule `TID253` refuses an import, where it stands at the top level of a file and in no block there, of each module of the standard library that Windows lacks: `curses`, `dbm.gnu`, `dbm.ndbm`, `fcntl`, `grp`, `posix`, `pty`, `pwd`, `readline`, `resource`, `syslog`, `termios` and `tty`, and `crypt`, `nis`, `ossaudiodev` and `spwd`, which Python 3.11 and 3.12 still have.
 
 ## Alternatives
 
@@ -32,7 +32,8 @@ ruff's rule `TID253` refuses an import, at the top of a file and outside such a 
 ## Consequences
 
 - At `a20ee13`, the second reading gave 18 errors in 8 files, for 16 uses, and ruff one import, at the top of `tests/test_mutation_gate.py`. Each is kept from Windows by a test of the system, carries its reason, or gives way to a number that every system has.
-- The list of modules is kept by hand. On 2026-12-27 mypy's list of types showed 14 of the 17 to give nothing on Windows, and no other module; it does not show it of `curses` or of the two of `dbm`.
+- The list of modules is kept by hand. On 2026-12-28 the list of types of mypy 2.4.1 gave nothing on Windows for 16 of the 17, all but `curses`. It gave nothing there for six more, which this list leaves out, since only Python's own library imports them: `_dbm`, `_gdbm`, `_posixsubprocess`, `multiprocessing.popen_fork`, `multiprocessing.popen_forkserver` and `multiprocessing.popen_spawn_posix`.
+- ruff passes such an import in a block at the top of a file, a `try` or a `with` as well as a test of the system. mypy then names each use of what the module gives, but not of what `curses` gives. No file here imports one so.
 - A test that needs such a name says on Windows that it is skipped, and why.
 - An update of mypy brings a newer list of types, which can name more uses, and its pull request shows them.
 - Neither tool shows how Windows behaves, such as with a file that another process holds open.

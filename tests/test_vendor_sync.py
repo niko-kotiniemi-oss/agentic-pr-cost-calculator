@@ -189,18 +189,20 @@ def sync(
     environment: dict[str, str] | None = None,
     ending: str = "\n",
     extra: str = "",
+    folder: str = ".",
 ) -> subprocess.CompletedProcess[str]:
-    """The script run from its repository's folder with a lock that pins this commit and tag,
-    each of its lines ending as given, and these lines after them, in an environment with only
-    what is given."""
+    """The script run from its repository's folder, or from another one by its path from there,
+    with a lock that pins this commit and tag, each of its lines ending as given, and these lines
+    after them, in an environment with only what is given."""
     lock = world.repo / "vendor" / "superpowers" / "UPSTREAM.lock"
     lines = (f"repo=owner/superpowers{ending}sha={sha}{ending}tag={tag}{ending}{extra}").encode()
     lock.write_bytes(lines)
     if "\r\n" in ending:
         assert b"\r\n" in lock.read_bytes(), f"{lock.name}: the test {NO_WINDOWS_LINE_ENDINGS}"
+    started_in = world.repo / folder
     return subprocess.run(
-        ["bash", f"scripts/{SCRIPT.name}", *args],
-        cwd=world.repo,
+        ["bash", os.path.relpath(world.repo / "scripts" / SCRIPT.name, started_in), *args],
+        cwd=started_in,
         env={**isolated(), "SYNC_REMOTE_BASE": world.remotes.as_uri(), **(environment or {})},
         capture_output=True,
         text=True,
@@ -290,6 +292,21 @@ def test_the_sync_works_in_its_own_repository_whatever_folder_a_variable_names(
     assert done.returncode == 0, done.stderr
     assert vendored(world) == released(world)
     assert files_below(tmp_path / "other") == {}
+
+
+@pytest.mark.parametrize("args", [(), ("--check",)], ids=["refresh", "check"])
+def test_the_sync_finds_its_temporary_folder_from_any_folder_that_it_is_started_in(
+    world: World, args: tuple[str, ...]
+) -> None:
+    if args:
+        assert sync(world, world.tagged, "v1.0.0").returncode == 0
+    (world.repo / "elsewhere" / "own").mkdir(parents=True)
+    done = sync(
+        world, world.tagged, "v1.0.0", *args, environment={"TMPDIR": "own"}, folder="elsewhere"
+    )
+    assert done.returncode == 0, done.stderr
+    assert vendored(world) == released(world)
+    assert [*(world.repo / "elsewhere" / "own").iterdir()] == []
 
 
 @pytest.mark.parametrize("args", [(), ("--check",)], ids=["refresh", "check"])

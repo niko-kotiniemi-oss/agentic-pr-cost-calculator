@@ -19,8 +19,8 @@ apart, since that rule is the pull request's own. It exits 2, saying why, when i
 compare, as when the glossary at HEAD is not in its form.
 
 Its output is a pull request's account of its own rewording, so run the copies of this
-script, of `scripts/wording.py` and of `scripts/conventions.py`, which `scripts/wording.py`
-imports, that the default branch holds, not the pull request's (T94):
+script, of `scripts/wording.py` and of `scripts/conventions.py`, which both import, that the
+default branch holds, not the pull request's (T94):
 
     copy=$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")
     git show refs/remotes/origin/main:scripts/rewording.py > "$copy/rewording.py"
@@ -33,7 +33,6 @@ from __future__ import annotations
 
 import difflib
 import functools
-import os
 import re
 import subprocess
 import sys
@@ -41,6 +40,7 @@ from collections import Counter
 from pathlib import Path
 from typing import NamedTuple
 
+import conventions
 from wording import (
     BACKTICKS,
     DEFAULT_BRANCH,
@@ -430,10 +430,9 @@ def main(argv: list[str], root: Path) -> int:
         return 2
     except subprocess.CalledProcessError as failed:
         # The command names what git could not read, which git's own words can leave out, and which
-        # can be a name with a control character in it, as a branch gives it.
-        asked = " ".join(failed.cmd).translate(CONTROL)
-        said = os.fsencode(asked) + b": " + failed.stderr.strip()
-        print(f"rewording: {said.decode(errors='replace')}", file=sys.stderr)
+        # can be a page whose name a branch gave a character that hides or turns text.
+        said = f"{' '.join(failed.cmd)}: {failed.stderr.decode(errors='surrogateescape').strip()}"
+        print(f"rewording: {conventions.shown(said)}", file=sys.stderr)
         return 2
     sys.stdout.write(text.encode(errors="surrogateescape").decode(errors="replace"))
     return 0

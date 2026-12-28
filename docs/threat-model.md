@@ -5719,9 +5719,9 @@ T371 (Boundary 9) also concerns this boundary: a contributor may run the tests o
 - **Raw likelihood:** 3 (likely)
 - **Raw risk:** 6
 - **What could happen:** a test rests on something of its machine that nobody gave it: git's words, which change with its version and its language, a temporary folder or a Python whose path needs no quoting, a program that writes no colour, a proxy that asks for no password, or a variable of Claude Code's that nobody set. It passes where it is written and fails elsewhere, so that a push fails in CI, or a contributor or the next version of git meets a failure that no change explains. Where it holds a script that rests on the same thing, the script fails for the person who runs it while its tests pass. Issue 90 lists fourteen such tests, of which CI found two and the reviewers the others by hand.
-- **Answer:** `tests/conftest.py` takes away what the session holds of these and then gives every run the same hard ones, before pytest reads a test's file: a temporary folder whose name holds a space, an apostrophe, a dollar sign and a letter beyond ASCII, a Python by a path in that folder, a `git` that words its messages otherwise, colour asked for, a proxy with a password, and variables of Claude Code's that name planted folders. One of CI's runs of all the tests has none of them, so that a test that passes in them alone fails too (R339, DR-352).
+- **Answer:** `tests/conftest.py` takes away what the session holds of these and then gives every run the same hard ones, before pytest reads a test's file. One of CI's runs of all the tests has none of them, so that a test that passes in them alone fails too (R339, DR-352).
 - **Residual:** what the surroundings do not hold: the path of the clone itself, how a machine ends a process or numbers its files, what git writes to its standard output, the words of other programs, such as bash's, a test that gives a program an environment of its own without them, and a busy machine, for which the mutation gate runs again each test that caught a mutant (T349). The folder's name can itself change another program's words by that program's version, as it does those of some versions of `diff`, so a test that passes in the surroundings on one machine can fail in them on another, as CI's run then shows. How Windows behaves is for B-027.
-- **Held by:** `project-standards`: "A test that rests on its machine fails where it is written"; `project-standards`: "What the session holds reaches no test"; `project-standards`: "An account with no name runs the tests"; `project-standards`: "A step of CI that turns the surroundings off fails a test"; DR-352; `add-pr-cost-calculator` task 1.72
+- **Held by:** `project-standards`: "A test that rests on its machine fails where it is written"; `project-standards`: "What the session holds reaches no test"; `project-standards`: "A step of CI that turns the surroundings off fails a test"; DR-352; `add-pr-cost-calculator` task 1.72
 - **Assumptions:** A22
 
 ### T366. The hard surroundings stop working, or are turned off, and weak tests pass again
@@ -5733,10 +5733,10 @@ T371 (Boundary 9) also concerns this boundary: a contributor may run the tests o
 - **Raw impact:** 2 (medium)
 - **Raw likelihood:** 2 (possible)
 - **Raw risk:** 4
-- **What could happen:** a change to `tests/conftest.py`, a release of pytest that names its folders otherwise, or two surroundings that undo each other leave the runs without one of them, and nothing says so, since every test then passes more easily. Or someone who wants a failing run to pass gives `--plain-surroundings` in a job of CI, in the variable `PYTEST_ADDOPTS`, or in a settings file that pytest reads before `pyproject.toml`, such as a new `pytest.toml`.
-- **Answer:** a test in every run finds each surrounding there, and a planted weak test for each fails with it and passes without it. The option counts on pytest's command line alone, and stops the run where it comes from anywhere else, and a test fails on a workflow that gives it but for the one step that is to (R339, DR-352).
+- **What could happen:** a change to `tests/conftest.py`, a release of pytest that keeps the place of its folders otherwise, an option of pytest's such as `--basetemp`, or two surroundings that undo each other leave the runs without one of them, and nothing says so, since every test then passes more easily. Or someone who wants a failing run to pass gives `--plain-surroundings` in a job of CI, in the variable `PYTEST_ADDOPTS`, or in a settings file that pytest reads before `pyproject.toml`, such as a new `pytest.toml`.
+- **Answer:** a test in every run finds each surrounding there and names one that is missing, and a planted weak test for each fails with it and passes without it, in pytest's own folder and in one that `--basetemp` names. The option counts on pytest's command line alone, and stops the run where it comes from anywhere else, and a test fails on a workflow that gives it but for the one step that is to (R339, DR-352).
 - **Residual:** a change that takes a surrounding out together with its tests, which the review of the diff is left to see.
-- **Held by:** `project-standards`: "A test that rests on its machine fails where it is written"; `project-standards`: "The surroundings turned off anywhere but on the command line stop the run"; `project-standards`: "A step of CI that turns the surroundings off fails a test"; DR-352; `add-pr-cost-calculator` task 1.72
+- **Held by:** `project-standards`: "A test that rests on its machine fails where it is written"; `project-standards`: "A run that lacks a surrounding names it, and no value of the session's"; `project-standards`: "The surroundings turned off anywhere but on the command line stop the run"; `project-standards`: "A step of CI that turns the surroundings off fails a test"; DR-352; `add-pr-cost-calculator` task 1.72
 - **Assumptions:** A15
 
 ### T367. The stand-in for git changes what a test means, or calls another git without end
@@ -5764,7 +5764,7 @@ T371 (Boundary 9) also concerns this boundary: a contributor may run the tests o
 - **Raw risk:** 6
 - **What could happen:** a script, a hook or a test uses a name that Python lacks on Windows, such as `os.mkfifo`, or imports a module that it lacks there, such as `fcntl`. Every job of CI runs on Linux, so every check passes, and the program stops on each run on an adopter's Windows machine, or a contributor's tests stop there before the first one runs.
 - **Answer:** CI has mypy read the code once more as on Windows, which fails on each use of such a name outside a test of the system, and ruff refuses an import of such a module at the top of a file. A test plants both in each folder that holds code, so that settings that leave one of them out fail it (R340, DR-353).
-- **Residual:** how Windows behaves rather than what it lacks, such as with a file that another process holds open, which only a machine with Windows shows (B-027); a name that a program puts together as it runs; and a use that an `ignore` marks, whose reason the review reads.
+- **Residual:** how Windows behaves rather than what it lacks, such as with a file that another process holds open, which only a machine with Windows shows (B-027); a name that a program puts together as it runs; a use that an `ignore` marks, whose reason the review reads; and an import in a block at the top of a file, such as a `try`, which ruff passes, so that mypy names what the file uses of the module, but not where the module is `curses`.
 - **Held by:** `project-standards`: "A name that Python lacks on Windows fails the second reading"; `project-standards`: "An import of a module that Windows lacks fails ruff"; `project-standards`: "A job of CI that does not read the code as on Windows fails a test"; DR-353; `add-pr-cost-calculator` task 1.72
 - **Assumptions:** A59
 
@@ -5795,7 +5795,7 @@ T371 (Boundary 9) also concerns this boundary: a contributor may run the tests o
 - **Raw likelihood:** 3 (likely)
 - **Raw risk:** 6
 - **What could happen:** each run makes the folder with the hard name in a place of its own. One that fails or is stopped leaves it, and no later run removes it, since pytest clears only its own folder. Tests that are written first fail many times a day, so the disk, or the memory where a system keeps `/tmp` there, fills until someone's work stops. Or the run makes it in the system's own temporary folder where a session may write only to the clone and to its own `TMPDIR`, as Claude Code's sandbox for shell commands has it. Python then falls back to the folder that it runs in, so the folder lands in the clone, with the context files that tests plant, and a git that a test runs finds the person's repository (T350).
-- **Answer:** the folder with the hard name is pytest's own for the person, below the session's own `TMPDIR`, and all that the surroundings make lies in the run's folder there, so pytest clears it as it clears what a test wrote; and each shell script gives `mktemp` the folder that `TMPDIR` names (R339, DR-352).
+- **Answer:** the folder with the hard name lies in the one that pytest makes for the run, below the session's own `TMPDIR` or where `--basetemp` says, and holds all that the surroundings make, so pytest clears it as it clears what a test wrote; and each shell script gives `mktemp` the folder that `TMPDIR` names (R339, DR-352).
 - **Residual:** as without the surroundings, pytest keeps the folders of the newest three runs, and those of a run that was stopped until three days have passed.
 - **Held by:** `project-standards`: "The tests' folders lie where the session's do, and pytest clears them"; `project-standards`: "A shell script that leaves the place of its temporary folder open fails a test"; DR-352; `add-pr-cost-calculator` task 1.72
 - **Assumptions:** A22
@@ -5809,10 +5809,10 @@ T371 (Boundary 9) also concerns this boundary: a contributor may run the tests o
 - **Raw impact:** 3 (high)
 - **Raw likelihood:** 2 (possible)
 - **Raw risk:** 6
-- **What could happen:** on a machine that several people share, pytest's folder lies in `/tmp` under a name that another user can guess, and the surroundings put a program there, the stand-in for git, first on the `PATH` of every test, and the link by which the tests start Python. Someone who makes that folder first, or can write in it, puts programs of their own there, and the tests run them as the person who started them, with that person's credentials.
-- **Answer:** pytest makes the folder so that the person alone can read and write it, and stops the run where another user owns it, and each run makes the stand-in and the link anew in a folder of its own there, so that nothing runs from a folder that was there before (R339, DR-352).
-- **Residual:** another user who makes the folder first keeps the person's tests from running until someone removes it, as pytest does without the surroundings for each test that asks for a temporary folder.
-- **Held by:** `project-standards`: "A temporary folder that another user owns stops the run"; DR-352; `add-pr-cost-calculator` task 1.72
+- **What could happen:** on a machine that several people share, pytest's folder lies in `/tmp` under a name that another user can guess, and the surroundings put a program there, the stand-in for git, first on the `PATH` of every test, and the link by which the tests start Python. Someone who makes that folder first, or can write in it, puts programs of their own there, and the tests run them as the person who started them, with that person's credentials. Or a test or a script gives a shell such a path without the quotes that it needs, which the signs in it are there to show, and the shell reads another path, which ends at the space or lacks the dollar sign and the letter after it. Where that one lies in `/tmp` itself, as it did in the first build, another user can put a program there, which the test then runs, and passes.
+- **Answer:** pytest makes the folder so that the person alone can read and write it, and stops the run where another user owns it. Each run makes the folder with the hard name anew in a folder of its own there, and the stand-in and the link in that one, so that nothing runs from a folder that was there before, and a path that a shell misreads at one of the signs still lies in the person's own folder (R339, DR-352).
+- **Residual:** another user who makes the folder first keeps the person's tests from running until someone removes it, as pytest does without the surroundings for each test that asks for a temporary folder. Where the session's own `TMPDIR` holds such a sign itself, a shell can misread a path there, as it can without the surroundings.
+- **Held by:** `project-standards`: "A temporary folder that another user owns stops the run"; `project-standards`: "A path that a shell misreads lies in the person's own folder"; DR-352; `add-pr-cost-calculator` task 1.72
 - **Assumptions:** A22
 
 ## Boundary 7, continued: found at the implementation-stage review of the tests' hard surroundings
@@ -5833,7 +5833,7 @@ T371 (Boundary 9) also concerns this boundary: a contributor may run the tests o
 
 ## Boundary 9, continued: found at the implementation-stage review of the tests' hard surroundings
 
-### T373. A test leaves what the session holds, such as a token, in a file
+### T373. A test leaves what the session holds, such as a token, in a file or a log
 
 - **Kind:** information disclosure
 - **Impact:** 3 (high)
@@ -5842,10 +5842,10 @@ T371 (Boundary 9) also concerns this boundary: a contributor may run the tests o
 - **Raw impact:** 3 (high)
 - **Raw likelihood:** 1 (unlikely)
 - **Raw risk:** 3
-- **What could happen:** a session or a person's shell holds a token, such as `GH_TOKEN`, which reaches the tests, since the set-up takes away only what R332 and R339 name. A test that writes down its whole environment, to show what reaches it, leaves the token as plain text in pytest's folder for the person until three later runs have come, and for good where none does. Someone who looks there to see why a test failed, or hands the folder on with a report of the failure, then has the token in their transcript or their attachment. The first build of the tests of the surroundings did so.
-- **Answer:** those tests give the pytest that they start only what it needs of the session, and one of them plants a token in the session and looks for it in each file that they leave (R339, DR-352).
-- **Residual:** another test that writes its whole environment to a file, which the review of the diff is left to see.
-- **Held by:** `project-standards`: "No file that the tests of the surroundings leave holds what the session holds"; DR-352; `add-pr-cost-calculator` task 1.72
+- **What could happen:** a session or a person's shell holds a token, such as `GH_TOKEN`, which reaches the tests, since the set-up takes away only what R332 and R339 name. A test that writes down its whole environment, to show what reaches it, leaves the token as plain text in pytest's folder for the person until three later runs have come, and for good where none does. Someone who looks there to see why a test failed, or hands the folder on with a report of the failure, then has the token in their transcript or their attachment. Or a test that finds a variable too many compares the variables with their values, and pytest prints the values as it fails, into a session's transcript or a log of CI's, which anyone can read. The first build of the tests of the surroundings did both.
+- **Answer:** those tests give the pytest that they start only what it needs of the session, and one of them plants a token in the session and looks for it in each file that they leave. The test that every run makes of its own surroundings names a variable that is missing or too many, and prints no value (R339, DR-352).
+- **Residual:** another test that writes its whole environment to a file, or compares it, which the review of the diff is left to see.
+- **Held by:** `project-standards`: "No file that the tests of the surroundings leave holds what the session holds"; `project-standards`: "A run that lacks a surrounding names it, and no value of the session's"; DR-352; `add-pr-cost-calculator` task 1.72
 
 ### T374. pytest goes through the link to the tests' Python, into the folder that Python is installed in
 

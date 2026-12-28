@@ -22,12 +22,9 @@ that runs it: one such as `GIT_INDEX_FILE`, which git gives a hook, names a repo
 index of a person's own, to which a test's git would write.
 
 R339, design decision 31 and DR-352 give the hard surroundings. As a session starts, before
-pytest reads a test's file, this process takes away what the session holds of them and gets a
-temporary folder with an awkward name, its own Python by a path in that folder, a stand-in for git
-that words git's messages otherwise, and variables that ask for colour, name a proxy with a
-password and are Claude Code's, and each process that a test starts with its environment gets them
-too, so that a test or a script that rests on its machine fails where it is written. The option
-`--plain-surroundings` turns them off.
+pytest reads a test's file, this process gets them in place of what the session holds of them, and
+each process that a test starts with its environment gets them too, so that a test or a script that
+rests on its machine fails where it is written. The option `--plain-surroundings` turns them off.
 
 R330, design decision 28, DR-335 and DR-336 give what this file does for mutmut, which runs these
 tests from a copy of the repository, in a process of its own for each mutant. A test imports
@@ -43,7 +40,6 @@ says so. It writes no core dump, so that it ends as soon as a signal stops it (D
 
 from __future__ import annotations
 
-import getpass
 import importlib
 import os
 import shlex
@@ -80,8 +76,8 @@ ALL_OF_THEM = (
     f" one that fails with {PLAIN} too: if it passes, it rests on its machine, so mend it."
 )
 
-# What the name of a temporary folder holds before the person's own name, a proxy at an address
-# where nothing listens, and each variable that has the same value in every run.
+# The name of the folder that holds the temporary folder of each test, a proxy at an address where
+# nothing listens, and each variable that has the same value in every run.
 AWKWARD = "it's \u00f8 $x"
 PROXY = "http://user:secret@127.0.0.1:9"
 GIVEN = {
@@ -124,14 +120,6 @@ def is_taken(name: str) -> bool:
     return any(word in name.upper() for word in ("CLAUDE", "COLOR", "PROXY"))
 
 
-def person() -> str:
-    """The account's name, or, where the system gives it none, `unknown`, as pytest says."""
-    try:
-        return getpass.getuser()
-    except (ImportError, KeyError, OSError):
-        return "unknown"
-
-
 def word_git_otherwise(folder: Path, git: str) -> None:
     """Write the stand-in for this git into this folder."""
     text = STAND_IN.replace("@OWN@", shlex.quote(str(folder))).replace("@GIT@", shlex.quote(git))
@@ -155,17 +143,22 @@ def surround(config: pytest.Config) -> None:
         return
     for name, value in GIVEN.items():
         patch.setenv(name, value)
-    # pytest names its folder for the person by this variable, and clears that folder itself. A
-    # pytest that a test starts has the name already.
-    if not person().startswith(AWKWARD):
-        patch.setenv("LOGNAME", f"{AWKWARD}-{person()}")
-    # pytest keeps this for plugins that need a folder before a test asks for one.
+    # pytest has chosen its own colour by now, and would ask for the tests' in what it writes of a
+    # failure from here on, whatever `--color` says.
+    patch.setattr("_pytest._io.terminalwriter.should_do_markup", lambda file: False)
+    # pytest keeps this for plugins that need a folder before a test asks for one. The hard name
+    # lies in the folder that pytest makes for this run, which the person alone can read and pytest
+    # clears: a shell that misreads the path, at a space or a `$`, then names a place that no other
+    # user can fill, as a name in the system's own temporary folder would let one (T371).
     folders: pytest.TempPathFactory = config._tmp_path_factory  # type: ignore[attr-defined]
+    hard = folders.getbasetemp() / AWKWARD
+    hard.mkdir()
+    patch.setattr(folders, "_basetemp", hard)
     for name in ("CLAUDE_CONFIG_DIR", "CLAUDE_PROJECT_DIR"):
         patch.setenv(name, str(folders.mktemp("claude")))
-    git = shutil.which("git")
     # A shell script is no program on Windows, which also asks for a right to make a link.
     if sys.platform != "win32":
+        git = shutil.which("git")
         if git is not None:
             programs = folders.mktemp("programs")
             word_git_otherwise(programs, git)
@@ -173,18 +166,18 @@ def surround(config: pytest.Config) -> None:
         # The Python that a test starts, by a link to the folder that it is installed in, so that
         # its path holds the same signs. A pytest that a test starts would look for tests through
         # the link, and run the installed Python's own, but for the dot that its name starts with.
-        python = folders.getbasetemp() / ".python"
+        python = hard / ".python"
         python.symlink_to(Path(sys.executable).parents[1])
         patch.setattr(sys, "executable", str(python.joinpath(*Path(sys.executable).parts[-2:])))
     # Windows reads the last two. Python keeps the folder that it found first.
     for name in ("TMPDIR", "TEMP", "TMP"):
-        patch.setenv(name, str(folders.getbasetemp()))
+        patch.setenv(name, str(hard))
     patch.setattr(tempfile, "tempdir", None)
 
 
-def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
-    failed = exitstatus in (pytest.ExitCode.TESTS_FAILED, pytest.ExitCode.INTERRUPTED)
-    if failed and not session.config.getoption(PLAIN):
+def pytest_sessionfinish(session: pytest.Session) -> None:
+    # pytest counts a file that it cannot read among them.
+    if session.testsfailed and not session.config.getoption(PLAIN):
         writer = session.config.get_terminal_writer()
         session.config.add_cleanup(lambda: writer.line(ALL_OF_THEM))
 

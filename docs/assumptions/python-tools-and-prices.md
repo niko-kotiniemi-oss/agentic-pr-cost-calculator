@@ -245,12 +245,15 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** a process that gives mutmut's setting `pytest_add_cli_args_test_selection` test files or single tests, by `mutmut.configuration.config()` and before it starts mutmut's command line, has mutmut, and each process that mutmut starts, run those alone, where `pyproject.toml` gives that setting none and mutmut so runs every test.
   - **Relied on:** R330, DR-354
   - **Checked:** tested: `tests/test_mutation_gate.py::test_the_named_tests_run_alone_and_a_fault_that_they_miss_fails_the_gate`, `tests/test_mutation_gate.py::test_single_tests_that_catch_each_fault_pass_the_gate_which_names_them`
-- **Fact:** pytest names a person's folder of temporary folders `pytest-of-` and the name that Python's `getpass.getuser` gives, which is that of the variable `LOGNAME` before any other, makes it for that person alone, and ends the session where another user owns it.
-  - **Relied on:** R339, T365, T370, T371, DR-352
+- **Fact:** pytest makes the folder of each run in one that it keeps for the person who runs it, which that person alone can read and write, and ends the session where another user owns that one.
+  - **Relied on:** R339, T370, T371, DR-352
   - **Checked:** tested: `tests/test_surroundings.py::test_the_tests_folders_lie_where_the_session_s_do_and_pytest_clears_them`, `tests/test_surroundings.py::test_a_temporary_folder_that_another_user_owns_stops_the_run`
-- **Fact:** pytest gives its plugins the maker of its temporary folders as the configuration's `_tmp_path_factory` by the time that the session starts.
-  - **Relied on:** R339, DR-352
-  - **Checked:** tested: `tests/test_surroundings.py::test_this_run_has_the_surroundings`
+- **Fact:** pytest gives its plugins the maker of its temporary folders as the configuration's `_tmp_path_factory` by the time that the session starts, and makes each test's folder in the one that its `_basetemp` names.
+  - **Relied on:** R339, T365, DR-352
+  - **Checked:** tested: `tests/test_surroundings.py::test_this_run_has_the_surroundings`, `tests/test_surroundings.py::test_a_test_that_rests_on_its_machine_fails_where_it_is_written`
+- **Fact:** pytest asks `should_do_markup`, of its module `_pytest._io.terminalwriter`, for each text that it makes of a failure whether to colour it, whatever its option `--color` says, and that goes by `PY_COLORS` before `NO_COLOR` and `FORCE_COLOR`.
+  - **Relied on:** R330, R339, DR-352
+  - **Checked:** tested: `tests/test_surroundings.py::test_the_colour_that_the_tests_get_reaches_none_of_pytest_s_own_reports`, `tests/test_mutation_gate.py::test_a_named_test_that_its_file_does_not_hold_stops_the_gate_with_pytest_s_words`
 - **Fact:** pytest makes a session's temporary folders below the folder that `PYTEST_DEBUG_TEMPROOT` names, and as the session ends removes there those of the user's sessions before the last three, and none elsewhere, so that where one holds a link, it removes the link and not what the link names.
   - **Relied on:** T343, T370, T374, DR-336, DR-352
   - **Checked:** tested: `tests/test_under_mutmut.py::test_another_process_s_temporary_folder_is_pytest_s`, `tests/test_under_mutmut.py::test_a_mutant_s_process_uses_a_temporary_folder_of_its_own_and_leaves_the_others`, `tests/test_surroundings.py::test_the_tests_folders_lie_where_the_session_s_do_and_pytest_clears_them`
@@ -360,7 +363,7 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** ruff and mypy, set to Python 3.11, report any code that needs a newer Python.
   - **Relied on:** R25, DR-025
   - **Checked:** not yet: none will, since no task plans a test of it; `add-pr-cost-calculator` task 1.5's branch coverage narrows what it leaves
-- **Fact:** mypy, given `--platform win32`, reports each use of a name that Python lacks on Windows but one that a test of `sys.platform` keeps from it, and passes an import of a module that Windows lacks, which ruff's rule `TID253` reports at the top of a file and passes inside a function or under a test of the system.
+- **Fact:** mypy, given `--platform win32`, reports each use of a name that Python lacks on Windows but one that a test of `sys.platform` keeps from it, and passes an import of a module that Windows lacks, which ruff's rule `TID253` reports where it stands at the top level of a file, and passes in a function or in any block at the top of a file, such as a test of the system or a `try`.
   - **Relied on:** R340, T368, DR-353
   - **Checked:** tested: `tests/test_read_as_on_windows.py::test_a_name_that_python_lacks_on_windows_fails_the_second_reading_and_is_named`, `tests/test_read_as_on_windows.py::test_an_import_at_the_top_of_a_file_of_each_module_that_windows_lacks_fails_ruff`, `tests/test_read_as_on_windows.py::test_the_same_import_elsewhere_passes_ruff`
 

@@ -15,7 +15,6 @@ from __future__ import annotations
 import ast
 import configparser
 import io
-import json
 import os
 import re
 import shutil
@@ -33,16 +32,7 @@ import pytest
 from conventions import written_by_others
 from test_coverage import ci_workflow, runs_as_python
 from test_documentation import written_pages
-from test_no_network import (
-    GATE,
-    OUTSIDE,
-    PROBE,
-    after_the_probe,
-    job,
-    namespaced,
-    pytest_steps,
-    workflows_running_the_tests,
-)
+from test_no_network import GATE, OUTSIDE, PROBE, after_the_probe, job, namespaced, pytest_steps
 from test_repository import ROOT, tracked_files
 from test_spec_form import tree
 
@@ -585,45 +575,6 @@ def test_a_file_that_ci_does_not_run_once_and_a_job_with_no_time_limit_are_named
     workflow: dict[str, Any], problems: list[str]
 ) -> None:
     assert job_problems(workflow, HELD) == problems
-
-
-def named_tests_problems(name: str, workflow: Any) -> list[str]:
-    """Each job of a workflow that holds the option by which the gate runs the tests that it is
-    given alone, wherever it stands in the job, as in a command or an entry of its matrix."""
-    return [
-        f"{name}: the job {job} holds {mutation_gate.TESTS}, so its run of the gate tries each"
-        " mutant by some of the tests alone"
-        for job, body in workflow["jobs"].items()
-        if mutation_gate.TESTS in json.dumps(body)
-    ]
-
-
-def test_no_workflow_has_the_gate_try_a_mutant_by_some_of_the_tests_alone() -> None:
-    assert [
-        problem
-        for name, workflow in workflows_running_the_tests().items()
-        for problem in named_tests_problems(name, workflow)
-    ] == []
-
-
-@pytest.mark.parametrize(
-    "workflow",
-    [
-        gate_workflow(["scripts/a.py", "--tests", "tests/test_a.py"]),
-        gate_matrix("scripts/a.py --tests tests/test_a.py"),
-        job(f"{GATE} scripts/a.py \\\n  --tests tests/test_a.py"),
-    ],
-    ids=["after the probe", "in an entry of its matrix", "in a step of its own"],
-)
-def test_a_job_that_has_the_gate_try_a_mutant_by_some_of_the_tests_alone_is_named(
-    workflow: dict[str, Any],
-) -> None:
-    (name,) = workflow["jobs"]
-    assert named_tests_problems("ci.yml", workflow) == [
-        f"ci.yml: the job {name} holds --tests, so its run of the gate tries each mutant by some"
-        " of the tests alone"
-    ]
-    assert named_tests_problems("ci.yml", gate_workflow(HELD)) == []
 
 
 def unknown_files(text: str, tracked: Iterable[str]) -> list[str]:

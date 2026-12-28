@@ -33,10 +33,8 @@ SCRIPTS = sorted(
 MUTANT = "scripts.wording.x_width__mutmut_1"
 # The bound in the planted runs, in place of the one that this repository's tests run under.
 PLANTED_BOUND = 64 * 1024**2
-# Whose temporary folders the planted sessions use, by a name that this folder's conftest leaves
-# as it is, and the folder in which pytest makes them.
-PERSON = f"{conftest.AWKWARD}-alice"
-SESSIONS = f"pytest-of-{PERSON}"
+# The folder in which pytest makes the temporary folders of the planted sessions, for alice.
+SESSIONS = "pytest-of-alice"
 
 
 def planted_run(root: Path, test: str, first: str = "", /, **variables: str) -> int:
@@ -134,7 +132,7 @@ def planted_session(tmp_path: Path, mutant: str) -> tuple[str, list[str]]:
         "    Path('used').write_text(str(tmp_path))\n"
     )
     variables = {"PYTEST_DEBUG_TEMPROOT": str(shared), "MUTANT_UNDER_TEST": mutant}
-    assert planted_run(tmp_path, test, LOGNAME=PERSON, **variables) == pytest.ExitCode.OK
+    assert planted_run(tmp_path, test, LOGNAME="alice", **variables) == pytest.ExitCode.OK
     used = Path((tmp_path / "used").read_text(encoding="utf-8")).relative_to(shared)
     left = (shared / SESSIONS).glob("*/kept")
     return used.parts[0], sorted(path.parent.name for path in left)

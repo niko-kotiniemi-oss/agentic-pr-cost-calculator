@@ -173,6 +173,7 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy
+      - run: mypy --platform win32
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: "! python scripts/no_network.py"
       # In every other job the tests have the hard surroundings that

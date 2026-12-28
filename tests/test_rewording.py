@@ -27,6 +27,7 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 
+import conventions
 import pytest
 import test_roadmap
 from rewording import CONTEXT_FILES as COMPARED_BY_PARAGRAPH
@@ -1179,19 +1180,25 @@ def test_a_base_that_shares_no_history_with_head_exits_2(
 
 
 @pytest.mark.parametrize(
-    ("commit", "path"),
+    ("commit", "path", "shown"),
     [
-        ("main", "docs/page.md"),
-        ("HEAD", "docs/page.md"),
-        ("main", os.fsdecode(b"docs/caf\xe9.md")),
-        ("main", "docs/\x1b]0;page.md"),
-        ("main", "openspec/changes/demo/specs/thing/spec.md"),
+        ("main", "docs/page.md", "docs/page.md"),
+        ("HEAD", "docs/page.md", "docs/page.md"),
+        ("main", os.fsdecode(b"docs/caf\xe9.md"), r"docs/caf\xE9.md"),
+        ("main", "docs/\x1b\x9b\u202e\U000e0041.md", "docs/U+001BU+009BU+202EU+E0041.md"),
+        ("main", "docs/a\nrewording: b.md", "docs/aU+000Arewording: b.md"),
+        (
+            "main",
+            "openspec/changes/demo/specs/thing/spec.md",
+            "openspec/changes/demo/specs/thing/spec.md",
+        ),
     ],
     ids=[
         "a page",
         "a page of HEAD",
         "a page whose name is not UTF-8",
-        "a page whose name holds a control character",
+        "a page whose name holds characters that hide or turn text",
+        "a page whose name holds a line feed",
         "a spec, read for its titles",
     ],
 )
@@ -1201,23 +1208,24 @@ def test_a_git_command_that_fails_where_it_should_not_exits_2_with_git_s_words(
     capsys: pytest.CaptureFixture[str],
     commit: str,
     path: str,
+    shown: str,
 ) -> None:
     history(tmp_path, {path: "The tool.\n"}, {**BEFORE, path: "The calculator.\n"})
     gone = git(tmp_path, "rev-parse", f"{commit}:{path}")
     (tmp_path / ".git" / "objects" / gone[:2] / gone[2:]).unlink()
     # The script names the page itself, by the command that failed, since git's words, which it
-    # gives as the git that runs says them (R339), can leave it out in another version. A byte that
-    # is not UTF-8 gives a replacement character, and a control character, which a terminal would
-    # obey, its escape. The script gives git the base by its id.
+    # gives as the git that runs says them (R339), can leave it out in another version. All of it is
+    # one line of printable ASCII, since a branch gives the name. The script gives git the base by
+    # its id.
     named = "HEAD" if commit == "HEAD" else git(tmp_path, "rev-parse", commit)
     asked = ["git", "cat-file", "blob", f"{named}:{path}"]
     refused = subprocess.run(asked, cwd=tmp_path, capture_output=True, check=False)
     assert refused.returncode != 0 and refused.stderr
-    said = os.fsencode(" ".join(asked).replace("\x1b", r"\x1b")) + b": " + refused.stderr
+    said = conventions.shown(refused.stderr.decode(errors="surrogateescape").strip())
     assert rewording(tmp_path, monkeypatch, capsys) == (
         2,
         "",
-        f"rewording: {said.decode(errors='replace')}",
+        f"rewording: git cat-file blob {named}:{shown}: {said}\n",
     )
 
 

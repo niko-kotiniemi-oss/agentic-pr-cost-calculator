@@ -4,7 +4,7 @@
 
 **Goal:** Build task 1.72 of `add-pr-cost-calculator`: a test or a script that rests on its machine fails where it is written, the code is read as on Windows too, and new tests can be tried against planted faults before a push (issues 90, 121 and 85).
 
-**Architecture:** `tests/conftest.py` gives every run of the tests the same surroundings before pytest reads a test's file: pytest's own temporary folder under an awkward name, a path in it to the tests' own Python, a stand-in for git that words git's messages otherwise, and variables that ask for colour, name a proxy and are Claude Code's. One option of pytest's turns them off, and one job of CI uses it. mypy reads the code a second time as on Windows, and ruff refuses what Windows cannot import. `scripts/mutation_gate.py` can start mutmut with the tests that it is given.
+**Architecture:** `tests/conftest.py` gives every run of the tests the same surroundings before pytest reads a test's file: a temporary folder under an awkward name, a path in it to the tests' own Python, a stand-in for git that words git's messages otherwise, and variables that ask for colour, name a proxy and are Claude Code's. One option of pytest's turns them off, and one job of CI uses it. mypy reads the code a second time as on Windows, and ruff refuses what Windows cannot import. `scripts/mutation_gate.py` can start mutmut with the tests that it is given.
 
 **Tech Stack:** Python 3.11 standard library, pytest, a POSIX `sh` with `sed` for the stand-in, mypy, ruff, mutmut 3.10.0. No new package.
 
@@ -24,7 +24,7 @@
 - A git command that reads its standard input, or writes bytes that are no text: what goes in and comes out is the same to the byte.
 - A session that can write only below its own `TMPDIR`: everything that the surroundings make lies there.
 - A shell that already asks for no colour, names its own proxy or holds Claude Code's variables: none of them reaches a test.
-- An account that has no name, as in a container that runs under a bare number: the tests run.
+- A shell that misreads a path at one of the signs of the awkward name: the path that it reads lies where no other user of the machine can write.
 - Failing runs, many times a day: pytest clears their folders as it does today, and nothing lies elsewhere.
 
 ## Tasks
@@ -40,21 +40,20 @@
 
 **Files:** Modify `tests/conftest.py` and `tests/test_under_mutmut.py`, of which two tests pass in the surroundings alone. Create `tests/test_surroundings.py`.
 
-**Interfaces, in `tests/conftest.py`:** `AWKWARD = "it's \u00f8 $x"`, the start of the temporary folder's name; `PROXY = "http://user:secret@127.0.0.1:9"`; `GIVEN: dict[str, str]`, each variable that has the same value in every run; `PLAIN = "--plain-surroundings"`; `STAND_IN: str`, the text of the stand-in for git; `is_taken(name: str) -> bool`, whether a variable of the session's goes; `person() -> str`, the account's name, or `unknown`; `surround(config: pytest.Config) -> None`, called as the session starts, after a mutant's process has its own folder.
+**Interfaces, in `tests/conftest.py`:** `AWKWARD = "it's \u00f8 $x"`, the name of the folder that holds the temporary folder of each test; `PROXY = "http://user:secret@127.0.0.1:9"`; `GIVEN: dict[str, str]`, each variable that has the same value in every run; `PLAIN = "--plain-surroundings"`; `STAND_IN: str`, the text of the stand-in for git; `is_taken(name: str) -> bool`, whether a variable of the session's goes; `surround(config: pytest.Config) -> None`, called as the session starts, after a mutant's process has its own folder.
 
 - [x] Write the failing tests, each in a session of pytest of its own under a copy of `tests/conftest.py`:
   - one weak test for each of the space, the apostrophe, the dollar sign, the letter beyond ASCII, git's words, colour, the proxy and Claude Code's variables fails, and passes with `PLAIN`;
   - whatever the session holds, a test and a process that it starts get exactly the values of `GIVEN` and planted folders, and with `PLAIN` none of the variables and the session's own `TMPDIR`;
-  - `tmp_path`, `tempfile` and `mktemp` lie below the session's own `TMPDIR`, under a name that begins with `pytest-of-` and AWKWARD, and five failing runs leave three folders there and nothing beside them;
+  - `tmp_path`, `tempfile` and `mktemp` lie below the session's own `TMPDIR`, in a folder named AWKWARD in the one that pytest makes for the run, and five failing runs leave three of those and nothing beside them;
   - git's status, its standard input and output to the byte, and an empty message come through, and each vowel of a message is a capital, with a letter beyond ASCII at each line's end;
   - a git that stands before the stand-in and runs the one found before it by its whole path, and one after it that runs the next on `PATH`, run once;
   - `PLAIN` in a settings file or in `PYTEST_ADDOPTS` stops the run with pytest's status for a wrong use, 4;
   - a plain run's last line says so, on a pass and on a failure, and a failing run names `PLAIN`;
-  - an account with no name runs the tests;
   - this very run has the surroundings, or none of them where it is a plain run.
 - [x] Run them: each fails for its reason.
 - [x] Write the code. The stand-in takes its own folder off `PATH`, runs the git that was found as the session started by its whole path, and is not written on Windows.
-- [ ] Run them again: they pass, on Python 3.13 here and on 3.11 and the newest in CI. Commit after Task 3.
+- [x] Run them again: they pass, on Python 3.13 here and on 3.11 and the newest in CI. Commit after Task 3.
 
 ### Task 3: The 52 older tests
 
@@ -102,7 +101,7 @@
 
 ### Task 8: The pull request
 
-- [ ] Push, open it as a draft, and read what CI's Python 3.15 says.
+- [x] Push, open it as a draft, and read what CI's Python 3.15 says.
 - [x] Have the threats looked for again, against what was built, in a context apart from this one, one reviewer for each boundary.
 - [x] Answer what they found, tests first:
   - `scripts/sync-superpowers.sh` compares the vendored copy by its path from the root, since some versions of `diff`, CI's among them, put a folder's hard name in quotes;
@@ -111,5 +110,12 @@
   - the use and the imports that Windows lacks are planted in each folder of code, and each example of the gate's command names files that git tracks;
   - the link to Python has a name that starts with a dot, since a pytest that a test starts would otherwise look for tests through it, as the check of these answers and CI found;
   - the gate stops at a name after `--tests` that is in no test file, `scripts/rewording.py` names the page that it could not read, and a test holds the sentence of `CLAUDE.md` that neither option counts.
-- [ ] Run the four review lanes in contexts of their own, post their findings, then the resolutions, under one index comment.
+- [x] Run the four review lanes in contexts of their own, and post their findings.
+- [x] Answer what they found, tests first:
+  - the folder with the hard name lies in the one that pytest makes for the run, where the first build put that name into the name of pytest's folder for the person: a path that a shell misreads stays where no other user can write, a run with `--basetemp` has every surrounding, and nothing asks for the account's name, so the test of an account without one goes with the code that asked;
+  - the test that every run makes of its surroundings names a variable and prints no value, and what pytest prints of a failure holds no colour that the tests' variables asked for;
+  - the tests that Windows cannot run are skipped there with their reason, and CI's job on Windows line endings reads the code as on Windows too;
+  - the gate stops with pytest's own words where a named test is not in its file, `scripts/rewording.py` writes what git says as printable ASCII, and `scripts/sync-superpowers.sh` finds its temporary folder by its whole path;
+  - the records say what mypy's list of types gives on Windows, which imports ruff passes and what the stand-in for git starts.
+- [ ] Have a context apart read those answers, and post the resolutions under one index comment.
 - [ ] Mark it ready, and hand it to the owner.

@@ -140,7 +140,7 @@ cli()
 # Runs mutmut with these arguments at a folder, by these tests in place of every one where there
 # are any, and gives its exit status and what it printed.
 Mutmut = Callable[[Sequence[str], Path, Sequence[str]], tuple[int, str]]
-# Runs pytest over these tests at a folder, and gives the same of it.
+# Runs pytest over these tests, options among them, at a folder, and gives the same of it.
 Pytest = Callable[[Sequence[str], Path], tuple[int, str]]
 
 
@@ -178,11 +178,12 @@ def mutmut(arguments: Sequence[str], root: Path, tests: Sequence[str] = ()) -> t
     return ran([program, *arguments], root)
 
 
-def pytest(tests: Sequence[str], copy: Path) -> tuple[int, str]:
-    """Run these tests in mutmut's copy as a mutant's process does, with no mutant on, and
-    without colour, since what pytest prints goes to a log."""
-    command = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "--color=no", *tests]
-    return ran(command, copy, MUTANT_UNDER_TEST=NO_MUTANT)
+def pytest(tests: Sequence[str], root: Path) -> tuple[int, str]:
+    """Run these tests at root, in mutmut's copy or the repository, as a mutant's process does, with
+    no mutant on. What pytest prints goes to a log, so the variable that it reads first turns its
+    colour off, in its words for a wrong use of it too, which `--color` does not reach."""
+    command = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", *tests]
+    return ran(command, root, MUTANT_UNDER_TEST=NO_MUTANT, PY_COLORS="0")
 
 
 def say(text: str) -> None:
@@ -416,6 +417,11 @@ def problems_of(
                 f"{TESTS} names {test}, which is in no test file that git tracks: give it"
                 f" {ASKED_FOR}"
             )
+    if named:
+        # mutmut would stop with a traceback of its own, and without pytest's words.
+        status, prints = call_pytest(["--collect-only", "-q", *named], root)
+        if status != 0:
+            raise GateError(f"pytest finds no such test, or cannot read its file:\n{prints}")
     say(f"mutmut runs over {', '.join(files)}, which can take minutes")
     sources = {path: (root / path).read_bytes() for path in changed}
     remove(root / COPY)

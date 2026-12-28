@@ -4423,6 +4423,7 @@ CHECKS = (
     "ruff check .",
     "ruff format --check .",
     "mypy",
+    "mypy --platform win32",
     "pytest",
     "scripts/verify-openspec.sh",
     "scripts/sync-superpowers.sh --check",
@@ -4737,8 +4738,9 @@ def test_a_job_of_windows_line_endings_that_leaves_out_a_check_is_named() -> Non
     assert windows_job_problems(steps(*runs)) == [
         f"the job `{WINDOWS_JOB}` saves no file with Windows line endings"
     ]
-    assert windows_job_problems(steps("mypy", SAVE_STEP, *runs[:2], *runs[4:])) == [
+    assert windows_job_problems(steps("mypy", SAVE_STEP, *runs[:2], *runs[5:])) == [
         f"the job `{WINDOWS_JOB}` does not run `mypy` after it saves the files",
+        f"the job `{WINDOWS_JOB}` does not run `mypy --platform win32` after it saves the files",
         f"the job `{WINDOWS_JOB}` does not run `{PLAIN_TESTS}` after it saves the files",
     ]
 
