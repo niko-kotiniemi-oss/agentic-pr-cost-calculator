@@ -81,7 +81,7 @@ Every threat in the threat model SHALL carry an impact and a likelihood, each fr
 
 ### Requirement: Pull request text carries no private reference
 
-CI SHALL check a pull request's title and body against the same private patterns and name hashes that the repository's tracked files are checked against, and SHALL fail when either matches, naming the pattern and quoting none of the text. The check SHALL run when a pull request is opened, edited, reopened or updated, read the text from the event, and keep its patterns in one module that the repository's tests share.
+CI SHALL check a pull request's title, body and branch name against the private patterns and name hashes that tracked files are checked against, and SHALL fail when one matches, naming the pattern and where and quoting none of the text, or when it reads no title. The base commit's own copy of the check SHALL run when a pull request to any branch is opened, edited, reopened or updated, read the text from the event's file alone, and keep its patterns in one module that the tests share.
 
 #### Scenario: A pull request body with a private reference fails CI
 
@@ -93,9 +93,24 @@ CI SHALL check a pull request's title and body against the same private patterns
 - **WHEN** a pull request's body is edited to add such a text
 - **THEN** the check runs again and fails
 
+#### Scenario: A pull request's branch name with a private reference fails CI
+
+- **WHEN** the name of the branch that a pull request merges holds a text that one of the private patterns or name hashes matches
+- **THEN** the check fails, names the pattern and the branch name as where, and quotes none of the text
+
+#### Scenario: A pull request to another branch has its text checked
+
+- **WHEN** a pull request whose base is a branch other than the default branch is opened or edited
+- **THEN** the base commit's check of its title, body and branch name runs
+
+#### Scenario: A check of pull request text that reads no title fails
+
+- **WHEN** the event's file is missing, is not JSON, or holds no pull request or no title
+- **THEN** the check fails and says what it could not read
+
 ### Requirement: Every pinned action is a commit its repository tagged
 
-Every action and container image that a workflow uses SHALL be pinned to a full commit or a digest that a tag of its source names, with a comment beside the pin that names the full release tag, such as `v7.0.1`, that names that commit, peeled where the tag is annotated, and CI SHALL fail when one is pinned to anything else, such as a commit that only a fork holds, or its comment names another tag.
+Every action that a workflow uses SHALL come from a repository on the check's list and be pinned to a full commit that a tag of that repository names, with a comment that names the full release tag, such as `v7.0.1`, that names the commit, peeled where it is annotated. CI SHALL fail on any other pin, such as a fork's commit, a comment naming another tag, a container image, or GitHub out of reach. On a pull request to the default branch, the base commit's copy of the check SHALL judge.
 
 #### Scenario: An action pinned to an untagged commit fails CI
 
@@ -116,6 +131,70 @@ Every action and container image that a workflow uses SHALL be pinned to a full 
 
 - **WHEN** the comment beside a pin names a full release tag that is annotated, and that names the pinned commit once peeled
 - **THEN** the check of that pin passes
+
+#### Scenario: An action from a repository that the list does not name fails CI
+
+- **WHEN** a workflow uses an action from a repository that the check's list does not name, such as one named like a listed one, or a pull request adds a repository to the list and uses it
+- **THEN** CI fails, names the action and says that its repository is not on the base's list
+
+#### Scenario: A container image fails the pin check
+
+- **WHEN** a workflow gives a job a `container` or a `services` image, or uses a `docker://` action
+- **THEN** CI fails, names the workflow and the image, and says that the check of images is not built
+
+#### Scenario: A pin check that cannot reach GitHub fails
+
+- **WHEN** reading a repository's tags fails or takes longer than the check allows
+- **THEN** the check fails, says that GitHub could not be reached, and names the repository
+
+#### Scenario: The pin check follows no git configuration
+
+- **WHEN** a configuration that the environment, the person or the clone gives git would send a read of a repository's tags elsewhere
+- **THEN** the check reads the tags from GitHub alone
+
+#### Scenario: A pin check that finds no action fails
+
+- **WHEN** the workflows that the check reads use no action
+- **THEN** it fails and says that it checked nothing
+
+### Requirement: The commits since the base carry no private reference
+
+The tests SHALL check the message, author, committer, paths and files of every commit beyond each base that the records' check uses, a file or path that a later commit removes and a path that only a merge brings among them, against the private patterns and name hashes, naming the commit and where and quoting none of the text. They SHALL fail when they read fewer messages than git lists, reading HEAD's message alone where HEAD is every base, and start from the head that CI names.
+
+#### Scenario: A commit message with a private reference fails a test
+
+- **WHEN** a commit beyond a base has a message that one of the private patterns or name hashes matches
+- **THEN** a test fails, names the commit and its message as where, and quotes none of the text
+
+#### Scenario: A file that a later commit removes is still read
+
+- **WHEN** a commit beyond a base adds a file or a path that holds a private reference, and a later commit removes or changes it
+- **THEN** a test fails and names the commit that added it
+
+#### Scenario: A path that only a merge brings is read
+
+- **WHEN** a merge commit beyond a base adds a path that holds a private reference, under a file that an earlier commit already holds
+- **THEN** a test fails and names the merge commit, without printing the path
+
+#### Scenario: A commit's author with a private reference fails a test
+
+- **WHEN** the name or the email of a commit's author or committer holds a private reference
+- **THEN** a test fails and names the commit and its author or committer as where
+
+#### Scenario: A clone whose HEAD is every base reads HEAD's message
+
+- **WHEN** HEAD is every base, as in a fresh clone of the default branch
+- **THEN** the test reads HEAD's message alone, says so, and passes where it holds no private reference
+
+#### Scenario: A push to the default branch reads the pushed commits once
+
+- **WHEN** one base is HEAD and another is the commit that a push replaced
+- **THEN** the test reads each pushed commit once
+
+#### Scenario: A check of the commits that reads fewer messages than git lists fails
+
+- **WHEN** the commits that the test read hold fewer messages than git lists beyond the bases
+- **THEN** the test fails and gives both counts
 
 ### Requirement: Each feature's page matches its spec
 
@@ -2880,7 +2959,7 @@ The base commit's checks SHALL take a pull request's path as in their scope wher
 
 ### Requirement: Only the base commit's checks run on `pull_request_target`, and no workflow on `workflow_run`
 
-No workflow here SHALL trigger on `workflow_run`, and only the workflow of the base commit's checks SHALL trigger on `pull_request_target`, for pull requests to the default branch, granting itself and its job only `contents: read`, reading no secret, using no action but a checkout of the base that keeps no credentials, and giving the event's values only through a step's `env:`. A test SHALL fail on any other workflow that triggers on either event, and on that workflow where it holds otherwise.
+No workflow here SHALL trigger on `workflow_run`, and only the workflow of the base commit's checks SHALL trigger on `pull_request_target`, checking a merge commit only for pull requests to `main`, granting only `contents: read`, reading no secret, using no action but a checkout of the base that keeps no credentials, and giving the event's values only through a step's `env:`. A test SHALL fail on any other workflow on either event, and on that one where it holds otherwise.
 
 #### Scenario: Another workflow on `pull_request_target` fails a test
 
@@ -2889,7 +2968,7 @@ No workflow here SHALL trigger on `workflow_run`, and only the workflow of the b
 
 #### Scenario: The base commit's checks' workflow with a write permission or the pull request's checkout fails a test
 
-- **WHEN** the workflow of the base commit's checks grants a permission other than `contents: read`, names a secret, runs for pull requests to any other branch, checks out the pull request's head or merge ref, keeps the checkout's credentials, uses any other action, calls another workflow, runs a container or a service, or puts a `${{` expression anywhere but a step's `env:`
+- **WHEN** the workflow of the base commit's checks grants a permission other than `contents: read`, names a secret, checks a merge commit for pull requests to another branch, checks out the pull request's head or merge ref, keeps the checkout's credentials, uses any other action, calls another workflow, runs a container or a service, or puts a `${{` expression anywhere but a step's `env:`
 - **THEN** a test of the workflows fails and names the workflow and what it holds
 
 ### Requirement: A name that the tool gives git is never read as an option

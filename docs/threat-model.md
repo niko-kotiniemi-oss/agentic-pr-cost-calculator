@@ -2,7 +2,7 @@
 
 What could go wrong with the tool, for the people who use it and for this repository, and what answers each threat. Every change revisits this file (see `CLAUDE.md`).
 
-It was written for the first change, `add-pr-cost-calculator`, before any code, so the answers are requirements and tasks rather than code. It holds 372 threats across 9 trust boundaries. T38 to T69 were found by the design-stage review, T70 to T78 by the design-stage review of the decision records in `docs/decisions/`, T79 to T81 by the implementation-stage review of those records and their checks, T82 to T100 by the design-stage review of the assumptions, the glossary and the golden set, T101 by the implementation-stage review of the assumptions, T102 and T103 by the implementation-stage review of the glossary, T104 to T116 at the design of the revision of consent, the store and the ledger's format, T117 and T118 by the design-stage review of that revision, T119 to T122 by the review of that revision after its approval, T123 with the owner's answer to a question that the check of that review's fixes raised, T124 to T126 by the design-stage review of the test of the specs' form, T127 by the implementation-stage review of that test, T128 to T135 at the design of the plugin that brings capture to a project's cloud threads, T136 to T142 by the design-stage review of that plugin, T143 by its implementation-stage review, T144 by its security review, T145 to T147 at the design of the README's short start, T148 to T156 by the design-stage review of that short start, T157 and T158 by its implementation-stage review, T159 to T162 at the design of the roadmap, T163 to T165 by the design-stage review of the roadmap, T166 to T168 at the design of the backlog, T169 by the design-stage review of the backlog, T170 at the design of the guide, T171 to T174 by the design-stage review of the guide, T175 and T176 by the design-stage review of one opt-in for every agent, T177 to T182 by the second design-stage review of the guide, T183 by the final review of its build, T184 by its implementation-stage review, T185 to T189 at the design of the walking skeleton and T190 to T194 by its design-stage review, and T195 to T197 at the design of the specs' citation sweep, T198 to T200 by its design-stage review and T201 to T205 by its implementation-stage review, T206 to T215 by the design-stage review of the risk register and T216 to T222 by its implementation-stage review, and T223 to T236 by the design-stage reviews of the context files and T237 by their implementation-stage reviews, and T238 to T241 at the design of the check of Renovate's proposals, T242 to T245 by its design-stage review and T246 by its implementation-stage review, and T247 to T249 at the design of the two fields on every record and T250 by its design-stage review, and T251 to T256 at the design of the conventions, T257 to T265 by its design-stage reviews, T266 at its revision for Windows, T267 to T269 by that revision's design-stage review, T270 at its build, T271 to T276 by its implementation-stage review, T277 and T278 by its review lanes and T279 to T282 by its second review, and T283 to T285 at the design of the scope and visual documentation and T286 to T289 by its design-stage review, and T290 to T293 at the design of the first part of the requirements corrected before the build and T294 to T311 by its design-stage review, and T312 to T320 at the design of its second part and T321 to T328 by that part's design-stage review, T329 to T331 at the design of the test tooling, T332 to T334 by its design-stage review, T335 when the owner chose where ShellCheck comes from, T336 and T337 by its implementation-stage review, T338 by its security review, and T339 when the owner chose how a fix passes the lock's age bound, and T340 to T346 at the design of the mutation gate, T347 and T348 by its design-stage review, T349 by its implementation-stage review and T350 by the check of the answers to the reviews of its last part, T351 to T362 at the design of the move to OpenSpec 2 and by its design-stage review, and T363 at the design-stage review of the refresh that names a character, T364 at the design of the check for failures that a shell script hides, whose answer and that of T337 its design-stage review widened, T365 to T371 at the design of the tests' hard surroundings and by its design-stage review, which also rated T348 again, and T372 to T374 by its implementation-stage review; they follow T37, each under a heading for its boundary, so that the numbers stay in order, and a threat that a change removes keeps its ID out of use (see Retired IDs). Where an answer can be a scenario in a spec, it is one, so that an acceptance test holds it. `tests/test_threat_model.py` checks that every citation below names a scenario, task, decision, decision record or file that exists.
+It was written for the first change, `add-pr-cost-calculator`, before any code, so the answers are requirements and tasks rather than code. It holds 383 threats across 9 trust boundaries. T38 to T69 were found by the design-stage review, T70 to T78 by the design-stage review of the decision records in `docs/decisions/`, T79 to T81 by the implementation-stage review of those records and their checks, T82 to T100 by the design-stage review of the assumptions, the glossary and the golden set, T101 by the implementation-stage review of the assumptions, T102 and T103 by the implementation-stage review of the glossary, T104 to T116 at the design of the revision of consent, the store and the ledger's format, T117 and T118 by the design-stage review of that revision, T119 to T122 by the review of that revision after its approval, T123 with the owner's answer to a question that the check of that review's fixes raised, T124 to T126 by the design-stage review of the test of the specs' form, T127 by the implementation-stage review of that test, T128 to T135 at the design of the plugin that brings capture to a project's cloud threads, T136 to T142 by the design-stage review of that plugin, T143 by its implementation-stage review, T144 by its security review, T145 to T147 at the design of the README's short start, T148 to T156 by the design-stage review of that short start, T157 and T158 by its implementation-stage review, T159 to T162 at the design of the roadmap, T163 to T165 by the design-stage review of the roadmap, T166 to T168 at the design of the backlog, T169 by the design-stage review of the backlog, T170 at the design of the guide, T171 to T174 by the design-stage review of the guide, T175 and T176 by the design-stage review of one opt-in for every agent, T177 to T182 by the second design-stage review of the guide, T183 by the final review of its build, T184 by its implementation-stage review, T185 to T189 at the design of the walking skeleton and T190 to T194 by its design-stage review, and T195 to T197 at the design of the specs' citation sweep, T198 to T200 by its design-stage review and T201 to T205 by its implementation-stage review, T206 to T215 by the design-stage review of the risk register and T216 to T222 by its implementation-stage review, and T223 to T236 by the design-stage reviews of the context files and T237 by their implementation-stage reviews, and T238 to T241 at the design of the check of Renovate's proposals, T242 to T245 by its design-stage review and T246 by its implementation-stage review, and T247 to T249 at the design of the two fields on every record and T250 by its design-stage review, and T251 to T256 at the design of the conventions, T257 to T265 by its design-stage reviews, T266 at its revision for Windows, T267 to T269 by that revision's design-stage review, T270 at its build, T271 to T276 by its implementation-stage review, T277 and T278 by its review lanes and T279 to T282 by its second review, and T283 to T285 at the design of the scope and visual documentation and T286 to T289 by its design-stage review, and T290 to T293 at the design of the first part of the requirements corrected before the build and T294 to T311 by its design-stage review, and T312 to T320 at the design of its second part and T321 to T328 by that part's design-stage review, T329 to T331 at the design of the test tooling, T332 to T334 by its design-stage review, T335 when the owner chose where ShellCheck comes from, T336 and T337 by its implementation-stage review, T338 by its security review, and T339 when the owner chose how a fix passes the lock's age bound, and T340 to T346 at the design of the mutation gate, T347 and T348 by its design-stage review, T349 by its implementation-stage review and T350 by the check of the answers to the reviews of its last part, T351 to T362 at the design of the move to OpenSpec 2 and by its design-stage review, and T363 at the design-stage review of the refresh that names a character, T364 at the design of the check for failures that a shell script hides, whose answer and that of T337 its design-stage review widened, T365 to T371 at the design of the tests' hard surroundings and by its design-stage review, which also rated T348 again, and T372 to T374 by its implementation-stage review, and T375 to T385 at the design of CI's privacy and pinning checks and by its design-stage review; they follow T37, each under a heading for its boundary, so that the numbers stay in order, and a threat that a change removes keeps its ID out of use (see Retired IDs). Where an answer can be a scenario in a spec, it is one, so that an acceptance test holds it. `tests/test_threat_model.py` checks that every citation below names a scenario, task, decision, decision record or file that exists.
 
 ## How it was built
 
@@ -555,9 +555,9 @@ The trust boundaries:
 - **Raw likelihood:** 3 (likely)
 - **Raw risk:** 9
 - **What could happen:** real usage records, transcripts, session ids or private names reach a tracked file, a fixture, a decision record, a commit message or the repository's history, among them a file that a command which stages a folder, a pattern or everything at once takes with a change, such as a scratch file or a personal `CLAUDE.local.md`, and a name that a session holding another repository's context files and records carries into its work here (T232).
-- **Answer:** tests use synthetic fixtures only, a test fails on the private references it knows in tracked files and in their path names, and task 1.9 extends that check to the messages and files of every commit a pull request adds. An observation among the assumptions never says whose work it was seen in, and a test fails on a path under a home folder or a session identifier in the assumptions or in a file named for an observation. Once the tool is on here, a call made from this repository's clone on another repository is recorded here (T2), so task 7.1 turns the tool on here only from a project that holds this repository alone, with the owner's opt-in only in that project's own environment, which task 7.1 checks (DR-207, DR-210). Until then a test fails while this repository tracks a switch or a ledger file (R223), and the walking skeleton runs apart from it (T174). An agent stages each file by its path, never a folder, a pattern or everything at once (DR-263), and git ignores a `CLAUDE.local.md` in any folder (R257).
+- **Answer:** tests use synthetic fixtures only, a test fails on the private references it knows in tracked files and in their path names, and in the message, author, committer, paths and files of every commit beyond the base (R341, T375, T380). An observation among the assumptions never says whose work it was seen in, and a test fails on a path under a home folder or a session identifier in the assumptions or in a file named for an observation. Once the tool is on here, a call made from this repository's clone on another repository is recorded here (T2), so task 7.1 turns the tool on here only from a project that holds this repository alone, with the owner's opt-in only in that project's own environment, which task 7.1 checks (DR-207, DR-210). Until then a test fails while this repository tracks a switch or a ledger file (R223), and the walking skeleton runs apart from it (T174). An agent stages each file by its path, never a folder, a pattern or everything at once (DR-263), and git ignores a `CLAUDE.local.md` in any folder (R257).
 - **Residual:** a reference the test does not know, or one in what a file that is not UTF-8 holds, which the check skips. `CLAUDE.md` makes it the author's responsibility. Pull request text is T65, and a decision record that holds private text is T77. A session other than that project's threads that the owner's opt-in reached would record here what it does from this clone on a repository beside it, which rests on the owner's setting (A15).
-- **Held by:** DR-069; DR-070; DR-162; DR-207; DR-210; DR-236; DR-243; DR-263; `project-standards`: "A personal instruction file or a worktree that git would add fails CI"; `project-standards`: "An assumption that names a private source fails CI"; `project-standards`: "A switch or a ledger file here before task 7.1 fails a test"; `tests/test_repository.py`; `add-pr-cost-calculator` task 1.9; `add-pr-cost-calculator` task 7.1; `CLAUDE.md`; DR-257
+- **Held by:** DR-069; DR-070; DR-162; DR-207; DR-210; DR-236; DR-243; DR-263; `project-standards`: "A personal instruction file or a worktree that git would add fails CI"; `project-standards`: "An assumption that names a private source fails CI"; `project-standards`: "A switch or a ledger file here before task 7.1 fails a test"; `tests/test_repository.py`; `project-standards`: "A commit message with a private reference fails a test"; `project-standards`: "A file that a later commit removes is still read"; DR-358; `add-pr-cost-calculator` task 1.9; `add-pr-cost-calculator` task 7.1; `CLAUDE.md`; DR-257
 - **Acceptance:** DR-257: the owner accepts it, since a private name that no pattern knows is seen only by its author or by the owner reading the diff.
 - **Assumptions:** A6, A15, A16
 
@@ -1025,8 +1025,8 @@ The trust boundaries:
 - **Raw likelihood:** 2 (possible)
 - **Raw risk:** 6
 - **What could happen:** a check that accepts any full commit id lets a pull request swap a pin for a fork's commit and keep the version comment, and the diff shows only a hash. The reusable workflow's pins run in every adopter's CI, with their repository's contents and `pull-requests: write`, and the release job's pins run with `contents: write`.
-- **Answer:** CI holds every action and container image that a workflow uses to a commit or digest that a tag of its source names (R34), checked against a local fixture.
-- **Held by:** `project-standards`: "An action pinned to an untagged commit fails CI"; DR-068; `add-pr-cost-calculator` task 1.15
+- **Answer:** CI holds every action that a workflow uses to a repository on the check's list and a commit that a tag of that repository names, reading only that repository's tags, and refuses every container image until a check of images is built; on a pull request to the default branch the base commit's copy of the check judges (R34, DR-359, DR-360, T376, T377), checked against local repositories.
+- **Held by:** `project-standards`: "An action pinned to an untagged commit fails CI"; `project-standards`: "An action from a repository that the list does not name fails CI"; `project-standards`: "A container image fails the pin check"; DR-068; DR-359; DR-360; `add-pr-cost-calculator` task 1.15
 - **Assumptions:** A26, A28, A31
 
 ### T64. Agent sessions act on GitHub as the owner's own account
@@ -1054,9 +1054,9 @@ The trust boundaries:
 - **Raw likelihood:** 3 (likely)
 - **Raw risk:** 9
 - **What could happen:** tooling that opens pull requests can put a link to a session, project or thread, with its identifiers, into a pull request's public title or body, and the checks of tracked files and commit messages never read that text. An edit history keeps text that a later edit removes. Each review lane's findings and their resolutions, the index and an issue for each deferred finding are more such text (DR-262).
-- **Answer:** a CI job checks a pull request's title and body against the same private patterns and name hashes as tracked files (R33). `CLAUDE.md` says that no such link or identifier goes into a commit, a pull request's text, an issue or a comment here, whatever a tool adds.
-- **Residual:** issues and comments are not checked, and the check runs only after the text is public. The further answer's hook would not run in a project's cloud thread, which runs none of the hooks that the repository's settings register (A61).
-- **Held by:** `project-standards`: "A pull request body with a private reference fails CI"; `project-standards`: "An edited body is checked again"; DR-069; DR-315; DR-070; DR-243; DR-262; `add-pr-cost-calculator` task 1.14; `CLAUDE.md`
+- **Answer:** the base commit's own copy of a check, in the job of the base commit's checks, reads a pull request's title, body and branch name from the event's file, for a pull request to any branch, against the same private patterns and name hashes as tracked files (R33, DR-357, T381). `CLAUDE.md` says that no such link or identifier goes into a commit, a pull request's text, an issue or a comment here, whatever a tool adds.
+- **Residual:** issues and comments are not checked, the check runs only after the text is public, and the pull request that brings the check is judged by the base's copy, which lacks it. The further answer's hook would not run in a project's cloud thread, which runs none of the hooks that the repository's settings register (A61).
+- **Held by:** `project-standards`: "A pull request body with a private reference fails CI"; `project-standards`: "An edited body is checked again"; `project-standards`: "A pull request's branch name with a private reference fails CI"; DR-357; DR-069; DR-315; DR-070; DR-243; DR-262; `add-pr-cost-calculator` task 1.14; `CLAUDE.md`
 - **Further answer:** a hook that `.claude/settings.json` registers blocks an agent's tool call that would post a private reference or a session link to GitHub, before it is posted (R298, DR-315); `project-standards`: "A pull request's text with a session link is blocked before it is posted"
 - **Assumptions:** A6, A8, A9, A16, A61
 
@@ -5090,7 +5090,7 @@ T293 (Boundary 3) also concerns this boundary: the provider that capture reads f
 - **What could happen:** a comment such as `# v7` names a major tag that upstream moves at each release, so a check that the comment resolves to the pinned commit fails every pull request after the next point release, pressing someone to weaken it.
 - **Answer:** each pin's comment names the full release tag that names its commit, peeled where the tag is annotated, and a comment that names a moving major tag fails CI at once, asking for the release tag (R34); the check runs in CI, since tests reach no network, and fails and says so when GitHub cannot be reached.
 - **Residual:** a release tag that upstream moves or deletes fails CI until the pin is updated, which Renovate's update does.
-- **Held by:** `project-standards`: "A pin whose comment names another tag fails CI"; `project-standards`: "A pin whose comment names a moving major tag fails CI"; `project-standards`: "A pin whose comment names an annotated release tag of its commit passes"; `add-pr-cost-calculator` task 1.15
+- **Held by:** `project-standards`: "A pin whose comment names another tag fails CI"; `project-standards`: "A pin whose comment names a moving major tag fails CI"; `project-standards`: "A pin whose comment names an annotated release tag of its commit passes"; `add-pr-cost-calculator` task 1.15; DR-359
 
 ### T327. The job that runs the base commit's checks is skipped and fails `ci`, or passes having compared nothing
 
@@ -5862,15 +5862,174 @@ T371 (Boundary 9) also concerns this boundary: a contributor may run the tests o
 - **Held by:** `project-standards`: "A pytest that a test starts runs none of the installed Python's tests"; `project-standards`: "The tests' folders lie where the session's do, and pytest clears them"; DR-355; `add-pr-cost-calculator` task 1.72
 - **Assumptions:** A22
 
+## Boundary 7, continued: found at the design of CI's privacy and pinning checks and by its design-stage review
+
+### T375. A commit's author or committer carries a private name
+
+- **Kind:** information disclosure
+- **Impact:** 3 (high)
+- **Likelihood:** 1 (unlikely)
+- **Risk:** 3
+- **Raw impact:** 3 (high)
+- **Raw likelihood:** 3 (likely)
+- **Raw risk:** 9
+- **What could happen:** a commit is public for good with the name and the email of its author and its committer, which no check read. GitHub writes the owner's account email as the author of each merge that the owner makes with its button, and the design-stage review found that address, which a name that the private name hashes hold matches, on 59 of the default branch's 306 commits, 57 of them merges, on 28 December 2026.
+- **Answer:** the tests read each commit's author and committer beyond the base, as they read its message (R341, DR-358), and the owner keeps the account's email private on GitHub, so that its web merges carry GitHub's own address (see Settings the owner keeps).
+- **Residual:** the 59 commits stay, since the default branch cannot be rewritten; DR-358 says so. A name that no pattern knows gets through, as T32's residual says.
+- **Held by:** `project-standards`: "A commit's author with a private reference fails a test"; DR-358; `add-pr-cost-calculator` task 1.9
+- **Assumptions:** A7
+
+### T376. A pull request weakens the pin check that judges it
+
+- **Kind:** tampering
+- **Impact:** 3 (high)
+- **Likelihood:** 1 (unlikely)
+- **Risk:** 3
+- **Raw impact:** 3 (high)
+- **Raw likelihood:** 2 (possible)
+- **Raw risk:** 6
+- **What could happen:** a pull request swaps a pin for a fork's commit, which is T63, and in the same diff changes the pin check's script, its list or the job that runs it, so that CI passes and the diff shows a hash and an ordinary line.
+- **Answer:** on a pull request to the default branch, the base commit's own copy of the check judges the merge commit's workflows, from the job of the base commit's checks, which the ruleset requires (R34, DR-359).
+- **Residual:** a pull request to another branch is judged by its own copy until it is retargeted to the default branch, which runs the base's checks again.
+- **Held by:** `project-standards`: "An action pinned to an untagged commit fails CI"; DR-359; `add-pr-cost-calculator` task 1.15
+
+### T377. A pin moves to a look-alike repository that tags its own commit
+
+- **Kind:** tampering
+- **Impact:** 3 (high)
+- **Likelihood:** 1 (unlikely)
+- **Risk:** 3
+- **Raw impact:** 3 (high)
+- **Raw likelihood:** 2 (possible)
+- **Raw risk:** 6
+- **What could happen:** a pull request changes an action's owner to a repository that its author holds, named like the real one, which tags its own commit with the same release tag, so that each pin is a full commit that a tag of its repository names.
+- **Answer:** the check takes actions only from the repositories on its list, which the base's copy reads, so a new source comes in a pull request that adds it to the list alone, before one that uses it (R34, DR-359).
+- **Residual:** a repository on the list that is itself compromised, which T28 and Renovate's wait answer.
+- **Held by:** `project-standards`: "An action from a repository that the list does not name fails CI"; DR-359; `add-pr-cost-calculator` task 1.15
+
+### T378. A pull request that brings a new action can never merge
+
+- **Kind:** reliability
+- **Impact:** 2 (medium)
+- **Likelihood:** 1 (unlikely)
+- **Risk:** 2
+- **Raw impact:** 2 (medium)
+- **Raw likelihood:** 3 (likely)
+- **Raw risk:** 6
+- **What could happen:** a check that refuses every repository that the base does not already use fails each pull request that brings a new action, and the ruleset on the default branch has no bypass, so someone turns the check off, adds a bypass or does without the action.
+- **Answer:** the list lives in the check, so a pull request that only adds a repository to it passes, and the next one uses it (R34, DR-359).
+- **Residual:** a new action takes two pull requests.
+- **Held by:** `project-standards`: "An action from a repository that the list does not name fails CI"; DR-359
+
+### T379. The check of the commits fails a fresh clone, or every push to the default branch
+
+- **Kind:** reliability
+- **Impact:** 2 (medium)
+- **Likelihood:** 1 (unlikely)
+- **Risk:** 2
+- **Raw impact:** 2 (medium)
+- **Raw likelihood:** 3 (likely)
+- **Raw risk:** 6
+- **What could happen:** a check that fails where it read nothing fails where there is nothing to read: in a fresh clone of the default branch, in a session before its first commit, and on each push to the default branch, where one of the bases is HEAD itself. A check that fails ordinary use is weakened.
+- **Answer:** the commits read are the union of those beyond each base, and where HEAD is every base the test reads HEAD's message alone and says so; it fails where it read fewer messages than git lists (R341, DR-358).
+- **Residual:** none known.
+- **Held by:** `project-standards`: "A clone whose HEAD is every base reads HEAD's message"; `project-standards`: "A push to the default branch reads the pushed commits once"; `project-standards`: "A check of the commits that reads fewer messages than git lists fails"; DR-358
+
+### T380. A path that only a merge brings is never read
+
+- **Kind:** information disclosure
+- **Impact:** 3 (high)
+- **Likelihood:** 1 (unlikely)
+- **Risk:** 3
+- **Raw impact:** 3 (high)
+- **Raw likelihood:** 2 (possible)
+- **Raw risk:** 6
+- **What could happen:** a merge that resolves a conflict adds a path whose name is private, under a file that an earlier commit already holds, so that neither the list of objects nor any commit's own list of changed paths names it, and it reaches the default branch.
+- **Answer:** each commit's paths are read with each of a merge's parents, `git diff-tree -m` (R341).
+- **Residual:** none known.
+- **Held by:** `project-standards`: "A path that only a merge brings is read"; DR-358; `add-pr-cost-calculator` task 1.9
+
+### T381. The text of a pull request to another branch is checked by nothing
+
+- **Kind:** information disclosure
+- **Impact:** 3 (high)
+- **Likelihood:** 1 (unlikely)
+- **Risk:** 3
+- **Raw impact:** 3 (high)
+- **Raw likelihood:** 2 (possible)
+- **Raw risk:** 6
+- **What could happen:** a pull request stacked on another, or opened against a branch other than the default branch, carries a session link in its body, and the workflow of the base commit's checks, which ran only for pull requests to the default branch, never starts.
+- **Answer:** that workflow runs for pull requests to any branch, its step that checks the text has no filter, and only its step that checks the merge commit runs for pull requests to the default branch alone (R33, R321, DR-357).
+- **Residual:** the check runs only after the text is public, as T65 says.
+- **Held by:** `project-standards`: "A pull request to another branch has its text checked"; DR-357; `add-pr-cost-calculator` task 1.14
+
+### T382. A check of private references prints what it found into a public log
+
+- **Kind:** information disclosure
+- **Impact:** 3 (high)
+- **Likelihood:** 1 (unlikely)
+- **Risk:** 3
+- **Raw impact:** 3 (high)
+- **Raw likelihood:** 3 (likely)
+- **Raw risk:** 9
+- **What could happen:** CI's log is public, and a check that quotes the text it found, or names a path that itself holds the reference, publishes it there again, where it stays after the branch is rewritten and the pull request's text is edited.
+- **Answer:** each check names the pattern and where, the commit by its short ID, and "one of its paths" for a path that holds the reference, and never the text (R33, R341).
+- **Residual:** none known.
+- **Held by:** `project-standards`: "A pull request body with a private reference fails CI"; `project-standards`: "A path that only a merge brings is read"; `add-pr-cost-calculator` task 1.9; `add-pr-cost-calculator` task 1.14
+
+### T383. A job of CI that runs only on some events fails every other run
+
+- **Kind:** reliability
+- **Impact:** 2 (medium)
+- **Likelihood:** 1 (unlikely)
+- **Risk:** 2
+- **Raw impact:** 2 (medium)
+- **Raw likelihood:** 3 (likely)
+- **Raw risk:** 6
+- **What could happen:** the job `ci`, which the ruleset requires, fails where a job that it needs was skipped, so a job that runs only on a push to the default branch fails every pull request, or one that runs only on pull requests fails every push.
+- **Answer:** the job that checks the pins runs on every event of CI's workflow, with no filter (DR-359).
+- **Residual:** none known.
+- **Held by:** DR-359; `add-pr-cost-calculator` task 1.15
+
+## Boundary 9, continued: found at the design of CI's privacy and pinning checks and by its design-stage review
+
+### T384. A session link that a tool adds to a commit is checked only after the push publishes it
+
+- **Kind:** information disclosure
+- **Impact:** 3 (high)
+- **Likelihood:** 1 (unlikely)
+- **Risk:** 3
+- **Raw impact:** 3 (high)
+- **Raw likelihood:** 3 (likely)
+- **Raw risk:** 9
+- **What could happen:** the platform that a cloud session runs on asks it to end each commit message with a line that links the session. A run of the tests before the commit passes, nothing runs between the commit and the push, since no git hook is installed and the hook of R298 is not built, and CI's check fails only once the commit is public, where a force-push leaves the old commit readable by its ID.
+- **Answer:** `CLAUDE.md` says that no such link goes into a commit, and asks for the check of the commits before each push, which reads every commit beyond the base (R341, DR-358). None of the default branch's 306 commit messages held one on 28 December 2026.
+- **Residual:** an agent that does not follow `CLAUDE.md`, or a session that never gets it (T230, T233, T234), until the hook of R298, which task 1.63 builds, also refuses such a commit or push.
+- **Held by:** `CLAUDE.md`; `project-standards`: "A commit message with a private reference fails a test"; DR-358; `add-pr-cost-calculator` task 1.9
+
+### T385. git configuration sends the pin check's reads elsewhere
+
+- **Kind:** tampering
+- **Impact:** 1 (low)
+- **Likelihood:** 1 (unlikely)
+- **Risk:** 1
+- **Raw impact:** 1 (low)
+- **Raw likelihood:** 2 (possible)
+- **Raw risk:** 2
+- **What could happen:** a session's environment gives git configuration through `GIT_CONFIG_COUNT`, as a cloud session's does, or a clone's configuration holds an `insteadOf`, and a run of the pin check reads a false tag from another source and reports pins as tagged. CI decides the merge, so the harm is a misleading local result.
+- **Answer:** the check starts git with an environment built from nothing but what a connection needs, an empty home folder, no global or system configuration and no prompt, in an empty folder, over HTTPS alone (R34, DR-359).
+- **Residual:** none known.
+- **Held by:** `project-standards`: "The pin check follows no git configuration"; DR-359
+
 ## Risk matrix
 
 Generated from the ratings above. Each cell lists the threats whose impact and likelihood it names.
 
 | Impact \ Likelihood | 1 unlikely | 2 possible | 3 likely |
 |---|---|---|---|
-| 3 high | T1, T12, T14, T15, T23, T24, T28, T29, T35, T43, T46, T58, T59, T63, T64, T66, T67, T68, T73, T77, T81, T82, T83, T92, T93, T94, T95, T103, T107, T108, T119, T125, T133, T138, T140, T141, T142, T144, T147, T148, T150, T151, T160, T163, T164, T165, T167, T169, T174, T175, T177, T178, T180, T183, T184, T186, T187, T188, T190, T192, T210, T211, T212, T213, T214, T217, T219, T225, T226, T227, T229, T230, T231, T233, T234, T237, T240, T251, T252, T253, T254, T256, T257, T258, T259, T260, T261, T263, T264, T265, T270, T271, T279, T286, T288, T289, T294, T312, T315, T320, T325, T328, T329, T332, T333, T335, T336, T338, T339, T344, T351, T352, T353, T354, T357, T360, T361, T362, T371, T372, T373 | T2, T32, T33, T34, T61, T62, T65, T132, T137, T232, T334 |  |
-| 2 medium | T4, T6, T11, T13, T18, T25, T26, T38, T41, T42, T53, T55, T56, T57, T60, T69, T70, T76, T78, T79, T80, T84, T85, T86, T87, T88, T89, T90, T91, T97, T98, T99, T100, T101, T102, T104, T105, T109, T112, T115, T124, T126, T127, T135, T139, T146, T149, T152, T153, T155, T156, T157, T162, T172, T173, T179, T181, T182, T185, T189, T191, T193, T194, T195, T196, T197, T198, T199, T202, T206, T207, T215, T216, T220, T221, T223, T228, T235, T236, T238, T239, T245, T247, T248, T250, T266, T268, T269, T280, T284, T287, T290, T292, T295, T296, T298, T299, T300, T302, T303, T304, T306, T307, T308, T309, T310, T313, T316, T317, T321, T322, T323, T324, T326, T327, T330, T331, T337, T340, T341, T342, T343, T345, T347, T349, T350, T355, T358, T364, T366, T367, T368, T370, T374 | T3, T9, T10, T17, T19, T20, T21, T22, T27, T30, T39, T40, T44, T45, T47, T48, T49, T50, T51, T52, T54, T71, T72, T74, T75, T96, T111, T116, T120, T121, T122, T123, T129, T130, T131, T134, T136, T143, T145, T154, T158, T159, T161, T166, T168, T170, T171, T176, T200, T201, T208, T209, T222, T224, T241, T242, T249, T283, T285, T291, T293, T305, T314, T318, T319, T346, T348, T359, T365 | T7, T8, T16, T128 |
-| 1 low | T113, T243, T244, T246, T262, T272, T273, T274, T275, T276, T277, T278, T281, T282, T297, T301, T311, T356, T363 | T31, T36, T37, T110, T114, T118, T218, T267, T369 | T5, T106, T117, T205, T255 |
+| 3 high | T1, T12, T14, T15, T23, T24, T28, T29, T35, T43, T46, T58, T59, T63, T64, T66, T67, T68, T73, T77, T81, T82, T83, T92, T93, T94, T95, T103, T107, T108, T119, T125, T133, T138, T140, T141, T142, T144, T147, T148, T150, T151, T160, T163, T164, T165, T167, T169, T174, T175, T177, T178, T180, T183, T184, T186, T187, T188, T190, T192, T210, T211, T212, T213, T214, T217, T219, T225, T226, T227, T229, T230, T231, T233, T234, T237, T240, T251, T252, T253, T254, T256, T257, T258, T259, T260, T261, T263, T264, T265, T270, T271, T279, T286, T288, T289, T294, T312, T315, T320, T325, T328, T329, T332, T333, T335, T336, T338, T339, T344, T351, T352, T353, T354, T357, T360, T361, T362, T371, T372, T373, T375, T376, T377, T380, T381, T382, T384 | T2, T32, T33, T34, T61, T62, T65, T132, T137, T232, T334 |  |
+| 2 medium | T4, T6, T11, T13, T18, T25, T26, T38, T41, T42, T53, T55, T56, T57, T60, T69, T70, T76, T78, T79, T80, T84, T85, T86, T87, T88, T89, T90, T91, T97, T98, T99, T100, T101, T102, T104, T105, T109, T112, T115, T124, T126, T127, T135, T139, T146, T149, T152, T153, T155, T156, T157, T162, T172, T173, T179, T181, T182, T185, T189, T191, T193, T194, T195, T196, T197, T198, T199, T202, T206, T207, T215, T216, T220, T221, T223, T228, T235, T236, T238, T239, T245, T247, T248, T250, T266, T268, T269, T280, T284, T287, T290, T292, T295, T296, T298, T299, T300, T302, T303, T304, T306, T307, T308, T309, T310, T313, T316, T317, T321, T322, T323, T324, T326, T327, T330, T331, T337, T340, T341, T342, T343, T345, T347, T349, T350, T355, T358, T364, T366, T367, T368, T370, T374, T378, T379, T383 | T3, T9, T10, T17, T19, T20, T21, T22, T27, T30, T39, T40, T44, T45, T47, T48, T49, T50, T51, T52, T54, T71, T72, T74, T75, T96, T111, T116, T120, T121, T122, T123, T129, T130, T131, T134, T136, T143, T145, T154, T158, T159, T161, T166, T168, T170, T171, T176, T200, T201, T208, T209, T222, T224, T241, T242, T249, T283, T285, T291, T293, T305, T314, T318, T319, T346, T348, T359, T365 | T7, T8, T16, T128 |
+| 1 low | T113, T243, T244, T246, T262, T272, T273, T274, T275, T276, T277, T278, T281, T282, T297, T301, T311, T356, T363, T385 | T31, T36, T37, T110, T114, T118, T218, T267, T369 | T5, T106, T117, T205, T255 |
 
 The threats with a risk of 6 or more:
 
@@ -5901,6 +6060,7 @@ These are settings of the repository on GitHub, and two rules that the owner kee
 - **Approval for running fork pull request workflows from contributors**, under the repository's Actions settings, set to *Require approval for all external contributors*, the strictest choice. GitHub warns that the first-time contributor options can be met by getting one harmless change merged (T37).
 - **The ruleset on `main`** requires a pull request and the `ci` check, and, once task 1.64 adds it, the `base-checks` check, so nothing reaches the default branch without them, and has no bypass actor (T62, T64, T320, DR-322).
 - **An Actions policy that allows `pull_request_target` for the base commit's checks alone.** Why: from 2 December 2026 GitHub blocks that event in every public repository unless such a policy allows it, and the base commit's checks run on it so that a pull request cannot change the check that judges it (R299, R321); without the policy the job never runs, its required check never reports, and every pull request waits. How: under the repository's Settings, Actions, then Policies, create a policy, set it active, aim it at the workflow `.github/workflows/base-checks.yml` alone, and under its event rules allow `pull_request_target`; then open a pull request that changes `vendor/superpowers/LICENSE` and see the job run and fail (task 1.64). Aimed at that one file, the policy lets no other workflow run on the event, which R321's test also refuses (T320, DR-321). This holds for this repository only: the tool's report runs on the push that a merge makes, not on this event, so adopters need no such policy.
+- **The account's email kept private**, under the owner's own GitHub settings for email, so that a merge made with GitHub's button carries GitHub's own address as its author, not one that the private name hashes match; the owner was asked to set it on 2026-12-28 (T375, DR-358).
 - **Auto-merge off**, under the repository's general settings, so that no pull request merges by itself once its checks pass, which an agent session acting as the owner's account could otherwise turn on (T64, T231).
 - **Branches up to date before merging**, in `main`'s ruleset, so that a pull request's CI has run on what the default branch holds when it merges, and two pull requests cannot both take a record's number (T76).
 - **A tag ruleset on every tag**, restricting their creation, update and deletion, whose only bypass is a deploy key kept for releases on the owner's own machine, not the owner's account (T67).
