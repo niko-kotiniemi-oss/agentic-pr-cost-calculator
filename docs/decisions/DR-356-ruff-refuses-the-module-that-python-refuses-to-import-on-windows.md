@@ -25,7 +25,7 @@ The list of ruff's rule `TID253` in `pyproject.toml` names `asyncio.unix_events`
 
 ## Consequences
 
-- DR-353 stays open, and this record adds one name to what ruff refuses.
+- DR-353 stays open, and this record adds one name to what ruff refuses. Where DR-353 has an `ignore` give its reason, no tool reads whether it does, so the review of a change does (R340).
 - On 2026-12-28 a reading of the source of the standard library of Python 3.11, 3.12 and 3.13 found no other public module that stops as Windows loads it, whether by an error of its own or by an import at its top level of a module that Windows lacks. The reading saw neither a module written in C nor what a function does that a module calls as it is loaded.
 - mypy names what a file uses of the module where ruff passes the import, as in a function or in a `try`, but for `AbstractChildWatcher` (T368).
 

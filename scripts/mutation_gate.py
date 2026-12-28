@@ -417,8 +417,10 @@ def problems_of(
                 f"{TESTS} names {test}, which is in no test file that git tracks: give it"
                 f" {ASKED_FOR}"
             )
-        # mutmut would stop with a traceback of its own, or run the other names without this one.
-        added = settings(root).get("pytest_add_cli_args", [])
+    # mutmut would stop with a traceback of its own on one that pytest does not run, or run the
+    # other names without it.
+    added = settings(root).get("pytest_add_cli_args", [])
+    for test in named:
         status, prints = call_pytest(["--collect-only", *added, test], root)
         if status != 0:
             raise GateError(

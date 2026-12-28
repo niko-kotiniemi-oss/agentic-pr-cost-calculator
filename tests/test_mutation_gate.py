@@ -28,7 +28,8 @@ import mutation_gate
 import pytest
 from packaging.markers import Marker
 from test_lock import MARKERS
-from test_repository import ROOT
+from test_mutation import DESELECTED
+from test_repository import ROOT, environment_without
 from test_roadmap import isolated_environment
 from test_spec_form import planted, tree
 
@@ -1309,7 +1310,11 @@ def real_gate(root: Path, *files: str) -> tuple[int, str]:
     done = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "mutation_gate.py"), *files],
         cwd=root,
-        env={**os.environ, "PATH": os.pathsep.join([str(root / "system"), os.environ["PATH"]])},
+        # A person's own options of pytest would change its words, which the gate prints.
+        env={
+            **environment_without("PYTEST"),
+            "PATH": f"{root / 'system'}{os.pathsep}{os.environ['PATH']}",
+        },
         capture_output=True,
         text=True,
         timeout=300,
@@ -1403,7 +1408,7 @@ def test_single_tests_that_catch_each_fault_pass_the_gate_which_names_them(
 
 
 # A test that this repository's settings leave out of mutmut's run.
-LEFT_OUT = mutation_gate.settings(ROOT)["pytest_add_cli_args"][-1]
+LEFT_OUT = next(iter(DESELECTED))
 
 
 @pytest.mark.parametrize(
