@@ -9,11 +9,11 @@ repository's settings of mutmut's and its `tests/conftest.py`.
 
 from __future__ import annotations
 
-import fcntl
 import io
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -66,8 +66,8 @@ class StandIn:
     caught each, which is TEST unless `caught_by` gives another, or None for no test's name.
     `then` changes that copy as a mutant's test could, and `took` is how many seconds the tests of
     each mutant took. `shows` is called as it shows a mutant's change. As pytest, it ends as
-    `ends` gives for the tests that it is given. It keeps what it was asked, and where pytest
-    ran."""
+    `ends` gives for the tests that it is given. It keeps what it was asked, by which tests in
+    place of all of them, and where pytest ran."""
 
     results: Mapping[str, Mapping[str, tuple[int | None, int]]]
     status: int = 0
@@ -78,10 +78,14 @@ class StandIn:
     caught_by: Mapping[str, str | None] = field(default_factory=dict)
     ends: Callable[[Sequence[str]], tuple[int, str]] = lambda tests: (0, "passed\n")
     asked: list[list[str]] = field(default_factory=list)
+    named: list[list[str]] = field(default_factory=list)
     ran: list[tuple[list[str], Path]] = field(default_factory=list)
 
-    def __call__(self, arguments: Sequence[str], root: Path) -> tuple[int, str]:
+    def __call__(
+        self, arguments: Sequence[str], root: Path, tests: Sequence[str]
+    ) -> tuple[int, str]:
         self.asked.append([*arguments])
+        self.named.append([*tests])
         if arguments[0] == "show":
             self.shows()
             return 0, f"# {arguments[1]}\n-    return 1\n+    return 2\n"
@@ -93,8 +97,8 @@ class StandIn:
             root, copy, ignore=shutil.ignore_patterns(".git", "mutants"), dirs_exist_ok=True
         )
         for name, mutants in self.results.items():
-            tests = {mutant: TEST for mutant, (status, _) in mutants.items() if status == 1}
-            for mutant, test in {**tests, **self.caught_by}.items():
+            caught = {mutant: TEST for mutant, (status, _) in mutants.items() if status == 1}
+            for mutant, test in {**caught, **self.caught_by}.items():
                 if test is not None:
                     tree(copy, {f"caught-by/{mutant}": test})
             tree(copy, {f"{name}.meta": written(mutants, self.took)})
@@ -132,7 +136,9 @@ INSTALLED = Marker(MARKERS["mutmut"]).evaluate()
 @pytest.fixture(autouse=True)
 def on_linux(monkeypatch: pytest.MonkeyPatch) -> None:
     """The gate stops where the lock installs no mutmut, and these tests of it run there too, as
-    on a Mac with an Intel processor, but for the ones that run the real mutmut (DR-334)."""
+    on a Mac with an Intel processor, but for the ones that run the real mutmut (DR-334). They are
+    skipped on Windows, whose Python lacks the lock by which the gate holds a clone (DR-353)."""
+    pytest.importorskip("fcntl", reason="Windows has no such lock, and the gate does not run there")
     monkeypatch.setattr(sys, "platform", "linux")
 
 
@@ -141,9 +147,9 @@ def gate(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) ->
     """The gate's exit status and the lines that it prints, run in this process at a project's
     root with a stand-in for mutmut and pytest."""
 
-    def run(root: Path, stand_in: StandIn, *files: str) -> tuple[int, list[str]]:
+    def run(root: Path, stand_in: StandIn, *given: str) -> tuple[int, list[str]]:
         monkeypatch.chdir(root)
-        status = mutation_gate.main(files, stand_in, stand_in.pytest)
+        status = mutation_gate.main(given, stand_in, stand_in.pytest)
         printed = capsys.readouterr()
         assert printed.err == ""
         return status, printed.out.splitlines()
@@ -400,7 +406,7 @@ def test_the_gate_s_words_reach_the_log_before_mutmut_runs(
     monkeypatch.setattr(sys, "stdout", log)
     before = []
 
-    def call(arguments: Sequence[str], root: Path) -> tuple[int, str]:
+    def call(arguments: Sequence[str], root: Path, tests: Sequence[str]) -> tuple[int, str]:
         before.append(log.buffer.getvalue())
         return 1, ""
 
@@ -461,6 +467,108 @@ def test_the_gate_fails_where_it_holds_no_file(tmp_path: Path, gate: Gate) -> No
     stand_in = StandIn({})
     status, lines = gate(project(tmp_path, files), stand_in)
     assert (status, lines[-1]) == (1, "mutation-gate: the gate holds no file")
+    assert stand_in.asked == []
+
+
+# --- The tests that a person names --------------------------------------------------------
+
+OF_A = "tests/test_a.py"
+WITH_TESTS = {**FILES, OF_A: "", "tests/test_b.py": "", "tests/conftest.py": ""}
+
+
+def test_the_gate_has_mutmut_run_the_named_tests_and_a_pass_says_that_they_are_not_all(
+    tmp_path: Path, gate: Gate
+) -> None:
+    stand_in = StandIn(CAUGHT)
+    root = project(tmp_path, WITH_TESTS)
+    tests = [OF_A, SECOND, "tests/test_b.py::TestThree::test_three"]
+    assert gate(root, stand_in, A, "--tests", *tests) == (
+        0,
+        said(
+            RUNS,
+            f"mutants of {A}: 1",
+            AGAIN,
+            f"these tests caught each mutant: {', '.join(tests)}. This pass does not stand in for"
+            " CI's gate, which runs every test",
+        ),
+    )
+    assert (stand_in.asked, stand_in.named) == ([run_of("scripts.a")], [tests])
+    assert stand_in.ran[0] == (["--collect-only", "-q", *tests], root)
+
+
+def test_a_mutant_that_the_named_tests_miss_fails_the_gate_as_it_does_with_every_test(
+    tmp_path: Path, gate: Gate
+) -> None:
+    missed = StandIn({A: {MUTANT: (0, 2)}}), StandIn({A: {MUTANT: (0, 2)}})
+    with_every_test = gate(project(tmp_path, WITH_TESTS), missed[0])
+    assert gate(tmp_path, missed[1], A, "--tests", OF_A) == with_every_test
+    assert with_every_test[0] == 1
+    assert (missed[0].named, missed[1].named) == ([[], []], [[OF_A], []])
+
+
+NO_SCRIPT = (
+    "--tests names tests for no script: give the scripts that you changed before it, since each"
+    " fault of the others that only another test catches would be named too"
+)
+ASKS_FOR_TESTS = (
+    "test files, or single tests as tests/test_a.py::test_one, by their paths from the"
+    " repository's root, once git tracks the file"
+)
+
+
+@pytest.mark.parametrize(
+    ("given", "problem"),
+    [
+        (["--tests", OF_A], NO_SCRIPT),
+        (["--tests"], NO_SCRIPT),
+        ([A, "--tests"], f"--tests names no test: give it {ASKS_FOR_TESTS}"),
+        *(
+            (
+                [A, "--tests", OF_A, test],
+                f"--tests names {test}, which is in no test file that git tracks: give it"
+                f" {ASKS_FOR_TESTS}",
+            )
+            for test in (
+                A,
+                "tests/conftest.py",
+                "tests/test_new.py",
+                "tests/test_new.py::test_one",
+                "tests/test_none.py",
+                "tests",
+                f"./{OF_A}",
+                "test_one",
+                "--tests",
+                "-k",
+            )
+        ),
+    ],
+)
+def test_named_tests_that_the_gate_cannot_run_stop_it_before_mutmut_runs(
+    tmp_path: Path, gate: Gate, given: list[str], problem: str
+) -> None:
+    root = project(tmp_path, WITH_TESTS)
+    # Git does not track this one yet.
+    tree(root, {"tests/test_new.py": ""})
+    stand_in = StandIn(CAUGHT)
+    assert gate(root, stand_in, *given) == (1, said(problem))
+    assert stand_in.asked == []
+
+
+def test_a_named_test_that_pytest_does_not_find_stops_the_gate_before_mutmut_runs(
+    tmp_path: Path, gate: Gate
+) -> None:
+    stand_in = StandIn(CAUGHT, ends=lambda tests: (4, f"ERROR: not found: {tests[-1]}\n"))
+    status, lines = gate(
+        project(tmp_path, WITH_TESTS), stand_in, A, "--tests", OF_A, f"{OF_A}::test_none"
+    )
+    assert (status, lines) == (
+        1,
+        [
+            *said("pytest finds no such test, or cannot read its file:"),
+            f"ERROR: not found: {OF_A}::test_none",
+            "",
+        ],
+    )
     assert stand_in.asked == []
 
 
@@ -786,31 +894,49 @@ def test_the_gate_runs_where_the_lock_installs_mutmut(
         assert stand_in.asked == []
 
 
-def test_the_tests_of_the_gate_run_where_the_lock_installs_no_mutmut() -> None:
-    """As on a Mac with an Intel processor, where only the tests that run the real mutmut are
-    skipped (DR-334)."""
-    # Two of Python's own modules load what they need by the system's name, so they do so first.
+def run_elsewhere(elsewhere: str, *tests: Callable[..., None]) -> str:
+    """What pytest prints of these tests of this file, in a Python that these lines change first."""
     code = (
-        "import platform, sys, sysconfig, urllib.request\n"
-        "sysconfig.get_config_vars()\n"
-        "sys.platform = 'darwin'\n"
-        "platform.machine = lambda: 'x86_64'\n"
-        "import pytest\n"
-        "sys.exit(pytest.main(['-p', 'no:cacheprovider', *sys.argv[1:]]))\n"
+        f"{elsewhere}\n"
+        "import sys, pytest\n"
+        "sys.exit(pytest.main(['-p', 'no:cacheprovider', '--color=no', *sys.argv[1:]]))\n"
     )
-    tests = [
-        test_the_gate_passes_where_a_test_caught_each_mutant,
-        test_the_gate_s_words_reach_the_log_before_mutmut_runs,
-        test_the_gate_reads_the_repository_that_it_is_given_wherever_it_runs,
-        test_the_gate_passes_once_a_test_checks_what_the_function_returns,
-    ]
     done = subprocess.run(
         [sys.executable, "-c", code, *(f"{__file__}::{test.__name__}" for test in tests)],
         cwd=ROOT,
         capture_output=True,
         text=True,
     )
-    assert "3 passed, 1 skipped" in done.stdout, done.stdout + done.stderr
+    return done.stdout + done.stderr
+
+
+def test_the_tests_of_the_gate_run_where_the_lock_installs_no_mutmut() -> None:
+    """As on a Mac with an Intel processor, where only the tests that run the real mutmut are
+    skipped (DR-334)."""
+    # Two of Python's own modules load what they need by the system's name, so they do so first.
+    mac = (
+        "import platform, sys, sysconfig, urllib.request\n"
+        "sysconfig.get_config_vars()\n"
+        "sys.platform = 'darwin'\n"
+        "platform.machine = lambda: 'x86_64'"
+    )
+    assert "3 passed, 1 skipped" in run_elsewhere(
+        mac,
+        test_the_gate_passes_where_a_test_caught_each_mutant,
+        test_the_gate_s_words_reach_the_log_before_mutmut_runs,
+        test_the_gate_reads_the_repository_that_it_is_given_wherever_it_runs,
+        test_the_gate_passes_once_a_test_checks_what_the_function_returns,
+    )
+
+
+def test_the_tests_of_the_gate_are_skipped_where_python_has_no_lock_for_a_clone() -> None:
+    """As on Windows, where the gate does not run (DR-353)."""
+    assert "3 skipped" in run_elsewhere(
+        "import sys\nsys.modules['fcntl'] = None",
+        test_the_gate_passes_where_a_test_caught_each_mutant,
+        test_the_gate_s_words_reach_the_log_before_mutmut_runs,
+        test_a_run_is_refused_while_another_uses_the_clone_and_leaves_the_other_s_copy,
+    )
 
 
 def test_the_gate_says_that_it_does_not_run_on_windows_whose_python_has_no_fcntl(
@@ -891,6 +1017,7 @@ def test_the_gate_fails_before_mutmut_runs_where_git_cannot_list_its_files(
 def held(root: Path) -> Iterator[None]:
     """Hold a clone by the lock that others can share, or raise BlockingIOError where a run of the
     gate holds it. The gate's own lock keeps out this one too, and so another run of the gate."""
+    fcntl = pytest.importorskip("fcntl")
     clone = os.open(root / ".git", os.O_RDONLY)
     try:
         fcntl.flock(clone, fcntl.LOCK_SH | fcntl.LOCK_NB)
@@ -940,7 +1067,7 @@ def test_a_run_that_a_signal_stops_leaves_the_clone_free_for_the_next(tmp_path: 
     code = (
         "import sys, time\n"
         "import mutation_gate\n\n\n"
-        "def call(arguments, root):\n"
+        "def call(arguments, root, tests):\n"
         "    print('mutmut runs', flush=True)\n"
         "    time.sleep(60)\n\n\n"
         "sys.platform = 'linux'\n"
@@ -984,11 +1111,11 @@ def test_the_gate_reads_the_repository_that_it_is_given_wherever_it_runs(
     stand_in = StandIn({A: {MUTANT: (0, 2)}})
     asked_at = []
 
-    def call(arguments: Sequence[str], at: Path) -> tuple[int, str]:
+    def call(arguments: Sequence[str], at: Path, tests: Sequence[str]) -> tuple[int, str]:
         asked_at.append(at)
-        return stand_in(arguments, at)
+        return stand_in(arguments, at, tests)
 
-    (problem,) = mutation_gate.gate(root, [], call, stand_in.pytest)
+    (problem,) = mutation_gate.gate(root, [], [], call, stand_in.pytest)
     assert problem.startswith(f"{MUTANT} survived the tests that reach it\n")
     assert asked_at == [root, root]
 
@@ -1003,6 +1130,24 @@ def test_mutmut_is_the_one_beside_this_python_and_gives_all_that_it_printed(
     assert mutation_gate.mutmut(["show", "a b"], tmp_path / "root") == (
         3,
         f"{(tmp_path / 'root').resolve()}\nshow a b\n\ufffd",
+    )
+
+
+def test_mutmut_starts_with_named_tests_in_this_python_which_imports_nothing_from_the_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Python imports from the current folder first where it runs a text, unless `-P` stands
+    before it, and from the program's own folder where it runs a program such as mutmut."""
+    python = '#!/bin/sh\nprintf "%s|" "$(pwd -P)" "$@"\nexit 3\n'
+    tree(tmp_path, {"bin/python": python, "bin/mutmut": "", "root/kept.md": "Kept.\n"})
+    (tmp_path / "bin" / "python").chmod(0o755)
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "bin" / "python"))
+    tests = [OF_A, SECOND]
+    root = tmp_path.resolve() / "root"
+    status, printed = mutation_gate.mutmut(["run", "a b"], root, tests)
+    assert (status, printed.split("|")) == (
+        3,
+        [str(root), "-P", "-c", mutation_gate.NAMED, json.dumps(tests), "run", "a b", ""],
     )
 
 
@@ -1049,7 +1194,8 @@ def test_pytest_runs_the_tests_that_it_is_given_as_a_mutant_s_process_does_with_
     says = (
         "import os\nfrom pathlib import Path\n\n\n"
         "def test_says(tmp_path):\n"
-        "    print(os.environ['MUTANT_UNDER_TEST'], Path.cwd(), tmp_path, os.environ['KEPT'])\n"
+        "    given = [os.environ[name] for name in ('MUTANT_UNDER_TEST', 'KEPT')]\n"
+        "    print(given[0], Path.cwd(), tmp_path, given[1], sep='|')\n"
         "    assert False\n\n\n"
         "def test_passes():\n    pass\n\n\n"
         "def test_is_not_run():\n    raise SystemExit(9)\n"
@@ -1059,8 +1205,10 @@ def test_pytest_runs_the_tests_that_it_is_given_as_a_mutant_s_process_does_with_
     failed = mutation_gate.pytest(
         ["tests/test_says.py::test_says", "tests/test_says.py::test_passes"], root
     )
+    # Without colour, whatever the surroundings ask for, since the gate writes it to a log.
+    assert "\x1b" not in failed[1], failed[1]
     assert (failed[0], "1 failed, 1 passed" in failed[1]) == (1, True), failed[1]
-    (words,) = [line.split() for line in failed[1].splitlines() if line.endswith(" kept")]
+    (words,) = [line.split("|") for line in failed[1].splitlines() if line.endswith("|kept")]
     assert words[:2] == ["none__mutmut_0", str(root.resolve())]
     assert not Path(words[2]).is_relative_to(tmp_path) and not Path(words[2]).exists()
     assert sorted(path.name for path in root.iterdir()) == ["tests"]
@@ -1190,6 +1338,52 @@ def test_the_gate_passes_once_a_test_checks_what_the_function_returns(tmp_path: 
     assert status == 0, printed
     assert "mutation-gate: mutants of scripts/package/__init__.py: 1\n" in printed
     assert printed.endswith(f"mutation-gate: {PASSES}\n")
+
+
+# A test that fails wherever it runs, so that mutmut stops before its first mutant where it runs
+# every test, and that would catch each mutant of `raised`.
+FAILS = "import planted\n\n\ndef test_fails():\n    assert planted.raised(1) == 0\n"
+
+
+def test_the_named_tests_run_alone_and_a_fault_that_they_miss_fails_the_gate(
+    tmp_path: Path,
+) -> None:
+    root = planted_project(tmp_path, {PLANTED: MARKED, "tests/test_fails.py": FAILS})
+    status, printed = real_gate(root, PLANTED)
+    assert (status, "before it had results:\n" in printed) == (1, True), printed
+    status, printed = real_gate(root, PLANTED, "--tests", "tests/test_planted.py")
+    assert (status, "before it had results:\n" in printed) == (1, False), printed
+    for number in (1, 2):
+        name = f"scripts.planted.x_raised__mutmut_{number}"
+        assert f"mutation-gate: {name} survived the tests that reach it\n" in printed
+    assert "x_lowered" not in printed
+
+
+def test_single_tests_that_catch_each_fault_pass_the_gate_which_names_them(
+    tmp_path: Path,
+) -> None:
+    root = planted_project(
+        tmp_path,
+        {PLANTED: MARKED, "tests/test_planted.py": STRONG, "tests/test_fails.py": FAILS},
+    )
+    tests = [f"tests/test_planted.py::{name}" for name in ("test_raised_runs", "test_lowered")]
+    status, printed = real_gate(root, PLANTED, "--tests", *tests)
+    assert status == 0, printed
+    assert printed.endswith(
+        f"mutation-gate: these tests caught each mutant: {', '.join(tests)}. This pass does not"
+        " stand in for CI's gate, which runs every test\n"
+    )
+
+
+def test_a_named_test_that_its_file_does_not_hold_stops_the_gate_with_pytest_s_words(
+    tmp_path: Path,
+) -> None:
+    root = planted_project(tmp_path, {PLANTED: MARKED})
+    test = "tests/test_planted.py::test_no_such_test"
+    status, printed = real_gate(root, PLANTED, "--tests", test)
+    assert status == 1
+    assert re.search(rf"^ERROR: not found: .*{re.escape(test)}$", printed, re.M), printed
+    assert "mutmut" not in printed
 
 
 def test_a_script_with_no_function_passes_though_it_alone_is_given(tmp_path: Path) -> None:

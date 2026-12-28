@@ -27,6 +27,7 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 
+import conventions
 import pytest
 import test_roadmap
 from rewording import CONTEXT_FILES as COMPARED_BY_PARAGRAPH
@@ -39,7 +40,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "rewording.py"
 # The way that the docstring gives to run the default branch's copies (T94): a folder of
 # their own, one `git show` line for each file, and the run.
 PROCEDURE = re.compile(
-    r"\n    copy=\$\(mktemp -d\)\n"
+    r'\n    copy=\$\(mktemp -d "\$\{TMPDIR:-/tmp\}/tmp\.X{10}"\)\n'
     r"((?:    git show refs/remotes/origin/main:scripts/\S+ > \"\$copy/\S+\"\n)+)"
     r"    python3 \"\$copy/rewording\.py\"\n"
 )
@@ -1179,13 +1180,16 @@ def test_a_base_that_shares_no_history_with_head_exits_2(
 
 
 @pytest.mark.parametrize(
-    ("lost", "shown"),
+    ("commit", "path", "shown"),
     [
-        ("main:docs/page.md", "docs/page.md"),
-        ("HEAD:docs/page.md", "docs/page.md"),
-        (os.fsdecode(b"main:docs/caf\xe9.md"), "docs/caf\ufffd.md"),
+        ("main", "docs/page.md", "docs/page.md"),
+        ("HEAD", "docs/page.md", "docs/page.md"),
+        ("main", os.fsdecode(b"docs/caf\xe9.md"), r"docs/caf\xE9.md"),
+        ("main", "docs/\x1b\x9b\u202e\U000e0041.md", "docs/U+001BU+009BU+202EU+E0041.md"),
+        ("main", "docs/a\nrewording: b.md", "docs/aU+000Arewording: b.md"),
         (
-            "main:openspec/changes/demo/specs/thing/spec.md",
+            "main",
+            "openspec/changes/demo/specs/thing/spec.md",
             "openspec/changes/demo/specs/thing/spec.md",
         ),
     ],
@@ -1193,6 +1197,8 @@ def test_a_base_that_shares_no_history_with_head_exits_2(
         "a page",
         "a page of HEAD",
         "a page whose name is not UTF-8",
+        "a page whose name holds characters that hide or turn text",
+        "a page whose name holds a line feed",
         "a spec, read for its titles",
     ],
 )
@@ -1200,16 +1206,27 @@ def test_a_git_command_that_fails_where_it_should_not_exits_2_with_git_s_words(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    lost: str,
+    commit: str,
+    path: str,
     shown: str,
 ) -> None:
-    path = lost.partition(":")[2]
     history(tmp_path, {path: "The tool.\n"}, {**BEFORE, path: "The calculator.\n"})
-    gone = git(tmp_path, "rev-parse", lost)
+    gone = git(tmp_path, "rev-parse", f"{commit}:{path}")
     (tmp_path / ".git" / "objects" / gone[:2] / gone[2:]).unlink()
-    code, out, err = rewording(tmp_path, monkeypatch, capsys)
-    assert (code, out) == (2, "")
-    assert re.fullmatch(rf"rewording: fatal: .*{re.escape(shown)}.*\n", err), err
+    # The script names the page itself, by the command that failed, since git's words, which it
+    # gives as the git that runs says them (R339), can leave it out in another version. All of it is
+    # one line of printable ASCII, since a branch gives the name. The script gives git the base by
+    # its id.
+    named = "HEAD" if commit == "HEAD" else git(tmp_path, "rev-parse", commit)
+    asked = ["git", "cat-file", "blob", f"{named}:{path}"]
+    refused = subprocess.run(asked, cwd=tmp_path, capture_output=True, check=False)
+    assert refused.returncode != 0 and refused.stderr
+    said = conventions.shown(refused.stderr.decode(errors="surrogateescape").strip())
+    assert rewording(tmp_path, monkeypatch, capsys) == (
+        2,
+        "",
+        f"rewording: git cat-file blob {named}:{shown}: {said}\n",
+    )
 
 
 def test_the_script_runs_as_a_command(tmp_path: Path) -> None:

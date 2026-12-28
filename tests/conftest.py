@@ -1,7 +1,8 @@
-"""What every test here runs under: an environment without the session's git variables, one
-module for each script under both of its names, a guard that fails a test which reaches for the
-network, the Hypothesis profile that CI loads, and, for a process that runs a mutant's tests, a
-temporary folder, the name of the test that fails, a bound on its memory and no core dump.
+"""What every test here runs under: an environment without the session's git variables, the same
+hard surroundings on every machine, one module for each script under both of its names, a guard
+that fails a test which reaches for the network, the Hypothesis profile that CI loads, and, for a
+process that runs a mutant's tests, a temporary folder, the name of the test that fails, a bound
+on its memory and no core dump.
 
 R325 and R326 in `project-standards`, design decision 27 of `add-pr-cost-calculator` and
 DR-329 give what this file holds. From `pytest_configure` on, the socket module's calls
@@ -20,6 +21,11 @@ R332 and DR-341 give why no test gets a variable whose name begins with `GIT_` f
 that runs it: one such as `GIT_INDEX_FILE`, which git gives a hook, names a repository or an
 index of a person's own, to which a test's git would write.
 
+R339, design decision 31 and DR-352 give the hard surroundings. As a session starts, before
+pytest reads a test's file, this process gets them in place of what the session holds of them, and
+each process that a test starts with its environment gets them too, so that a test or a script that
+rests on its machine fails where it is written. The option `--plain-surroundings` turns them off.
+
 R330, design decision 28, DR-335 and DR-336 give what this file does for mutmut, which runs these
 tests from a copy of the repository, in a process of its own for each mutant. A test imports
 a script by its bare name, such as `wording`, while mutmut switches a mutant on only in the
@@ -36,6 +42,8 @@ from __future__ import annotations
 
 import importlib
 import os
+import shlex
+import shutil
 import signal
 import socket
 import sys
@@ -55,6 +63,126 @@ from hypothesis import settings
 # pytest loads this file before it reads a test's file, which could keep the environment.
 for variable in [name for name in os.environ if name.startswith("GIT_")]:
     del os.environ[variable]
+
+# The option of pytest's that turns the surroundings below off, and what the last line of a run
+# says of them: of one with that option, and of one that failed in them.
+PLAIN = "--plain-surroundings"
+NONE_OF_THEM = (
+    f"{PLAIN}: these tests had none of the hard surroundings, though a pytest that a test starts"
+    " still gives them, so this run does not count as the check before a merge."
+)
+ALL_OF_THEM = (
+    "These tests ran in hard surroundings, such as a git whose messages have capital vowels. Run"
+    f" one that fails with {PLAIN} too: if it passes, it rests on its machine, so mend it."
+)
+
+# The name of the folder that holds the temporary folder of each test, a proxy at an address where
+# nothing listens, and each variable that has the same value in every run. No space stands before
+# the name's `$`: of two such paths with no quotes in one command, a shell would read the last as
+# one at the root of the disk, since it finds no value for `$x`.
+AWKWARD = "it's \u00f8$x"
+PROXY = "http://user:secret@127.0.0.1:9"
+GIVEN = {
+    **dict.fromkeys(("CLAUDECODE", "CLICOLOR_FORCE", "FORCE_COLOR", "PYTHON_COLORS"), "1"),
+    **dict.fromkeys(("ALL_PROXY", "HTTP_PROXY", "HTTPS_PROXY"), PROXY),
+    **dict.fromkeys(("all_proxy", "http_proxy", "https_proxy"), PROXY),
+}
+
+# The stand-in for git. It takes its own folder off PATH and runs git by its whole path, so that
+# another `git` before or after it on PATH does not call it back, and gives git's message with
+# each vowel as a capital and a letter beyond ASCII at each line's end. CI's log would give an
+# accent in place of a capital as a code point, which nobody reads (R278). `sed` reads the message
+# as bytes, since it can stop at one that is no text in the session's language.
+STAND_IN = """#!/bin/sh
+own=@OWN@
+rest=:$PATH:
+case $rest in
+*:"$own":*)
+  PATH=${rest%%:"$own":*}:${rest#*:"$own":}
+  PATH=${PATH#:}
+  PATH=${PATH%:}
+  ;;
+esac
+exec 3>&1
+said=$(@GIT@ "$@" 2>&1 >&3 3>&-)
+status=$?
+[ -z "$said" ] ||
+  printf '%s\\n' "$said" | LC_ALL=C sed 'y/aeiouy/AEIOUY/;s/$/ \u00f8/' >&2
+exit "$status"
+"""
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(PLAIN, action="store_true", help="give the tests none of the surroundings")
+
+
+def is_taken(name: str) -> bool:
+    """Whether no test gets a variable of the session's with this name, one that colours what a
+    program writes, names a proxy or names Claude Code."""
+    return any(word in name.upper() for word in ("CLAUDE", "COLOR", "PROXY"))
+
+
+def word_git_otherwise(folder: Path, git: str) -> None:
+    """Write the stand-in for this git into this folder."""
+    text = STAND_IN.replace("@OWN@", shlex.quote(str(folder))).replace("@GIT@", shlex.quote(git))
+    (folder / "git").write_text(text, encoding="utf-8")
+    (folder / "git").chmod(0o755)
+
+
+def surround(config: pytest.Config) -> None:
+    """Give this process the surroundings until its session ends, or, with PLAIN, none of them."""
+    patch = pytest.MonkeyPatch()
+    config.add_cleanup(patch.undo)
+    for name in [name for name in os.environ if is_taken(name)]:
+        patch.delenv(name)
+    if config.getoption(PLAIN):
+        if PLAIN not in config.invocation_params.args:
+            raise pytest.UsageError(
+                f"{PLAIN} counts on pytest's command line alone, not in a settings file or in"
+                " PYTEST_ADDOPTS, where it would turn the surroundings off unseen"
+            )
+        config.add_cleanup(lambda: config.get_terminal_writer().line(NONE_OF_THEM))
+        return
+    for name, value in GIVEN.items():
+        patch.setenv(name, value)
+    # pytest has chosen its own colour by now, and would ask for the tests' in what it writes of a
+    # failure from here on, whatever `--color` says.
+    patch.setattr("_pytest._io.terminalwriter.should_do_markup", lambda file: False)
+    # pytest keeps this for plugins that need a folder before a test asks for one. The hard name
+    # lies in the folder that pytest makes for this run, which the person alone can read and pytest
+    # clears: a shell that misreads the path, at one of its signs, then names a place that no other
+    # user can fill, as a name in the system's own temporary folder would let one (T371).
+    folders: pytest.TempPathFactory = config._tmp_path_factory  # type: ignore[attr-defined]
+    hard = folders.getbasetemp() / AWKWARD
+    hard.mkdir()
+    patch.setattr(folders, "_basetemp", hard)
+    for name in ("CLAUDE_CONFIG_DIR", "CLAUDE_PROJECT_DIR"):
+        patch.setenv(name, str(folders.mktemp("claude")))
+    # A shell script is no program on Windows, which also asks for a right to make a link.
+    if sys.platform != "win32":
+        git = shutil.which("git")
+        if git is not None:
+            programs = folders.mktemp("programs")
+            word_git_otherwise(programs, git)
+            patch.setenv("PATH", str(programs), prepend=os.pathsep)
+        # The Python that a test starts, by a link to the folder that it is installed in, so that
+        # its path holds the same signs. A pytest that a test starts would look for tests through
+        # the link, and run the installed Python's own, but for the dot that its name starts with.
+        python = hard / ".python"
+        python.symlink_to(Path(sys.executable).parents[1])
+        patch.setattr(sys, "executable", str(python.joinpath(*Path(sys.executable).parts[-2:])))
+    # Windows reads the last two. Python keeps the folder that it found first.
+    for name in ("TMPDIR", "TEMP", "TMP"):
+        patch.setenv(name, str(hard))
+    patch.setattr(tempfile, "tempdir", None)
+
+
+def pytest_sessionfinish(session: pytest.Session) -> None:
+    # pytest counts a file that it cannot read among them.
+    if session.testsfailed and not session.config.getoption(PLAIN):
+        writer = session.config.get_terminal_writer()
+        session.config.add_cleanup(lambda: writer.line(ALL_OF_THEM))
+
 
 # The folder of each script, and of each module of the walking skeleton, by its bare name.
 FOLDERS = {
@@ -117,7 +245,8 @@ def sendmsg(self: socket.socket, buffers: Any, *rest: Any) -> int:
     # only where it is connected, which `connect` refuses, as to the other of a pair.
     if len(rest) >= 3 and rest[2] is not None:
         refuse(f"sends to {named(rest[2])}")
-    return super(socket.socket, self).sendmsg(buffers, *rest)
+    # A socket has no `sendmsg` on Windows, where nothing calls this one.
+    return super(socket.socket, self).sendmsg(buffers, *rest)  # type: ignore[misc,no-any-return,unused-ignore]
 
 
 def looks_up(*given: Any, **options: Any) -> NoReturn:
@@ -221,9 +350,9 @@ def is_bounded(mutant: str, system: str) -> bool:
 
 
 def resident() -> int:
-    """How many bytes of memory this process holds."""
+    """How many bytes of memory this process holds, on Linux, where alone it is asked."""
     pages = Path("/proc/self/statm").read_text(encoding="ascii").split()[1]
-    return int(pages) * os.sysconf("SC_PAGE_SIZE")
+    return int(pages) * os.sysconf("SC_PAGE_SIZE")  # type: ignore[attr-defined,no-any-return,unused-ignore]
 
 
 def stop_past(limit: int) -> None:
@@ -237,7 +366,8 @@ def stop_past(limit: int) -> None:
         sleep(0.05)
     if CAUGHT_BY.is_dir():
         (CAUGHT_BY / f"{MUTANT}.memory").touch()
-    os.kill(os.getpid(), signal.SIGXCPU)
+    # Windows has no such signal, and this runs on Linux alone.
+    os.kill(os.getpid(), signal.SIGXCPU)  # type: ignore[attr-defined,unused-ignore]
 
 
 def write_no_core() -> None:
@@ -259,9 +389,11 @@ def pytest_runtest_logreport(report: pytest.TestReport) -> None:
         (CAUGHT_BY / MUTANT).write_text(report.nodeid, encoding="utf-8")
 
 
-def pytest_sessionstart() -> None:
+def pytest_sessionstart(session: pytest.Session) -> None:
     if MUTANT:
         give_a_folder(os.environ)
+    # In a mutant's process, the folder with the awkward name lies in the mutant's own.
+    surround(session.config)
     if is_bounded(MUTANT, sys.platform):
         write_no_core()
         limit = resident() + MEMORY_BOUND

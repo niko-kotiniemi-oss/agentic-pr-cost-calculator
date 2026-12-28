@@ -38,6 +38,7 @@ from conventions import named
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from test_conventions import IN_TREE, character_problems, git, plant
+from test_spec_form import pipe
 from wording import MARKDOWN
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -157,7 +158,7 @@ def test_a_link_or_a_pipe_fails_and_nothing_is_read_through_it(tmp_path: Path) -
     written(outside, {"SKILL.md": f"{COPYRIGHT}\n"})
     (root / SKILLS / f"file{OVERRIDE}\n.md").symlink_to(outside / "SKILL.md")
     (root / SKILLS / "folder").symlink_to(outside)
-    os.mkfifo(root / SKILLS / "pipe")
+    pipe(root / SKILLS / "pipe")
     path = f"{SKILLS}/z/SKILL.md"
     written(root, {path: f"{COPYRIGHT}\n"})
     assert refresh_problems(root, FOLDERS) == [

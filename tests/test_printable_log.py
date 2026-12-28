@@ -222,13 +222,14 @@ def test_the_step_keeps_the_command_s_exit_status(through_the_filter: Run, statu
     assert through_the_filter(*printing(b"", status=status)).returncode == status
 
 
-@pytest.mark.parametrize("stop", [signal.SIGTERM, signal.SIGKILL], ids=["SIGTERM", "SIGKILL"])
+# By their numbers, which POSIX gives, since Python names no SIGKILL on Windows (R340).
+@pytest.mark.parametrize("stop", [15, 9], ids=["SIGTERM", "SIGKILL"])
 def test_a_command_that_a_signal_stops_exits_with_128_and_the_signal_s_number(
-    through_the_filter: Run, stop: signal.Signals
+    through_the_filter: Run, stop: int
 ) -> None:
-    code = f"import os\nos.kill(os.getpid(), {int(stop)})\n"
+    code = f"import os\nos.kill(os.getpid(), {stop})\n"
     run = through_the_filter(sys.executable, "-I", "-c", code)
-    assert (run.returncode, run.stderr) == (128 + int(stop), b"")
+    assert (run.returncode, run.stderr) == (128 + stop, b"")
 
 
 # How a command says that a signal may come. The signal can arrive before a `print` of these
@@ -319,14 +320,14 @@ def test_a_signal_that_reaches_the_filter_in_this_process_is_passed_on_too(
 def test_a_command_that_cannot_be_started_exits_127_and_says_so(
     through_the_filter: Run, tmp_path: Path, executable: bool, error: str
 ) -> None:
-    command = tmp_path / f"program{HIDDEN}"
+    command = f"./program{HIDDEN}"
     if executable:
-        command.write_text("not a program\n", encoding="utf-8")
-        command.chmod(0o644)
-    run = through_the_filter(str(command))
+        (tmp_path / command).write_text("not a program\n", encoding="utf-8")
+        (tmp_path / command).chmod(0o644)
+    run = through_the_filter(command, cwd=tmp_path)
     assert (run.returncode, run.stderr) == (127, b"")
     assert run.stdout == (
-        f"printable_log: could not start {tmp_path}/program{HIDDEN_SHOWN}: {error}\n".encode()
+        f"printable_log: could not start ./program{HIDDEN_SHOWN}: {error}\n".encode()
     )
 
 
@@ -399,7 +400,7 @@ def observed(root: Path, source: str) -> int:
     (root / "scripts" / "printable_log.py").write_text(source, encoding="utf-8")
     script = root / "step"
     script.write_text(OBSERVER, encoding="utf-8")
-    command = shlex.split(GITHUB_BASH.replace("{0}", str(script)))
+    command = shlex.split(GITHUB_BASH.replace("{0}", shlex.quote(str(script))))
     return subprocess.run(command, cwd=root, capture_output=True, check=False).returncode
 
 

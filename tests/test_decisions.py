@@ -2893,7 +2893,10 @@ def test_an_attribute_that_changes_how_a_record_s_diff_shows_is_reported(tmp_pat
     ]
     outside = tmp_path.parent / f"{tmp_path.name}-outside"
     outside.mkdir()
-    with pytest.raises(LookupError, match="git rev-parse failed: fatal: not a git repository"):
+    # What git itself says of such a folder, in the words of the git that runs (R339).
+    said = git(outside, "rev-parse", "--show-object-format").stderr.decode().strip()
+    assert said
+    with pytest.raises(LookupError, match=rf"\Agit rev-parse failed: {re.escape(said)}\Z"):
         attribute_problems(outside, paths)
 
 

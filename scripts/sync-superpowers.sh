@@ -71,12 +71,15 @@ fi
 # search that failed may have passed a link over, so the sync stops on that too, once
 # it has named the links that the search did find.
 # With no name for that folder, each path in it would lie at the root of the disk.
-work="$(mktemp -d)" || work=
+work="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")" || work=
 if [ -z "$work" ]; then
   echo "sync: cannot make a temporary folder" >&2
   exit 2
 fi
 trap 'rm -rf "$work"' EXIT
+# By its whole path, since the check compares the copies from the repository's folder,
+# where a TMPDIR relative to the folder that the sync is started in names another one.
+work="$(cd "$work" && pwd)"
 : >"${work}/links"
 searched=1
 if [ -L "${ROOT}/vendor" ]; then
@@ -346,7 +349,9 @@ elif [ "$MODE" = "--check" ]; then
   # built here, and the comparison leaves out no other path, whatever its name.
   cp "$LOCK" "${probe}/UPSTREAM.lock"
   differs=0
-  diff -r "$probe" "$DEST" >"${work}/report" 2>&1 || differs=1
+  # From the root, so that `diff` names a vendored file by its path from there, whatever signs the
+  # name of the clone's own folder holds, which some versions of it would put in quotes.
+  (cd "$ROOT" && diff -r "$probe" vendor/superpowers) >"${work}/report" 2>&1 || differs=1
   # Each file's mode, which `diff` does not compare, as git's index gives it,
   # which is what a commit holds on any system, and a carriage return, which no
   # pinned file holds, as a clone made with core.autocrlf set to true before the

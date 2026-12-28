@@ -9,6 +9,13 @@ records DR-084 to DR-093 and DR-109 are their long form.
 - Invariants get property-based tests. The tool's code, `scripts/` and `skeleton/` keep 100%
   branch coverage, and the tool's code and `scripts/` survive mutation testing (DR-326, DR-338).
 - Tests never use the network: recorded responses stand in for APIs.
+- `tests/conftest.py` gives every run the same hard surroundings, such as a temporary folder whose
+  name holds a space, an apostrophe and a dollar sign, and a git that words its messages otherwise
+  (DR-352). Mend a test or a script that fails in them: `--plain-surroundings` only tells whether
+  they are the cause. Quote each path that a test puts into a command or a program's text, in a
+  test of a refusal too, which passes for the wrong reason where the shell reads another path.
+  A test that a path is absent looks for a part of it in printable ASCII, such as the folder's own
+  name: a program can write the rest otherwise, as JSON does, so the whole is never found (T372).
 - A check of the documentation compares it with a source that a machine reads, such as a spec, a
   workflow, a record or a file, and is added only where its kind of defect has reached the default
   branch or a review, or a threat with a risk of 4 or more rests on it. A rule about prose, such as

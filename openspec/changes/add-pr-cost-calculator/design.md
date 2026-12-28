@@ -567,6 +567,26 @@ The refreshes to Superpowers 7.1.0 and to OpenSpec 2.4.1 each brought a visible 
 
 **What it does not do.** The sync's `--check` and the base commit's check read no character, since the test does in the same run of CI.
 
+### 31. Every run of the tests has the same hard surroundings, the code is read as on Windows, and the mutation gate can run with named tests
+
+*Records:* DR-352, DR-353, DR-354.
+
+A test that rests on something of the machine where it is written passes there and fails elsewhere. Issue 90 lists fourteen of them: CI found two, after a push, and the reviewers the other twelve by hand. Issue 85 lists older ones that rest on git's language, and issue 121 asks for a run of the mutation gate that a builder can use before a push. The owner approved this design on 2026-12-27 (R330, R339, R340).
+
+**The tests' set-up gives the surroundings, rather than a script that tries each.** `tests/conftest.py` already takes the session's git variables away and guards the network, so it gives these too, as the session starts and before pytest reads a test's file. A test that rests on its machine then fails the first time that it runs, where it is written, with nothing to remember, and so does a script that a test runs. This takes the place of the script that issue 90 asks for, which someone would have to run, or CI in a job of its own.
+
+**The hard name lies in the folder that pytest makes for the run.** The set-up has pytest make that folder first, and then makes one with the four hard characters in its name there, which it gives pytest as the place for each test's folder. So every test has such a path, with `--basetemp` too, and pytest clears it as it does without it (T370). The path above the hard name stays as it is, so a shell that misreads the whole, at one of its signs, names a place in the folder that the person alone can read and write, or below the one where the command runs, rather than one in `/tmp` that another user can fill (T371). The tests find their Python by a link there, so that its path holds the same characters, as it does in a clone below a folder whose name holds a space (T365). The link's name starts with a dot, so that a pytest that a test starts does not look for tests through it, in the whole of the installed Python (T374). `TMPDIR` names the folder with the hard name for what Python and `mktemp` make, and each shell script names it itself, since macOS's `mktemp` can pass over the variable.
+
+**The stand-in for git runs one git.** It runs the git that was found as the session started, by its whole path, and takes its own folder off `PATH` first, so that neither a git that a test puts before it nor a person's own that runs the next one on `PATH` calls it back (T367). It writes git's vowels as capitals rather than with accents, since CI's log gives a letter beyond ASCII as its code point (R278). It changes the names in a message too, since another version of git can leave one out, as CI found on pull request 88: a program that needs the name says it itself.
+
+**What turns them off.** `--plain-surroundings` tells whether a failure comes from the surroundings. It counts on pytest's command line alone, since a settings file could turn them off in every job with no test to see it (T366). CI's job `windows-line-endings`, which runs all the tests a second time already, gives it, so that a test that passes in the hard surroundings alone fails too. A plain run, and a pass of the gate with named tests, each end with a line that says what it was, and `CLAUDE.md` counts neither as the check before a merge (T369).
+
+**The code read as on Windows.** No job of CI runs on Windows until B-027 is built, so mypy reads the code once more with `--platform win32`, which names each use of what its list of types lacks there. It passes an import of a module that is only empty there, so ruff refuses one at the top of a file (T368).
+
+**The gate with named tests.** mutmut takes its tests from `pyproject.toml` alone, so the gate starts it in a Python that sets that one setting first. A changed copy of that file would be named by the gate's own check of mutmut's copy, and tests read it; a variable of pytest's would reach each pytest that a test starts too. The gate judges as it does with every test, and only its pass says which tests it rests on.
+
+**What it does not do.** T365's residual lists what the surroundings do not hold, and nothing here shows how Windows behaves, rather than what it lacks (B-027).
+
 ## Risks / Trade-offs
 
 - [Claude Code changes its transcript format] -> The parser keeps to the fields it needs, refuses unknown shapes with a count instead of guessing, and its fixtures carry every shape seen in each kind of transcript, so a change shows up as a failing test. A call whose two final lines disagree, or whose usage block gives a cache-write split that disagrees with its total, is refused. A call with a usage field that the parser does not know is recorded and counted as R43 and R95 give it, because the new field can carry a charge that the entry leaves out.
@@ -640,6 +660,8 @@ The refreshes to Superpowers 7.1.0 and to OpenSpec 2.4.1 each brought a visible 
 - [Someone refreshes OpenSpec's skills with its own update command, as the skills say] -> It turns the plain files into links, but on Windows. The root `CLAUDE.md` says to use the script alone, the check stops on the links and names the command that brings the files back, and git tracks none of them (R252, R334, R336, T359).
 - [A permission rule matches a harmless command, or misses a form that nobody listed] -> A command that only names the words, such as a commit message, is asked about or refused, and an agent then writes the message to a file. A form that no rule matches, a script's own call and a session that loads no settings rest on the root's sentences (R336, T361, T362).
 - [`skills` runs with a tar of a major version that it did not ask for] -> Only OpenSpec's `init` and the denied installer use it here, and each run of the check shows that `init` still writes what is committed (R333, R337, DR-344).
+- [A test fails in the hard surroundings and shows git's message with its vowels as capitals, so its reader looks for the cause in the change] -> A failing run ends with a line that names `--plain-surroundings`, which tells whether the surroundings are the cause, and the test is then mended rather than run without them (R339, DR-352).
+- [Two machines differ in more than the surroundings hold] -> CI's newest Python and the mutation gate's runs on a busy machine find a part of what they leave out, and the reviews and B-027 are left with the rest (T365).
 
 ## Open Questions
 

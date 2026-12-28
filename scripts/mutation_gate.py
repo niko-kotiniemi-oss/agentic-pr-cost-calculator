@@ -18,13 +18,16 @@ It names the mutants that the time limit or the memory bound stopped too, withou
 them. It removes that copy before the run, so that it reads no earlier run's results, and again
 when it ends, and it stops where another run of it uses the same clone.
 
-Usage: python scripts/mutation_gate.py [FILE ...]
+Usage: python scripts/mutation_gate.py [FILE ... [--tests TEST ...]]
 
 Run it at the repository's root, with the scripts to run, such as `scripts/wording.py`, or
-with none for every one that mutmut changes. It needs the mutmut and the pytest that the lock
-installs, on Linux and on a Mac with Apple silicon alone (DR-334), and imports the standard
-library only. Exit 0 when a test caught each mutant, and 1, naming what it found, when not or
-when it did not run.
+with none for every one that mutmut changes. With test files or single tests after `--tests`,
+such as `tests/test_glossary.py`, mutmut runs those in place of every test, so that a person can
+try the tests of a changed script before a push; such a pass does not stand in for CI's gate,
+which runs every test (DR-354). It needs the mutmut and the pytest that the lock installs, on
+Linux and on a Mac with Apple silicon alone (DR-334), and imports the standard library only.
+Exit 0 when a test caught each mutant, and 1, naming what it found, when not or when it did not
+run.
 """
 
 from __future__ import annotations
@@ -112,9 +115,33 @@ IN_USE = (
 # What a line of the gate's own keeps of a text beside printable ASCII.
 KEPT = " \n"
 
-# Runs mutmut, or pytest, with these arguments at a folder, and gives its exit status and what it
-# printed.
-Call = Callable[[Sequence[str], Path], tuple[int, str]]
+# The option after which a person names tests, and why the gate does not run with it.
+TESTS = "--tests"
+NO_SCRIPT = (
+    f"{TESTS} names tests for no script: give the scripts that you changed before it, since each"
+    " fault of the others that only another test catches would be named too"
+)
+ASKED_FOR = (
+    "test files, or single tests as tests/test_a.py::test_one, by their paths from the"
+    " repository's root, once git tracks the file"
+)
+NO_TEST = f"{TESTS} names no test: give it {ASKED_FOR}"
+# What a Python runs in the place of mutmut's program where a person names tests. mutmut takes
+# the tests that it runs from its settings in `pyproject.toml` alone, which every test reads too,
+# so this gives it others before it starts: the first argument, a list in JSON (A22, DR-354).
+NAMED = """
+import json, sys
+from mutmut.__main__ import cli
+from mutmut.configuration import config
+config().pytest_add_cli_args_test_selection = json.loads(sys.argv.pop(1))
+cli()
+"""
+
+# Runs mutmut with these arguments at a folder, by these tests in place of every one where there
+# are any, and gives its exit status and what it printed.
+Mutmut = Callable[[Sequence[str], Path, Sequence[str]], tuple[int, str]]
+# Runs pytest over these tests, options among them, at a folder, and gives the same of it.
+Pytest = Callable[[Sequence[str], Path], tuple[int, str]]
 
 
 class GateError(Exception):
@@ -139,18 +166,24 @@ def ran(command: Sequence[str | Path], root: Path, **variables: str) -> tuple[in
     return done.returncode, done.stdout.decode(errors="replace")
 
 
-def mutmut(arguments: Sequence[str], root: Path) -> tuple[int, str]:
-    """Run the mutmut that stands beside this Python, where the lock installs it."""
+def mutmut(arguments: Sequence[str], root: Path, tests: Sequence[str] = ()) -> tuple[int, str]:
+    """Run the mutmut that stands beside this Python, where the lock installs it. With tests, a
+    Python of its own starts it, which imports nothing from the folder that it runs in, as
+    mutmut's program does not."""
     program = Path(sys.executable).with_name("mutmut")
     if not program.exists():
         raise GateError(NOT_INSTALLED)
+    if tests:
+        return ran([sys.executable, "-P", "-c", NAMED, json.dumps(tests), *arguments], root)
     return ran([program, *arguments], root)
 
 
-def pytest(tests: Sequence[str], copy: Path) -> tuple[int, str]:
-    """Run these tests in mutmut's copy as a mutant's process does, with no mutant on."""
+def pytest(tests: Sequence[str], root: Path) -> tuple[int, str]:
+    """Run these tests at root, in mutmut's copy or the repository, as a mutant's process does, with
+    no mutant on. What pytest prints goes to a log, so the variable that it reads first turns its
+    colour off, in its words for a wrong use of it too, which `--color` does not reach."""
     command = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", *tests]
-    return ran(command, copy, MUTANT_UNDER_TEST=NO_MUTANT)
+    return ran(command, root, MUTANT_UNDER_TEST=NO_MUTANT, PY_COLORS="0")
 
 
 def say(text: str) -> None:
@@ -177,6 +210,18 @@ def changed_files(root: Path) -> list[str]:
         for folder in settings(root)["source_paths"]
         for path in (root / folder).rglob("*.py")
     )
+
+
+def parted(argv: Sequence[str]) -> tuple[Sequence[str], Sequence[str]]:
+    """The scripts that a command names, and the tests that it names after TESTS."""
+    if TESTS not in argv:
+        return argv, ()
+    at = argv.index(TESTS)
+    if at == 0:
+        raise GateError(NO_SCRIPT)
+    if not argv[at + 1 :]:
+        raise GateError(NO_TEST)
+    return argv[:at], argv[at + 1 :]
 
 
 def chosen(changed: Sequence[str], given: Sequence[str]) -> list[str]:
@@ -215,11 +260,11 @@ def results(path: str, root: Path) -> dict[str, Any]:
     return written
 
 
-def run(files: Sequence[str], root: Path, call: Call) -> None:
-    """Run mutmut over every mutant of these files, and raise its words, without the progress
-    that it writes over itself, where it stops before it has results. Where none of the files
-    has a mutant it stops too, once it has written so."""
-    status, prints = call(["run", *map(pattern, files)], root)
+def run(files: Sequence[str], tests: Sequence[str], root: Path, call: Mutmut) -> None:
+    """Run mutmut over every mutant of these files, by these tests or by every one, and raise its
+    words, without the progress that it writes over itself, where it stops before it has results.
+    Where none of the files has a mutant it stops too, once it has written so."""
+    status, prints = call(["run", *map(pattern, files)], root, tests)
     if status != 0 and any(results(path, root).get("exit_code_by_key") != {} for path in files):
         words = [line.rpartition("\r")[2] for line in prints.split("\n")]
         raise GateError(f"mutmut stopped with {status} before it had results:\n" + "\n".join(words))
@@ -267,7 +312,7 @@ def untouched(source: str, lines: Collection[int]) -> list[tuple[int, str]]:
     return sorted(found)
 
 
-def judged(path: str, source: str, root: Path, call: Call) -> tuple[list[str], set[str]]:
+def judged(path: str, source: str, root: Path, call: Mutmut) -> tuple[list[str], set[str]]:
     """What fails the gate in mutmut's results for a file that held this source, once it has said
     how many mutants the file has and which of them a limit stopped, and each test that caught a
     mutant."""
@@ -293,7 +338,7 @@ def judged(path: str, source: str, root: Path, call: Call) -> tuple[list[str], s
             )
 
     def shown(name: str) -> str:
-        return f"{name} {became(ended[name])}\n{call(['show', name], root)[1]}"
+        return f"{name} {became(ended[name])}\n{call(['show', name], root, ())[1]}"
 
     # mutmut starts a Python to show each change, so they are read all at once.
     with ThreadPoolExecutor() as pool:
@@ -307,7 +352,7 @@ def judged(path: str, source: str, root: Path, call: Call) -> tuple[list[str], s
     return problems, tests
 
 
-def run_again(tests: Sequence[str], copy: Path, call: Call) -> list[str]:
+def run_again(tests: Sequence[str], copy: Path, call: Pytest) -> list[str]:
     """What fails the gate where a test that caught a mutant also fails with no mutant on. Each
     runs twice for each processor, all at once, so that one that fails by itself on a busy
     machine shows it, and in both orders, so that one that needs a certain test before it, or
@@ -335,9 +380,11 @@ def altered(root: Path, tracked: Sequence[str], changed: Sequence[str]) -> list[
     ]
 
 
-def gate(root: Path, given: Sequence[str], call: Call, call_pytest: Call) -> list[str]:
-    """What fails the gate, over the files given or over every one that it holds, in a clone that
-    no other run of the gate uses until this one ends."""
+def gate(
+    root: Path, given: Sequence[str], named: Sequence[str], call: Mutmut, call_pytest: Pytest
+) -> list[str]:
+    """What fails the gate, over the files given or over every one that it holds, by the tests
+    named or by every one, in a clone that no other run of the gate uses until this one ends."""
     if not runs_on(sys.platform, platform.machine()):
         raise GateError(NOT_HERE)
     if not (root / ".git").is_dir():
@@ -348,25 +395,39 @@ def gate(root: Path, given: Sequence[str], call: Call, call_pytest: Call) -> lis
     clone = os.open(root / ".git", os.O_RDONLY)
     try:
         try:
-            fcntl.flock(clone, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(clone, fcntl.LOCK_EX | fcntl.LOCK_NB)  # type: ignore[attr-defined,unused-ignore]
         except BlockingIOError as error:
             raise GateError(IN_USE) from error
-        return problems_of(root, given, call, call_pytest)
+        return problems_of(root, given, named, call, call_pytest)
     finally:
         os.close(clone)
 
 
-def problems_of(root: Path, given: Sequence[str], call: Call, call_pytest: Call) -> list[str]:
+def problems_of(
+    root: Path, given: Sequence[str], named: Sequence[str], call: Mutmut, call_pytest: Pytest
+) -> list[str]:
     """What fails the gate in a clone that it holds."""
     changed = changed_files(root)
     files = chosen(changed, given)
     tracked = [entry.path for entry in tracked_entries(root)]
+    test_files = [path for path in tracked if Path(path).name.startswith("test_")]
+    for test in named:
+        if test.partition("::")[0] not in test_files:
+            raise GateError(
+                f"{TESTS} names {test}, which is in no test file that git tracks: give it"
+                f" {ASKED_FOR}"
+            )
+    if named:
+        # mutmut would stop with a traceback of its own, and without pytest's words.
+        status, prints = call_pytest(["--collect-only", "-q", *named], root)
+        if status != 0:
+            raise GateError(f"pytest finds no such test, or cannot read its file:\n{prints}")
     say(f"mutmut runs over {', '.join(files)}, which can take minutes")
     sources = {path: (root / path).read_bytes() for path in changed}
     remove(root / COPY)
     try:
         (root / CAUGHT_BY).mkdir(parents=True)
-        run(files, root, call)
+        run(files, named, root, call)
         problems, tests = [], set()
         for path in files:
             found, caught = judged(path, sources[path].decode(), root, call)
@@ -390,16 +451,23 @@ def problems_of(root: Path, given: Sequence[str], call: Call, call_pytest: Call)
         remove(root / COPY)
 
 
-def main(argv: Sequence[str], call: Call = mutmut, call_pytest: Call = pytest) -> int:
+def main(argv: Sequence[str], call: Mutmut = mutmut, call_pytest: Pytest = pytest) -> int:
     try:
-        problems = gate(Path.cwd(), argv, call, call_pytest)
+        given, named = parted(argv)
+        problems = gate(Path.cwd(), given, named, call, call_pytest)
     except (GateError, UnlistedError) as error:
         problems = [str(error)]
     for problem in problems:
         say(problem)
     if problems:
         return 1
-    say("a test caught each mutant")
+    if named:
+        say(
+            f"these tests caught each mutant: {', '.join(named)}. This pass does not stand in for"
+            " CI's gate, which runs every test"
+        )
+    else:
+        say("a test caught each mutant")
     return 0
 
 

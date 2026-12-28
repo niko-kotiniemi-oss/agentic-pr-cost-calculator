@@ -12,10 +12,8 @@ conftest.
 
 from __future__ import annotations
 
-import getpass
 import importlib
 import os
-import signal
 import subprocess
 import sys
 import tempfile
@@ -23,6 +21,7 @@ from pathlib import Path
 
 import conftest
 import pytest
+from mutation_gate import STOPPED
 from test_repository import ROOT
 from test_spec_form import tree
 
@@ -34,6 +33,8 @@ SCRIPTS = sorted(
 MUTANT = "scripts.wording.x_width__mutmut_1"
 # The bound in the planted runs, in place of the one that this repository's tests run under.
 PLANTED_BOUND = 64 * 1024**2
+# The folder in which pytest makes the temporary folders of the planted sessions, for alice.
+SESSIONS = "pytest-of-alice"
 
 
 def planted_run(root: Path, test: str, first: str = "", /, **variables: str) -> int:
@@ -124,17 +125,16 @@ def planted_session(tmp_path: Path, mutant: str) -> tuple[str, list[str]]:
     writes in the temporary folder that it is given, by the first folder below that one, and
     which of the folders that three other sessions had left there it leaves."""
     shared = tmp_path.resolve() / "shared"
-    sessions = f"pytest-of-{getpass.getuser()}"
-    tree(shared, {f"{sessions}/pytest-{number}/kept": "" for number in range(3)})
+    tree(shared, {f"{SESSIONS}/pytest-{number}/kept": "" for number in range(3)})
     test = (
         "from pathlib import Path\n\n\n"
         "def test_writes(tmp_path):\n"
         "    Path('used').write_text(str(tmp_path))\n"
     )
     variables = {"PYTEST_DEBUG_TEMPROOT": str(shared), "MUTANT_UNDER_TEST": mutant}
-    assert planted_run(tmp_path, test, **variables) == pytest.ExitCode.OK
+    assert planted_run(tmp_path, test, LOGNAME="alice", **variables) == pytest.ExitCode.OK
     used = Path((tmp_path / "used").read_text(encoding="utf-8")).relative_to(shared)
-    left = (shared / sessions).glob("*/kept")
+    left = (shared / SESSIONS).glob("*/kept")
     return used.parts[0], sorted(path.parent.name for path in left)
 
 
@@ -149,10 +149,7 @@ def test_a_mutant_s_process_uses_a_temporary_folder_of_its_own_and_leaves_the_ot
 @pytest.mark.parametrize("mutant", ["stats", ""])
 def test_another_process_s_temporary_folder_is_pytest_s(tmp_path: Path, mutant: str) -> None:
     """mutmut's first runs of the tests, one after another, share the one that the gate gives."""
-    assert planted_session(tmp_path, mutant) == (
-        f"pytest-of-{getpass.getuser()}",
-        ["pytest-1", "pytest-2"],
-    )
+    assert planted_session(tmp_path, mutant) == (SESSIONS, ["pytest-1", "pytest-2"])
 
 
 def test_a_mutant_s_process_makes_no_folder_where_mutmut_runs_by_hand(
@@ -272,7 +269,7 @@ ENDLESS = "def test_endless():\n    held = []\n    while True:\n        held.app
 def test_a_mutant_that_takes_memory_without_end_is_stopped_by_the_time_limit_s_signal(
     tmp_path: Path,
 ) -> None:
-    assert bounded_run(tmp_path, ENDLESS) == -signal.SIGXCPU
+    assert bounded_run(tmp_path, ENDLESS) == STOPPED
     assert not (tmp_path / "caught-by").exists()
 
 
@@ -281,7 +278,7 @@ def test_a_process_that_stops_itself_for_its_memory_says_so_where_the_gate_made_
 ) -> None:
     """The signal alone does not say who sent it."""
     (tmp_path / "caught-by").mkdir()
-    assert bounded_run(tmp_path, ENDLESS) == -signal.SIGXCPU
+    assert bounded_run(tmp_path, ENDLESS) == STOPPED
     assert [path.name for path in (tmp_path / "caught-by").iterdir()] == [f"{MUTANT}.memory"]
 
 

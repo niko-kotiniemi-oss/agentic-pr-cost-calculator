@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -71,6 +73,13 @@ class Session:
     @property
     def common_dir(self) -> Path:
         return self.repo / ".git"
+
+    def path(self, cwd: Path | None = None) -> str:
+        """The repository as a command that runs in this folder, or in itself, gives it: by its
+        whole path, as an agent does, or by its path from there where the whole one holds a `$`,
+        with which the skeleton recognises no command."""
+        whole = str(self.repo)
+        return shlex.quote(os.path.relpath(whole, cwd or whole) if "$" in whole else whole)
 
     @property
     def store(self) -> Path:
@@ -139,7 +148,7 @@ class Session:
 
     def commit(self, command: str | None = None, cwd: Path | None = None) -> int:
         """Run a command as the agent would, between its two hooks; return its exit code."""
-        command = command or COMMIT.format(repo=self.repo)
+        command = command or COMMIT.format(repo=self.path(cwd))
         self.bash("PreToolUse", command, cwd)
         done = subprocess.run(
             ["bash", "-c", command], cwd=cwd or self.repo, env=self.env, capture_output=True
@@ -353,7 +362,9 @@ def test_a_recognised_commit_after_calls_holds_one_ledger_file(session: Session)
     }
     assert all(line["day"] == "2026-11-16" and line["output_tokens"] == 20 for line in lines)
     text = git(session.repo, session.env, "show", f"HEAD:{files[0]}")
-    for planted in (SECRET, first, "planted-session-identifier", str(session.repo), "end_turn"):
+    # JSON writes a letter beyond ASCII of the repository's path otherwise, so a part of the path
+    # that it writes as it is stands for the whole.
+    for planted in (SECRET, first, "planted-session-identifier", session.root.name, "end_turn"):
         assert planted not in text
     assert session.staged() == []
     assert session.waiting() == 0
@@ -438,7 +449,7 @@ def test_a_line_that_is_not_json_is_counted_and_skipped(session: Session) -> Non
 def test_a_commit_in_another_form_gets_no_ledger_file(session: Session, command: str) -> None:
     session.call()
     session.change()
-    session.commit(command.format(repo=session.repo))
+    session.commit(command.format(repo=session.path()))
     assert session.untracked_ledger() == []
     assert ".pr-cost" not in " ".join(session.staged() + session.ledger_files())
     assert session.waiting() == 1
@@ -462,7 +473,7 @@ def test_each_recognised_form_gets_its_ledger_file(session: Session, command: st
     session.change()
     if "-a" in command:
         (session.repo / "readme.txt").write_text("changed\n")
-    assert session.commit(command.format(repo=session.repo)) == 0
+    assert session.commit(command.format(repo=session.path())) == 0
     assert len(session.ledger_files()) == 1
 
 
@@ -474,7 +485,7 @@ def test_a_commit_with_nothing_to_commit_stays_empty(session: Session) -> None:
         "cd {repo} && git commit -a -m 'Nothing'",
         "cd {repo} && git add readme.txt && git commit -m 'Nothing'",
     ):
-        assert session.commit(command.format(repo=session.repo)) != 0
+        assert session.commit(command.format(repo=session.path())) != 0
     assert git(session.repo, session.env, "rev-parse", "HEAD") == head
     assert session.untracked_ledger() == []
     assert session.waiting() == 1
@@ -490,7 +501,7 @@ def test_no_calls_waiting_gets_no_ledger_file(session: Session) -> None:
 def test_a_file_that_a_commit_did_not_take_is_taken_back(session: Session, outcome: str) -> None:
     session.call()
     session.change()
-    command = COMMIT.format(repo=session.repo)
+    command = COMMIT.format(repo=session.path())
     session.bash("PreToolUse", command)
     assert any(p.startswith(".pr-cost/ledger/") for p in session.staged())
     session.bash(outcome, command)
@@ -504,7 +515,7 @@ def test_a_file_that_a_commit_did_not_take_is_taken_back(session: Session, outco
 def test_another_command_leaves_a_staged_file_alone(session: Session) -> None:
     session.call()
     session.change()
-    command = COMMIT.format(repo=session.repo)
+    command = COMMIT.format(repo=session.path())
     session.bash("PreToolUse", command)
     session.bash("PostToolUse", "ls")
     session.bash("PostToolUse", "cd /elsewhere && git commit -m 'x'")
@@ -566,9 +577,9 @@ def test_each_runs_log_line_holds_names_and_counts_only(session: Session) -> Non
     session.hook("Stop")
     session.change()
     session.commit()
-    session.commit(f"cd {session.repo} && git commit --amend -m x")
+    session.commit(f"cd {session.path()} && git commit --amend -m x")
     log_text = (session.common_dir / "pr-cost-skeleton" / "log.jsonl").read_text()
-    for planted in (SECRET, MESSAGE_ID, "planted-session-identifier", str(session.root), "model-a"):
+    for planted in (SECRET, MESSAGE_ID, "planted-session-identifier", session.root.name, "model-a"):
         assert planted not in log_text
     entries = session.log()
     assert len(entries) == 5
@@ -592,9 +603,9 @@ def test_each_runs_log_line_holds_names_and_counts_only(session: Session) -> Non
 
 
 def test_the_log_says_why_nothing_was_staged(session: Session) -> None:
-    session.bash("PreToolUse", COMMIT.format(repo=session.repo))
+    session.bash("PreToolUse", COMMIT.format(repo=session.path()))
     session.call()
-    session.bash("PreToolUse", COMMIT.format(repo=session.repo))
+    session.bash("PreToolUse", COMMIT.format(repo=session.path()))
     assert [e["staged"] for e in session.log()] == ["nothing_waiting", "nothing_to_commit"]
 
 
@@ -628,7 +639,7 @@ def test_a_command_that_runs_no_git_is_left_alone_quickly(session: Session) -> N
 def test_a_command_of_a_broken_form_gets_no_ledger_file(session: Session, command: str) -> None:
     session.call()
     session.change()
-    session.commit(command.format(repo=session.repo))
+    session.commit(command.format(repo=session.path()))
     assert session.untracked_ledger() == [] and session.waiting() == 1
 
 
@@ -657,7 +668,7 @@ def test_a_change_staged_before_the_command_is_a_commit(session: Session) -> Non
     session.call()
     session.change()
     git(session.repo, session.env, "add", "change.txt")
-    assert session.commit(f"cd {session.repo} && git commit -m 'Change it'") == 0
+    assert session.commit(f"cd {session.path()} && git commit -m 'Change it'") == 0
     assert len(session.ledger_files()) == 1
 
 
@@ -674,7 +685,7 @@ def test_a_ledger_file_that_git_will_not_add_is_removed(session: Session) -> Non
 def test_a_file_left_staged_is_taken_back_before_the_next_one(session: Session) -> None:
     session.call()
     session.change()
-    command = COMMIT.format(repo=session.repo)
+    command = COMMIT.format(repo=session.path())
     session.bash("PreToolUse", command)
     session.bash("PreToolUse", command)
     assert len([p for p in session.staged() if p.startswith(".pr-cost/")]) == 1
@@ -793,7 +804,7 @@ def test_a_quoted_message_that_holds_a_message_option_is_recognised(session: Ses
     session.call()
     session.hook("Stop")
     session.change()
-    command = f"cd {session.repo} && git add change.txt && git commit -m 'explain the -m flag'"
+    command = f"cd {session.path()} && git add change.txt && git commit -m 'explain the -m flag'"
     assert session.commit(command) == 0
     assert len(session.ledger_files()) == 1
 
@@ -865,7 +876,7 @@ def test_a_word_that_the_shell_expands_is_not_recognised(session: Session, words
     session.call()
     session.hook("Stop")
     session.change()
-    session.commit(f"cd {session.repo} && git add {words} && git commit -m 'Change it'")
+    session.commit(f"cd {session.path()} && git add {words} && git commit -m 'Change it'")
     assert session.log()[-2]["staged"] == "not_recognised"
     assert session.ledger_files() == []
 
@@ -875,7 +886,7 @@ def test_a_message_after_two_blanks_is_recognised(session: Session) -> None:
     session.hook("Stop")
     session.change()
     assert (
-        session.commit(f"cd {session.repo} && git add change.txt && git commit -m  'Change it'")
+        session.commit(f"cd {session.path()} && git add change.txt && git commit -m  'Change it'")
         == 0
     )
     assert len(session.ledger_files()) == 1
@@ -940,6 +951,6 @@ def test_the_store_keeps_no_command_text(session: Session) -> None:
     session.call()
     session.hook("Stop")
     session.change()
-    command = f"cd {session.repo} && git add change.txt && git commit -m 'private words here'"
+    command = f"cd {session.path()} && git add change.txt && git commit -m 'private words here'"
     session.bash("PreToolUse", command)
     assert "private words" not in session.store.read_text()

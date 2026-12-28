@@ -67,6 +67,9 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy
+      # The code once more, as on Windows, on which no job runs yet: mypy names
+      # each use of what its list of types lacks there (R340, DR-353).
+      - run: mypy --platform win32
       # AppArmor's setting on GitHub's Ubuntu runner refuses a namespace of a
       # user's own, which the tests' step below makes. The runner's user runs
       # `sudo` with no password, as this step does, so lifting the setting on
@@ -170,9 +173,13 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy
+      - run: mypy --platform win32
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: "! python scripts/no_network.py"
-      - run: unshare --user --map-current-user --net -- bash -c 'python scripts/no_network.py && pytest'
+      # In every other job the tests have the hard surroundings that
+      # `tests/conftest.py` gives them. Here they have none, so that a test that
+      # passes in those alone fails too (R339, DR-352).
+      - run: unshare --user --map-current-user --net -- bash -c 'python scripts/no_network.py && pytest --plain-surroundings'
         env:
           BASE_COMMIT: ${{ github.event.pull_request.base.sha || github.event.before }}
       - run: scripts/verify-openspec.sh

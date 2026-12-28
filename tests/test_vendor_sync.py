@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -173,6 +174,13 @@ def with_programs(folder: Path, **programs: str) -> str:
     return f"{folder}{os.pathsep}{os.environ['PATH']}"
 
 
+def read_first(file: Path) -> dict[str, str]:
+    """The variable that has bash read this file before each script that it runs. Bash expands
+    the variable's value as it does text between double quotes, so that a `$` in the path would
+    have it read another file, or none (R339)."""
+    return {"BASH_ENV": re.sub(r"[$`\\]", r"\\\g<0>", str(file))}
+
+
 def sync(
     world: World,
     sha: str,
@@ -181,18 +189,20 @@ def sync(
     environment: dict[str, str] | None = None,
     ending: str = "\n",
     extra: str = "",
+    folder: str = ".",
 ) -> subprocess.CompletedProcess[str]:
-    """The script run from its repository's folder with a lock that pins this commit and tag,
-    each of its lines ending as given, and these lines after them, in an environment with only
-    what is given."""
+    """The script run from its repository's folder, or from another one by its path from there,
+    with a lock that pins this commit and tag, each of its lines ending as given, and these lines
+    after them, in an environment with only what is given."""
     lock = world.repo / "vendor" / "superpowers" / "UPSTREAM.lock"
     lines = (f"repo=owner/superpowers{ending}sha={sha}{ending}tag={tag}{ending}{extra}").encode()
     lock.write_bytes(lines)
     if "\r\n" in ending:
         assert b"\r\n" in lock.read_bytes(), f"{lock.name}: the test {NO_WINDOWS_LINE_ENDINGS}"
+    started_in = world.repo / folder
     return subprocess.run(
-        ["bash", f"scripts/{SCRIPT.name}", *args],
-        cwd=world.repo,
+        ["bash", os.path.relpath(world.repo / "scripts" / SCRIPT.name, started_in), *args],
+        cwd=started_in,
         env={**isolated(), "SYNC_REMOTE_BASE": world.remotes.as_uri(), **(environment or {})},
         capture_output=True,
         text=True,
@@ -285,6 +295,21 @@ def test_the_sync_works_in_its_own_repository_whatever_folder_a_variable_names(
 
 
 @pytest.mark.parametrize("args", [(), ("--check",)], ids=["refresh", "check"])
+def test_the_sync_finds_its_temporary_folder_from_any_folder_that_it_is_started_in(
+    world: World, args: tuple[str, ...]
+) -> None:
+    if args:
+        assert sync(world, world.tagged, "v1.0.0").returncode == 0
+    (world.repo / "elsewhere" / "own").mkdir(parents=True)
+    done = sync(
+        world, world.tagged, "v1.0.0", *args, environment={"TMPDIR": "own"}, folder="elsewhere"
+    )
+    assert done.returncode == 0, done.stderr
+    assert vendored(world) == released(world)
+    assert [*(world.repo / "elsewhere" / "own").iterdir()] == []
+
+
+@pytest.mark.parametrize("args", [(), ("--check",)], ids=["refresh", "check"])
 @pytest.mark.parametrize("failing", ["exit 1", "exit 0"], ids=["it fails", "it names none"])
 def test_a_sync_that_can_make_no_temporary_folder_stops(
     tmp_path: Path, world: World, failing: str, args: tuple[str, ...]
@@ -347,7 +372,10 @@ def test_a_path_named_as_the_lock_below_the_vendored_root_fails_the_check(
     done = sync(world, world.tagged, "v1.0.0", "--check")
     assert done.returncode == 1
     assert "DIFFERS" in done.stderr
+    # By its path from the repository's root: a newer `diff` puts a path that holds a shell's signs,
+    # as the clone's own can, between quotes, which an older one does not.
     assert named in done.stderr
+    assert world.repo.parent.name not in done.stderr
 
 
 def test_the_check_passes_the_pinned_copy_whatever_the_root_lock_holds(world: World) -> None:
@@ -725,11 +753,16 @@ def stopping(tmp_path: Path, world: World, case: str) -> tuple[str, str, dict[st
     """A pin on which the refresh stops, for the case, as its commit and its tag, with the
     environment that the refresh runs in and what it says there: a crafted release, or the
     tagged one where git's upload of the pinned commit fails, as where the network drops once
-    the tag is read."""
+    the tag is read, with a number that the test has it say, since each git words the failure
+    in its own way (R339)."""
     if case == "a fetch that fails":
+        # It reads what git gives it first: git says that the pipe broke, and not the number, where
+        # it ends before git has written that, as on a busy machine.
         configuration = tmp_path / "gitconfig"
-        configuration.write_bytes(b"[uploadpack]\n\tpackObjectsHook = false\n")
-        return world.tagged, "v1.0.0", {"GIT_CONFIG_GLOBAL": str(configuration)}, "fatal: "
+        configuration.write_bytes(
+            b'[uploadpack]\n\tpackObjectsHook = "cat > /dev/null; echo 4711 >&2; false"\n',
+        )
+        return world.tagged, "v1.0.0", {"GIT_CONFIG_GLOBAL": str(configuration)}, "4711"
     if case == "a release that lacks a vendored path":
         commit = craft(world, "hooks", dropped=("session-start",))
         return commit, "v2.0.0", {}, "gives no hooks/session-start"
@@ -844,7 +877,7 @@ def test_a_copy_that_cannot_be_searched_for_links_stops_the_sync(
         (world.repo / LINKED["a vendored file"]).symlink_to(tmp_path / "outside")
     real = shutil.which("find")
     assert real is not None
-    path = with_programs(tmp_path / "bin", find=f'"{real}" "$@"\nexit 1')
+    path = with_programs(tmp_path / "bin", find=f'{shlex.quote(real)} "$@"\nexit 1')
     scratch = tmp_path / "scratch"
     scratch.mkdir()
     before = files_below(world.repo / "vendor")
@@ -866,8 +899,9 @@ def test_a_sync_that_cannot_learn_which_variables_name_a_repository_stops(
     before = files_below(tmp_path)
     real = shutil.which("git")
     assert real is not None
-    refusing = 'case "$*" in *--local-env-vars*) exit 128 ;; esac\nexec '
-    path = with_programs(tmp_path.parent / f"{tmp_path.name}-bin", git=f'{refusing}"{real}" "$@"')
+    refusing = 'case "$*" in *--local-env-vars*) exit 128 ;; esac\n'
+    stand_in = f'{refusing}exec {shlex.quote(real)} "$@"'
+    path = with_programs(tmp_path.parent / f"{tmp_path.name}-bin", git=stand_in)
     given = {"PATH": path, "GIT_DIR": str(other / ".git")}
     done = sync(world, world.tagged, "v1.0.0", *args, environment=given)
     assert done.returncode == 2
@@ -1005,8 +1039,14 @@ def test_the_check_outside_a_git_repository_fails(world: World) -> None:
     shutil.rmtree(world.repo / ".git")
     ceiling = {"GIT_CEILING_DIRECTORIES": str(world.repo.parent)}
     done = sync(world, world.tagged, "v1.0.0", "--check", environment=ceiling)
-    assert done.returncode != 0
-    assert "not a git repository" in done.stderr
+    # What git itself says of such a folder, in the words of the git that runs (R339).
+    environment = {**isolated(), **ceiling}
+    listing = ["git", "ls-files"]
+    refused = subprocess.run(
+        listing, cwd=world.repo, env=environment, capture_output=True, text=True
+    )
+    assert refused.returncode != 0 and refused.stderr
+    assert (done.returncode, done.stderr) == (refused.returncode, refused.stderr)
 
 
 # R276: the check says how to write the vendored copy again where a vendored file holds a

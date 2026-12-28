@@ -33,9 +33,10 @@ NUMBER = "7"
 REPOSITORY = "owner/repo"
 MERGE_REF = f"refs/pull/{NUMBER}/merge"
 MARKETPLACE = ".claude-plugin/marketplace.json"
+# What the job says of a merge commit that it cannot fetch from an address, before git's words.
 CANNOT_FETCH = (
-    f"base checks: cannot fetch the merge commit of pull request {NUMBER}: GitHub has not made"
-    " it yet, or cannot, as where it conflicts with its base: "
+    f"base checks: cannot fetch {MERGE_REF}, the merge commit of pull request {NUMBER}, from {{}}:"
+    " GitHub has not made it yet, or cannot, as where it conflicts with its base: "
 )
 # The modes that git gives a file, a link and a submodule.
 FILE, LINK, SUBMODULE = "100644", "120000", "160000"
@@ -344,9 +345,9 @@ def test_a_server_whose_address_starts_as_an_option_is_read_as_an_address(
 ) -> None:
     case = pull(tmp_path, {"README.md": "changed\n"})
     module = loaded(case, monkeypatch)
+    address = f"--upload-pack=x/{REPOSITORY}.git"
     assert module.main(environ(case, GITHUB_SERVER_URL="--upload-pack=x"), delays=()) == 1
-    reason = capsys.readouterr().err.removeprefix(CANNOT_FETCH)
-    assert f"--upload-pack=x/{REPOSITORY}.git" in reason, reason
+    assert capsys.readouterr().err == CANNOT_FETCH.format(address) + refused(case, address)
 
 
 def test_the_changed_paths_are_each_file_s_own_and_both_of_one_that_moves(
@@ -389,6 +390,15 @@ def test_a_commit_that_merges_nothing_in_the_merge_commit_s_place_fails(
     assert capsys.readouterr().err == other_head(base, "no head", case.head)
 
 
+def refused(case: Pull, address: str) -> str:
+    """What git itself says, in the words of the git that runs, where it cannot fetch the merge
+    commit from this address, which it is given where it can read no option."""
+    fetch = ["git", "fetch", "--end-of-options", address, MERGE_REF]
+    done = subprocess.run(fetch, cwd=case.base, capture_output=True, text=True, env=isolated())
+    assert done.returncode != 0 and done.stderr, "git refused nothing"
+    return done.stderr
+
+
 def test_a_merge_commit_that_cannot_be_fetched_fails_after_each_wait(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -399,8 +409,8 @@ def test_a_merge_commit_that_cannot_be_fetched_fails_after_each_wait(
     assert status == 1
     assert waits == [1.0, 2.0]
     done = capsys.readouterr()
-    assert done.err.startswith(CANNOT_FETCH)
-    assert MERGE_REF in done.err.removeprefix(CANNOT_FETCH)
+    address = f"{case.server.as_uri()}/{REPOSITORY}.git"
+    assert done.err == CANNOT_FETCH.format(address) + refused(case, address)
     assert "nothing in scope changed" not in done.out
 
 
@@ -411,7 +421,8 @@ def test_a_fetch_that_fails_with_no_word_of_why_is_named_by_git_s_status(
     monkeypatch.setattr(base_checks, "git", lambda *options, names: silent)
     waits: list[float] = []
     fetched = base_checks.fetch_merge(NUMBER, "1" * 40, "a remote", (), waits.append)
-    assert (f"base checks: {fetched}", waits) == (f"{CANNOT_FETCH}git exited 3", [])
+    assert f"base checks: {fetched}" == f"{CANNOT_FETCH.format('a remote')}git exited 3"
+    assert waits == []
 
 
 def test_a_merge_commit_that_github_makes_during_a_wait_passes(

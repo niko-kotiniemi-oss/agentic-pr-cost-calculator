@@ -104,6 +104,7 @@ def fetch_merge(
     """GitHub's merge commit for the pull request and the head that it merges, fetched
     again after each delay while it cannot be fetched or merges another head than the
     event's; or what is wrong."""
+    ref = f"refs/pull/{number}/merge"
     for delay in [0.0, *delays]:
         if delay:
             sleep(delay)
@@ -112,13 +113,14 @@ def fetch_merge(
             "--no-tags",
             "--no-recurse-submodules",
             "--depth=2",
-            names=(remote, f"+refs/pull/{number}/merge:{MERGE}"),
+            names=(remote, f"+{ref}:{MERGE}"),
         )
         if fetched.returncode != 0:
             reason = fetched.stderr.strip() or f"git exited {fetched.returncode}"
             problem = (
-                f"cannot fetch the merge commit of pull request {number}: GitHub has not made it"
-                f" yet, or cannot, as where it conflicts with its base: {reason}"
+                f"cannot fetch {ref}, the merge commit of pull request {number}, from {remote}:"
+                " GitHub has not made it yet, or cannot, as where it conflicts with its base:"
+                f" {reason}"
             )
             continue
         merge = git("rev-parse", "--verify", names=(f"{MERGE}^{{commit}}",)).stdout.strip()
