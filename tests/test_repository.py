@@ -1234,6 +1234,11 @@ BASE_CHECKS = "base-checks.yml"
 CHECKOUT_TARGETS = ("ref", "repository")
 # The one command that the job runs: the base's own script (R317).
 BASE_CHECKS_RUN = "python3 -I scripts/base_checks.py"
+# The check of a pull request's text, which runs for every pull request, and the filter of the
+# check of the merge commit, which runs only for those to `main` (R33, R321, DR-357).
+TEXT_RUN = "python3 -I scripts/private_references.py --pull-request-event"
+MAIN_ONLY = "github.event.pull_request.base.ref == 'main'"
+TEXT_EVENTS = {"opened", "synchronize", "reopened", "edited"}
 
 
 class WorkflowLoader(yaml.SafeLoader):
@@ -1325,16 +1330,36 @@ def holds_expression(value: Any) -> bool:
 
 
 def base_checks_problems(name: str, doc: dict[Any, Any]) -> list[str]:
-    """What the workflow of the base commit's checks holds beyond what R321 allows it: runs
-    for pull requests to another branch than `main`, a grant other than `contents: read`, an
+    """What the workflow of the base commit's checks holds beyond what R321 allows it, or
+    lacks of what R33 asks of it: a filter of the branches that it runs for, a check of the
+    merge commit for pull requests to another branch than `main`, a check of the text that
+    does not run for each pull request, or on each event that changes it, a step that runs
+    another command, a grant other than `contents: read`, an
     action other than a pinned checkout, a checkout of another commit or repository or one
     that keeps its credentials, a job that calls another workflow or runs an image, or an
     expression anywhere but a step's `env:`."""
     problems = []
     events = doc.get("on", doc.get(True))
     target = events.get("pull_request_target") if isinstance(events, dict) else None
-    if not isinstance(target, dict) or target.get("branches") != ["main"]:
-        problems.append(f"{name} runs for pull requests to other branches than `main`")
+    if not isinstance(target, dict) or {"branches", "branches-ignore"} & set(target):
+        problems.append(f"{name} runs for the pull requests to some branches alone")
+    types = target.get("types") if isinstance(target, dict) else None
+    if not isinstance(types, list) or not TEXT_EVENTS <= set(types):
+        problems.append(
+            f"{name} does not run each time a pull request is opened, edited, reopened or updated"
+        )
+    runs = [
+        (step.get("run"), step.get("if"))
+        for body in (doc.get("jobs") or {}).values()
+        for step in body.get("steps") or []
+        if "run" in step
+    ]
+    if any(run == BASE_CHECKS_RUN and when != MAIN_ONLY for run, when in runs):
+        problems.append(
+            f"{name} checks the merge commit of pull requests to other branches than `main`"
+        )
+    if runs.count((TEXT_RUN, None)) != 1:
+        problems.append(f"{name} does not check the text of every pull request")
     if doc.get("permissions") != {"contents": "read"}:
         problems.append(f"{name} the workflow grants other than `contents: read`")
     if holds_expression({key: value for key, value in doc.items() if key != "jobs"}):
@@ -1361,8 +1386,8 @@ def base_checks_problems(name: str, doc: dict[Any, Any]) -> list[str]:
                 ]
                 if given.get("persist-credentials") is not False:
                     problems.append(f"{name} keeps the checkout's credentials {where}")
-            if "run" in step and step["run"] != BASE_CHECKS_RUN:
-                problems.append(f"{name} runs other than `{BASE_CHECKS_RUN}` {where}")
+            if "run" in step and step["run"] not in (BASE_CHECKS_RUN, TEXT_RUN):
+                problems.append(f"{name} runs other than its two checks {where}")
             if holds_expression({key: value for key, value in step.items() if key != "env"}):
                 problems.append(f"{name} puts an expression outside a step's `env:` {where}")
     return problems
@@ -1431,7 +1456,7 @@ def test_a_trigger_under_either_on_key_or_in_a_list_s_mapping_is_read(text: str)
 GOOD_BASE_CHECKS = """\
 on:
   pull_request_target:
-    branches: [main]
+    types: [opened, synchronize, reopened, edited]
 permissions:
   contents: read
 jobs:
@@ -1442,9 +1467,11 @@ jobs:
       - uses: actions/checkout@0000000000000000000000000000000000000000 # v7
         with:
           persist-credentials: false
-      - run: python3 -I scripts/base_checks.py
+      - if: github.event.pull_request.base.ref == 'main'
+        run: python3 -I scripts/base_checks.py
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
+      - run: python3 -I scripts/private_references.py --pull-request-event
 """
 
 
@@ -1476,15 +1503,47 @@ def test_the_base_commit_s_checks_may_run_on_pull_request_target() -> None:
             "checks out `repository` in job `base-checks`",
         ),
         (
-            "      - run: python3 -I scripts/base_checks.py\n",
+            "      - run: python3 -I scripts/private_references.py --pull-request-event\n",
+            "      - run: python3 -I scripts/private_references.py --pull-request-event\n"
             "      - run: git fetch origin refs/pull/7/head && git checkout FETCH_HEAD\n",
-            "runs other than `python3 -I scripts/base_checks.py` in job `base-checks`",
+            "runs other than its two checks in job `base-checks`",
         ),
         (
-            "      - run: python3 -I scripts/base_checks.py\n",
-            "      - run: python3 -I scripts/base_checks.py\n"
+            "        run: python3 -I scripts/base_checks.py\n",
+            "        run: python3 -I scripts/base_checks.py\n"
             "        shell: bash ${{ github.event.pull_request.title }}\n",
             "puts an expression outside a step's `env:` in job `base-checks`",
+        ),
+        (
+            "      - if: github.event.pull_request.base.ref == 'main'\n        run:",
+            "      - run:",
+            "checks the merge commit of pull requests to other branches than `main`",
+        ),
+        (
+            "      - if: github.event.pull_request.base.ref == 'main'\n        run:",
+            "      - if: always()\n        run:",
+            "checks the merge commit of pull requests to other branches than `main`",
+        ),
+        (
+            "      - run: python3 -I scripts/private_references.py --pull-request-event\n",
+            "",
+            "does not check the text of every pull request",
+        ),
+        (
+            "      - run: python3 -I scripts/private_references.py --pull-request-event\n",
+            "      - if: github.event.pull_request.base.ref == 'main'\n"
+            "        run: python3 -I scripts/private_references.py --pull-request-event\n",
+            "does not check the text of every pull request",
+        ),
+        (
+            "    types: [opened, synchronize, reopened, edited]\n",
+            "    types: [opened, synchronize, reopened]\n",
+            "does not run each time a pull request is opened, edited, reopened or updated",
+        ),
+        (
+            "    types: [opened, synchronize, reopened, edited]\n",
+            "    types: [opened, synchronize, reopened, edited]\n    branches-ignore: [x]\n",
+            "runs for the pull requests to some branches alone",
         ),
         (
             "          persist-credentials: false\n",
@@ -1521,9 +1580,9 @@ def test_the_base_commit_s_checks_may_run_on_pull_request_target() -> None:
             "keeps the checkout's credentials in job `base-checks`",
         ),
         (
-            "  pull_request_target:\n    branches: [main]\n",
             "  pull_request_target:\n",
-            "runs for pull requests to other branches than `main`",
+            "  pull_request_target:\n    branches: [main]\n",
+            "runs for the pull requests to some branches alone",
         ),
         (
             "permissions:\n  contents: read\njobs:",
@@ -1630,7 +1689,13 @@ def test_a_checkout_that_keeps_its_credentials_is_named() -> None:
     )
 
 
-BASE_ENV = {"BASE_COMMIT": "${{ github.event.pull_request.base.sha || github.event.before }}"}
+# What the default branch held before the change, and the head that the check of the commits
+# reads from: in a pull request's run its own head, not the merge commit that GitHub makes to
+# test it (R341, DR-358).
+BASE_ENV = {
+    "BASE_COMMIT": "${{ github.event.pull_request.base.sha || github.event.before }}",
+    "HEAD_COMMIT": "${{ github.event.pull_request.head.sha || github.sha }}",
+}
 # The job that runs the tests on each Python that the tool supports, held by its name, and a
 # command that may run the tests, in any form: one that names pytest, by either of the names
 # that it installs, mutmut, which runs pytest, or the mutation gate's script, which runs mutmut.

@@ -292,7 +292,7 @@ def test_a_job_that_does_not_run_the_gate_as_it_is_is_named(
 
 def test_a_variable_on_the_gate_s_own_step_is_named_by_the_check_of_the_tests_variables() -> None:
     """The gate's step is one of the steps that run pytest whose variables the network guard's
-    check reads: it names any but BASE_COMMIT that the step, its job or its workflow sets,
+    check reads: it names any but BASE_COMMIT and HEAD_COMMIT that the step, its job or its workflow sets,
     and each step of its job that writes to a file from which GitHub sets the later steps'
     variables or PATH, as its own tests show for each, while the check of the gate's command
     leaves the step's variables alone. So a variable of coverage.py's, such as

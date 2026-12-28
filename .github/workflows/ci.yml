@@ -88,8 +88,11 @@ jobs:
       - run: unshare --user --map-current-user --net -- bash -c 'python scripts/no_network.py && coverage erase && coverage run -m pytest && coverage combine -q && coverage report'
         env:
           # What the default branch held before this change: the pull request's
-          # base commit, or the commit that a push to the default branch replaced.
+          # base commit, or the commit that a push to the default branch replaced;
+          # and the head from which the check of the commits reads: the pull
+          # request's own, not the merge commit that GitHub makes to test it.
           BASE_COMMIT: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
 
   # The mutation gate, which runs the tests over each small fault, a mutant, that
   # mutmut plants in the scripts, and fails on each that no test caught, naming
@@ -105,7 +108,7 @@ jobs:
       fail-fast: false
       matrix:
         files:
-          - scripts/wording.py scripts/printable_log.py scripts/no_network.py scripts/mutation_gate.py
+          - scripts/wording.py scripts/printable_log.py scripts/no_network.py scripts/mutation_gate.py scripts/private_references.py
           - scripts/windows_line_endings.py scripts/renovate_watch.py scripts/conventions.py scripts/characters.py
           - scripts/base_checks.py scripts/rewording.py scripts/risk_register.py scripts/install_shellcheck.py
           - scripts/spec_form.py
@@ -126,6 +129,7 @@ jobs:
       - run: unshare --user --map-current-user --net -- bash -c 'python scripts/no_network.py && python scripts/mutation_gate.py ${{ matrix.files }}'
         env:
           BASE_COMMIT: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
 
   openspec:
     runs-on: ubuntu-latest
@@ -182,6 +186,7 @@ jobs:
       - run: unshare --user --map-current-user --net -- bash -c 'python scripts/no_network.py && pytest --plain-surroundings'
         env:
           BASE_COMMIT: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       - run: scripts/verify-openspec.sh
       - run: scripts/sync-superpowers.sh --check
 

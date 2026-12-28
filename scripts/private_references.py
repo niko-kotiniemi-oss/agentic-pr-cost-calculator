@@ -19,6 +19,7 @@ import os
 import re
 import sys
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 
 # Built from parts so that this file does not match its own patterns.
 PRIVATE_PATTERNS = [
@@ -91,13 +92,13 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
     if list(argv) != ["--pull-request-event"]:
         print(f"private_references: {USAGE}", file=sys.stderr)
         return 2
-    path = environ.get("GITHUB_EVENT_PATH", "")
+    path = environ.get("GITHUB_EVENT_PATH")
     if not path:
         print("private_references: GITHUB_EVENT_PATH names no file", file=sys.stderr)
         return 1
     try:
-        with open(path, encoding="utf-8") as file:
-            event = json.load(file)
+        # JSON as bytes, which json reads as UTF-8, UTF-16 or UTF-32 by what they hold.
+        event = json.loads(Path(path).read_bytes())
     except OSError as error:
         print(f"private_references: cannot read the event's file: {error}", file=sys.stderr)
         return 1

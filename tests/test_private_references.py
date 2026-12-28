@@ -112,6 +112,12 @@ def test_a_pull_request_with_no_body_is_read(body: object) -> None:
     assert pull_request_problems(event(body=body), HASHES) == []
 
 
+def test_a_null_body_is_read_as_no_text_at_all() -> None:
+    # Whatever word stood in for a null body would be read; the hash of one stands for it.
+    every_word = frozenset(hashlib.sha256(w.encode()).hexdigest() for w in ("xxxx", "none"))
+    assert pull_request_problems(event(body=None), every_word) == []
+
+
 @pytest.mark.parametrize(
     ("payload", "expected"),
     [
@@ -139,8 +145,13 @@ def test_an_event_that_does_not_give_the_text_fails(payload: object, expected: s
 def test_the_command_fails_and_names_what_it_found_without_the_text(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    status, printed = run(tmp_path, event(title=f"About {THREAD}", body=f"See {LINK}"), capsys)
+    path = tmp_path / "event.json"
+    path.write_text(json.dumps(event(title=f"About {THREAD}", body=f"See {LINK}")), "utf-8")
+    status = main(["--pull-request-event"], {"GITHUB_EVENT_PATH": str(path)})
+    out = capsys.readouterr()
     assert status == 1
+    assert out.out == ""
+    printed = out.err
     assert THREAD not in printed and "01ABCDEFGHJK" not in printed
     assert f"private_references: the pull request's title: {PRIVATE_PATTERNS[1].pattern}" in printed
     assert f"private_references: the pull request's body: {PRIVATE_PATTERNS[0].pattern}" in printed
@@ -213,6 +224,17 @@ def test_the_command_runs_as_the_workflow_s_step_runs_it(tmp_path: Path) -> None
     assert done.returncode == 1, done.stderr
     assert "the pull request's body: " in done.stderr
     assert "01ABCDEFGHJK" not in done.stdout + done.stderr
+
+
+def test_the_command_reads_its_arguments_and_the_environment_where_none_are_given(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "event.json"
+    path.write_text(json.dumps(event()), encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "--pull-request-event"])
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(path))
+    assert main() == 0
+    assert "found no private reference" in capsys.readouterr().out
 
 
 def test_the_script_s_entry_point_exits_with_main_s_status(
