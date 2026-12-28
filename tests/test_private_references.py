@@ -61,9 +61,10 @@ def run(tmp_path: Path, payload: object, capsys: pytest.CaptureFixture[str]) -> 
 def test_the_patterns_and_the_hashes_are_the_ones_the_tracked_files_are_checked_against() -> None:
     import test_repository
 
-    assert test_repository.PRIVATE_PATTERNS is PRIVATE_PATTERNS
-    assert test_repository.PRIVATE_NAME_HASHES is PRIVATE_NAME_HASHES
-    assert test_repository.private_names_in is private_names_in
+    shared = vars(test_repository)
+    assert shared["PRIVATE_PATTERNS"] is PRIVATE_PATTERNS
+    assert shared["PRIVATE_NAME_HASHES"] is PRIVATE_NAME_HASHES
+    assert shared["private_names_in"] is private_names_in
 
 
 def test_what_is_found_is_named_by_its_pattern_or_as_a_private_name() -> None:

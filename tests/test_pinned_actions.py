@@ -310,12 +310,16 @@ def test_no_workflow_gives_the_tests_source() -> None:
         assert "--source" not in path.read_text(encoding="utf-8"), path.name
 
 
+def no_tags(repo: str) -> dict[str, str]:
+    return {}
+
+
 def test_a_workflow_that_uses_no_action_fails() -> None:
-    assert problems_of([("ci.yml", "jobs:\n  a:\n    steps:\n      - run: x\n")], dict) == (
+    assert problems_of([("ci.yml", "jobs:\n  a:\n    steps:\n      - run: x\n")], no_tags) == (
         ["no workflow uses an action, so nothing was checked"],
         "",
     )
-    assert problems_of([], dict)[0] == ["no workflow uses an action, so nothing was checked"]
+    assert problems_of([], no_tags)[0] == ["no workflow uses an action, so nothing was checked"]
 
 
 def test_a_source_that_cannot_be_reached_fails_and_says_so(upstream: Upstream) -> None:
@@ -342,7 +346,7 @@ def test_a_failure_with_no_message_says_how_git_exited(
     def failing(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess([], 128, "", "")
 
-    monkeypatch.setattr(pinned_actions.subprocess, "run", failing)
+    monkeypatch.setattr(subprocess, "run", failing)
     with pytest.raises(
         UnreachableError, match="cannot read the tags of actions/checkout: git exited 128"
     ):
@@ -358,7 +362,7 @@ def test_github_is_read_over_https_alone_and_the_tests_source_as_files(
         seen.append(args)
         return subprocess.CompletedProcess(args, 0, "", "")
 
-    monkeypatch.setattr(pinned_actions.subprocess, "run", recording)
+    monkeypatch.setattr(subprocess, "run", recording)
     read_tags("actions/checkout", None, {})
     read_tags("actions/checkout", "/s", {})
     assert seen[0] == [
@@ -460,7 +464,7 @@ def test_a_peeled_tag_wins_over_its_tag_object_whatever_their_order(
         ) -> subprocess.CompletedProcess[str]:
             return subprocess.CompletedProcess([], 0, out, "")
 
-        monkeypatch.setattr(pinned_actions.subprocess, "run", listed)
+        monkeypatch.setattr(subprocess, "run", listed)
         assert read_tags("actions/checkout", None, {}) == {"v1.0.0": commit}
 
 

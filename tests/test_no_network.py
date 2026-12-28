@@ -600,9 +600,9 @@ def variables(holder: Any) -> list[str]:
 
 
 def variable_problems(name: str, workflow: Any) -> list[str]:
-    """Each variable but the step's own BASE_COMMIT and HEAD_COMMIT that the `env` of the workflow, of the
-    job or of a step that runs pytest sets, and each step of that job whose own command names
-    a file from which GitHub sets the later steps' variables or PATH."""
+    """Each variable but the step's own BASE_COMMIT and HEAD_COMMIT that the `env` of the
+    workflow, of the job or of a step that runs pytest sets, and each step of that job whose own
+    command names a file from which GitHub sets the later steps' variables or PATH."""
     jobs = workflow.get("jobs") if isinstance(workflow, dict) else None
     tested = jobs_running_the_tests(workflow)
     if not tested:

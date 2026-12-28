@@ -463,7 +463,7 @@ def test_a_clone_whose_head_is_every_base_reads_head_s_message_alone(tmp_path: P
         env={**isolated_environment(root), **AUTHOR, "GIT_AUTHOR_NAME": "Example Venture"},
     )
     head = run_git(root, "rev-parse", "HEAD")
-    expected = ([], "HEAD's message alone, as HEAD is every base")
+    expected: tuple[list[str], str] = ([], "HEAD's message alone, as HEAD is every base")
     assert commit_problems(root, [head], hashes=SAMPLE_HASHES) == expected
     run_git(root, "commit", "-q", "--amend", "--allow-empty", "-m", f"Plain {THREAD}")
     amended = run_git(root, "rev-parse", "HEAD")

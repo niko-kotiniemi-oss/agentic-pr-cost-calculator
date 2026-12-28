@@ -462,6 +462,7 @@ Each job of each workflow in this repository, with the permissions it is granted
 | `ci.yml` | `python` | `contents: read` |
 | `ci.yml` | `mutation` | `contents: read` |
 | `ci.yml` | `openspec` | `contents: read` |
+| `ci.yml` | `pins` | `contents: read` |
 | `ci.yml` | `vendor` | `contents: read` |
 | `ci.yml` | `windows-line-endings` | `contents: read` |
 | `ci.yml` | `ci` | `contents: read` |
