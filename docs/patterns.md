@@ -124,9 +124,9 @@ The entries are read again at each assessment and before each release, and were 
 - **Implications:** The checks read every tracked file and its path for the private references that they know, and will read each commit's message and files and each pull request's text too (R33).
 - **Pattern:** Data minimisation. Source: European Union, General Data Protection Regulation (2016), Article 5.
 - **Anti-patterns:** Real data in fixtures, recognised by a fixture copied from a real session; write a synthetic one.
-- **Held by:** `tests/test_repository.py`, `CLAUDE.md`, `add-pr-cost-calculator` task 1.9 and `add-pr-cost-calculator` task 1.14.
+- **Held by:** `tests/test_repository.py`, `scripts/private_references.py`, `CLAUDE.md`, `add-pr-cost-calculator` task 1.9 and `add-pr-cost-calculator` task 1.14.
 - **Rests on:** R33
-- **Where we stand:** Designed. The check of tracked files holds it today, and tasks 1.9 and 1.14 extend it to commits and to pull requests' text.
+- **Where we stand:** Followed. The tests read every tracked file and the message, the author and the paths of every commit beyond the base, and the base commit's own checks read each pull request's title, body and branch name (R33, R341).
 
 ### No capture here before its own turn
 
@@ -183,9 +183,9 @@ The entries are read again at each assessment and before each release, and were 
 - **Implications:** Renovate proposes updates after a wait, and major ones only with the owner's approval (DR-028, DR-111), and CI compares the vendored Superpowers with its pinned upstream (DR-041).
 - **Pattern:** Pinned dependencies. Source: the Pinned-Dependencies check of OpenSSF Scorecard, and GitHub, Security hardening for GitHub Actions.
 - **Anti-patterns:** Mutable references, recognised by an action named by a tag or a branch, or a pin whose comment names a tag that no longer points at it; pin the commit and check its comment. Installs without hash checking, recognised by a lock that holds no hashes; lock them (T66).
-- **Held by:** `tests/test_repository.py`, `tests/test_vendor_sync.py`, `renovate.json`, DR-041, DR-068, DR-126, `add-pr-cost-calculator` task 1.8 and `add-pr-cost-calculator` task 1.15.
+- **Held by:** `tests/test_repository.py`, `scripts/pinned_actions.py`, `tests/test_vendor_sync.py`, `renovate.json`, DR-041, DR-068, DR-126, `add-pr-cost-calculator` task 1.8 and `add-pr-cost-calculator` task 1.15.
 - **Rests on:** R34, DR-028, DR-041, DR-068, DR-126, T28, T66
-- **Where we stand:** Designed. Task 1.15 checks that each pin's comment names a tag that resolves to its commit (R34), and the Python development tools install from a lock that gives the hashes of every package that they bring (R324).
+- **Where we stand:** Followed. Each action is a commit that its comment's full release tag names, read from GitHub on every push and by the base commit's own copy of the check for a pull request that changes a workflow, and no workflow uses a container image (R34, DR-360). The Python development tools install from a lock that gives the hashes of every package that they bring (R324).
 
 ### Releases come from a tag, with a bill of materials, built reproducibly
 

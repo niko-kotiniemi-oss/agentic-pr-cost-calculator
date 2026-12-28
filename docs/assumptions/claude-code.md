@@ -264,7 +264,7 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 saw session links added to the commit trailers that the agent wrote and to the pull request's text, and that text rewritten after it was opened with another footer that also linked to the session
 - **Fact:** An agent can read back the text it posted and remove such a link before it does harm.
   - **Relied on:** R33, T32, T65, DR-070
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.9 and `add-pr-cost-calculator` task 1.14 check it in part
+  - **Checked:** not yet: none will, since no test may reach Claude Code; where an agent does not remove one, `tests/test_repository.py::test_no_commit_beyond_the_base_carries_a_private_reference` and the base commit's check of a pull request's text, `tests/test_private_references.py::test_the_command_fails_and_names_what_it_found_without_the_text`, fail on it once it is pushed or posted
 - **Fact:** The shell splits a Bash command's text into its separate commands by rules that the text alone shows.
   - **Relied on:** R79, R80, T8, T10, DR-128
   - **Checked:** not yet: `add-pr-cost-calculator` task 2.2 checks it
