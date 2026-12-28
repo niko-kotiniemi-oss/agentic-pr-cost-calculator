@@ -1,6 +1,6 @@
 """Every run of the tests has the same hard surroundings.
 
-R339 in `project-standards`, design decision 31 of `add-pr-cost-calculator` and DR-352 give what
+R339 in `project-standards`, design decision 31 of `add-pr-cost-calculator` and DR-355 give what
 these tests hold of `tests/conftest.py`. The planted tests below run in a process of their own, with
 a copy of it, for a person named alice whose own temporary folder is `own`.
 """
@@ -204,30 +204,67 @@ def test_this_run_has_the_surroundings(request: pytest.FixtureRequest, tmp_path:
     else:
         assert names == {name.upper() for name in (*GIVEN, *PLANTED)}
         assert [name for name in GIVEN if os.environ.get(name) != GIVEN[name]] == []
-        assert FOLDER in tmp_path.parts
+        hard = tmp_path.parent
+        assert hard.name == FOLDER
+        places = {name: Path(os.environ[name]) for name in (*PLANTED, *TEMPORARY)}
+        assert [name for name in places if not places[name].is_relative_to(hard)] == []
         # Windows gets neither of these two.
         assert sys.platform == "win32" or FOLDER in Path(sys.executable).parts
         assert sys.platform == "win32" or done.stderr.endswith("\u00f8\n")
 
 
-def test_a_run_that_keeps_a_variable_of_the_session_s_names_it_and_prints_no_value(
-    tmp_path: Path,
+# What changes one surrounding of a run once it has them all, and what the failure then names.
+CHANGES = {
+    "a variable kept": (
+        "os.environ['CLAUDE_CODE_TOKEN'] = 'the token of this session'",
+        "CLAUDE_CODE_TOKEN",
+    ),
+    "a variable missing": ("del os.environ['FORCE_COLOR']", "FORCE_COLOR"),
+    "another value": ("os.environ['HTTPS_PROXY'] = 'the token of this session'", "HTTPS_PROXY"),
+    "a folder of Claude Code's missing": (
+        "del os.environ['CLAUDE_PROJECT_DIR']",
+        "CLAUDE_PROJECT_DIR",
+    ),
+    "a folder of the person's own": (
+        "os.environ['CLAUDE_CONFIG_DIR'] = 'the token of this session'",
+        "CLAUDE_CONFIG_DIR",
+    ),
+    "a folder with an easy path": ("folders._basetemp = folders._basetemp.parent", "hard.name"),
+    "a temporary folder elsewhere": ("os.environ['TMPDIR'] = '/tmp'", "TMPDIR"),
+    "a Python with an easy path": ("sys.executable = 'python'", "sys.executable"),
+    "git's own words": (
+        "os.environ['PATH'] = ':'.join("
+        f"path for path in os.environ['PATH'].split(':') if {FOLDER!r} not in path)",
+        "done.stderr",
+    ),
+}
+
+
+@pytest.mark.parametrize(("change", "named"), CHANGES.values(), ids=CHANGES)
+def test_a_run_that_lacks_a_surrounding_or_keeps_a_variable_names_it_and_prints_no_value(
+    tmp_path: Path, change: str, named: str
 ) -> None:
+    if sys.platform == "win32" and named in ("sys.executable", "done.stderr"):
+        pytest.skip("Windows gets neither of these two")
     (tmp_path / "late.py").write_text(
-        "import os\n\n\ndef pytest_collection_finish():\n"
-        "    os.environ['CLAUDE_CODE_TOKEN'] = 'the token of this session'\n",
+        "import os\nimport sys\n\n\ndef pytest_collection_finish(session):\n"
+        f"    folders = session.config._tmp_path_factory\n    {change}\n",
         encoding="utf-8",
     )
     test = "tests/test_surroundings.py::test_this_run_has_the_surroundings"
     done = subprocess.run(
-        [sys.executable, "-m", "pytest", "-vv", "-p", "no:cacheprovider", "-p", "late", test],
+        [
+            *(sys.executable, "-m", "pytest", "-vv", "-p", "no:cacheprovider", "-p", "late"),
+            *(f"--basetemp={tmp_path / 'run'}", "--color=no", test),
+        ],
         cwd=ROOT,
         env={**os.environ, "PYTHONPATH": str(tmp_path)},
         capture_output=True,
         encoding="utf-8",
     )
     assert done.returncode == pytest.ExitCode.TESTS_FAILED, done.stdout + done.stderr
-    assert "CLAUDE_CODE_TOKEN" in done.stdout
+    failed = [line for line in done.stdout.splitlines() if line.startswith((">", "E "))]
+    assert named in "\n".join(failed)
     assert "the token of this session" not in done.stdout + done.stderr
 
 
@@ -473,7 +510,7 @@ def test_the_colour_that_the_tests_get_colours_none_of_pytest_s_own_words(
 
 NEITHER_COUNTS = (
     "A run of the mutation gate with `--tests`, or of the tests with `--plain-surroundings`, does"
-    " not count (DR-352, DR-354)."
+    " not count (DR-354, DR-355)."
 )
 
 

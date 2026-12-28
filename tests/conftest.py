@@ -21,7 +21,7 @@ R332 and DR-341 give why no test gets a variable whose name begins with `GIT_` f
 that runs it: one such as `GIT_INDEX_FILE`, which git gives a hook, names a repository or an
 index of a person's own, to which a test's git would write.
 
-R339, design decision 31 and DR-352 give the hard surroundings. As a session starts, before
+R339, design decision 31 and DR-355 give the hard surroundings. As a session starts, before
 pytest reads a test's file, this process gets them in place of what the session holds of them, and
 each process that a test starts with its environment gets them too, so that a test or a script that
 rests on its machine fails where it is written. The option `--plain-surroundings` turns them off.

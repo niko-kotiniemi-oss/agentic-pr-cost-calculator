@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.11 standard library, pytest, a POSIX `sh` with `sed` for the stand-in, mypy, ruff, mutmut 3.10.0. No new package.
 
-**Spec:** R339, R340 and R330's scenarios on named tests in `openspec/changes/add-pr-cost-calculator/specs/project-standards/spec.md`; design decision 31; DR-352 to DR-354; T348 and T365 to T374. The owner approved the design on 2026-12-27.
+**Spec:** R339, R340 and R330's scenarios on named tests in `openspec/changes/add-pr-cost-calculator/specs/project-standards/spec.md`; design decision 31; DR-353 to DR-355; T348 and T365 to T374. The owner approved the design on 2026-12-27.
 
 ## Global Constraints
 
@@ -31,7 +31,7 @@
 
 ### Task 1: What must hold
 
-**Files:** Modify the change's `specs/project-standards/spec.md`, `design.md` and `tasks.md`, `docs/requirements.md`, `docs/features/project-standards.md`, `docs/threat-model.md`, `docs/risk-register.md` (written by its script), `docs/decisions/README.md` and `CHANGELOG.md`. Create DR-352, DR-353 and DR-354.
+**Files:** Modify the change's `specs/project-standards/spec.md`, `design.md` and `tasks.md`, `docs/requirements.md`, `docs/features/project-standards.md`, `docs/threat-model.md`, `docs/risk-register.md` (written by its script), `docs/decisions/README.md` and `CHANGELOG.md`. Create DR-353, DR-354 and the record of the surroundings, which DR-355 has closed since.
 
 - [x] Write R339 (the surroundings), R340 (the code read as on Windows), R330's scenarios on named tests, design decision 31, the three records, T365 to T371 with the ratings that the two reviews of the design gave, T348's new text, and task 1.72.
 - [x] Run the tests of the documents (`test_spec_form`, `test_decisions`, `test_threat_model`, `test_documentation`, `test_glossary`, `test_assumptions`) and `scripts/verify-openspec.sh`; commit.

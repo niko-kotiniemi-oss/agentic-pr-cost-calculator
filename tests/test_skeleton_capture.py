@@ -15,6 +15,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -474,6 +475,26 @@ def test_each_recognised_form_gets_its_ledger_file(session: Session, command: st
     if "-a" in command:
         (session.repo / "readme.txt").write_text("changed\n")
     assert session.commit(command.format(repo=session.path())) == 0
+    assert len(session.ledger_files()) == 1
+
+
+@pytest.mark.parametrize(
+    "command",
+    [COMMIT, "git -C {repo} add change.txt && git -C {repo} commit -m 'Change it'"],
+    ids=["cd", "git -C"],
+)
+def test_a_form_that_gives_the_whole_path_gets_its_ledger_file(
+    tmp_path: Path, command: str
+) -> None:
+    """The path of a test's folder holds a `$`, with which the skeleton recognises no command, so
+    this repository lies beside the folder that has that sign, in the one of this run."""
+    folder = Path(tempfile.mkdtemp(dir=tmp_path.parents[1])) if "$" in str(tmp_path) else tmp_path
+    if "$" in str(folder):
+        pytest.skip("the session's own temporary folder holds a `$` in its path")
+    session = Session(folder)
+    session.call()
+    session.change()
+    assert session.commit(command.format(repo=session.path()), cwd=session.root) == 0
     assert len(session.ledger_files()) == 1
 
 
