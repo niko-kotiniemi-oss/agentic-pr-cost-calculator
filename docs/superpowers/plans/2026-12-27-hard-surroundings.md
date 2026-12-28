@@ -15,7 +15,7 @@
 - Every file that this repository writes holds printable ASCII and line feeds, so a letter beyond ASCII is written by its escape (R269).
 - `scripts/` stays on the standard library of Python 3.11 and later (DR-025), under full branch coverage (R328) and the mutation gate (R330).
 - The set-up of the tests stays in `tests/conftest.py` alone, since five test files copy or import that file by itself.
-- No test is dropped, weakened or skipped to pass, other than on Windows for a name that Python lacks there.
+- No test is dropped, weakened or skipped to pass, other than on Windows for a name that Python lacks there, or for a shell script, which is no program there.
 - Each check is seen to fail for the expected reason before the code that passes it, and each commit leaves the suite passing. The suite never runs with `GIT_INDEX_FILE` set.
 - Each commit stages each file by its path.
 

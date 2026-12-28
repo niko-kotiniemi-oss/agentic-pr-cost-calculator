@@ -3387,7 +3387,7 @@ Each test SHALL have, before pytest reads its file, hard surroundings that a tes
 
 ### Requirement: The Python code is read as on Windows too
 
-CI SHALL have mypy read the Python code that it checks once more, as on Windows, and ruff SHALL refuse an import, where it stands at the top level of a file and in no block there, of each module of the standard library that Windows lacks, so that the code uses what Python lacks on Windows only where a test of the system keeps Windows from it, or where a reason stands beside the use. Tests SHALL fail otherwise.
+CI SHALL have mypy read the Python code that it checks once more, as on Windows, and ruff SHALL refuse an import, where it stands at the top level of a file and in no block there, of each module of the standard library that Windows lacks, so that what either names stands only where a test of the system keeps Windows from it, or with its reason beside it. Tests SHALL fail otherwise.
 
 #### Scenario: A name that Python lacks on Windows fails the second reading
 

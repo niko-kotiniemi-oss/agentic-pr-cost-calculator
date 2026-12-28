@@ -2,8 +2,8 @@
 
 R340 in `project-standards`, design decision 31 of `add-pr-cost-calculator` and DR-353 give what
 these tests hold. No job of CI runs on Windows until B-027 is built, so mypy reads the code a
-second time as on Windows, where it names each use of what Python lacks there, and ruff refuses
-an import, at the top of a file, of each module that Windows lacks, which mypy passes. The
+second time as on Windows, where it names each use of what its list of types lacks there, and ruff
+refuses an import, at the top of a file, of each module that Windows lacks, which mypy passes. The
 planted projects below take this repository's own settings of both.
 """
 

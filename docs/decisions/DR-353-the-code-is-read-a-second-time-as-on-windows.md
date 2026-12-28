@@ -25,7 +25,7 @@ ruff's rule `TID253` refuses an import, where it stands at the top level of a fi
 ## Alternatives
 
 - A job of CI on Windows: B-027 is about that, and it would show how the code behaves there too.
-- mypy alone: it takes a module that Windows lacks for one that is empty there, so it names each use of what the module gives and passes the import, on which Python stops.
+- mypy alone: it takes each of these modules, all but `curses`, for one that is empty on Windows, so it names each use of what the module gives and passes the import, on which Python stops.
 - A list of names that a test refuses: a second copy of what mypy's list of types holds, to keep by hand.
 - A third reading as on macOS, `mypy --platform darwin`: it named nothing on 2026-12-27, and a Mac has most of what Linux has.
 

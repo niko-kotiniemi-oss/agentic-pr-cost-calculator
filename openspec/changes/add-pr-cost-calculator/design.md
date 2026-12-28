@@ -581,7 +581,7 @@ A test that rests on something of the machine where it is written passes there a
 
 **What turns them off.** `--plain-surroundings` tells whether a failure comes from the surroundings. It counts on pytest's command line alone, since a settings file could turn them off in every job with no test to see it (T366). CI's job `windows-line-endings`, which runs all the tests a second time already, gives it, so that a test that passes in the hard surroundings alone fails too. A plain run, and a pass of the gate with named tests, each end with a line that says what it was, and `CLAUDE.md` counts neither as the check before a merge (T369).
 
-**The code read as on Windows.** No job of CI runs on Windows until B-027 is built, so mypy reads the code once more with `--platform win32`, which names each use of what Python lacks there. It passes an import of a module that is only empty there, so ruff refuses one at the top of a file (T368).
+**The code read as on Windows.** No job of CI runs on Windows until B-027 is built, so mypy reads the code once more with `--platform win32`, which names each use of what its list of types lacks there. It passes an import of a module that is only empty there, so ruff refuses one at the top of a file (T368).
 
 **The gate with named tests.** mutmut takes its tests from `pyproject.toml` alone, so the gate starts it in a Python that sets that one setting first. A changed copy of that file would be named by the gate's own check of mutmut's copy, and tests read it; a variable of pytest's would reach each pytest that a test starts too. The gate judges as it does with every test, and only its pass says which tests it rests on.
 
