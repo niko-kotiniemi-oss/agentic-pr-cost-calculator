@@ -9,22 +9,24 @@ them are ticked, no switch, no ledger file and no reusable workflow (R223, R229)
 from __future__ import annotations
 
 import hashlib
-import itertools
 import json
 import os
 import re
 import subprocess
 import tomllib
-from collections.abc import Callable, Hashable, Iterable, Iterator
+from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
+from private_references import PRIVATE_NAME_HASHES, PRIVATE_PATTERNS, found_in, private_names_in
+from test_decisions import AUTHOR, base_commits, git, run_git
 from test_roadmap import (
     ARCHIVED_TASKS,
     BUILD_CHANGE,
     CHANGE_TASKS,
+    isolated_environment,
     make_tree,
     tasks,
     tracked,
@@ -56,41 +58,6 @@ REQUIRED_FILES = [
     "docs/how-it-works.md",
     "docs/features/README.md",
 ]
-
-# Built from parts so that this file does not match its own patterns.
-PRIVATE_PATTERNS = [
-    re.compile(re.escape("claude.ai/code/" + "session_")),
-    re.compile("cmsg" + r"_[0-9A-Za-z]{8,}"),
-    re.compile("chan" + r"_[0-9A-Za-z]{8,}"),
-    re.compile(re.escape("/mnt/" + "project-files")),
-    re.compile("Claude-" + "Session:"),
-    # The identifiers that a transcript carries, of a message, a request and a tool call (T186).
-    # A server tool call's too, and a message's with a platform's infix.
-    # Its value holds a digit, which an ordinary name such as a field's does not.
-    re.compile(
-        r"\b(?:msg|req|toolu|srvtoolu)" + r"_(?:(?:bdrk|vrtx)_)?(?=[A-Za-z]*[0-9])[0-9A-Za-z]{8,}"
-    ),
-    # A session's or a line's identifier, a UUID in lower case (T190), as Claude Code writes it;
-    # not in upper case, which fixed identifiers that protocols publish are written in.
-    re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}" + r"-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b"),
-]
-
-
-# Names that must not appear in this repository, kept as SHA-256 hashes so that
-# this file does not publish them. Each tracked file is lower-cased and split
-# into words; every word and every pair of adjacent words joined by a hyphen is
-# hashed and looked up, so a two-word name is caught however it is separated.
-PRIVATE_NAME_HASHES = frozenset(
-    {
-        "9e55544b519dc9d719dd78d15d7c454ac85830b977a93e5c086275dc6b8732ce",
-    }
-)
-
-
-def private_names_in(text: str, hashes: frozenset[str] = PRIVATE_NAME_HASHES) -> bool:
-    words = re.findall(r"[a-z0-9]+", text.lower())
-    candidates = set(words) | {f"{a}-{b}" for a, b in itertools.pairwise(words)}
-    return any(hashlib.sha256(c.encode()).hexdigest() in hashes for c in candidates)
 
 
 def tracked_files() -> list[str]:
@@ -220,6 +187,344 @@ def tracked_texts() -> Iterator[tuple[str, str]]:
 def test_no_tracked_file_carries_a_private_reference() -> None:
     problems = private_reference_problems(tracked_texts())
     assert not problems, "\n".join(problems)
+
+
+# The commits beyond the base (R341, DR-358). A commit is public for good once it is pushed,
+# with its author and committer, and a file or a path that one commit adds and a later one
+# removes stays in it, so each commit is read, not only the tree that HEAD holds.
+HEAD_VARIABLE = "HEAD_COMMIT"
+# A change as `git diff-tree --raw` gives it: the modes and objects before and after, and its
+# status.
+RAW_CHANGE = re.compile(
+    r":[0-7]{6} (?P<mode>[0-7]{6}) [0-9a-f]+ (?P<object>[0-9a-f]+) (?P<status>[A-Z])[0-9]*"
+)
+
+
+def commits_beyond(root: Path, head: str, bases: Iterable[str]) -> list[str]:
+    """The commits that head holds beyond any of the bases, each once, newest first: on a
+    push to the default branch one base is HEAD itself, and the other the commit that the
+    push replaced, beyond which the pushed commits lie."""
+    seen: dict[str, None] = {}
+    for base in bases:
+        done = git(root, "rev-list", head, "--not", base, "--")
+        if done.returncode != 0:
+            raise LookupError(f"cannot list the commits beyond {base}")
+        seen.update(dict.fromkeys(done.stdout.decode().split()))
+    return list(seen)
+
+
+def commit_fields(root: Path, commit: str) -> tuple[str, str, str] | None:
+    """A commit's author, committer and message, each as git gives it, or None where git
+    gives none of them."""
+    done = git(root, "show", "-s", "--format=%an <%ae>%x00%cn <%ce>%x00%B", commit, "--")
+    fields = done.stdout.decode("utf-8", "replace").split("\0", 2)
+    if done.returncode != 0 or len(fields) != 3:
+        return None
+    return fields[0], fields[1], fields[2]
+
+
+def changed_files(root: Path, commit: str) -> list[tuple[str, str]]:
+    """Each path that a commit adds or changes against each of its parents, a merge's
+    included, with the object that it gives the path, or none for a submodule's."""
+    done = git(root, "diff-tree", "-r", "-m", "--root", "--no-renames", "-z", commit, "--")
+    fields = done.stdout.decode("utf-8", "surrogateescape").split("\0")
+    changed, at = [], 0
+    # Each change is a field of modes, objects and its status, then its path; a field of the
+    # commit's own ID comes before each parent's changes.
+    while at < len(fields):
+        meta = RAW_CHANGE.fullmatch(fields[at])
+        if meta is None:
+            at += 1
+            continue
+        path = fields[at + 1]
+        at += 2
+        if meta["status"] != "D":
+            changed.append((path, "" if meta["mode"] == "160000" else meta["object"]))
+    return changed
+
+
+def blob_text(root: Path, item: str) -> str:
+    """A file's text, or none where it is not UTF-8, which the check skips (T32)."""
+    try:
+        return git(root, "cat-file", "blob", item).stdout.decode("utf-8")
+    except UnicodeDecodeError:
+        return ""
+
+
+def commit_problems(
+    root: Path,
+    bases: Iterable[str],
+    head: str = "HEAD",
+    hashes: frozenset[str] = PRIVATE_NAME_HASHES,
+) -> tuple[list[str], str]:
+    """The private references in each commit beyond the bases, each named by the commit, by
+    where and by its pattern, never quoted, and what was read; HEAD's message alone where
+    there is nothing beyond them."""
+    commits = commits_beyond(root, head, bases)
+    alone = not commits
+    if alone:
+        commits = [git(root, "rev-parse", "--verify", f"{head}^{{commit}}").stdout.decode().strip()]
+    problems, read = [], 0
+    for commit in commits:
+        short = commit[:12]
+        fields = commit_fields(root, commit)
+        if fields is None:
+            continue
+        read += 1
+        author, committer, message = fields
+        places = [("its message", message)]
+        if not alone:
+            places += [("its author", author), ("its committer", committer)]
+        for where, text in places:
+            problems += [f"commit {short}: {where}: {name}" for name in found_in(text, hashes)]
+        if alone:
+            continue
+        for path, item in changed_files(root, commit):
+            in_path = found_in(path, hashes)
+            problems += [f"commit {short}: one of its paths: {name}" for name in in_path]
+            shown = "one of its paths" if in_path else path
+            if item:
+                found = found_in(blob_text(root, item), hashes)
+                problems += [f"commit {short}: a file at {shown}: {name}" for name in found]
+    if read < len(commits):
+        problems.append(f"read {read} commit messages of the {len(commits)} that git lists")
+    what = "HEAD's message alone, as HEAD is every base" if alone else f"{read} commits"
+    return problems, what
+
+
+def head_commit(root: Path, environ: Mapping[str, str]) -> str:
+    """The commit that the check reads from: the one that CI names, which in a pull
+    request's run is its own head rather than the merge commit that GitHub makes to test
+    it, or HEAD."""
+    named = environ.get(HEAD_VARIABLE, "")
+    if not named:
+        return "HEAD"
+    if not re.fullmatch(r"[0-9a-f]{40}", named):
+        raise LookupError(f"{HEAD_VARIABLE} is not a full commit ID: {named!r}")
+    if git(root, "cat-file", "-e", f"{named}^{{commit}}").returncode != 0:
+        raise LookupError(f"the head commit {named} is not in this clone")
+    return named
+
+
+def test_no_commit_beyond_the_base_carries_a_private_reference() -> None:
+    bases = base_commits(ROOT, os.environ)
+    problems, _ = commit_problems(ROOT, bases, head_commit(ROOT, os.environ))
+    assert not problems, "private references found:\n" + "\n".join(problems)
+
+
+def commits_repository(root: Path) -> Path:
+    """A repository with one commit on `main`, which the tests' commits go beyond."""
+    root.mkdir()
+    run_git(root, "init", "-q", "-b", "main")
+    (root / "README.md").write_text("A repository.\n", encoding="utf-8")
+    run_git(root, "add", "README.md")
+    run_git(root, "commit", "-q", "-m", "The first commit")
+    return root
+
+
+def commit_file(root: Path, path: str, text: str, message: str = "A change") -> str:
+    (root / path).parent.mkdir(parents=True, exist_ok=True)
+    (root / path).write_text(text, encoding="utf-8")
+    run_git(root, "add", "--", path)
+    run_git(root, "commit", "-q", "-m", message)
+    return run_git(root, "rev-parse", "HEAD")
+
+
+SAMPLE_HASHES = frozenset({hashlib.sha256(b"example-venture").hexdigest()})
+THREAD = "cmsg" + "_01ABCDEFGHJKMNPQ"
+THREAD_PATTERN = PRIVATE_PATTERNS[1].pattern
+
+
+def test_a_commit_message_with_a_private_reference_is_named(tmp_path: Path) -> None:
+    root = commits_repository(tmp_path / "repo")
+    base = run_git(root, "rev-parse", "HEAD")
+    commit = commit_file(root, "a.txt", "plain\n", f"A change\n\nSee {THREAD}\n")
+    problems, what = commit_problems(root, [base], hashes=SAMPLE_HASHES)
+    assert problems == [f"commit {commit[:12]}: its message: {THREAD_PATTERN}"]
+    assert what == "1 commits"
+    assert "ABCDEFGHJKMNPQ" not in "\n".join(problems)
+
+
+def test_a_file_that_a_later_commit_removes_is_still_read(tmp_path: Path) -> None:
+    root = commits_repository(tmp_path / "repo")
+    base = run_git(root, "rev-parse", "HEAD")
+    added = commit_file(root, "notes/a.md", f"see {THREAD}\n")
+    run_git(root, "rm", "-q", "--", "notes/a.md")
+    run_git(root, "commit", "-q", "-m", "Remove it")
+    problems, _ = commit_problems(root, [base], hashes=SAMPLE_HASHES)
+    assert problems == [f"commit {added[:12]}: a file at notes/a.md: {THREAD_PATTERN}"]
+
+
+def test_a_file_that_a_later_commit_changes_back_is_still_read(tmp_path: Path) -> None:
+    root = commits_repository(tmp_path / "repo")
+    base = run_git(root, "rev-parse", "HEAD")
+    added = commit_file(root, "README.md", f"A repository. {THREAD}\n")
+    commit_file(root, "README.md", "A repository.\n")
+    problems, _ = commit_problems(root, [base], hashes=SAMPLE_HASHES)
+    assert problems == [f"commit {added[:12]}: a file at README.md: {THREAD_PATTERN}"]
+
+
+def test_a_path_that_a_later_commit_renames_away_is_named_without_printing_it(
+    tmp_path: Path,
+) -> None:
+    root = commits_repository(tmp_path / "repo")
+    base = run_git(root, "rev-parse", "HEAD")
+    added = commit_file(root, "Example-Venture/notes.md", "plain\n")
+    run_git(root, "mv", "Example-Venture", "plain")
+    run_git(root, "commit", "-q", "-m", "Rename it")
+    problems, _ = commit_problems(root, [base], hashes=SAMPLE_HASHES)
+    assert problems == [f"commit {added[:12]}: one of its paths: a private name"]
+    assert "Venture" not in "\n".join(problems)
+
+
+def test_a_path_that_only_a_merge_brings_is_read(tmp_path: Path) -> None:
+    root = commits_repository(tmp_path / "repo")
+    base = run_git(root, "rev-parse", "HEAD")
+    run_git(root, "switch", "-q", "-c", "side")
+    commit_file(root, "clean.txt", "plain\n")
+    run_git(root, "switch", "-q", "main")
+    commit_file(root, "m.txt", "other\n")
+    run_git(root, "merge", "-q", "--no-commit", "side")
+    (root / "example-venture-notes.txt").write_text("plain\n", encoding="utf-8")
+    run_git(root, "add", "--", "example-venture-notes.txt")
+    run_git(root, "commit", "-q", "-m", "Merge the side")
+    merge = run_git(root, "rev-parse", "HEAD")
+    problems, _ = commit_problems(root, [base], hashes=SAMPLE_HASHES)
+    assert f"commit {merge[:12]}: one of its paths: a private name" in problems
+    assert all(p.startswith(f"commit {merge[:12]}: ") for p in problems)
+    assert "notes.txt" not in "\n".join(problems)
+
+
+def test_a_merge_commit_s_message_is_read(tmp_path: Path) -> None:
+    root = commits_repository(tmp_path / "repo")
+    base = run_git(root, "rev-parse", "HEAD")
+    run_git(root, "switch", "-q", "-c", "side")
+    commit_file(root, "a.txt", "plain\n")
+    run_git(root, "switch", "-q", "main")
+    run_git(root, "merge", "-q", "--no-ff", "-m", f"Merge from {THREAD}", "side")
+    merge = run_git(root, "rev-parse", "HEAD")
+    problems, _ = commit_problems(root, [base], hashes=SAMPLE_HASHES)
+    assert problems == [f"commit {merge[:12]}: its message: {THREAD_PATTERN}"]
+
+
+@pytest.mark.parametrize(
+    ("variables", "where"),
+    [
+        ({"GIT_AUTHOR_EMAIL": "someone@example-venture.invalid"}, "its author"),
+        ({"GIT_COMMITTER_NAME": "Example Venture"}, "its committer"),
+    ],
+)
+def test_a_commit_s_author_or_committer_with_a_private_name_is_named(
+    tmp_path: Path, variables: dict[str, str], where: str
+) -> None:
+    root = commits_repository(tmp_path / "repo")
+    base = run_git(root, "rev-parse", "HEAD")
+    (root / "a.txt").write_text("plain\n", encoding="utf-8")
+    run_git(root, "add", "a.txt")
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "A change"],
+        cwd=root,
+        check=True,
+        env={**isolated_environment(root), **AUTHOR, **variables},
+    )
+    commit = run_git(root, "rev-parse", "HEAD")
+    problems, _ = commit_problems(root, [base], hashes=SAMPLE_HASHES)
+    assert problems == [f"commit {commit[:12]}: {where}: a private name"]
+    assert "venture" not in "\n".join(problems).lower()
+
+
+def test_the_same_file_under_a_second_path_that_holds_a_name_is_named(tmp_path: Path) -> None:
+    root = commits_repository(tmp_path / "repo")
+    base = run_git(root, "rev-parse", "HEAD")
+    first = commit_file(root, "a.txt", "plain\n")
+    second = commit_file(root, "example-venture.txt", "plain\n")
+    problems, _ = commit_problems(root, [base], hashes=SAMPLE_HASHES)
+    assert problems == [f"commit {second[:12]}: one of its paths: a private name"]
+    assert first != second
+
+
+def test_a_clean_branch_passes_and_says_what_it_read(tmp_path: Path) -> None:
+    root = commits_repository(tmp_path / "repo")
+    base = run_git(root, "rev-parse", "HEAD")
+    commit_file(root, "a.txt", "plain\n")
+    commit_file(root, "b.txt", "plain\n")
+    (root / "c.bin").write_bytes(b"\xff\xfe")
+    run_git(root, "add", "c.bin")
+    run_git(root, "commit", "-q", "-m", "A file that is not UTF-8")
+    assert commit_problems(root, [base], hashes=SAMPLE_HASHES) == ([], "3 commits")
+
+
+def test_a_clone_whose_head_is_every_base_reads_head_s_message_alone(tmp_path: Path) -> None:
+    root = commits_repository(tmp_path / "repo")
+    subprocess.run(
+        ["git", "commit", "-q", "--allow-empty", "-m", "Plain"],
+        cwd=root,
+        check=True,
+        env={**isolated_environment(root), **AUTHOR, "GIT_AUTHOR_NAME": "Example Venture"},
+    )
+    head = run_git(root, "rev-parse", "HEAD")
+    expected = ([], "HEAD's message alone, as HEAD is every base")
+    assert commit_problems(root, [head], hashes=SAMPLE_HASHES) == expected
+    run_git(root, "commit", "-q", "--amend", "--allow-empty", "-m", f"Plain {THREAD}")
+    amended = run_git(root, "rev-parse", "HEAD")
+    problems, _ = commit_problems(root, [amended], hashes=SAMPLE_HASHES)
+    assert problems == [f"commit {amended[:12]}: its message: {THREAD_PATTERN}"]
+
+
+def test_a_push_s_two_bases_read_the_pushed_commits_once(tmp_path: Path) -> None:
+    root = commits_repository(tmp_path / "repo")
+    before = run_git(root, "rev-parse", "HEAD")
+    commit_file(root, "a.txt", "plain\n")
+    pushed = commit_file(root, "b.txt", "plain\n", f"See {THREAD}")
+    head = run_git(root, "rev-parse", "HEAD")
+    problems, what = commit_problems(root, [before, head], hashes=SAMPLE_HASHES)
+    assert problems == [f"commit {pushed[:12]}: its message: {THREAD_PATTERN}"]
+    assert what == "2 commits"
+
+
+def test_a_read_of_fewer_messages_than_git_lists_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = commits_repository(tmp_path / "repo")
+    base = run_git(root, "rev-parse", "HEAD")
+    commit_file(root, "a.txt", "plain\n")
+    commit_file(root, "b.txt", "plain\n")
+    real = commit_fields
+    calls = iter([None, "real"])
+
+    def lossy(root: Path, commit: str) -> tuple[str, str, str] | None:
+        return None if next(calls) is None else real(root, commit)
+
+    monkeypatch.setattr(__import__(__name__), "commit_fields", lossy)
+    problems, what = commit_problems(root, [base], hashes=SAMPLE_HASHES)
+    assert problems == ["read 1 commit messages of the 2 that git lists"]
+    assert what == "1 commits"
+
+
+def test_a_commit_that_git_cannot_show_is_not_read(tmp_path: Path) -> None:
+    root = commits_repository(tmp_path / "repo")
+    assert commit_fields(root, "0" * 40) is None
+
+
+def test_a_base_that_git_cannot_list_from_fails(tmp_path: Path) -> None:
+    root = commits_repository(tmp_path / "repo")
+    with pytest.raises(LookupError, match="cannot list the commits beyond 0{40}"):
+        commits_beyond(root, "HEAD", ["0" * 40])
+
+
+def test_the_head_that_ci_names_is_read_from(tmp_path: Path) -> None:
+    root = commits_repository(tmp_path / "repo")
+    base = run_git(root, "rev-parse", "HEAD")
+    named = commit_file(root, "a.txt", "plain\n")
+    commit_file(root, "b.txt", "plain\n", f"Above the head: {THREAD}")
+    assert head_commit(root, {}) == "HEAD"
+    assert head_commit(root, {HEAD_VARIABLE: ""}) == "HEAD"
+    assert head_commit(root, {HEAD_VARIABLE: named}) == named
+    assert commit_problems(root, [base], named, SAMPLE_HASHES) == ([], "1 commits")
+    with pytest.raises(LookupError, match="HEAD_COMMIT is not a full commit ID: 'main'"):
+        head_commit(root, {HEAD_VARIABLE: "main"})
+    with pytest.raises(LookupError, match=f"the head commit {'1' * 40} is not in this clone"):
+        head_commit(root, {HEAD_VARIABLE: "1" * 40})
 
 
 def test_a_read_that_finds_no_text_is_named() -> None:
@@ -2330,3 +2635,25 @@ def test_this_repository_holds_no_switch_ledger_file_or_reusable_workflow_too_ea
     assert any(name.startswith(".github/workflows/") for name in tracked(ROOT))
     assert capture_file_problems(ROOT) == []
     assert reusable_workflow_problems(ROOT) == []
+
+
+def test_a_path_that_looks_like_a_change_is_read_as_a_path(tmp_path: Path) -> None:
+    root = commits_repository(tmp_path / "repo")
+    base = run_git(root, "rev-parse", "HEAD")
+    name = ":100644 100644 " + "0" * 40 + " " + "0" * 40 + " M"
+    (root / name).write_text(f"see {THREAD}\n", encoding="utf-8")
+    run_git(root, "--literal-pathspecs", "add", "--", name)
+    run_git(root, "commit", "-q", "-m", "A path that looks like a change")
+    added = run_git(root, "rev-parse", "HEAD")
+    problems, _ = commit_problems(root, [base], hashes=SAMPLE_HASHES)
+    assert problems == [f"commit {added[:12]}: a file at {name}: {THREAD_PATTERN}"]
+
+
+def test_a_submodule_s_path_is_read_and_no_file_for_it(tmp_path: Path) -> None:
+    root = commits_repository(tmp_path / "repo")
+    base = run_git(root, "rev-parse", "HEAD")
+    run_git(root, "update-index", "--add", "--cacheinfo", f"160000,{base},example-venture")
+    run_git(root, "commit", "-q", "-m", "A submodule")
+    added = run_git(root, "rev-parse", "HEAD")
+    problems, _ = commit_problems(root, [base], hashes=SAMPLE_HASHES)
+    assert problems == [f"commit {added[:12]}: one of its paths: a private name"]
