@@ -266,7 +266,7 @@ FAULT = ("import conventions", "conventions.session_free_environment = lambda: d
         (
             OWN,
             (CHANGES["CLAUDE_CONFIG_DIR"], "os.environ['PATH'] = '/nowhere'"),
-            "FileNotFoundError: ",
+            "in lacking\n",
         ),
         (OLDER, FAULT, "AssertionError: assert ['GIT_"),
     ],
