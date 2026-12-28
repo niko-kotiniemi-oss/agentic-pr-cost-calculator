@@ -17,9 +17,11 @@ extend-exclude = ["vendor/superpowers"]
 select = ["E", "F", "W", "I", "B", "UP", "N", "TID253"]
 
 [tool.ruff.lint.flake8-tidy-imports]
-# Each module of the standard library that Windows lacks, whose import at the top of a file
-# would stop Python there, and which `mypy --platform win32` passes (R340, DR-353).
+# Each module of the standard library that Windows lacks, and `asyncio.unix_events`, which Python
+# refuses to import there: its import at the top of a file would stop Python on Windows, and
+# `mypy --platform win32` passes it (R340, DR-353, DR-356).
 banned-module-level-imports = [
+    "asyncio.unix_events",
     "crypt",
     "curses",
     "dbm.gnu",

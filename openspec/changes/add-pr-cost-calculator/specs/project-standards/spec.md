@@ -3146,7 +3146,7 @@ The tests SHALL run every line and branch of `scripts/` and `skeleton/`, and of 
 
 ### Requirement: The scripts survive mutation testing
 
-mutmut SHALL change the code of `scripts/`, and of the tool's package once it exists, one small fault at a time, with the settings its test lists. CI SHALL run every test over each such change, a mutant, and fail on each that none catches, naming and showing it. A test catches one by failing on it, and passing with none on, or by running past a time or memory limit. Each line marked as making no difference, and each function left out, SHALL have a reason, and the gate SHALL leave no copy behind.
+mutmut SHALL change the code of `scripts/`, and of the tool's package once it exists, one small fault at a time, with the settings its test lists. CI SHALL run the tests that reach each change, a mutant, and fail on each that none catches, naming and showing it. A test catches one by failing on it, and passing with none on, or by running past a time or memory limit. Each line marked as making no difference, and each function left out, SHALL have a reason, and the gate SHALL leave no copy behind.
 
 #### Scenario: A mutant that no test caught fails the gate
 
@@ -3270,8 +3270,8 @@ mutmut SHALL change the code of `scripts/`, and of the tool's package once it ex
 
 #### Scenario: Named tests that the gate cannot run stop it
 
-- **WHEN** `--tests` stands with no script before it or with no test after it, a name after it is in no test file that git tracks, such as that of a second script, or pytest finds no such test in its file or cannot read the file
-- **THEN** the gate fails before mutmut runs, and says which of these it met, in pytest's own words for the last two
+- **WHEN** `--tests` stands with no script before it or with no test after it, a name after it is in no test file that git tracks, such as that of a second script, or pytest, as mutmut's settings have it run, finds no such test in its file, cannot read the file or leaves the test out, whatever the other names give
+- **THEN** the gate fails before mutmut runs, and says which of these it met, for the last three with the name that it is about and in pytest's own words
 
 #### Scenario: A workflow that names the gate's tests fails a test
 
@@ -3337,7 +3337,7 @@ Each test SHALL have, before pytest reads its file, hard surroundings that a tes
 
 #### Scenario: What git does comes through its changed words
 
-- **WHEN** a test, or a program that it starts, runs `git`
+- **WHEN** a test, or a program that it starts, runs `git` and reads its output and its message apart
 - **THEN** git gets the same input and the same `PATH`, but for the folder of what changes its words, writes the same output, to the byte, and, where no signal ends it, exits with the same status as it does by itself, and only its message changes, whatever the session's language, in which each vowel is a capital and each line ends in a letter beyond ASCII, so that a reader still reads it, while a git that writes no message gives none
 
 #### Scenario: Another git beside the one with changed words runs once
@@ -3372,7 +3372,7 @@ Each test SHALL have, before pytest reads its file, hard surroundings that a tes
 
 #### Scenario: A root that lets a run with either option count fails a test
 
-- **WHEN** the root `CLAUDE.md`, its spacing aside, lacks the sentence "A run of the mutation gate with `--tests`, or of the tests with `--plain-surroundings`, does not count (DR-352, DR-354)."
+- **WHEN** the root `CLAUDE.md`, its spacing aside, lacks the sentence "A run of the mutation gate with `--tests`, or of the tests with `--plain-surroundings`, does not count (DR-354, DR-355)."
 - **THEN** a test fails and names it
 
 #### Scenario: A step of CI that turns the surroundings off fails a test
@@ -3387,7 +3387,7 @@ Each test SHALL have, before pytest reads its file, hard surroundings that a tes
 
 ### Requirement: The Python code is read as on Windows too
 
-CI SHALL have mypy read the Python code that it checks once more, as on Windows, and ruff SHALL refuse an import, where it stands at the top level of a file and in no block there, of each module of the standard library that Windows lacks, so that what either names stands only where a test of the system keeps Windows from it, or with its reason beside it. Tests SHALL fail otherwise.
+CI SHALL have mypy read the Python code that it checks once more, as on Windows, and ruff SHALL refuse an import, where it stands at the top level of a file and in no block there, of each module of the standard library that Windows lacks. Tests SHALL fail otherwise. What either names SHALL stand only where a test of the system keeps Windows from it, or where a mark leaves it out with its reason beside it, which the review reads.
 
 #### Scenario: A name that Python lacks on Windows fails the second reading
 
@@ -3396,7 +3396,7 @@ CI SHALL have mypy read the Python code that it checks once more, as on Windows,
 
 #### Scenario: An import of a module that Windows lacks fails ruff
 
-- **WHEN** a Python file that ruff checks imports a module that Windows lacks, such as `fcntl`, at its top level and in no block there, such as an `if` or a `try`
+- **WHEN** a Python file that ruff checks imports a module that Windows lacks, such as `fcntl`, or that Python refuses to import there, `asyncio.unix_events`, at its top level and in no block there, such as an `if` or a `try`
 - **THEN** ruff fails and names the file and the line, and passes the same import inside a function or under a test of the system
 
 #### Scenario: A job of CI that does not read the code as on Windows fails a test
@@ -3471,6 +3471,11 @@ CI SHALL have mypy read the Python code that it checks once more, as on Windows,
 
 - **WHEN** the check runs by a relative path where the person's `CDPATH` names a folder that holds a `scripts` folder of its own
 - **THEN** the check reads and writes the skills of the repository that holds the script
+
+#### Scenario: The check finds its temporary folder from any folder that it is started in
+
+- **WHEN** the check starts in a folder outside the repository, where `TMPDIR` names a folder there by a relative path, whether or not the repository's root holds a folder of that name too
+- **THEN** the check passes the skills that the pinned OpenSpec writes, as from the root, and leaves nothing in either folder
 
 #### Scenario: OpenSpec gets a home of its own, and git the person's
 

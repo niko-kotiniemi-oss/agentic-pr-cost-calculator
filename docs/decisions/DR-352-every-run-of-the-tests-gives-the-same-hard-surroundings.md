@@ -3,12 +3,12 @@
 - **Type:** technical
 - **Boundary:** inside
 - **Reversibility:** reversible
-- **Status:** accepted
+- **Status:** closed
 - **Decided by:** the owner, 2026-12-27
 - **Requirements:** R339
 - **Threats:** T365, T366, T367, T369, T370, T371, T372, T373, T374
 - **Replaces:** none
-- **Closed by:** none
+- **Closed by:** DR-355
 
 ## Context
 

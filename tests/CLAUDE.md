@@ -11,7 +11,7 @@ records DR-084 to DR-093 and DR-109 are their long form.
 - Tests never use the network: recorded responses stand in for APIs.
 - `tests/conftest.py` gives every run the same hard surroundings, such as a temporary folder whose
   name holds a space, an apostrophe and a dollar sign, and a git that words its messages otherwise
-  (DR-352). Mend a test or a script that fails in them: `--plain-surroundings` only tells whether
+  (DR-355). Mend a test or a script that fails in them: `--plain-surroundings` only tells whether
   they are the cause. Quote each path that a test puts into a command or a program's text, in a
   test of a refusal too, which passes for the wrong reason where the shell reads another path.
   A test that a path is absent looks for a part of it in printable ASCII, such as the folder's own

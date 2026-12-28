@@ -28,7 +28,8 @@ import mutation_gate
 import pytest
 from packaging.markers import Marker
 from test_lock import MARKERS
-from test_repository import ROOT
+from test_mutation import DESELECTED
+from test_repository import ROOT, environment_without
 from test_roadmap import isolated_environment
 from test_spec_form import planted, tree
 
@@ -182,12 +183,12 @@ def test_the_gate_passes_where_a_test_caught_each_mutant(tmp_path: Path, gate: G
 @pytest.mark.parametrize(
     ("status", "became"),
     [
-        (0, "survived the tests that reach it"),
+        (0, "survived the tests that ran over it"),
         (None, "was left unchecked"),
         (2, "was interrupted"),
         (3, "ended with pytest's internal error"),
-        (5, "was reached by no test"),
-        (33, "was reached by no test"),
+        (5, "was reached by no test that ran"),
+        (33, "was reached by no test that ran"),
         (34, "was skipped"),
         (35, "was found suspicious by mutmut"),
         (37, "was caught by a type check"),
@@ -289,7 +290,7 @@ def test_the_changes_of_the_mutants_that_no_test_caught_are_read_all_at_once(
     status, lines = gate(project(tmp_path), stand_in)
     assert (status, [line for line in lines if " survived " in line]) == (
         1,
-        said(*(f"{name} survived the tests that reach it" for name in names)),
+        said(*(f"{name} survived the tests that ran over it" for name in names)),
     )
 
 
@@ -393,7 +394,7 @@ def test_no_test_runs_again_where_none_caught_a_mutant_by_failing(
 def test_what_the_gate_prints_holds_printable_ascii_alone(tmp_path: Path, gate: Gate) -> None:
     status, lines = gate(project(tmp_path), StandIn({A: {"scripts.a.\u202ex\u01c1": (0, 2)}}))
     assert status == 1
-    assert "scripts.a.U+202ExU+01C1 survived the tests that reach it" in lines[2]
+    assert "scripts.a.U+202ExU+01C1 survived the tests that ran over it" in lines[2]
     assert all(line.isascii() and line.isprintable() for line in lines)
 
 
@@ -439,7 +440,7 @@ def test_a_mutant_that_no_test_caught_in_one_file_fails_the_gate_whichever_file_
     (name,) = CAUGHT_TWO[survivor]
     stand_in = StandIn({**CAUGHT_TWO, survivor: {name: (0, 2)}})
     status, lines = gate(project(tmp_path, TWO), stand_in)
-    assert (status, lines[4]) == (1, f"mutation-gate: {name} survived the tests that reach it")
+    assert (status, lines[4]) == (1, f"mutation-gate: {name} survived the tests that ran over it")
 
 
 def test_the_gate_runs_only_the_files_that_it_is_given(tmp_path: Path, gate: Gate) -> None:
@@ -493,7 +494,7 @@ def test_the_gate_has_mutmut_run_the_named_tests_and_a_pass_says_that_they_are_n
         ),
     )
     assert (stand_in.asked, stand_in.named) == ([run_of("scripts.a")], [tests])
-    assert stand_in.ran[0] == (["--collect-only", "-q", *tests], root)
+    assert stand_in.ran[:3] == [(["--collect-only", test], root) for test in tests]
 
 
 def test_a_mutant_that_the_named_tests_miss_fails_the_gate_as_it_does_with_every_test(
@@ -514,6 +515,14 @@ ASKS_FOR_TESTS = (
     "test files, or single tests as tests/test_a.py::test_one, by their paths from the"
     " repository's root, once git tracks the file"
 )
+
+
+def not_run(test: str) -> list[str]:
+    """What the gate prints above pytest's words on a named test that it would not run."""
+    return said(
+        f"pytest does not find {test}, cannot read its file, or leaves it out by the settings in"
+        " pyproject.toml:"
+    )
 
 
 @pytest.mark.parametrize(
@@ -557,18 +566,37 @@ def test_named_tests_that_the_gate_cannot_run_stop_it_before_mutmut_runs(
 def test_a_named_test_that_pytest_does_not_find_stops_the_gate_before_mutmut_runs(
     tmp_path: Path, gate: Gate
 ) -> None:
-    stand_in = StandIn(CAUGHT, ends=lambda tests: (4, f"ERROR: not found: {tests[-1]}\n"))
+    stand_in = StandIn(
+        CAUGHT, ends=lambda tests: (4 * ("::" in tests[-1]), f"ERROR: not found: {tests[-1]}\n")
+    )
     status, lines = gate(
         project(tmp_path, WITH_TESTS), stand_in, A, "--tests", OF_A, f"{OF_A}::test_none"
     )
     assert (status, lines) == (
         1,
         [
-            *said("pytest finds no such test, or cannot read its file:"),
+            *not_run(f"{OF_A}::test_none"),
             f"ERROR: not found: {OF_A}::test_none",
             "",
         ],
     )
+    assert stand_in.asked == []
+
+
+@pytest.mark.parametrize("beside", [[], [OF_A]], ids=["alone", "beside another"])
+def test_a_named_test_that_mutmut_s_settings_leave_out_stops_the_gate_before_mutmut_runs(
+    tmp_path: Path, gate: Gate, beside: list[str]
+) -> None:
+    left_out = ["-o", "x=y", "--deselect", SECOND]
+    given = f"pytest_add_cli_args = {json.dumps(left_out)}\n"
+    files = {**WITH_TESTS, "pyproject.toml": FILES["pyproject.toml"] + given}
+    stand_in = StandIn(CAUGHT, ends=lambda tests: (5 * (tests[-1] == SECOND), "1 deselected\n"))
+    status, lines = gate(project(tmp_path, files), stand_in, A, "--tests", *beside, SECOND)
+    assert (status, lines) == (1, [*not_run(SECOND), "1 deselected", ""])
+    named = [*beside, SECOND]
+    assert [ran for ran, _ in stand_in.ran] == [
+        ["--collect-only", *left_out, test] for test in named
+    ]
     assert stand_in.asked == []
 
 
@@ -1116,7 +1144,7 @@ def test_the_gate_reads_the_repository_that_it_is_given_wherever_it_runs(
         return stand_in(arguments, at, tests)
 
     (problem,) = mutation_gate.gate(root, [], [], call, stand_in.pytest)
-    assert problem.startswith(f"{MUTANT} survived the tests that reach it\n")
+    assert problem.startswith(f"{MUTANT} survived the tests that ran over it\n")
     assert asked_at == [root, root]
 
 
@@ -1282,7 +1310,11 @@ def real_gate(root: Path, *files: str) -> tuple[int, str]:
     done = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "mutation_gate.py"), *files],
         cwd=root,
-        env={**os.environ, "PATH": os.pathsep.join([str(root / "system"), os.environ["PATH"]])},
+        # A person's own options of pytest would change its words, which the gate prints.
+        env={
+            **environment_without("PYTEST"),
+            "PATH": f"{root / 'system'}{os.pathsep}{os.environ['PATH']}",
+        },
         capture_output=True,
         text=True,
         timeout=300,
@@ -1309,7 +1341,7 @@ def test_the_gate_fails_on_a_planted_surviving_mutant_whatever_an_earlier_run_le
     status, printed = real_gate(root)
     assert status == 1, printed
     for name, change in zip(names, ("number - 1", "number + 2"), strict=True):
-        assert f"mutation-gate: {name} survived the tests that reach it\n" in printed
+        assert f"mutation-gate: {name} survived the tests that ran over it\n" in printed
         assert f"-    return number + 1\n+    return {change}\n" in printed
     assert "x_lowered" not in printed
     assert f"{PLANTED}:13: mutmut makes no mutant of kept" in printed
@@ -1355,7 +1387,7 @@ def test_the_named_tests_run_alone_and_a_fault_that_they_miss_fails_the_gate(
     assert (status, "before it had results:\n" in printed) == (1, False), printed
     for number in (1, 2):
         name = f"scripts.planted.x_raised__mutmut_{number}"
-        assert f"mutation-gate: {name} survived the tests that reach it\n" in printed
+        assert f"mutation-gate: {name} survived the tests that ran over it\n" in printed
     assert "x_lowered" not in printed
 
 
@@ -1375,14 +1407,28 @@ def test_single_tests_that_catch_each_fault_pass_the_gate_which_names_them(
     )
 
 
-def test_a_named_test_that_its_file_does_not_hold_stops_the_gate_with_pytest_s_words(
-    tmp_path: Path,
+# A test that this repository's settings leave out of mutmut's run.
+LEFT_OUT = next(iter(DESELECTED))
+
+
+@pytest.mark.parametrize(
+    ("test", "words"),
+    [
+        ("tests/test_planted.py::test_none", r"^ERROR: not found: .*/test_planted\.py::test_none$"),
+        ("tests/test_broken.py", r"^E +SyntaxError: "),
+        (LEFT_OUT, r"^no tests collected \(1 deselected\) in "),
+    ],
+    ids=["not in its file", "in a file that pytest cannot read", "left out by the settings"],
+)
+def test_a_named_test_that_pytest_does_not_run_stops_the_gate_with_pytest_s_words(
+    tmp_path: Path, test: str, words: str
 ) -> None:
-    root = planted_project(tmp_path, {PLANTED: MARKED})
-    test = "tests/test_planted.py::test_no_such_test"
-    status, printed = real_gate(root, PLANTED, "--tests", test)
-    assert status == 1
-    assert re.search(rf"^ERROR: not found: .*{re.escape(test)}$", printed, re.M), printed
+    file, name = LEFT_OUT.split("::")
+    files = {file: f"def {name}():\n    pass\n", "tests/test_broken.py": "def test_a(:\n"}
+    root = planted_project(tmp_path, {PLANTED: MARKED, **files})
+    status, printed = real_gate(root, PLANTED, "--tests", "tests/test_planted.py", test)
+    assert (status, printed.splitlines()[0]) == (1, *not_run(test))
+    assert re.search(words, printed, re.M), printed
     assert "mutmut" not in printed
 
 
@@ -1445,7 +1491,7 @@ def test_a_test_that_fails_in_each_mutant_s_process_whatever_the_mutant_fails_th
     root = planted_project(tmp_path, {PLANTED: MARKED, "tests/test_planted.py": tests})
     status, printed = real_gate(root)
     assert status == 1, printed
-    assert "survived the tests that reach it" not in printed
+    assert "survived the tests that ran over it" not in printed
     assert "a test that caught a mutant also fails with no mutant on, in " in printed
     assert "FAILED tests/test_planted.py::test_that_fails_by_itself - " in printed
 

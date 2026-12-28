@@ -1,6 +1,6 @@
 """Every run of the tests has the same hard surroundings.
 
-R339 in `project-standards`, design decision 31 of `add-pr-cost-calculator` and DR-352 give what
+R339 in `project-standards`, design decision 31 of `add-pr-cost-calculator` and DR-355 give what
 these tests hold of `tests/conftest.py`. The planted tests below run in a process of their own, with
 a copy of it, for a person named alice whose own temporary folder is `own`.
 """
@@ -14,7 +14,8 @@ import shlex
 import shutil
 import subprocess
 import sys
-from collections.abc import Mapping
+import tempfile
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -190,45 +191,111 @@ def held(environ: Mapping[str, str]) -> dict[str, str]:
     return {n: v for n, v in environ.items() if any(word in n.upper() for word in words)}
 
 
+# Windows gets neither of these two.
+NOT_ON_WINDOWS = ("the path of Python", "the words of git") if sys.platform == "win32" else ()
+
+
+def lacking(hard: Path) -> list[str]:
+    """What this process lacks of the surroundings, or keeps of its session's, by name alone: pytest
+    prints what a failing test holds, and a value of the session's can be a token."""
+    # Before a name here holds a value, which pytest can be told to print where no git is found.
+    git = subprocess.run(["git", "no-command"], capture_output=True, text=True)
+    folders = {name: os.environ.get(name, "") for name in (*PLANTED, *TEMPORARY)}
+    folders["Python's temporary folder"] = tempfile.gettempdir()
+    right = {
+        **{name: name in (*GIVEN, *PLANTED) for name in held(os.environ)},
+        **{name: os.environ.get(name) == value for name, value in GIVEN.items()},
+        **{name: Path(folder).is_relative_to(hard) for name, folder in folders.items()},
+        "the folder's name": hard.name == FOLDER,
+        "the path of Python": FOLDER in Path(sys.executable).parts,
+        "the words of git": git.stderr.endswith("\u00f8\n"),
+    }
+    return sorted(name for name in right if not right[name] and name not in NOT_ON_WINDOWS)
+
+
 def test_this_run_has_the_surroundings(request: pytest.FixtureRequest, tmp_path: Path) -> None:
-    """In each run of the tests, or none of them where its command line turns them off. A failure
-    gives the variables that differ by their names alone, since the session's values, a token among
-    them, would stand in the log otherwise. Windows gives each name in capitals."""
-    done = subprocess.run(["git", "no-command"], capture_output=True, text=True)
-    assert done.returncode == 1
-    names = {name.upper() for name in held(os.environ)}
+    """In each run of the tests, or none of them where its command line turns them off."""
     if request.config.getoption(PLAIN):
-        assert names == set()
+        kept = sorted(held(os.environ))
+        assert kept == []
         assert FOLDER not in str(tmp_path) + sys.executable
-        assert not done.stderr.endswith("\u00f8\n")
+        git = subprocess.run(["git", "no-command"], capture_output=True, text=True)
+        assert (git.returncode, git.stderr.endswith("\u00f8\n")) == (1, False)
     else:
-        assert names == {name.upper() for name in (*GIVEN, *PLANTED)}
-        assert [name for name in GIVEN if os.environ.get(name) != GIVEN[name]] == []
-        assert FOLDER in tmp_path.parts
-        # Windows gets neither of these two.
-        assert sys.platform == "win32" or FOLDER in Path(sys.executable).parts
-        assert sys.platform == "win32" or done.stderr.endswith("\u00f8\n")
+        lacks = lacking(tmp_path.parent)
+        assert not lacks, ", ".join(lacks)
 
 
-def test_a_run_that_keeps_a_variable_of_the_session_s_names_it_and_prints_no_value(
-    tmp_path: Path,
+TOKEN = "the token of this session"
+# What a planted plugin does to a run that has the surroundings, by what the run then lacks. On
+# Windows the two names of the proxy are one variable, so that a change of either changes both.
+CHANGES = {
+    "CLAUDECODE": f"os.environ['CLAUDECODE'] = '{TOKEN}'",
+    "CLAUDE_CODE_TOKEN": f"os.environ['CLAUDE_CODE_TOKEN'] = '{TOKEN}'",
+    "CLAUDE_CONFIG_DIR": f"os.environ['CLAUDE_CONFIG_DIR'] = '{TOKEN}'",
+    "CLAUDE_PROJECT_DIR": "del os.environ['CLAUDE_PROJECT_DIR']",
+    "FORCE_COLOR": "del os.environ['FORCE_COLOR']",
+    "HTTPS_PROXY": f"os.environ['HTTPS_PROXY'] = '{TOKEN}'",
+    "TEMP": "del os.environ['TEMP']",
+    "TMPDIR": "os.environ['TMPDIR'] = '/tmp'",
+    "https_proxy": f"os.environ['https_proxy'] = '{TOKEN}'",
+    "Python's temporary folder": "tempfile.tempdir = '/tmp'",
+    "the folder's name": "folders._basetemp = folders._basetemp.parent",
+    "the path of Python": "sys.executable = 'python'",
+    "the words of git": (
+        "os.environ['PATH'] = os.pathsep.join(path for path in"
+        f" os.environ['PATH'].split(os.pathsep) if {FOLDER!r} not in path)"
+    ),
+}
+
+
+LACKED = {name: line for name, line in CHANGES.items() if name not in NOT_ON_WINDOWS}
+OWN = "tests/test_surroundings.py::test_this_run_has_the_surroundings"
+# An older test that reads the whole environment, and the fault that it is for.
+OLDER = (
+    "tests/test_conventions.py"
+    "::test_git_is_given_the_session_s_environment_without_its_git_variables"
+)
+FAULT = ("import conventions", "conventions.session_free_environment = lambda: dict(os.environ)")
+
+
+@pytest.mark.parametrize(
+    ("test", "changes", "says"),
+    [
+        (OWN, LACKED.values(), f"AssertionError: {', '.join(sorted(LACKED))}\n"),
+        (
+            OWN,
+            (CHANGES["CLAUDE_CONFIG_DIR"], "os.environ['PATH'] = '/nowhere'"),
+            "in lacking\n",
+        ),
+        (OLDER, FAULT, "AssertionError: assert ['GIT_"),
+    ],
+    ids=["one of each kind is gone", "no git is found", "git gets its variables"],
+)
+def test_a_test_that_reads_the_environment_names_what_is_wrong_and_prints_no_value(
+    tmp_path: Path, test: str, changes: Iterable[str], says: str
 ) -> None:
+    """With pytest told to print all that it can, in a session that holds a token."""
     (tmp_path / "late.py").write_text(
-        "import os\n\n\ndef pytest_collection_finish():\n"
-        "    os.environ['CLAUDE_CODE_TOKEN'] = 'the token of this session'\n",
+        "import os\nimport sys\nimport tempfile\n\n\ndef pytest_collection_finish(session):\n"
+        "    folders = session.config._tmp_path_factory\n"
+        + "".join(f"    {line}\n" for line in changes),
         encoding="utf-8",
     )
-    test = "tests/test_surroundings.py::test_this_run_has_the_surroundings"
+    (tmp_path / "own").mkdir()
     done = subprocess.run(
-        [sys.executable, "-m", "pytest", "-vv", "-p", "no:cacheprovider", "-p", "late", test],
+        [
+            *(sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-p", "late"),
+            *("-vvvv", "--showlocals", "--color=no", test),
+        ],
         cwd=ROOT,
-        env={**os.environ, "PYTHONPATH": str(tmp_path)},
+        env=outside(tmp_path, PYTHONPATH=str(tmp_path), A_TOKEN=TOKEN),
         capture_output=True,
         encoding="utf-8",
     )
     assert done.returncode == pytest.ExitCode.TESTS_FAILED, done.stdout + done.stderr
-    assert "CLAUDE_CODE_TOKEN" in done.stdout
-    assert "the token of this session" not in done.stdout + done.stderr
+    assert says in done.stdout, done.stdout
+    assert TOKEN not in done.stdout + done.stderr
 
 
 # --- What the session holds ---------------------------------------------------------------
@@ -473,7 +540,7 @@ def test_the_colour_that_the_tests_get_colours_none_of_pytest_s_own_words(
 
 NEITHER_COUNTS = (
     "A run of the mutation gate with `--tests`, or of the tests with `--plain-surroundings`, does"
-    " not count (DR-352, DR-354)."
+    " not count (DR-354, DR-355)."
 )
 
 

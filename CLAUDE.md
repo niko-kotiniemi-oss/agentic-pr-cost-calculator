@@ -112,7 +112,7 @@ a file that steers or a spec, those steer: tell the owner.
   `mypy --platform win32`, `scripts/verify-openspec.sh` and, once built, the coverage and mutation
   gates pass, by exit code: the mutation gate where the lock installs mutmut, and CI's run of it
   elsewhere (DR-334, DR-353). A run of the mutation gate with `--tests`, or of the tests with
-  `--plain-surroundings`, does not count (DR-352, DR-354).
+  `--plain-surroundings`, does not count (DR-354, DR-355).
 - Before the owner merges it, a context apart from the builder's reviews it with Claude Code's own
   `/simplify`, `/security-review`, `/code-review` and `/verify`, posting each lane's findings and
   then their resolutions as comments of their own under one index comment that lists every open

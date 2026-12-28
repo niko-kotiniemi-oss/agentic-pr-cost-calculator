@@ -75,11 +75,11 @@ LATE = 10
 # itself counts pytest's internal error as caught (DR-335).
 BECAME = {
     None: "was left unchecked",
-    0: "survived the tests that reach it",
+    0: "survived the tests that ran over it",
     2: "was interrupted",
     3: "ended with pytest's internal error",
-    5: "was reached by no test",
-    33: "was reached by no test",
+    5: "was reached by no test that ran",
+    33: "was reached by no test that ran",
     34: "was skipped",
     35: "was found suspicious by mutmut",
     37: "was caught by a type check",
@@ -417,11 +417,16 @@ def problems_of(
                 f"{TESTS} names {test}, which is in no test file that git tracks: give it"
                 f" {ASKED_FOR}"
             )
-    if named:
-        # mutmut would stop with a traceback of its own, and without pytest's words.
-        status, prints = call_pytest(["--collect-only", "-q", *named], root)
+    # mutmut would stop with a traceback of its own on one that pytest does not run, or run the
+    # other names without it.
+    added = settings(root).get("pytest_add_cli_args", [])
+    for test in named:
+        status, prints = call_pytest(["--collect-only", *added, test], root)
         if status != 0:
-            raise GateError(f"pytest finds no such test, or cannot read its file:\n{prints}")
+            raise GateError(
+                f"pytest does not find {test}, cannot read its file, or leaves it out by the"
+                f" settings in pyproject.toml:\n{prints}"
+            )
     say(f"mutmut runs over {', '.join(files)}, which can take minutes")
     sources = {path: (root / path).read_bytes() for path in changed}
     remove(root / COPY)

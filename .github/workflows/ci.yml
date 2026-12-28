@@ -178,7 +178,7 @@ jobs:
       - run: "! python scripts/no_network.py"
       # In every other job the tests have the hard surroundings that
       # `tests/conftest.py` gives them. Here they have none, so that a test that
-      # passes in those alone fails too (R339, DR-352).
+      # passes in those alone fails too (R339, DR-355).
       - run: unshare --user --map-current-user --net -- bash -c 'python scripts/no_network.py && pytest --plain-surroundings'
         env:
           BASE_COMMIT: ${{ github.event.pull_request.base.sha || github.event.before }}

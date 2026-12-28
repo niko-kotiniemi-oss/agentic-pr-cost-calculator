@@ -28,6 +28,19 @@ set -euo pipefail
 
 # `cd` looks for a relative path in the folders that a person's CDPATH names first.
 unset CDPATH
+
+# What the check writes goes here. It is made before the `cd` to the root, since a relative
+# TMPDIR names a folder from where the check is started, and removed at the end, so a failure
+# to make it has to stop the run: an empty name in the next `cd` would put the path of the
+# folder where the check is started in its place.
+SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")" || SCRATCH=
+if [ -z "$SCRATCH" ]; then
+  echo "verify-openspec: cannot make a temporary folder" >&2
+  exit 2
+fi
+trap 'rm -rf "$SCRATCH"' EXIT
+SCRATCH="$(cd "$SCRATCH" && pwd -P)"
+
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 OPENSPEC=node_modules/.bin/openspec
@@ -40,16 +53,6 @@ fi
 # its own, for this run alone, so that a user's own cannot change what is generated
 # and it writes nothing into theirs. Node takes the home from USERPROFILE on Windows.
 # Git and everything else here keep the user's own. Usage reporting is off.
-#
-# This folder is removed at the end, so a failure to make it has to stop the run here:
-# an empty name in the `cd` below would put the repository's own path in its place.
-SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")" || SCRATCH=
-if [ -z "$SCRATCH" ]; then
-  echo "verify-openspec: cannot make a temporary folder" >&2
-  exit 2
-fi
-trap 'rm -rf "$SCRATCH"' EXIT
-SCRATCH="$(cd "$SCRATCH" && pwd -P)"
 CLI="$SCRATCH/bin/openspec"
 # The folder of the node that the user's own home gives, since a version manager's
 # stand-in for node can look there for the one to start. Empty where there is none.

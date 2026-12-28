@@ -156,8 +156,13 @@ def repository(root: Path) -> Path:
 
 
 def run(root: Path, **extra: str) -> subprocess.CompletedProcess[str]:
-    """Run the script with a home folder of the test's own, so that no test reads or
-    writes the one of the person who runs it, whatever the script does with it."""
+    """Run the script from the root of its repository."""
+    return run_from(root, root, **extra)
+
+
+def run_from(started_in: Path, root: Path, **extra: str) -> subprocess.CompletedProcess[str]:
+    """Run the script in this folder, with a home folder of the test's own, so that no test
+    reads or writes the one of the person who runs it, whatever the script does with it."""
     home = root.parent / f"{root.name}-home"
     home.mkdir(exist_ok=True)
     given = {"FAKE_REPO": str(root), "HOME": str(home), "USERPROFILE": str(home), **extra}
@@ -165,8 +170,8 @@ def run(root: Path, **extra: str) -> subprocess.CompletedProcess[str]:
     if "CLAUDE_CONFIG_DIR" not in extra:
         inherited.pop("CLAUDE_CONFIG_DIR", None)
     return subprocess.run(
-        ["bash", "scripts/verify-openspec.sh"],
-        cwd=root,
+        ["bash", os.path.relpath(root / "scripts/verify-openspec.sh", started_in)],
+        cwd=started_in,
         capture_output=True,
         text=True,
         errors="backslashreplace",
@@ -218,6 +223,21 @@ def test_a_temporary_folder_reached_through_a_link_passes(repo: Path, tmp_path: 
     done = run(repo, TMPDIR=str(outside / "linked"))
     assert done.returncode == PAST_THE_COMPARISONS, done.stderr
     assert list((outside / "real").iterdir()) == []
+
+
+@pytest.mark.parametrize("at_the_root", [False, True], ids=["elsewhere", "at the root too"])
+def test_the_check_finds_its_temporary_folder_from_any_folder_that_it_is_started_in(
+    repo: Path, tmp_path: Path, at_the_root: bool
+) -> None:
+    """Outside the repository, since a folder in its working tree would show as a change there."""
+    elsewhere = tmp_path.parent / f"{tmp_path.name}-elsewhere"
+    (elsewhere / "own").mkdir(parents=True)
+    if at_the_root:
+        (repo / "own").mkdir()
+    done = run_from(elsewhere, repo, TMPDIR="own")
+    assert done.returncode == PAST_THE_COMPARISONS, done.stderr
+    assert [path.name for path in elsewhere.rglob("*")] == ["own"]
+    assert not at_the_root or [*(repo / "own").iterdir()] == []
 
 
 def test_a_person_s_own_uncommitted_work_passes(repo: Path) -> None:

@@ -153,7 +153,7 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A22. The test tools can do what the testing decision records ask of them.
 
-- **Rests on it:** R330, R331, R339, T4, T10, T43, T52, T331, T340, T341, T342, T343, T344, T347, T348, T349, T365, T370, T371, T374, DR-024, DR-084, DR-088, DR-092, DR-098, DR-136, DR-326, DR-334, DR-335, DR-336, DR-337, DR-338, DR-342, DR-352, DR-354
+- **Rests on it:** R330, R331, R339, T4, T10, T43, T52, T331, T340, T341, T342, T343, T344, T347, T348, T349, T365, T370, T371, T374, DR-024, DR-084, DR-088, DR-092, DR-098, DR-136, DR-326, DR-334, DR-335, DR-336, DR-337, DR-338, DR-342, DR-354, DR-355
 - **If it is wrong:** A secret scanner that refuses a ledger file would fail the agent's commit and push it toward `--no-verify` (T10, T43). Expected failures, coverage, mutation or property tests that cannot do what the decision records ask would leave CI green without meaning it, and weaken the answers to T4 and T52.
 - **Fact:** detect-secrets, with its default plugins and filters, raises no finding on a hexadecimal hash whose key ends in `_id`, though it flags such a hash elsewhere.
   - **Relied on:** T10, T43, DR-136
@@ -246,19 +246,19 @@ The assumptions about Python, about the development tools of this repository, an
   - **Relied on:** R330, DR-354
   - **Checked:** tested: `tests/test_mutation_gate.py::test_the_named_tests_run_alone_and_a_fault_that_they_miss_fails_the_gate`, `tests/test_mutation_gate.py::test_single_tests_that_catch_each_fault_pass_the_gate_which_names_them`
 - **Fact:** pytest makes the folder of each run in one that it keeps for the person who runs it, which that person alone can read and write, and ends the session where another user owns that one.
-  - **Relied on:** R339, T370, T371, DR-352
+  - **Relied on:** R339, T370, T371, DR-355
   - **Checked:** tested: `tests/test_surroundings.py::test_the_tests_folders_lie_where_the_session_s_do_and_pytest_clears_them`, `tests/test_surroundings.py::test_a_temporary_folder_that_another_user_owns_stops_the_run`
 - **Fact:** pytest gives its plugins the maker of its temporary folders as the configuration's `_tmp_path_factory` by the time that the session starts, and makes each test's folder in the one that its `_basetemp` names.
-  - **Relied on:** R339, T365, DR-352
+  - **Relied on:** R339, T365, DR-355
   - **Checked:** tested: `tests/test_surroundings.py::test_this_run_has_the_surroundings`, `tests/test_surroundings.py::test_a_test_that_rests_on_its_machine_fails_where_it_is_written`
 - **Fact:** pytest asks `should_do_markup`, of its module `_pytest._io.terminalwriter`, for each text that it makes of a failure whether to colour it, whatever its option `--color` says, and that goes by `PY_COLORS` before `NO_COLOR` and `FORCE_COLOR`.
-  - **Relied on:** R330, R339, DR-352
-  - **Checked:** tested: `tests/test_surroundings.py::test_the_colour_that_the_tests_get_colours_none_of_pytest_s_own_words`, `tests/test_mutation_gate.py::test_a_named_test_that_its_file_does_not_hold_stops_the_gate_with_pytest_s_words`
+  - **Relied on:** R330, R339, DR-355
+  - **Checked:** tested: `tests/test_surroundings.py::test_the_colour_that_the_tests_get_colours_none_of_pytest_s_own_words`, `tests/test_mutation_gate.py::test_a_named_test_that_pytest_does_not_run_stops_the_gate_with_pytest_s_words`
 - **Fact:** pytest makes a session's temporary folders below the folder that `PYTEST_DEBUG_TEMPROOT` names, and as the session ends removes there those of the user's sessions before the last three, and none elsewhere, so that where one holds a link, it removes the link and not what the link names.
-  - **Relied on:** T343, T370, T374, DR-336, DR-352
+  - **Relied on:** T343, T370, T374, DR-336, DR-355
   - **Checked:** tested: `tests/test_under_mutmut.py::test_another_process_s_temporary_folder_is_pytest_s`, `tests/test_under_mutmut.py::test_a_mutant_s_process_uses_a_temporary_folder_of_its_own_and_leaves_the_others`, `tests/test_surroundings.py::test_the_tests_folders_lie_where_the_session_s_do_and_pytest_clears_them`
 - **Fact:** pytest, as it looks for tests in a folder, enters no folder below it whose name begins with a dot, nor a link of such a name, unless its settings say otherwise.
-  - **Relied on:** R339, T374, DR-352
+  - **Relied on:** R339, T374, DR-355
   - **Checked:** tested: `tests/test_surroundings.py::test_a_pytest_that_a_test_starts_runs_none_of_the_installed_python_s_tests`
 - **Fact:** A session of pytest's leaves the files that its tests wrote in their temporary folders, and with `tmp_path_retention_policy=failed` one whose tests all pass leaves none.
   - **Relied on:** T343, DR-336
@@ -352,7 +352,7 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A59. The development tools support Python 3.11, and report code that needs a newer Python.
 
-- **Rests on it:** R25, R340, T55, T56, T368, DR-025, DR-026, DR-353
+- **Rests on it:** R25, R340, T55, T56, T368, DR-025, DR-026, DR-353, DR-356
 - **If it is wrong:** A development tool's update that drops Python 3.11 would force a choice between the tool's floor and its test tools (T56), and code that needs a newer Python, or a newer Python that breaks the tool, could ship unseen (T55).
 - **Fact:** The development tools keep supporting Python 3.11.
   - **Relied on:** R25, T56, DR-025
@@ -363,8 +363,8 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** ruff and mypy, set to Python 3.11, report any code that needs a newer Python.
   - **Relied on:** R25, DR-025
   - **Checked:** not yet: none will, since no task plans a test of it; `add-pr-cost-calculator` task 1.5's branch coverage narrows what it leaves
-- **Fact:** mypy, given `--platform win32`, reports each use of a name that its list of types does not give on Windows, but one that a test of `sys.platform` keeps from it, and passes an import of a module that Windows lacks, which ruff's rule `TID253` reports where it stands at the top level of a file, and passes in a function or in any block at the top of a file, such as a test of the system or a `try`.
-  - **Relied on:** R340, T368, DR-353
+- **Fact:** mypy, given `--platform win32`, reports each use of a name that its list of types does not give on Windows, but one that a test of `sys.platform` keeps from it, and passes an import of a module that Windows lacks, or that Python refuses to import there, which ruff's rule `TID253` reports where it stands at the top level of a file, and passes in a function or in any block at the top of a file, such as a test of the system or a `try`.
+  - **Relied on:** R340, T368, DR-353, DR-356
   - **Checked:** tested: `tests/test_read_as_on_windows.py::test_a_name_that_python_lacks_on_windows_fails_the_second_reading_and_is_named`, `tests/test_read_as_on_windows.py::test_an_import_at_the_top_of_a_file_of_each_module_that_windows_lacks_fails_ruff`, `tests/test_read_as_on_windows.py::test_the_same_import_elsewhere_passes_ruff`
 
 ### A65. Telemetry stays off where its switches say.

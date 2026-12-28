@@ -1,10 +1,11 @@
 """The Python code is read as on Windows too.
 
-R340 in `project-standards`, design decision 31 of `add-pr-cost-calculator` and DR-353 give what
-these tests hold. No job of CI runs on Windows until B-027 is built, so mypy reads the code a
-second time as on Windows, where it names each use of what its list of types lacks there, and ruff
-refuses an import, at the top of a file, of each module that Windows lacks, which mypy passes. The
-planted projects below take this repository's own settings of both.
+R340 in `project-standards`, design decision 31 of `add-pr-cost-calculator`, DR-353 and DR-356
+give what these tests hold. No job of CI runs on Windows until B-027 is built, so mypy reads the
+code a second time as on Windows, where it names each use of what its list of types lacks there,
+and ruff refuses an import, at the top of a file, of each module that Windows lacks or that Python
+refuses to import there, which mypy passes. The planted projects below take this repository's own
+settings of both.
 """
 
 from __future__ import annotations
@@ -21,9 +22,10 @@ from test_repository import environment_without
 
 COMMAND = "mypy --platform win32"
 # Each module of the standard library that Python's documentation gives for Unix alone, or for
-# all but Windows: Python 3.13 removed `crypt`, `nis`, `ossaudiodev` and `spwd`, and the tool
-# supports 3.11 and later (DR-025).
+# all but Windows, and `asyncio.unix_events`, which refuses to be imported there: Python 3.13
+# removed `crypt`, `nis`, `ossaudiodev` and `spwd`, and the tool supports 3.11 and later (DR-025).
 LACKED = (
+    "asyncio.unix_events",
     *("crypt", "curses", "dbm.gnu", "dbm.ndbm", "fcntl", "grp", "nis", "ossaudiodev", "posix"),
     *("pty", "pwd", "readline", "resource", "spwd", "syslog", "termios", "tty"),
 )
@@ -92,6 +94,7 @@ def imports(module: str, depth: str) -> str:
         "at the top": use,
         "in a function": f"def lazily() -> None:\n{nested}",
         "under a test of the system": f'import sys\n\nif sys.platform != "win32":\n{nested}',
+        "in a try": f"try:\n{nested}except ImportError:\n    pass\n",
     }[depth]
 
 
@@ -104,7 +107,7 @@ def test_an_import_at_the_top_of_a_file_of_each_module_that_windows_lacks_fails_
     assert ruff_check(configured(tmp_path, files)) == (1, found)
 
 
-@pytest.mark.parametrize("depth", ["in a function", "under a test of the system"])
+@pytest.mark.parametrize("depth", ["in a function", "under a test of the system", "in a try"])
 def test_the_same_import_elsewhere_passes_ruff(tmp_path: Path, depth: str) -> None:
     files = {f"scripts/{module}.py": imports(module, depth) for module in LACKED}
     assert ruff_check(configured(tmp_path, files)) == (0, [])

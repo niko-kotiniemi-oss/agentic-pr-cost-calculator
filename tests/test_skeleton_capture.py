@@ -15,9 +15,11 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
+import conftest
 import pytest
 from test_repository import ROOT
 from test_roadmap import session_free_environment
@@ -474,6 +476,27 @@ def test_each_recognised_form_gets_its_ledger_file(session: Session, command: st
     if "-a" in command:
         (session.repo / "readme.txt").write_text("changed\n")
     assert session.commit(command.format(repo=session.path())) == 0
+    assert len(session.ledger_files()) == 1
+
+
+@pytest.mark.parametrize(
+    "command",
+    [COMMIT, "git -C {repo} add change.txt && git -C {repo} commit -m 'Change it'"],
+    ids=["cd", "git -C"],
+)
+def test_a_form_that_gives_the_whole_path_gets_its_ledger_file(
+    tmp_path: Path, command: str
+) -> None:
+    """The skeleton recognises no command with a `$`, which the hard folder of this run has in its
+    name, so this repository lies beside that folder, in the one that pytest made for the run."""
+    hard = tmp_path.parent
+    folder = hard.parent if hard.name == conftest.AWKWARD else tmp_path
+    if "$" in str(folder):
+        pytest.skip("the session's own temporary folder holds a `$` in its path")
+    session = Session(Path(tempfile.mkdtemp(dir=folder)))
+    session.call()
+    session.change()
+    assert session.commit(command.format(repo=session.path()), cwd=session.root) == 0
     assert len(session.ledger_files()) == 1
 
 
