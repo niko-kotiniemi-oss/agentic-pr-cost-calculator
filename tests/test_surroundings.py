@@ -29,7 +29,7 @@ from test_vendor_sync import with_programs
 PLAIN = "--plain-surroundings"
 # The surroundings as every run has to give them: the name of the folder that holds the temporary
 # folder of each test, and the variables of one value everywhere.
-FOLDER = "it's \u00f8 $x"
+FOLDER = "it's \u00f8$x"
 PROXY = "http://user:secret@127.0.0.1:9"
 GIVEN = {
     "ALL_PROXY": PROXY,
@@ -146,17 +146,26 @@ def test_no_folder_of_claude_code_s():
     assert "CLAUDE_CONFIG_DIR" not in os.environ
 """
 
+# Below a copy of the conftest: the surroundings as on Windows. The system's name stands only while
+# they are given, since modules of Python's own go by it too, such as asyncio, which the debugger of
+# Python 3.15 imports, and pytest imports that debugger.
+AS_ON_WINDOWS = """
+given = surround
+
+
+def surround(config):
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(sys, "platform", "win32")
+        given(config)
+"""
+
 
 @pytest.mark.parametrize(
     ("given", "more", "passes"),
     [
         ((), "", []),
         (("--basetemp=own/a-folder",), "", []),
-        (
-            (),
-            "\nsys.platform = 'win32'\n",
-            ["test_no_space_in_the_path_of_python", "test_git_s_own_words"],
-        ),
+        ((), AS_ON_WINDOWS, ["test_no_space_in_the_path_of_python", "test_git_s_own_words"]),
     ],
     ids=["in pytest's own folder", "in one that a person names", "on Windows"],
 )
@@ -329,23 +338,31 @@ def test_finds(tmp_path):
 """
 
 
-def test_a_path_that_a_shell_misreads_lies_in_the_person_s_own_folder(tmp_path: Path) -> None:
-    """Where another user of the machine could make the place that the shell reads, the test would
-    run that user's program, with what the person's session holds, and pass."""
+@pytest.mark.parametrize(
+    "given",
+    ['"{0}"', "$FOUND", "{0}/a {0}/b", "'{0}/a' '{0}/b'"],
+    ids=["in double quotes", "in a variable", "twice with no quotes", "twice in single quotes"],
+)
+def test_a_path_that_a_shell_misreads_lies_in_the_person_s_own_folder(
+    tmp_path: Path, given: str
+) -> None:
+    """Or below the one where the command runs, as what follows a space in the path does. Where
+    another user of the machine could make the place that the shell reads, the test would run that
+    user's program, with what the person's session holds, and pass."""
     assert run(tmp_path, FINDS).returncode == 0
     for found in json.loads((tmp_path / "found").read_text(encoding="utf-8")):
         # By its path from alice's temporary folder, since this run's own has a hard name too.
         path = str(Path(found).relative_to(tmp_path / "own"))
-        for says in (f'printf "%s\\n" "{path}"', "printf '%s\\n' $FOUND"):
-            misread = subprocess.run(
-                ["sh", "-c", says],
-                env={"FOUND": path, "PATH": os.environ["PATH"]},
-                capture_output=True,
-                check=True,
-                encoding="utf-8",
-            ).stdout.splitlines()[0]
-            assert misread != path
-            assert misread.startswith("pytest-of-alice/pytest-0/")
+        first, *rest = subprocess.run(
+            ["sh", "-c", f"printf '%s\\n' {given.format(path)}"],
+            env={"FOUND": path, "PATH": os.environ["PATH"]},
+            capture_output=True,
+            check=True,
+            encoding="utf-8",
+        ).stdout.splitlines()
+        assert first not in (path, f"{path}/a")
+        assert first.startswith("pytest-of-alice/pytest-0/")
+        assert [word for word in rest if word.startswith("/")] == []
 
 
 def test_a_process_has_its_own_surroundings_back_once_the_session_ends(tmp_path: Path) -> None:
@@ -443,7 +460,7 @@ def test_a_run_in_the_surroundings_in_which_nothing_fails_names_no_option(
 @pytest.mark.parametrize(
     "planted", [FAILS, "import nothing_of_this_name\n"], ids=["a test", "its file"]
 )
-def test_the_colour_that_the_tests_get_reaches_none_of_pytest_s_own_reports(
+def test_the_colour_that_the_tests_get_colours_none_of_pytest_s_own_words(
     tmp_path: Path, planted: str
 ) -> None:
     done = run(tmp_path, planted, "--tb=line", "--junitxml=report")
@@ -504,6 +521,15 @@ def test_each_job_that_gives_an_option_whose_run_does_not_count_is_named() -> No
 # --- The stand-in for git -----------------------------------------------------------------
 
 
+def stand_in(folder: Path, git: Path | None = None) -> Path:
+    """The stand-in for this git, or for the one on the `PATH`, in a new folder."""
+    if sys.platform == "win32":
+        pytest.skip("Windows runs no shell script as a program, and gets no stand-in for git")
+    folder.mkdir()
+    conftest.word_git_otherwise(folder, str(git or shutil.which("git")))
+    return folder / "git"
+
+
 @pytest.mark.parametrize(
     ("message", "heard"),
     [
@@ -520,10 +546,8 @@ def test_what_git_does_comes_through_its_changed_words(
     said = shlex.quote(message)
     git = f"printf '<%s>' \"$@\"\ncat\nprintf '\\377\\000'\nprintf %s {said} >&2\nexit 7"
     with_programs(tmp_path / "own", git=git)
-    (tmp_path / "it's").mkdir()
-    conftest.word_git_otherwise(tmp_path / "it's", str(tmp_path / "own" / "git"))
     done = subprocess.run(
-        [tmp_path / "it's" / "git", "-c", "a  b", "", "$x"],
+        [stand_in(tmp_path / "it's", tmp_path / "own" / "git"), "-c", "a  b", "", "$x"],
         input=b"\x00in\xff",
         capture_output=True,
     )
@@ -539,10 +563,8 @@ def test_git_gets_the_rest_of_the_path_and_no_file_that_the_stand_in_opened(
     """And no empty entry on the path, which would name the folder that git runs in."""
     git = "printf %s \"$PATH\"\n(echo >&3) 2> /dev/null && printf ' and a file'"
     with_programs(tmp_path / "own", git=git)
-    (tmp_path / "programs").mkdir()
-    conftest.word_git_otherwise(tmp_path / "programs", str(tmp_path / "own" / "git"))
     done = subprocess.run(
-        [tmp_path / "programs" / "git"],
+        [stand_in(tmp_path / "programs", tmp_path / "own" / "git")],
         env={"PATH": path.format(own=tmp_path / "programs")},
         capture_output=True,
     )
@@ -555,10 +577,8 @@ def test_the_words_of_git_are_changed_as_bytes_whatever_the_session_s_language(
     """Since a `sed` can stop at a byte that is no text in that language, and lose the message."""
     sed = 'cat > /dev/null\nprintf %s "$LC_ALL"'
     path = with_programs(tmp_path / "own", git="echo a message >&2", sed=sed)
-    (tmp_path / "programs").mkdir()
-    conftest.word_git_otherwise(tmp_path / "programs", str(tmp_path / "own" / "git"))
     done = subprocess.run(
-        [tmp_path / "programs" / "git"],
+        [stand_in(tmp_path / "programs", tmp_path / "own" / "git")],
         env={"LC_ALL": "da_DK.UTF-8", "PATH": path},
         capture_output=True,
     )
@@ -575,9 +595,8 @@ def test_another_git_beside_the_one_with_changed_words_runs_once(
     # The fifth call stops a round without end.
     counts = f'echo >> {calls}\n[ "$(wc -l < {calls})" -lt 5 ] || exit 9\n'
     programs = tmp_path / "programs"
-    programs.mkdir()
     if before:
-        conftest.word_git_otherwise(programs, str(shutil.which("git")))
+        stand_in(programs)
         monkeypatch.setenv("PATH", str(programs), prepend=os.pathsep)
         git = f'{counts}exec {shlex.quote(str(programs))}/git "$@"'
         monkeypatch.setenv("PATH", with_programs(tmp_path / "test", git=git))
@@ -586,7 +605,7 @@ def test_another_git_beside_the_one_with_changed_words_runs_once(
         rest = f"PATH=$(printf %s \"$PATH\" | tr : '\\n' | grep -vxF {own} | paste -sd : -)\n"
         git = f'{counts}{rest}exec git "$@"'
         monkeypatch.setenv("PATH", with_programs(tmp_path / "own", git=git))
-        conftest.word_git_otherwise(programs, str(tmp_path / "own" / "git"))
+        stand_in(programs, tmp_path / "own" / "git")
         monkeypatch.setenv("PATH", str(programs), prepend=os.pathsep)
     done = subprocess.run(["git", "--version"], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr

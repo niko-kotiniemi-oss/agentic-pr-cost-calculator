@@ -5207,7 +5207,9 @@ def test_git_is_given_the_session_s_environment_without_its_git_variables(
     kept = dict(os.environ)
     monkeypatch.setenv("GIT_INDEX_FILE", "another-index")
     monkeypatch.setenv("GIT_DIR", "another-repository")
-    assert conventions.session_free_environment() == kept
+    given = conventions.session_free_environment()
+    # By name, since a failure would print the session's values, a token among them (T373).
+    assert [name for name in {*given, *kept} if given.get(name) != kept.get(name)] == []
 
 
 def test_each_path_that_git_s_index_tracks_is_given_with_its_mode_and_its_object_id(

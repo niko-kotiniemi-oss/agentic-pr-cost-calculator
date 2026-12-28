@@ -77,8 +77,10 @@ ALL_OF_THEM = (
 )
 
 # The name of the folder that holds the temporary folder of each test, a proxy at an address where
-# nothing listens, and each variable that has the same value in every run.
-AWKWARD = "it's \u00f8 $x"
+# nothing listens, and each variable that has the same value in every run. No space stands before
+# the name's `$`: of two such paths with no quotes in one command, a shell would read the last as
+# one at the root of the disk, since it finds no value for `$x`.
+AWKWARD = "it's \u00f8$x"
 PROXY = "http://user:secret@127.0.0.1:9"
 GIVEN = {
     **dict.fromkeys(("CLAUDECODE", "CLICOLOR_FORCE", "FORCE_COLOR", "PYTHON_COLORS"), "1"),
@@ -148,7 +150,7 @@ def surround(config: pytest.Config) -> None:
     patch.setattr("_pytest._io.terminalwriter.should_do_markup", lambda file: False)
     # pytest keeps this for plugins that need a folder before a test asks for one. The hard name
     # lies in the folder that pytest makes for this run, which the person alone can read and pytest
-    # clears: a shell that misreads the path, at a space or a `$`, then names a place that no other
+    # clears: a shell that misreads the path, at one of its signs, then names a place that no other
     # user can fill, as a name in the system's own temporary folder would let one (T371).
     folders: pytest.TempPathFactory = config._tmp_path_factory  # type: ignore[attr-defined]
     hard = folders.getbasetemp() / AWKWARD

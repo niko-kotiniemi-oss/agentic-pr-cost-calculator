@@ -18,7 +18,7 @@ mypy reads the code for one system, by default the one that it runs on, and know
 
 ## Decision
 
-CI's job `python` runs `mypy --platform win32` after `mypy`, so that each use of a name that Python lacks on Windows fails, unless a test of the system that mypy understands, such as `sys.platform`, keeps Windows from it, or an `ignore` for that use stands beside it with its reason.
+CI's job `python` runs `mypy --platform win32` after `mypy`, so that each use of a name that its list of types does not give on Windows fails, unless a test of the system that mypy understands, such as `sys.platform`, keeps Windows from it, or an `ignore` for that use stands beside it with its reason.
 
 ruff's rule `TID253` refuses an import, where it stands at the top level of a file and in no block there, of each module of the standard library that Windows lacks: `curses`, `dbm.gnu`, `dbm.ndbm`, `fcntl`, `grp`, `posix`, `pty`, `pwd`, `readline`, `resource`, `syslog`, `termios` and `tty`, and `crypt`, `nis`, `ossaudiodev` and `spwd`, which Python 3.11 and 3.12 still have.
 

@@ -40,7 +40,7 @@
 
 **Files:** Modify `tests/conftest.py` and `tests/test_under_mutmut.py`, of which two tests pass in the surroundings alone. Create `tests/test_surroundings.py`.
 
-**Interfaces, in `tests/conftest.py`:** `AWKWARD = "it's \u00f8 $x"`, the name of the folder that holds the temporary folder of each test; `PROXY = "http://user:secret@127.0.0.1:9"`; `GIVEN: dict[str, str]`, each variable that has the same value in every run; `PLAIN = "--plain-surroundings"`; `STAND_IN: str`, the text of the stand-in for git; `is_taken(name: str) -> bool`, whether a variable of the session's goes; `surround(config: pytest.Config) -> None`, called as the session starts, after a mutant's process has its own folder.
+**Interfaces, in `tests/conftest.py`:** `AWKWARD = "it's \u00f8$x"`, the name of the folder that holds the temporary folder of each test; `PROXY = "http://user:secret@127.0.0.1:9"`; `GIVEN: dict[str, str]`, each variable that has the same value in every run; `PLAIN = "--plain-surroundings"`; `STAND_IN: str`, the text of the stand-in for git; `is_taken(name: str) -> bool`, whether a variable of the session's goes; `surround(config: pytest.Config) -> None`, called as the session starts, after a mutant's process has its own folder.
 
 - [x] Write the failing tests, each in a session of pytest of its own under a copy of `tests/conftest.py`:
   - one weak test for each of the space, the apostrophe, the dollar sign, the letter beyond ASCII, git's words, colour, the proxy and Claude Code's variables fails, and passes with `PLAIN`;
@@ -113,9 +113,14 @@
 - [x] Run the four review lanes in contexts of their own, and post their findings.
 - [x] Answer what they found, tests first:
   - the folder with the hard name lies in the one that pytest makes for the run, where the first build put that name into the name of pytest's folder for the person: a path that a shell misreads stays where no other user can write, a run with `--basetemp` has every surrounding, and nothing asks for the account's name, so the test of an account without one goes with the code that asked;
-  - the test that every run makes of its surroundings names a variable and prints no value, and what pytest prints of a failure holds no colour that the tests' variables asked for;
-  - the tests that Windows cannot run are skipped there with their reason, and CI's job on Windows line endings reads the code as on Windows too;
+  - the test by which a run finds its own surroundings names a variable and prints no value, and pytest adds no colour of its own to what it prints of a failure;
+  - the gate's tests are skipped on Windows with their reason, and CI's job on Windows line endings reads the code as on Windows too;
   - the gate stops with pytest's own words where a named test is not in its file, `scripts/rewording.py` writes what git says as printable ASCII, and `scripts/sync-superpowers.sh` finds its temporary folder by its whole path;
   - the records say what mypy's list of types gives on Windows, which imports ruff passes and what the stand-in for git starts.
-- [ ] Have a context apart read those answers, and post the resolutions under one index comment.
-- [ ] Mark it ready, and hand it to the owner.
+- [x] Have a context apart read those answers, and answer what it and CI's Python 3.15 found, tests first:
+  - of two such paths in one command with no quotes, a shell read the last as one at the root of the disk, so the hard name has no space before its dollar sign;
+  - an older test that compared the whole environment compares it by name, and the tests of the stand-in for git are skipped on Windows, which gets none;
+  - the planted run as on Windows has the system's name of Windows only while it gets its surroundings, since pytest imports Python's debugger, and that of Python 3.15 imports asyncio, which on Windows asks for modules that Windows alone has;
+  - the requirements, the threats, the records and an assumption say what they leave: the colour in what a program wrote, a run of chosen test files, and what mypy's list of types gives on Windows.
+
+The reports of the reviews, what answers each finding and the list of open points stand on the pull request, which the owner reviews and merges.

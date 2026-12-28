@@ -3308,7 +3308,7 @@ Each test SHALL have, before pytest reads its file, hard surroundings that a tes
 #### Scenario: A test that rests on its machine fails where it is written
 
 - **WHEN** a planted test passes only where its temporary folder's path holds no space, no apostrophe, no dollar sign or no letter beyond ASCII, where the path of the Python that it starts holds no space, where git's message holds git's own words, where a program writes no colour, where a proxy asks for no password, or where no variable gives a folder of Claude Code's, whether pytest chooses the folder of the run or its option `--basetemp` names one
-- **THEN** it fails in a run of the tests, which names `--plain-surroundings` at its end, as no run without a failure does, and passes in a run with that option
+- **THEN** it fails in a run of the tests, which names `--plain-surroundings` at its end, as no run in the surroundings without a failure does, and passes in a run with that option
 
 #### Scenario: What the session holds reaches no test
 
@@ -3322,13 +3322,13 @@ Each test SHALL have, before pytest reads its file, hard surroundings that a tes
 
 #### Scenario: A run that lacks a surrounding names it, and no value of the session's
 
-- **WHEN** a run of the tests lacks one of the surroundings, or keeps a variable of the session's that they take the place of, such as a token
+- **WHEN** a run of all the tests lacks one of the surroundings, or keeps a variable of the session's that they take the place of, such as a token
 - **THEN** a test fails and names what it lacks or keeps, and what pytest prints of it holds none of the session's values
 
-#### Scenario: The colour that the tests get reaches none of pytest's own reports
+#### Scenario: The colour that the tests get colours none of pytest's own words
 
 - **WHEN** a test fails, or pytest cannot read a test's file, in a run whose output goes to a log or a file, as in CI and in the mutation gate, and for which nobody asks for colour
-- **THEN** what pytest prints, and the report that `--junitxml` writes, hold no colour code
+- **THEN** pytest adds no colour code to what it prints, nor to the report that `--junitxml` writes
 
 #### Scenario: A pytest that a test starts runs none of the installed Python's tests
 
@@ -3352,8 +3352,8 @@ Each test SHALL have, before pytest reads its file, hard surroundings that a tes
 
 #### Scenario: A path that a shell misreads lies in the person's own folder
 
-- **WHEN** a test or a script gives a shell the path of the test's folder, of the Python that runs the tests or of the `git` that they find, between double quotes or in a variable with no quotes, so that the shell reads another path
-- **THEN** that path too lies in the folder that pytest makes for the person alone, so that no other user of the machine can put a program there, which the test would run and pass
+- **WHEN** a test or a script that runs in a folder of the person's gives a shell the path of the test's folder, of the Python that runs the tests or of the `git` that they find, between double quotes, in a variable with no quotes, or twice in one command with no quotes or in single ones, so that the shell reads another path
+- **THEN** each path that it reads lies in the folder that pytest makes for the person alone, or below the one where the command runs, so that no other user of the machine can put a program there, which the test would run and pass
 
 #### Scenario: A temporary folder that another user owns stops the run
 
@@ -3391,7 +3391,7 @@ CI SHALL have mypy read the Python code that it checks once more, as on Windows,
 
 #### Scenario: A name that Python lacks on Windows fails the second reading
 
-- **WHEN** a Python file that mypy checks uses, outside a test of the system, a name that Python lacks on Windows, such as `os.mkfifo` or `signal.SIGKILL`
+- **WHEN** a Python file that mypy checks uses, outside a test of the system, a name that mypy's list of types does not give on Windows, such as `os.mkfifo` or `signal.SIGKILL`
 - **THEN** `mypy --platform win32` fails and names the file, the line and the name
 
 #### Scenario: An import of a module that Windows lacks fails ruff
