@@ -292,6 +292,16 @@ OTHERWISE = [
     "<a " + LINK.replace("https://", "").replace("_", "&#95;") + ">",
     "&lt;b " + LINK.replace("_", "&#95;") + "&gt;",
     "&lt;b&gt;" + LINK.replace("_", "&#95;"),
+    # What the third narrow review found (NT1, NT2): a tag that an escaped bracket shows as text,
+    # and a comment that a page closes at once. Each reading of the text is checked.
+    '\\<b x="' + LINK.replace("_", "&#95;") + '">',
+    '\\<b x="&gt;' + LINK.replace("_", "&#95;") + '">',
+    "<!-->" + LINK.replace("_", "&#95;") + "-->",
+    "<!--->" + LINK.replace("_", "&#95;") + "-->",
+    # One that only leaving the tags out before the escapes are read finds, and one that only
+    # leaving them out after finds.
+    '&lt;b x="' + LINK.replace("_", "&#95;").replace("claude", "clau<i></i>de") + '"&gt;',
+    LINK.replace("_", "&#95;").replace("claude", "clau%3Ci%3E%3C/i%3Ede"),
     LINK.replace("session", "ses\u2065sion"),
     LINK.replace("session", "ses\ufff0sion"),
     LINK.replace("session", "ses\U000e0080sion"),

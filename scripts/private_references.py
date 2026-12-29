@@ -83,15 +83,25 @@ UNSEEN = re.compile(
 )
 
 
-def as_shown(text: str) -> str:
-    """The text as a page that renders Markdown shows it, near enough for the patterns: each
-    escape of a sign by its code read as the sign, by a percent sign or as HTML writes it, each
-    comment, tag and Markdown escape of HTML's and Markdown's left out, each character that no
-    one sees taken out, and each letter of another width read as its plain one (TA5, V2, CR2)."""
-    # Tags are left out before the escapes are read, since a page shows an escaped one (NS1).
-    shown = html.unescape(urllib.parse.unquote(HIDDEN.sub("", text)))
-    shown = UNSEEN.sub("", unicodedata.normalize("NFKC", shown))
+def plain(text: str) -> str:
+    """The text with each character that no one sees taken out, and each letter of another width
+    read as its plain one."""
+    shown = UNSEEN.sub("", unicodedata.normalize("NFKC", text))
     return "".join(c for c in shown if unicodedata.category(c) != "Cf")
+
+
+def as_shown(text: str) -> list[str]:
+    """The ways a page that renders Markdown may show the text, near enough for the patterns:
+    each escape of a sign read as the sign, by a percent sign or as HTML writes it, with HTML's
+    comments and tags and Markdown's escapes left out before the escapes are read, after, and
+    not at all, each plain (TA5, V2, CR2). A reference found in any of them fails, so that no
+    one reading of what a page leaves out lets one through (NS1, NT1, NT2)."""
+
+    def decoded(text: str) -> str:
+        return html.unescape(urllib.parse.unquote(text))
+
+    readings = [decoded(text), decoded(HIDDEN.sub("", text)), HIDDEN.sub("", decoded(text))]
+    return [plain(reading) for reading in readings]
 
 
 def pull_request_problems(event: object, hashes: frozenset[str] = PRIVATE_NAME_HASHES) -> list[str]:
@@ -110,7 +120,10 @@ def pull_request_problems(event: object, hashes: frozenset[str] = PRIVATE_NAME_H
         return ["the event holds no branch name of the pull request"]
     problems = []
     for where, text in (("title", title), ("body", body or ""), ("branch name", ref)):
-        found = dict.fromkeys(found_in(text, hashes) + found_in(as_shown(text), hashes))
+        found = dict.fromkeys(
+            found_in(text, hashes)
+            + [n for shown in as_shown(text) for n in found_in(shown, hashes)]
+        )
         problems += [f"the pull request's {where}: {name}" for name in found]
     return problems
 
