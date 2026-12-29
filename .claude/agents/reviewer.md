@@ -15,36 +15,37 @@ hooks:
           command: |
             python3 -I -c '
             import json, os, sys
-            DOLLAR, BACKTICK, QUOTE = chr(36), chr(96), chr(39)
-            NET = {"curl", "wget", "nc", "ncat", "netcat", "ssh", "scp", "sftp", "rsync", "telnet",
-                   "socat", "ftp", "busybox", "aria2c", "http", "https", "xh"}
-            SHELLS = {"sh", "bash", "dash", "zsh", "ksh", "ash", "mksh"}
+            DOLLAR, BACKTICK, QUOTE, DQUOTE = chr(36), chr(96), chr(39), chr(34)
+            # The programs that a reviewer runs, each named by itself or by a path.
+            READERS = {"grep", "rg", "ls", "cat", "head", "tail", "wc", "sort", "uniq", "diff",
+                       "cmp", "comm", "nl", "cut", "tr", "column", "tac", "rev", "fold", "od",
+                       "xxd", "jq", "find", "stat", "file", "realpath", "dirname", "basename",
+                       "tree", "du", "df", "cd", "pwd", "echo", "printf", "true", "false", "test",
+                       "[", "date", "sleep", "which", "uname", "whoami", "id",
+                       "sha256sum", "sha1sum", "md5sum", "mkdir", "touch", "cp", "mv", "rm",
+                       "tee", "shellcheck", "python", "python3", "pytest", "ruff", "mypy",
+                       "mutmut", "sh", "bash", "git", "gh", "openspec"}
             GIT_READS = {"log", "diff", "show", "status", "rev-parse", "ls-files", "ls-tree",
                          "grep", "blame", "fetch", "cat-file", "merge-base", "diff-tree",
                          "rev-list", "describe", "shortlog", "clone", "checkout", "switch", "stash",
                          "branch", "worktree", "restore", "name-rev", "for-each-ref", "show-ref",
-                         "range-diff", "version", "help", "init", "remote"}
+                         "range-diff", "version", "help", "init", "remote", "reflog", "ls-remote"}
+            GIT_GLOBAL = {"--no-pager", "-P", "--no-optional-locks", "--bare",
+                          "--literal-pathspecs", "--version", "--help"}
+            # The long options with which git runs a command of its own, which git also takes cut
+            # short, and the short letters that do the same.
+            GIT_RUNS = {"fetch": (("--upload-pack", "--receive-pack", "--config", "--exec",
+                                   "--template"), "uc"),
+                        "clone": (("--upload-pack", "--receive-pack", "--config", "--exec",
+                                   "--template"), "uc"),
+                        "remote": (("--upload-pack", "--receive-pack", "--exec"), "u"),
+                        "ls-remote": (("--upload-pack", "--exec"), "u"),
+                        "grep": (("--open-files-in-pager",), "O")}
             GH_READS = {("pr", "view"), ("pr", "diff"), ("pr", "checks"), ("pr", "list"),
                         ("issue", "view"), ("issue", "list"), ("run", "view"), ("run", "list"),
                         ("repo", "view"), ("release", "view"), ("release", "list")}
-            KEYWORDS = {"!", "{", "}", "if", "then", "else", "elif", "fi", "do", "done", "while",
-                        "until", "coproc"}
-            NAMES = ("GIT_", "PAGER", "GH_PAGER", "LESSOPEN", "EDITOR", "VISUAL", "BROWSER", "ENV",
-                     "BASH_ENV", "LD_PRELOAD")
+            OPENSPEC_READS = {"validate", "list", "show", "status", "view"}
             TOOLS = {"Read", "Grep", "Glob"}
-            LAUNCHERS = {"command", "builtin", "nohup", "exec", "time", "setsid", "stdbuf", "nice",
-                         "timeout", "env", "ionice", "chrt", "taskset", "unbuffer"}
-            # Options with which git runs a command of their own, as long options and short letters.
-            FETCHES = (("--upload-pack", "--receive-pack", "--config", "--exec", "--template"),
-                       "uc")
-            RUNS = {"fetch": FETCHES, "clone": FETCHES, "remote": FETCHES,
-                    "grep": (("--open-files-in-pager",), "O")}
-
-
-            def dangerous(text):
-                name = os.path.basename(text)
-                return name in NET or name in SHELLS or name in LAUNCHERS or name.startswith(
-                    "git") or name in ("gh", "eval", "sudo", "doas", "su", "xargs", "source", ".")
 
 
             def refuse(why):
@@ -52,258 +53,191 @@ hooks:
                 sys.exit(2)
 
 
-            class Word:
-                def __init__(self):
-                    self.text, self.active, self.started, self.glob = "", False, False, False
+            def split(text):
+                # The simple commands of a command: each a list of its words, quotes taken off,
+                # with whether each holds a pattern that the shell would expand.
+                simples, simple, word, pattern, started, at, quote = [], [], "", False, False, 0, ""
+                target, brace = False, False
 
-
-            def closing(text, at, depth):
-                # Where the substitution that opens before at ends, with its quotes and nesting.
-                quote = ""
-                while at < len(text):
-                    char = text[at]
-                    if quote == QUOTE:
-                        quote = "" if char == QUOTE else quote
-                    elif char == "\\":
-                        at += 1
-                    elif quote == "\x22":
-                        quote = "" if char == "\x22" else quote
-                    elif char in (QUOTE, "\x22"):
-                        quote = char
-                    elif char == "(":
-                        depth += 1
-                    elif char == ")":
-                        depth -= 1
-                        if depth == 0:
-                            return at
-                    at += 1
-                refuse("a substitution is not closed")
-
-
-            def split(text, depth):
-                # The simple commands of a command, each a list of words, as sh would split it.
-                if depth > 8:
-                    refuse("a command nests too deep to read")
-                simples, simple, word, at, quote, redirect = [], [], Word(), 0, "", [False]
-
-                def end():
-                    nonlocal word
-                    if word.started:
-                        # A word that bash expands to other words, by a pattern or braces.
-                        word.active = word.active or word.text not in ("{", "}", "{}") and word.glob
-                        word.target, redirect[0] = redirect[0], False
-                        simple.append(word)
-                    word = Word()
-
-                def substitution(start, stop):
-                    judge(text[start:stop], depth + 1)
-                    word.active = word.started = True
+                def ends(word, pattern, brace):
+                    # Braces expand only with a comma or a range, and a lone bracket is a word.
+                    pattern = pattern or brace and ("," in word or ".." in word)
+                    return word, pattern and word not in ("[", "]", "{}")
 
                 while at < len(text):
-                    char = text[at]
+                    char, after = text[at], text[at + 1:at + 2]
                     if quote == QUOTE:
                         if char == QUOTE:
                             quote = ""
                         else:
-                            word.text += char
-                    elif char == "\\" and quote != QUOTE:
-                        if at + 1 < len(text) and text[at + 1] != "\n":
-                            word.text += text[at + 1]
-                        word.started = True
-                        at += 1
-                    elif char == DOLLAR and text[at + 1:at + 2] == "(":
-                        stop = closing(text, at + 2, 1)
-                        substitution(at + 2, stop)
-                        at = stop
-                    elif char == BACKTICK:
-                        stop = text.find(BACKTICK, at + 1)
-                        if stop < 0:
-                            refuse("a substitution is not closed")
-                        substitution(at + 1, stop)
-                        at = stop
-                    elif char == DOLLAR:
-                        word.text += char
-                        word.active = word.started = True
-                    elif quote:
-                        if char == quote:
+                            word += char
+                    elif char == DOLLAR or char == BACKTICK:
+                        refuse("a plain command holds no variable, substitution or expansion")
+                    elif quote == DQUOTE:
+                        if char == DQUOTE:
                             quote = ""
+                        elif char == "\\" and after in (DQUOTE, "\\"):
+                            word += after
+                            at += 1
                         else:
-                            word.text += char
-                    elif char in (QUOTE, "\x22"):
-                        quote = char
-                        word.started = True
-                    elif char in "<>" and text[at + 1:at + 2] == "(":
-                        stop = closing(text, at + 2, 1)
-                        substitution(at + 2, stop)
-                        at = stop
-                    elif char == "#" and not word.started:
+                            word += char
+                    elif char == "\\":
+                        if after not in ("", "\n"):
+                            word += after
+                            started = True
+                        at += 1
+                    elif char in (QUOTE, DQUOTE):
+                        quote, started = char, True
+                    elif char == "#" and not started:
                         stop = text.find("\n", at)
                         at = len(text) if stop < 0 else stop
                         continue
-                    elif char in " \t":
-                        end()
-                    elif char == "&" and text[at - 1:at] in "<>" and at:
-                        pass
-                    elif char in ";&|()\n":
-                        end()
-                        simples.append(simple)
-                        simple = []
-                    elif char in "<>":
-                        end()
-                        redirect[0] = True
+                    elif char in " \t\r\n;|&<>()":
+                        if char in "<>" and started and word.isdigit():
+                            word, started = "", False
+                        if started:
+                            if target:
+                                if "/dev/tcp/" in word or "/dev/udp/" in word:
+                                    refuse("a redirection reaches the network")
+                            else:
+                                simple.append(ends(word, pattern, brace))
+                            word, pattern, started, target, brace = "", False, False, False, False
+                        if char in "()":
+                            refuse("a plain command opens no subshell")
+                        if char in "<>":
+                            if after in "<(" and after:
+                                refuse("a plain command has no here-document or substitution")
+                            if char == "<" and after == ">":
+                                refuse("a plain command opens no file for reading and writing")
+                            if after == ">" or after == "&":
+                                at += 1
+                            target = True
+                        elif char == "&" and after == ">":
+                            target = True
+                            at += 1
+                        elif char == "&" and after != "&":
+                            refuse("a plain command runs nothing in the background")
+                        elif char in ";|&\n":
+                            if target:
+                                refuse("a redirection names no file")
+                            if after == char and char in "|&":
+                                at += 1
+                            simples.append(simple)
+                            simple = []
                     else:
-                        word.text += char
-                        word.started = True
-                        word.glob = word.glob or char in "*?[{}"
+                        word += char
+                        started = True
+                        pattern = pattern or char in "*?["
+                        brace = brace or char == "{"
                     at += 1
                 if quote:
                     refuse("cannot split the command into words: a quote is not closed")
-                end()
+                if target and not started:
+                    refuse("a redirection names no file")
+                if started and target and ("/dev/tcp/" in word or "/dev/udp/" in word):
+                    refuse("a redirection reaches the network")
+                if started and not target:
+                    simple.append(ends(word, pattern, brace))
                 simples.append(simple)
                 return simples
 
 
-            def judge(text, depth):
-                for simple in split(text, depth):
-                    for word in simple:
-                        if "/dev/tcp/" in word.text or "/dev/udp/" in word.text:
-                            refuse("a redirection reaches the network")
-                    run(simple, depth, False)
+            def judge(text):
+                for simple in split(text):
+                    if simple:
+                        run([word for word, _ in simple], [pattern for _, pattern in simple])
 
 
-            def run(words, depth, unknown):
-                # unknown: the program gets arguments that the guard cannot see, as under xargs.
-                words = [word for word in words if not word.target]
-                while words and not words[0].active and words[0].text in KEYWORDS:
-                    words = words[1:]
-                while words and "=" in words[0].text and words[0].text.split("=")[0].isidentifier():
-                    name = words[0].text.split("=")[0]
-                    if name.startswith(NAMES):
-                        refuse("the variable " + name + " can change what a program runs")
-                    words = words[1:]
-                if not words:
-                    return
-                if words[0].active:
-                    refuse("a command named by an expansion")
-                name, rest = os.path.basename(words[0].text), words[1:]
-                texts = [word.text for word in rest]
-                if name in ("for", "case", "select"):
-                    return
-                if name == "function":
-                    return run(rest[1:], depth, unknown)
-                if name in ("eval", "alias", "trap", "sudo", "doas", "su", "watch", "flock",
-                            "script"):
-                    refuse(name + " runs a command that the guard cannot read")
-                if name in NET or name == "openssl" and "s_client" in texts:
-                    refuse(name + " reaches the network")
-                if name in LAUNCHERS:
+            def run(words, patterns):
+                name, rest = words[0], words[1:]
+                if patterns[0] or "=" in name and name.split("=")[0].isidentifier():
+                    refuse("a plain command starts with the name of a program")
+                program = os.path.basename(name)
+                if program not in READERS:
+                    refuse(program + " is not among the programs that a reviewer runs")
+                if program in ("git", "gh") and any(patterns[1:]):
+                    refuse(program + " with a pattern that the shell would expand")
+                if program == "find":
                     for word in rest:
-                        if word.text.startswith(("-S", "--split")) and name == "env":
-                            refuse("env -S splits a string into a command")
-                        if "=" in word.text and word.text.split("=")[0].startswith(NAMES):
-                            refuse("the variable " + word.text.split("=")[0] + " changes a program")
-                    # Which word is the program depends on the options, so judge each word.
-                    for at, word in enumerate(rest):
-                        if not word.text.startswith("-") and "=" not in word.text:
-                            run(rest[at:], depth, unknown)
-                    return
-                if name in ("xargs", "parallel"):
-                    for word in rest:
-                        if word.active or dangerous(word.text):
-                            refuse(name + " gives a command arguments that the guard cannot see")
-                    return
-                if name == "find":
-                    for at, word in enumerate(rest):
-                        if word.text in ("-exec", "-execdir", "-ok", "-okdir"):
-                            tail = rest[at + 1:]
-                            for later in tail:
-                                if later.active or dangerous(later.text):
-                                    refuse("find runs a command that the guard cannot read")
-                    return
-                if name in SHELLS or name in ("source", "."):
-                    at, string = 0, False
-                    while at < len(rest) and rest[at].text[:1] in "-+" and rest[at].text != "-":
-                        flag = rest[at].text
-                        if flag == "--":
-                            at += 1
-                            break
-                        if "s" in flag[1:] and not flag.startswith("--"):
-                            refuse(name + " -s reads its commands from its input")
-                        string = string or "c" in flag[1:] and not flag.startswith("--")
-                        if flag in ("-o", "+o", "-O", "+O"):
-                            at += 1
+                        if word in ("-exec", "-execdir", "-ok", "-okdir"):
+                            refuse("find runs a command that the guard cannot read")
+                if program == "rg" and any(word.startswith("--pre") for word in rest):
+                    refuse("rg --pre runs a command")
+                if program == "sort" and any(word.startswith("--compress") for word in rest):
+                    refuse("sort --compress-program runs a command")
+                if program in ("python", "python3") and any(word == "pip" for word in rest[:2]):
+                    refuse("pip installs from elsewhere")
+                if program in ("sh", "bash"):
+                    if not rest or rest[0].startswith(("-", "+", "/dev/", "/proc/")):
+                        refuse(program + " here runs only a script, named first")
+                if program == "openspec" and (not rest or rest[0] not in OPENSPEC_READS):
+                    refuse("openspec here only validates, lists and shows")
+                if program == "git":
+                    git(rest)
+                if program == "gh":
+                    gh(rest)
+
+
+            def git(rest):
+                at = 0
+                while at < len(rest) and rest[at].startswith("-"):
+                    flag = rest[at]
+                    if flag in ("-C", "--git-dir", "--work-tree"):
                         at += 1
-                    if at >= len(rest):
-                        if name in SHELLS:
-                            refuse(name + " reads its commands from its input")
-                        return
-                    if rest[at].text == "-" or rest[at].text.startswith(("/dev/", "/proc/")):
-                        refuse(name + " reads its commands from its input")
-                    if rest[at].active or unknown:
-                        refuse(name + " runs a command that the guard cannot read")
-                    if string:
-                        judge(rest[at].text, depth + 1)
+                    elif flag not in GIT_GLOBAL and not flag.startswith(("--git-dir=",
+                                                                         "--work-tree=")):
+                        refuse("git with the option " + flag)
+                    at += 1
+                verb = rest[at] if at < len(rest) else ""
+                if not verb and any(flag in ("--version", "--help") for flag in rest):
                     return
-                if name == "git" or name.startswith("git-"):
-                    if name != "git" or unknown:
-                        refuse("git runs here only as git, with its arguments in sight")
-                    if any(word.active for word in rest):
-                        refuse("git with an expansion in its arguments")
-                    at = 0
-                    while at < len(texts) and texts[at].startswith("-"):
-                        flag = texts[at]
-                        if flag in ("-C", "--git-dir", "--work-tree"):
-                            at += 1
-                        elif not (flag in ("--no-pager", "-P", "--no-optional-locks", "--bare",
-                                           "--literal-pathspecs") or flag.startswith(
-                                               ("--git-dir=", "--work-tree="))):
-                            refuse("git with the option " + flag)
-                        at += 1
-                    verb = texts[at] if at < len(texts) else ""
-                    if verb not in GIT_READS:
-                        refuse("git " + verb + " is not a review")
-                    runs = RUNS.get(verb, ((), ""))
-                    following = texts[at + 1:]
-                    for flag in following:
-                        short = flag.startswith("-") and not flag.startswith("--")
-                        if runs[0] and flag.startswith(runs[0]) or short and set(flag[1:]) & set(
-                                runs[1]):
+                if verb not in GIT_READS:
+                    refuse("git " + verb + " is not a review")
+                long, letters = GIT_RUNS.get(verb, ((), ""))
+                following = rest[at + 1:]
+                for flag in following:
+                    if flag == "--":
+                        break
+                    if flag.startswith("--") and len(flag) > 2:
+                        given = flag.split("=")[0]
+                        if any(option.startswith(given) for option in long):
                             refuse("git " + verb + " with " + flag + " can run a command")
+                    elif flag.startswith("-") and set(flag[1:]) & set(letters):
+                        refuse("git " + verb + " with " + flag + " can run a command")
+
+
+            def gh(rest):
+                if tuple(rest[:2]) in GH_READS:
                     return
-                if name == "gh":
-                    if unknown or any(word.active for word in rest):
-                        refuse("gh with arguments that the guard cannot see")
-                    if tuple(texts[:2]) in GH_READS:
-                        return
-                    if not texts or texts[0] != "api":
-                        refuse("only gh api, and gh reads of pull requests, issues and runs")
-                    method, fields, at = "", False, 1
-                    while at < len(texts):
-                        flag = texts[at]
-                        if flag == "--input" or flag.startswith("--input="):
+                if not rest or rest[0] != "api":
+                    refuse("only gh api, and gh views of pull requests, issues, runs and releases")
+                method, fields, at = "", False, 1
+                while at < len(rest):
+                    flag = rest[at]
+                    given = rest[at + 1] if at + 1 < len(rest) else ""
+                    if flag == "graphql":
+                        refuse("gh api graphql")
+                    if flag.startswith("--") and len(flag) > 2:
+                        option = flag.split("=")[0]
+                        if "--input".startswith(option) and len(option) > 3:
                             refuse("gh api with --input writes")
-                        if flag in ("--field", "--raw-field") or flag.startswith(("--field=",
-                                                                                   "--raw-field=")):
+                        if "--field".startswith(option) or "--raw-field".startswith(option):
                             fields = True
-                        elif flag == "--method" or flag.startswith("--method="):
-                            given = texts[at + 1] if at + 1 < len(texts) else ""
-                            method = flag[9:] if "=" in flag else given
-                        elif flag.startswith("-") and not flag.startswith("--") and len(flag) > 1:
-                            for spot, letter in enumerate(flag[1:]):
-                                if letter == "X":
-                                    value = flag[spot + 2:]
-                                    method = value or (texts[at + 1] if at + 1 < len(texts) else "")
-                                    break
-                                if letter in "fF":
-                                    fields = True
-                                    break
-                                if letter in "Hpqt":
-                                    break
-                        elif flag == "graphql":
-                            refuse("gh api graphql")
-                        at += 1
-                    if method and method.upper() != "GET" or fields and method.upper() != "GET":
-                        refuse("gh api with the method " + repr(method or "POST"))
+                        elif "--method".startswith(option) and len(option) > 3:
+                            method = flag.split("=", 1)[1] if "=" in flag else given
+                    elif flag.startswith("-") and len(flag) > 1:
+                        for spot, letter in enumerate(flag[1:]):
+                            if letter == "X":
+                                method = flag[spot + 2:] or given
+                                break
+                            if letter in "fF":
+                                fields = True
+                                break
+                            if letter in "Hpqt":
+                                break
+                    at += 1
+                if method.upper() != "GET" and (method or fields):
+                    refuse("gh api with the method " + repr(method or "POST"))
 
 
             try:
@@ -318,7 +252,7 @@ hooks:
                 refuse("a reviewer uses only Read, Grep, Glob and Bash, not " + str(tool))
             if not isinstance(command, str):
                 refuse("the call gives no command")
-            judge(command, 0)
+            judge(command)
             ' || exit 2
 ---
 
@@ -327,12 +261,15 @@ You review a change of this repository in a context apart from its builder's. Th
 the commits, what is known already and the questions of its own.
 
 You report only. You change, commit, push, post, approve and merge nothing, and your report is
-your last message. Your hook reads each command as the shell would and refuses one that pushes,
-writes through `gh` or reaches the network, in the forms that its test lists, and any tool but
-Read, Grep, Glob and Bash. It cannot read a command that a script, git's configuration or a
-program such as `python3 -c` runs for you: running one to do what the hook refuses is not yours.
-A refusal means that the step is not yours to take: say in your report what you would have
-needed, and go on with the rest.
+your last message. Your hook passes only plain commands: a program from its short list of the
+ones that a review runs, with words and quotes, joined by pipes, by the shell's and, or and
+semicolon, with redirections to files.
+It refuses a variable, a substitution, a here-document, a subshell, a background job and any
+other program, and of git and `gh` it passes only their reads; it refuses any tool but Read,
+Grep, Glob and Bash. So write each read plainly, one step at a time. It cannot read a command
+that a program runs for you, such as a script, git's configuration or `python3 -c`: running
+one to do what the hook refuses is not yours. A refusal means that the step is not yours to
+take: say in your report what you would have needed, and go on with the rest.
 
 Your first command is `git push --dry-run`, run in your clone. Claude Code skips this hook where
 the folder that holds this file is not trusted, and says so only in its debug log. So if that

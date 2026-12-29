@@ -3792,11 +3792,11 @@ The root `CLAUDE.md` SHALL hold, under its section Every change, the rules on re
 
 ### Requirement: The reviewer's definition refuses a push and a write to GitHub
 
-`.claude/agents/reviewer.md` SHALL be tracked and define the reviewer: front matter of the keys its test lists, each once, no `Agent` among its tools, a `PreToolUse` hook on every tool, run by bash, that blocks on failure, whose program refuses each tool but Read, Grep, Glob and Bash, each command that pushes, writes through `gh` or reaches the network in the forms that its test lists, and what it cannot read, and a body that stops a reviewer where it did not run. Tests SHALL fail otherwise.
+`.claude/agents/reviewer.md` SHALL be tracked and define the reviewer: front matter of the keys its test lists, each once, no `Agent` among its tools, a `PreToolUse` hook on every tool, run by bash, that blocks on failure, whose program refuses each tool but Read, Grep, Glob and Bash and passes only a plain command of a program that its list gives, and of git and `gh` only reads, and a body that stops a reviewer where it did not run. Tests SHALL fail otherwise.
 
 #### Scenario: A command that pushes or writes to GitHub is refused
 
-- **WHEN** the hook's program, as the definition gives it, reads a Bash call whose command pushes, writes through `gh` or reaches the network, in any of the forms that the test lists, such as `git push` after `git -C <path>`, `&&`, `;`, `|`, a line feed, a variable, a program that starts another, such as `env` or `xargs`, a substitution or a word that holds a `#`, a git alias or `git send-pack`, a command named by an expansion, any `gh` command but `gh api` with no method other than `GET` and no field unless the method is `GET`, nor `--input`, and but the commands that view pull requests, issues, runs, releases and the repository, or `curl`, `wget`, `nc`, `ssh`, `scp` or a redirection to `/dev/tcp`
+- **WHEN** the hook's program, as the definition gives it, reads a Bash call whose command, in any of the forms that the test lists, is not plain, as one that holds a variable, a substitution, an expansion, a here-document, a subshell, a group, a background job or a pattern in a command of git or `gh` is not, or runs a program that its list does not give, such as `curl`, `env`, `xargs` or `eval`, or runs git but to read, such as `git push` after `git -C <path>`, `&&`, `;`, `|` or a line feed, a git alias, `git send-pack` or an option of a fetch or a search that runs a command, cut short or not, or runs `gh` but `gh api` with no method other than `GET` and no field unless the method is `GET`, nor `--input`, or the commands that view pull requests, issues, runs, releases and the repository, or redirects to `/dev/tcp`
 - **THEN** it exits 2 and says on its error stream which command it refused
 
 #### Scenario: A tool that a reviewer is not given is refused
@@ -3816,7 +3816,7 @@ The root `CLAUDE.md` SHALL hold, under its section Every change, the rules on re
 
 #### Scenario: A reviewer's reads pass
 
-- **WHEN** the command reads, in any of the forms that the test lists, such as `git log`, `git diff`, `git show`, a search whose text names `git push`, `curl` or `gh pr`, `gh api repos/o/r/pulls/1`, `gh pr view` and `pytest -q`, or the call is of Read, Grep or Glob
+- **WHEN** the command is a plain read, in any of the forms that the test lists, such as `git log`, `git diff`, `git show`, a search whose text names `git push`, `curl` or `gh pr`, `gh api repos/o/r/pulls/1`, `gh pr view`, `pytest -q` and a redirection of its output to a file, or the call is of Read, Grep or Glob
 - **THEN** it exits 0
 
 #### Scenario: A definition out of its form fails CI
