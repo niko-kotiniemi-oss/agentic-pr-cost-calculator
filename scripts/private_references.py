@@ -72,11 +72,13 @@ def found_in(text: str, hashes: frozenset[str] = PRIVATE_NAME_HASHES) -> list[st
 
 # What a page that renders Markdown leaves out of what it shows: a comment of HTML's, a tag,
 # and the backslash before a sign that Markdown escapes.
-HIDDEN = re.compile(r"<!--.*?-->|<[^<>]*>|\\(?=[!-/:-@\[-`{-~])", re.S)
+HIDDEN = re.compile(
+    r"<!--.*?-->|</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?/?>|\\(?=[!-/:-@\[-`{-~])", re.S
+)
 # The characters that no one sees and that are no format characters, as Unicode's default
 # ignorable code points give them (V2, CR2).
 UNSEEN = re.compile(
-    "[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\ufe00-\ufe0f\uffa0\U000e0100-\U000e01ef]"
+    "[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2060-\u206f\u3164\ufe00-\ufe0f\uffa0\ufff0-\ufff8\U000e0000-\U000e0fff]"
 )
 
 

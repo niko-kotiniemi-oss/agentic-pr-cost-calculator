@@ -339,6 +339,13 @@ UNREAD = (
         "      - run: echo a: b",
         "---",
         "\tuses: someone/thing@main",
+        # What the narrow review of the reader found a YAML reader still reads as a use (NR1): a
+        # mapping of one pair inside a flow sequence.
+        "    steps: [uses: someone/thing@main]",
+        '    steps: ["uses":"someone/thing@main"]',
+        "    steps: [run: x, uses: someone/thing@main]",
+        "    steps: ['uses' : someone/thing@main]",
+        '      - uses: "actions/checkout/\\x2e\\x2e/x@main"',
     ],
 )
 def test_a_use_or_an_image_in_a_form_that_the_check_does_not_read_fails(
@@ -377,7 +384,14 @@ def test_the_lines_of_a_block_scalar_are_not_read_as_keys(upstream: Upstream) ->
 
 
 @pytest.mark.parametrize(
-    "value", [f"actions/checkout/../../someone/x@{'0' * 40}", f"actions/checkout/./a@{'0' * 40}"]
+    "value",
+    [
+        f"actions/checkout/../../someone/x@{'0' * 40}",
+        f"actions/checkout/./a@{'0' * 40}",
+        f"actions/checkout/..@{'0' * 40}",
+        f"actions/checkout/.@{'0' * 40}",
+        f"actions/checkout@x/..@{'0' * 40}",
+    ],
 )
 def test_a_path_that_leaves_its_repository_fails(upstream: Upstream, value: str) -> None:
     """A listed repository's action named by a path that leads out of it (CR3)."""
@@ -455,6 +469,12 @@ def test_each_line_after_a_line_of_each_kind_is_read(upstream: Upstream) -> None
         "      -\n        run: x",
         "      - - nested",
         "        run: plain:colon",
+        # Sound flow sequences that the reader refused (NR5): quoted items hold any character.
+        "        branches: ['**']",
+        "        paths: ['!docs/**', \"a, b: [c]\"]",
+        '        runs-on: [self-hosted, "${{ matrix.os }}"]',
+        "        types: [ opened , edited, ]",
+        "        types: []",
     ],
 )
 def test_a_line_that_gives_no_such_key_passes(upstream: Upstream, line: str) -> None:

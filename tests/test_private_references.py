@@ -283,6 +283,14 @@ OTHERWISE = [
     LINK.replace("claude", "clau<!-- x -->de"),
     LINK.replace("session", "ses\u034fsion"),
     LINK.replace("session", "ses\ufe0fsion"),
+    # What the narrow review found the text check still missed (NR3, NR4): an escape inside angle
+    # brackets that are no tag, and the default ignorable characters that are not yet assigned.
+    "<" + LINK.replace("_", "&#95;") + ">",
+    "<" + LINK.replace("https://", "") + ">",
+    LINK.replace("session", "ses\u2065sion"),
+    LINK.replace("session", "ses\ufff0sion"),
+    LINK.replace("session", "ses\U000e0080sion"),
+    LINK.replace("session", "ses\U0001bca0sion"),
 ]
 
 

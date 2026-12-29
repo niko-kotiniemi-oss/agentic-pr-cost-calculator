@@ -149,7 +149,7 @@ Every action that a workflow uses SHALL come from a repository on the check's li
 
 #### Scenario: A use or an image in a form that the check does not read fails
 
-- **WHEN** a line of a workflow, outside a block scalar, is not a plain key with its value on its line, nor an item of a sequence, as where it gives a key in a flow mapping, quoted, with an anchor, an alias or a tag, as an explicit key, or a value that runs on to the next line
+- **WHEN** a line of a workflow, outside a block scalar, is not a plain key with its value on its line, nor an item of a sequence, as where it gives a key in a flow mapping or a pair in a flow sequence, quoted, with an anchor, an alias or a tag, as an explicit key, or a value that runs on to the next line
 - **THEN** the pin check fails, names the workflow and the line, and asks for each key plain, on a line of its own, with its value
 
 #### Scenario: A local action fails the pin check

@@ -47,21 +47,27 @@ TIMEOUT = 60.0
 # The check reads a workflow line by line, since a YAML reader drops the comment beside a pin,
 # and reads only the plain block form of YAML that the workflows here are written in: each key
 # plain, on a line of its own, after the dashes of the sequences that hold it, with its value on
-# that line; a value plain, quoted on its line alone, a flow sequence of plain or quoted items,
-# or a block scalar after a key, whose lines it skips. It fails on every other line, since a
-# YAML reader could find there a `uses`, a `container` or a `services` key that it would not:
-# a flow mapping, a quoted key, an anchor, an alias, a tag, an explicit key, or a value that
-# runs on to the next line (TA1, TA2, SR1, V1, CR1).
+# that line; a value plain, quoted on its line alone, a flow sequence of quoted items and of
+# plain ones with no colon, or a block scalar after a key, whose lines it skips. It fails on
+# every other line, since a YAML reader could find there a `uses`, a `container` or a
+# `services` key that it would not: a flow mapping, a pair inside a flow sequence, a quoted
+# key, an anchor, an alias, a tag, an explicit key, or a value that runs on to the next line
+# (TA1, TA2, SR1, V1, CR1, NR1).
 LINE = re.compile(r"(?P<indent> *)(?P<items>(?:-(?: +|$))*)(?P<body>.*)")
 KEY = re.compile(r"(?P<key>[A-Za-z0-9_][A-Za-z0-9_.-]*):(?: +(?P<value>.*))?")
 BLOCK = re.compile(r"[|>](?:[-+]?[1-9]?|[1-9][-+])(?: +#.*)?")
 DOUBLE = re.compile(r'"(?:[^"\\]|\\.)*" *(?:#.*)?')
 SINGLE = re.compile(r"'(?:[^']|'')*' *(?:#.*)?")
-FLOW = re.compile(r"\[[^\[\]{}&*!?|>]*\] *(?:#.*)?")
+# A flow sequence of quoted items, which may hold any character, and of plain ones, which hold
+# no colon, so that no item is a mapping of one pair (NR1).
+QUOTED = r'"(?:[^"\\]|\\.)*"|\'(?:[^\']|\'\')*\''
+ITEM = rf"(?:{QUOTED}|[^\s\"'\[\]{{}},:#&*!?|>%@`][^\[\]{{}},:#]*)"
+FLOW = re.compile(rf"\[ *(?:{ITEM} *(?:, *{ITEM} *)*,? *)?\] *(?:#.*)?")
 # What no plain value may start with, as YAML reads it: a flow mapping, an anchor, an alias, a
 # tag, an explicit key, a directive, or what YAML keeps for itself.
 INDICATOR = "{}&*!?%@`,"
-USES = re.compile(r"""(?P<quote>["']?)(?P<value>[^\s"'#]+)(?P=quote)\s*(?P<rest>.*)""")
+# A use's value holds no backslash, which a double-quoted value would read as an escape (NR2).
+USES = re.compile(r"""(?P<quote>["']?)(?P<value>[^\s"'#\\]+)(?P=quote)\s*(?P<rest>.*)""")
 COMMENT = re.compile(r"#\s*(?P<tag>\S+)\s*$")
 ACTION = re.compile(r"(?P<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(?:/[^@\s]+)?@(?P<pin>\S+)")
 COMMIT = re.compile(r"[0-9a-f]{40}")
@@ -163,7 +169,7 @@ def pins_in(name: str, text: str) -> tuple[list[Pin], list[str]]:
         if value.startswith("./"):
             problems.append(f"{where}: uses {value}, {LOCAL}")
             continue
-        if "/../" in f"{value}/" or "/./" in f"{value}/":
+        if {".", ".."} & set(re.split("[/@]", value)):
             problems.append(f"{where}: uses {value}, whose path leaves its repository")
             continue
         if value.startswith("docker://"):
