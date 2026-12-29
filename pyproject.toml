@@ -128,6 +128,7 @@ also_copy = [
     "skeleton",
     "tests",
     "vendor",
+    ".claude/agents",
     ".claude/hooks",
     ".claude/skills",
     ".claude/settings.json",
