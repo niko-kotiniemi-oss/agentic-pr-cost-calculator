@@ -85,7 +85,7 @@ CI SHALL check a pull request's title, body and branch name against the private 
 
 #### Scenario: A private reference spelt otherwise than a page shows it fails CI
 
-- **WHEN** a pull request's text spells a private reference with a host in capitals, a sign escaped by its code or by Markdown, a tag or a comment of HTML's inside it, a character that no one sees, or a letter of another width
+- **WHEN** a pull request's text spells a private reference with a host in capitals, a sign escaped by its code or by Markdown, a whole tag of HTML's or a comment that holds text inside it, a character that no one sees, or a letter of another width
 - **THEN** the check fails as it does for the reference as a page shows it
 
 #### Scenario: A pull request body with a private reference fails CI
@@ -166,6 +166,21 @@ Every action that a workflow uses SHALL come from a repository on the check's li
 
 - **WHEN** the tests give an unlisted action or an image in every combination of the spellings of its key, its colon, its value and its place that they hold, and PyYAML reads it as one
 - **THEN** the pin check fails on it, and the test fails where PyYAML reads none of the combinations of a spelling
+
+#### Scenario: A pin whose comment touches it fails CI
+
+- **WHEN** a workflow gives a full commit with the `#` of its comment right after it, which YAML reads as part of the action's name
+- **THEN** CI fails and says that the action is not pinned to a full commit
+
+#### Scenario: A line made to stall the pin check fails in time
+
+- **WHEN** a workflow holds a line that a pattern of the check could match in many ways, such as one of many commas or of many spaces after a `[`
+- **THEN** the pin check reads it in less than a second and fails
+
+#### Scenario: A workflow that git cannot read fails the pin check
+
+- **WHEN** the check reads a commit whose tree names a workflow that git cannot give
+- **THEN** the pin check fails and names the workflow, rather than read it as an empty one
 
 #### Scenario: A local action fails the pin check
 

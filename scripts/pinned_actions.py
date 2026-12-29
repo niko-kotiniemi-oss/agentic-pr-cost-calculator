@@ -59,17 +59,19 @@ BLOCK = re.compile(r"[|>](?:[-+]?[1-9]?|[1-9][-+])(?: +#.*)?")
 DOUBLE = re.compile(r'"(?:[^"\\]|\\.)*" *(?:#.*)?')
 SINGLE = re.compile(r"'(?:[^']|'')*' *(?:#.*)?")
 # A flow sequence of quoted items, which may hold any character, and of plain ones, which hold
-# no colon, so that no item is a mapping of one pair (NR1).
+# no colon, so that no item is a mapping of one pair (NR1). A plain item ends in a sign that is
+# no space, so that a line matches in one way only and no line stalls the check (MT3).
 QUOTED = r'"(?:[^"\\]|\\.)*"|\'(?:[^\']|\'\')*\''
-ITEM = rf"(?:{QUOTED}|[^\s\"'\[\]{{}},:#&*!?|>%@`][^\[\]{{}},:#]*)"
+ITEM = rf"(?:{QUOTED}|[^\s\"'\[\]{{}},:#&*!?|>%@`](?:[^\[\]{{}},:#]*[^\s\[\]{{}},:#])?)"
 FLOW = re.compile(rf"\[ *(?:{ITEM} *(?:, *{ITEM} *)*,? *)?\] *(?:#.*)?")
 # What no plain value may start with, as YAML reads it: a flow mapping, an anchor, an alias, a
 # tag, an explicit key, a directive, or what YAML keeps for itself.
 INDICATOR = "{}&*!?%@`,"
 # A use's value holds no backslash, which a double-quoted value would read as an escape (NR2),
-# and no sign that opens a block scalar, whose lines the check skips.
-USES = re.compile(r"""(?P<quote>["']?)(?P<value>[^\s"'#\\|>]+)(?P=quote)\s*(?P<rest>.*)""")
-COMMENT = re.compile(r"#\s*(?P<tag>\S+)\s*$")
+# and no sign that opens a block scalar, whose lines the check skips. A comment comes after a
+# space, as YAML reads one: a `#` that touches the value is part of it (MR2, MT1).
+USES = re.compile(r"""(?P<quote>["']?)(?P<value>(?!#)[^\s"'\\|>]+)(?P=quote)(?P<rest>(?: .*)?)""")
+COMMENT = re.compile(r" +# *(?P<tag>\S+) *")
 ACTION = re.compile(r"(?P<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(?:/[^@\s]+)?@(?P<pin>\S+)")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 FULL_TAG = re.compile(r"v?[0-9]+\.[0-9]+\.[0-9]+")
@@ -115,7 +117,8 @@ def value_problem(value: str | None) -> bool:
         return SINGLE.fullmatch(value) is None
     if value[0] == "[":
         return FLOW.fullmatch(value) is None
-    return value[0] in INDICATOR or ": " in value or value.endswith(":")
+    plain = value.split(" #")[0]  # A comment beside it may hold any sign (MT2).
+    return plain[0] in INDICATOR or ": " in plain or plain.endswith(":")
 
 
 def read_lines(text: str) -> Iterable[tuple[int, str | None, str | None]]:
@@ -314,6 +317,8 @@ def workflow_files(root: Path, commit: str | None) -> list[tuple[str, str]]:
                     ["git", "-C", str(root), "cat-file", "blob", found["item"]],
                     capture_output=True,
                 )
+                if blob.returncode != 0:
+                    raise LookupError(f"git cannot give {found['name']} of {commit}")
                 files.append((found["name"], blob.stdout.decode()))
     return files
 

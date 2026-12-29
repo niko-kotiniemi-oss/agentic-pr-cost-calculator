@@ -16,6 +16,7 @@ import runpy
 import subprocess
 import sys
 import tempfile
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import product
@@ -170,7 +171,10 @@ def test_a_pin_with_no_comment_fails(upstream: Upstream) -> None:
     ]
 
 
-@pytest.mark.parametrize("pin", ["v1.1.0", "0123456", "0" * 39, "0" * 41, "A" * 40])
+@pytest.mark.parametrize(
+    "pin",
+    ["v1.1.0", "0123456", "0" * 39, "0" * 41, "A" * 40, f"{'0' * 40}#v1.1.0", f"{'0' * 40}#"],
+)
 def test_a_pin_that_is_no_full_commit_fails(upstream: Upstream, pin: str) -> None:
     text = workflow(f"actions/checkout@{pin} # v1.1.0")
     assert check(upstream, text)[0] == [
@@ -403,35 +407,39 @@ def test_a_path_that_leaves_its_repository_fails(upstream: Upstream, value: str)
 
 
 @pytest.mark.parametrize("sign", ["|", ">", ">-", "|2-", "| # v1.0.0"])
-def test_a_use_whose_value_is_a_block_scalar_fails(upstream: Upstream, sign: str) -> None:
+def test_a_use_whose_value_is_a_block_scalar_fails(sign: str) -> None:
     """A YAML reader takes the next line as the action (found by the look back at #140)."""
-    text = workflow(f"actions/checkout@{upstream.light} # v1.0.0", sign)
-    text += "          someone/thing@main\n"
-    assert check(upstream, text)[0] == [f"ci.yml:7: {UNREAD}"]
+    text = workflow(sign) + "          someone/thing@main\n"
+    assert pins_in("ci.yml", text) == ([], [f"ci.yml:6: {UNREAD}"])
 
 
 @pytest.mark.parametrize("key", ["container", "services"])
-def test_an_image_whose_value_is_a_block_scalar_fails(upstream: Upstream, key: str) -> None:
-    text = workflow(f"actions/checkout@{upstream.light} # v1.0.0")
-    text += f"    {key}: >-\n      alpine\n"
-    assert check(upstream, text)[0] == [
+def test_an_image_whose_value_is_a_block_scalar_fails(key: str) -> None:
+    text = workflow() + f"      - run: a\n    {key}: >-\n      alpine\n"
+    assert pins_in("ci.yml", text)[1] == [
         f"ci.yml:7: gives a `{key}` image, and the check of images is not built"
     ]
 
 
 @pytest.mark.parametrize(
-    "sign", ["\r", "\x85", "\u2028", "\u2029", "\x0b", "\x0c", "\x1c", "\u00a0", "\t"]
+    "line",
+    [f"# a{sign}run: |" for sign in "\r\x85\u2028\u2029\x0b\x0c\x1c\u00a0\t"]
+    + ["- run: |\n          a\tb", "- run: a\tb"],
 )
-@pytest.mark.parametrize("line", ["# a{}run: |", "- run: |\n          a{}b", "- run: a{}b"])
-def test_a_line_with_a_sign_beyond_printable_ascii_fails(
-    upstream: Upstream, line: str, sign: str
-) -> None:
+def test_a_line_with_a_sign_beyond_printable_ascii_fails(line: str) -> None:
     """YAML readers differ on which signs end a line. Where one did for this check alone, a
     comment could hold a `run: |` that hid the uses after it."""
-    text = workflow(f"actions/checkout@{upstream.light} # v1.0.0")
-    text += f"      {line.format(sign)}\n"
-    problems, _ = check(upstream, text + "      - run: b\n")
+    text = workflow() + f"      {line}\n"
+    problems = pins_in("ci.yml", text + "      - run: b\n")[1]
     assert problems == [f"ci.yml:{text.count(chr(10))}: {UNREAD}"]
+
+
+@pytest.mark.parametrize("line", ["a: [" + "b , " * 24 + ":]", "a: [b" + " " * 1000 + ":]"])
+def test_a_line_that_a_pattern_could_match_in_many_ways_is_read_in_time(line: str) -> None:
+    """A pull request's one short line could hold the job until its limit (T376)."""
+    started = time.perf_counter()
+    assert pins_in("ci.yml", line)[1] == [f"ci.yml:1: {UNREAD}"]
+    assert time.perf_counter() - started < 1
 
 
 def test_a_workflow_whose_lines_end_as_on_windows_passes(upstream: Upstream) -> None:
@@ -483,7 +491,11 @@ PLACES = (
 
 def gives_a_use_or_an_image(given: object) -> bool:
     if isinstance(given, dict):
-        return any(key in NAMES or gives_a_use_or_an_image(given[key]) for key in given)
+        return any(
+            (key in NAMES and "someone/thing@main" in str(given[key]))
+            or gives_a_use_or_an_image(given[key])
+            for key in given
+        )
     return isinstance(given, list) and any(gives_a_use_or_an_image(item) for item in given)
 
 
@@ -521,6 +533,12 @@ def test_the_check_fails_on_each_use_that_a_yaml_reader_finds() -> None:
         ("a:", True),
         ("a: b", True),
         ("a:b", False),
+        ("15 # note: a comment after a value", False),
+        ("15 # limits:", False),
+        ("a:   # c", True),
+        ("a: b # c", True),
+        ("a: # c", True),
+        ("a#b: c", True),
         ("*alias", True),
         ("", False),
         (None, False),
@@ -1027,6 +1045,21 @@ def test_the_command_fails_on_a_commit_that_it_cannot_read(
     status, out, err = run(root, "--commit", "0" * 40)
     assert (status, out) == (1, "")
     assert err.startswith(f"pinned_actions: cannot list the workflows of {'0' * 40}: ")
+
+
+def test_the_command_fails_on_a_workflow_that_git_cannot_read(
+    tmp_path: Path, upstream: Upstream, run: Run
+) -> None:
+    """A workflow whose object the clone lacks is no empty one, which would pass unread."""
+    root = repository(tmp_path, upstream, f"actions/checkout@{upstream.light} # v1.0.0")
+    (root / ".github" / "workflows" / "b.yml").write_text(workflow("a/b@main"), encoding="utf-8")
+    git(root, "add", ".github")
+    git(root, "commit", "-q", "-m", "Another")
+    commit = git(root, "rev-parse", "HEAD")
+    lost = git(root, "rev-parse", "HEAD:.github/workflows/b.yml")
+    (root / ".git" / "objects" / lost[:2] / lost[2:]).unlink()
+    status, out, err = run(root, "--commit", commit, "--source", str(upstream.source))
+    assert (status, out, err) == (1, "", f"pinned_actions: git cannot give b.yml of {commit}\n")
 
 
 def test_the_command_fails_on_a_workflow_that_is_not_utf_8(

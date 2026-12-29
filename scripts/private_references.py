@@ -96,7 +96,7 @@ def as_shown(text: str) -> list[str]:
     comments and tags and Markdown's escapes left out before the escapes are read, after, and
     not at all, each plain (TA5, V2, CR2). A reference found in any of them fails (NS1, NT1,
     NT2). They are for a link that a tool adds, in one piece: one that someone splits on
-    purpose can pass all of them (T65)."""
+    purpose can pass all of them (T65, DR-361)."""
 
     def decoded(text: str) -> str:
         return html.unescape(urllib.parse.unquote(text))
