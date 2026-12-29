@@ -70,13 +70,23 @@ def found_in(text: str, hashes: frozenset[str] = PRIVATE_NAME_HASHES) -> list[st
     return found + [A_NAME] if private_names_in(text, hashes) else found
 
 
+# What a page that renders Markdown leaves out of what it shows: a comment of HTML's, a tag,
+# and the backslash before a sign that Markdown escapes.
+HIDDEN = re.compile(r"<!--.*?-->|<[^<>]*>|\\(?=[!-/:-@\[-`{-~])", re.S)
+# The characters that no one sees and that are no format characters, as Unicode's default
+# ignorable code points give them (V2, CR2).
+UNSEEN = re.compile(
+    "[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\ufe00-\ufe0f\uffa0\U000e0100-\U000e01ef]"
+)
+
+
 def as_shown(text: str) -> str:
     """The text as a page that renders Markdown shows it, near enough for the patterns: each
     escape of a sign by its code read as the sign, by a percent sign or as HTML writes it, each
-    character that no one sees taken out, and each letter of another width read as its plain
-    one (TA5)."""
-    shown = html.unescape(urllib.parse.unquote(text))
-    shown = unicodedata.normalize("NFKC", shown)
+    comment, tag and Markdown escape of HTML's and Markdown's left out, each character that no
+    one sees taken out, and each letter of another width read as its plain one (TA5, V2, CR2)."""
+    shown = HIDDEN.sub("", html.unescape(urllib.parse.unquote(text)))
+    shown = UNSEEN.sub("", unicodedata.normalize("NFKC", shown))
     return "".join(c for c in shown if unicodedata.category(c) != "Cf")
 
 

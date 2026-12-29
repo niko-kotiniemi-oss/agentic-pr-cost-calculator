@@ -194,24 +194,15 @@ def checks(
         )
     if wrong:
         return 1
-    # The base's own copy of each check, and the folder whose change it runs for.
+    # The base's own copy of each check whose folder the pull request changes.
     scripts = ROOT / "scripts"
-    wanted = [
-        (what, command)
-        for what, folder, command in (
-            (
-                "vendor check",
-                VENDOR,
-                ["bash", str(scripts / "sync-superpowers.sh"), "--check-commit"],
-            ),
-            (
-                "pin check",
-                WORKFLOWS,
-                [sys.executable, "-I", str(scripts / "pinned_actions.py"), "--commit"],
-            ),
-        )
-        if any(meets(path, folder) for path in changed)
-    ]
+    wanted = []
+    if any(meets(path, VENDOR) for path in changed):
+        sync = ["bash", str(scripts / "sync-superpowers.sh"), "--check-commit"]
+        wanted.append(("vendor check", sync))
+    if any(meets(path, WORKFLOWS) for path in changed):
+        pins = [sys.executable, "-I", str(scripts / "pinned_actions.py"), "--commit"]
+        wanted.append(("pin check", pins))
     if any(meets(path, MARKETPLACE) for path in changed):
         print(
             f"base checks: {MARKETPLACE} changed, and the base holds no marketplace check yet;"

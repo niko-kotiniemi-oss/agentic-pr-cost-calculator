@@ -85,7 +85,7 @@ CI SHALL check a pull request's title, body and branch name against the private 
 
 #### Scenario: A private reference spelt otherwise than a page shows it fails CI
 
-- **WHEN** a pull request's text spells a private reference with a host in capitals, a sign escaped by its code, a character that no one sees, or a letter of another width
+- **WHEN** a pull request's text spells a private reference with a host in capitals, a sign escaped by its code or by Markdown, a tag or a comment of HTML's inside it, a character that no one sees, or a letter of another width
 - **THEN** the check fails as it does for the reference as a page shows it
 
 #### Scenario: A pull request body with a private reference fails CI
@@ -149,13 +149,18 @@ Every action that a workflow uses SHALL come from a repository on the check's li
 
 #### Scenario: A use or an image in a form that the check does not read fails
 
-- **WHEN** a workflow gives a `uses`, `container` or `services` key in a flow mapping, under a quoted key, as an explicit key, or with its value on another line
-- **THEN** the pin check fails, names the workflow and the line, and asks for the key on a line of its own, with its value
+- **WHEN** a line of a workflow, outside a block scalar, is not a plain key with its value on its line, nor an item of a sequence, as where it gives a key in a flow mapping, quoted, with an anchor, an alias or a tag, as an explicit key, or a value that runs on to the next line
+- **THEN** the pin check fails, names the workflow and the line, and asks for each key plain, on a line of its own, with its value
 
 #### Scenario: A local action fails the pin check
 
 - **WHEN** a workflow uses an action or a reusable workflow from this repository's own folder
 - **THEN** the pin check fails, names the workflow and the action, and says that its check is not built
+
+#### Scenario: A pin whose path leaves its repository fails
+
+- **WHEN** a workflow names an action of a listed repository by a path that holds `..` or `.`
+- **THEN** the pin check fails, names the action and says that its path leaves its repository
 
 #### Scenario: A container image fails the pin check
 

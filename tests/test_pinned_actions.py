@@ -32,6 +32,7 @@ from pinned_actions import (
     pins_in,
     problems_of,
     read_tags,
+    value_problem,
     workflow_files,
 )
 from test_decisions import AUTHOR
@@ -234,7 +235,7 @@ def test_an_action_that_runs_an_image_fails(upstream: Upstream) -> None:
     )
 
 
-@pytest.mark.parametrize("value", ["actions", "actions/checkout", "@v1"])
+@pytest.mark.parametrize("value", ["actions", "actions/checkout", "owner@v1"])
 def test_a_use_that_names_no_repository_and_pin_fails(upstream: Upstream, value: str) -> None:
     assert check(upstream, workflow(value))[0] == [
         f"ci.yml:6: uses {value}, which names no repository and pin"
@@ -299,8 +300,8 @@ def test_a_local_action_or_workflow_fails(upstream: Upstream, value: str) -> Non
 
 
 UNREAD = (
-    "holds a `uses`, `container` or `services` key in a form that this check does not read:"
-    " give each as a key of its own line, unquoted, with its value on that line"
+    "is written in a form of YAML that this check does not read: give each key plain, on a"
+    " line of its own, with its value on that line"
 )
 
 
@@ -324,6 +325,20 @@ UNREAD = (
         "      - !!str uses: someone/thing@main",
         "      - &a {uses: someone/thing@main}",
         '      - {name: "a #", uses: someone/thing@main}',
+        '      - {"uses":"someone/thing@main"}',
+        "      - {'uses':'someone/thing@main'}",
+        '      - {name: x,"uses":someone/thing@main}',
+        '    "container":"alpine"',
+        '      - "uses" :someone/thing@main',
+        "      - *k : someone/thing@main",
+        "      - name: &k uses",
+        "      - <<: *step",
+        "      - |\n        uses: someone/thing@main",
+        "      - run: a\n          b",
+        "      - run: 'a\n        b'",
+        "      - run: echo a: b",
+        "---",
+        "\tuses: someone/thing@main",
     ],
 )
 def test_a_use_or_an_image_in_a_form_that_the_check_does_not_read_fails(
@@ -334,8 +349,95 @@ def test_a_use_or_an_image_in_a_form_that_the_check_does_not_read_fails(
     text = workflow(f"actions/checkout@{upstream.light} # v1.0.0") + line + "\n"
     problems, _ = check(upstream, text)
     assert problems, line
-    assert all(problem.endswith(UNREAD) for problem in problems), problems
-    assert all(problem.startswith(("ci.yml:7: ", "ci.yml:8: ")) for problem in problems)
+    assert problems[0].endswith(UNREAD), problems
+    assert problems[0].startswith(("ci.yml:7: ", "ci.yml:8: ")), problems
+
+
+def test_the_lines_of_a_block_scalar_are_not_read_as_keys(upstream: Upstream) -> None:
+    """A script after `run: |` may hold any text, `uses:` and braces among it; the lines after it
+    that are no more indented than its key are read again (V1, CR1)."""
+    good = f"actions/checkout@{upstream.light} # v1.0.0"
+    text = (
+        workflow(good)
+        + "      - run: |\n"
+        + "          uses: someone/thing@main\n"
+        + "\n"
+        + '          echo {a: *b} & "uses":x\n'
+        + "      - run: >-\n"
+        + "          folded\n"
+        + f"      - uses: {good}\n"
+        + "        with:\n"
+        + "          script: |2\n"
+        + "            {x}\n"
+        + "      - uses: someone/thing@main\n"
+    )
+    problems, checked = check(upstream, text)
+    assert checked == "2 pins of 1 repositories"
+    assert problems == ["ci.yml:17: uses someone/thing@main, whose repository is not on the list"]
+
+
+@pytest.mark.parametrize(
+    "value", [f"actions/checkout/../../someone/x@{'0' * 40}", f"actions/checkout/./a@{'0' * 40}"]
+)
+def test_a_path_that_leaves_its_repository_fails(upstream: Upstream, value: str) -> None:
+    """A listed repository's action named by a path that leads out of it (CR3)."""
+    assert check(upstream, workflow(f"{value} # v1.0.0"))[0] == [
+        f"ci.yml:6: uses {value}, whose path leaves its repository"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("# note: a comment alone", False),
+        ("'a' b", True),
+        ("'a: b'", False),
+        ("[a] b", True),
+        ("[a, b]", False),
+        ('"a" b', True),
+        ("a:", True),
+        ("a: b", True),
+        ("a:b", False),
+        ("*alias", True),
+        ("", False),
+        (None, False),
+    ],
+)
+def test_a_value_is_read_only_in_the_forms_of_plain_block_yaml(
+    value: str | None, expected: bool
+) -> None:
+    assert value_problem(value) is expected
+
+
+def test_each_line_after_a_line_of_each_kind_is_read(upstream: Upstream) -> None:
+    """Each kind of line that the reader passes over, or fails on, leaves the next line read."""
+    bad = "      - uses: someone/thing@main"
+    lines = [
+        "# a comment at the top",
+        "",
+        "x: |",
+        "  {not read}",
+        "on: push",
+        "jobs:",
+        "  a:",
+        "    steps:",
+        "      - {unread: x}",
+        bad,
+        "      - uses:",
+        bad,
+        f"      - uses: actions/checkout/../x@{upstream.light} # v1.0.0",
+        bad,
+        "      - ./not-a-key",
+        "      - main",
+        bad,
+        "      - run: |",
+        "          {not read}",
+        "        shell: {read: again}",
+        bad,
+    ]
+    problems, _ = check(upstream, "\n".join(lines) + "\n")
+    named = [problem.split(":")[1] for problem in problems]
+    assert named == ["9", "10", "11", "12", "13", "14", "17", "20", "21"], problems
 
 
 @pytest.mark.parametrize(
@@ -348,6 +450,11 @@ def test_a_use_or_an_image_in_a_form_that_the_check_does_not_read_fails(
         '        with:\n          python-version: ["3.11", "3.x"]',
         "        env:\n          SERVICES: x",
         '      - run: echo "${{ github.event.pull_request.head.sha }}"',
+        "      - if: \"!cancelled() && x == 'main'\"",
+        "        with:\n          a: 'it''s'\n          b: [\"3.11\", '3.x', main]",
+        "      -\n        run: x",
+        "      - - nested",
+        "        run: plain:colon",
     ],
 )
 def test_a_line_that_gives_no_such_key_passes(upstream: Upstream, line: str) -> None:

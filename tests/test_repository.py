@@ -155,9 +155,7 @@ def private_references(
     """The private references in a file and in its path, named but not quoted."""
     hits = []
     for where, value in (("", text), (" in its path", path)):
-        hits += [f"{path}: {p.pattern}{where}" for p in PRIVATE_PATTERNS if p.search(value)]
-        if private_names_in(value, hashes):
-            hits.append(f"{path}: a private name{where}")
+        hits += [f"{path}: {name}{where}" for name in found_in(value, hashes)]
     return hits
 
 

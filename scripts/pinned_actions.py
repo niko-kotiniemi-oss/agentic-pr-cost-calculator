@@ -8,9 +8,9 @@ names a full release tag, `v1.2.3` or `1.2.3`, never a moving major or minor tag
 (T326); it reads that repository's tags from GitHub and requires the tag to name the commit,
 peeled where it is annotated (T63, T377). It refuses every `container`, `services` and
 `docker://` image, whose check is not built (DR-360), every local action or workflow, whose own
-uses it would not read, and every line that gives a `uses`, `container` or `services` key in a
-form that it does not read, such as a flow mapping or a quoted key, which a YAML reader would
-read (T376).
+uses it would not read, a path that leaves its repository, and every line in another form than
+the plain block YAML that it reads, where a YAML reader could find a key that it would not
+(T376).
 
 It reads the tags with `git ls-remote` over HTTPS, in an empty folder and an environment built
 from nothing but what a connection needs, above which git looks for no repository, so that
@@ -44,21 +44,24 @@ ALLOWED = ("actions/checkout", "actions/setup-node", "actions/setup-python")
 GITHUB = "https://github.com/"
 # How long a read of one repository's tags may take before GitHub counts as out of reach.
 TIMEOUT = 60.0
-USES = re.compile(
-    r"""^\s*(?:-\s+)?uses:\s*(?P<quote>["']?)(?P<value>[^\s"'#]+)(?P=quote)\s*(?P<rest>.*)$"""
-)
-IMAGE = re.compile(r"^\s*(?:-\s+)?(?P<key>container|services):")
-# A `uses`, `container` or `services` key in any form that YAML gives one: plain, quoted, with
-# a tag or an anchor before it, in a flow mapping, or spaced from its colon; and the start of
-# an explicit key, or a quoted key that an escape spells. The check reads only the forms that
-# `USES` and `IMAGE` match, so a line that holds such a key in another fails (TA1, TA2).
-ANY_KEY = re.compile(
-    r"""(?:^|[\s{,\[])["']?(?:uses|container|services)["']?\s*:(?:\s|$)"""
-    r"""|^\s*(?:-\s+)?\?(?:\s|$)"""
-    r"""|"[^"]*\\[^"]*"\s*:(?:\s|$)"""
-)
-# The value of `uses:` that the line reader reads: one that does not stand on the next line.
-LONE_USES = re.compile(r"^\s*(?:-\s+)?uses:\s*(?:#.*)?$")
+# The check reads a workflow line by line, since a YAML reader drops the comment beside a pin,
+# and reads only the plain block form of YAML that the workflows here are written in: each key
+# plain, on a line of its own, after the dashes of the sequences that hold it, with its value on
+# that line; a value plain, quoted on its line alone, a flow sequence of plain or quoted items,
+# or a block scalar after a key, whose lines it skips. It fails on every other line, since a
+# YAML reader could find there a `uses`, a `container` or a `services` key that it would not:
+# a flow mapping, a quoted key, an anchor, an alias, a tag, an explicit key, or a value that
+# runs on to the next line (TA1, TA2, SR1, V1, CR1).
+LINE = re.compile(r"(?P<indent> *)(?P<items>(?:-(?: +|$))*)(?P<body>.*)")
+KEY = re.compile(r"(?P<key>[A-Za-z0-9_][A-Za-z0-9_.-]*):(?: +(?P<value>.*))?")
+BLOCK = re.compile(r"[|>](?:[-+]?[1-9]?|[1-9][-+])(?: +#.*)?")
+DOUBLE = re.compile(r'"(?:[^"\\]|\\.)*" *(?:#.*)?')
+SINGLE = re.compile(r"'(?:[^']|'')*' *(?:#.*)?")
+FLOW = re.compile(r"\[[^\[\]{}&*!?|>]*\] *(?:#.*)?")
+# What no plain value may start with, as YAML reads it: a flow mapping, an anchor, an alias, a
+# tag, an explicit key, a directive, or what YAML keeps for itself.
+INDICATOR = "{}&*!?%@`,"
+USES = re.compile(r"""(?P<quote>["']?)(?P<value>[^\s"'#]+)(?P=quote)\s*(?P<rest>.*)""")
 COMMENT = re.compile(r"#\s*(?P<tag>\S+)\s*$")
 ACTION = re.compile(r"(?P<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(?:/[^@\s]+)?@(?P<pin>\S+)")
 COMMIT = re.compile(r"[0-9a-f]{40}")
@@ -76,8 +79,8 @@ PROXIES = ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY")
 
 
 UNREAD = (
-    "holds a `uses`, `container` or `services` key in a form that this check does not read:"
-    " give each as a key of its own line, unquoted, with its value on that line"
+    "is written in a form of YAML that this check does not read: give each key plain, on a"
+    " line of its own, with its value on that line"
 )
 LOCAL = "an action or a workflow of this repository's own, whose check is not built"
 
@@ -94,27 +97,74 @@ class Pin:
     tag: str
 
 
+def value_problem(value: str | None) -> bool:
+    """Whether a value on a key's line, or an item of a sequence, is one that the check does
+    not read."""
+    if not value or value.startswith("#"):
+        return False
+    if value[0] == '"':
+        return DOUBLE.fullmatch(value) is None
+    if value[0] == "'":
+        return SINGLE.fullmatch(value) is None
+    if value[0] == "[":
+        return FLOW.fullmatch(value) is None
+    return value[0] in INDICATOR or ": " in value or value.endswith(":")
+
+
+def read_lines(text: str) -> Iterable[tuple[int, str | None, str | None]]:
+    """Each line of a workflow that holds a key, with its number, its key and its value, and
+    each that the check does not read, with no key; a line of a block scalar, a comment or a
+    blank line gives nothing."""
+    # The column of the key whose block scalar holds the lines that follow, if any.
+    block: int | None = None
+    for number, line in enumerate(text.splitlines(), 1):
+        found = LINE.fullmatch(line)
+        assert found is not None  # Every line matches: each part may be empty.
+        indent, items, body = len(found["indent"]), found["items"], found["body"]
+        if block is not None and (not line.strip() or indent > block):
+            continue
+        block = None
+        if not body.strip() or body.startswith("#"):
+            continue
+        key = KEY.fullmatch(body)
+        if key is None:
+            if items and not value_problem(body) and not BLOCK.fullmatch(body):
+                continue
+            yield number, None, None
+            continue
+        value = key["value"]
+        if value is not None and BLOCK.fullmatch(value):
+            block = indent + len(items)
+            continue
+        if value_problem(value):
+            yield number, None, None
+            continue
+        yield number, key["key"], value
+
+
 def pins_in(name: str, text: str) -> tuple[list[Pin], list[str]]:
     """Each pin of a workflow's text, by where it stands, and what is wrong with the others."""
     pins, problems = [], []
-    for number, line in enumerate(text.splitlines(), 1):
+    for number, key, given in read_lines(text):
         where = f"{name}:{number}"
-        image = IMAGE.match(line)
-        if image:
-            problems.append(
-                f"{where}: gives a `{image['key']}` image, and the check of images is not built"
-            )
+        if key is None:
+            problems.append(f"{where}: {UNREAD}")
             continue
-        uses = USES.match(line)
-        if uses is None or LONE_USES.match(line):
-            # A comment's line holds no key. A comment after a key is read with it, since a
-            # ` #` in a quoted value starts none, and failing on one costs a reword.
-            if ANY_KEY.search(line) and not line.lstrip().startswith("#"):
-                problems.append(f"{where}: {UNREAD}")
+        if key in ("container", "services"):
+            problems.append(f"{where}: gives a `{key}` image, and the check of images is not built")
+            continue
+        if key != "uses":
+            continue
+        uses = USES.fullmatch(given or "")
+        if uses is None:
+            problems.append(f"{where}: {UNREAD}")
             continue
         value = uses["value"]
         if value.startswith("./"):
             problems.append(f"{where}: uses {value}, {LOCAL}")
+            continue
+        if "/../" in f"{value}/" or "/./" in f"{value}/":
+            problems.append(f"{where}: uses {value}, whose path leaves its repository")
             continue
         if value.startswith("docker://"):
             problems.append(f"{where}: uses {value}, and the check of images is not built")

@@ -276,6 +276,13 @@ OTHERWISE = [
     LINK.replace("session", "ses\u200bsion"),
     LINK.replace("/", "\uff0f"),
     SESSION_LINE.replace("Session", "SESSION"),
+    # What the lanes found a page still shows as the link (V2, CR2): a Markdown escape, an empty
+    # tag, a comment of HTML's, and a character that no one sees though it is no format one.
+    LINK.replace("_", "\\_"),
+    LINK.replace("claude", "clau<b></b>de"),
+    LINK.replace("claude", "clau<!-- x -->de"),
+    LINK.replace("session", "ses\u034fsion"),
+    LINK.replace("session", "ses\ufe0fsion"),
 ]
 
 
@@ -294,7 +301,9 @@ def test_a_reference_found_both_as_written_and_as_shown_is_named_once() -> None:
 
 
 def test_text_that_shows_no_reference_however_it_is_read_passes() -> None:
-    body = "Read 100%25 of it &amp; more, at https://example.com/code/%E2%9C%93"
+    body = (
+        "Read 100%25 of it &amp; more, at https://example.com/code/%E2%9C%93, a <b>bold</b> \\_ x"
+    )
     assert pull_request_problems(event(body=body, title="A \uff21 title"), HASHES) == []
 
 
