@@ -20,11 +20,11 @@ hooks:
             READERS = {"grep", "rg", "ls", "cat", "head", "tail", "wc", "sort", "uniq", "diff",
                        "cmp", "comm", "nl", "cut", "tr", "column", "tac", "rev", "fold", "od",
                        "xxd", "jq", "find", "stat", "file", "realpath", "dirname", "basename",
-                       "tree", "du", "df", "cd", "pwd", "echo", "printf", "true", "false", "test",
-                       "[", "date", "sleep", "which", "uname", "whoami", "id",
-                       "sha256sum", "sha1sum", "md5sum", "mkdir", "touch", "cp", "mv", "rm",
-                       "tee", "shellcheck", "python", "python3", "pytest", "ruff", "mypy",
-                       "mutmut", "sh", "bash", "git", "gh", "openspec"}
+                       "tree", "du", "df", "cd", "pwd", "echo", "true", "false", "date", "sleep",
+                       "which", "uname", "whoami", "id", "sha256sum", "sha1sum", "md5sum",
+                       "mkdir", "touch", "cp", "mv", "rm", "tee", "shellcheck", "python",
+                       "python3", "pytest", "ruff", "mypy", "mutmut", "sh", "bash", "git", "gh",
+                       "openspec"}
             GIT_READS = {"log", "diff", "show", "status", "rev-parse", "ls-files", "ls-tree",
                          "grep", "blame", "fetch", "cat-file", "merge-base", "diff-tree",
                          "rev-list", "describe", "shortlog", "clone", "checkout", "switch", "stash",

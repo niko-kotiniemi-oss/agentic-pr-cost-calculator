@@ -322,6 +322,15 @@ REFUSED = [
     "function f { git log; }",
     "cat <<EOF > /tmp/x",
     "printenv GH_TOKEN",
+    "readonly GIT_EXTERNAL_DIFF=x",
+    "typeset -x GIT_EXTERNAL_DIFF=x",
+    "let 'a[$(id)]'",
+    "printf -v 'a[$(id)]' x",
+    "test -v 'a[$(id)]'",
+    "[ -v 'a[$(id)]' ]",
+    "[[ -v 'a[$(id)]' ]]",
+    "(( 'a[$(id)]' ))",
+    "[ -f CLAUDE.md ]",
 ]
 
 
@@ -402,8 +411,6 @@ READS = [
     "git --version",
     "git reflog -5",
     "git ls-remote origin",
-    "[ -f CLAUDE.md ]",
-    "test -f CLAUDE.md && echo yes",
     "git log --format='%h,%s' -3",
     "ls -la /tmp",
     'grep -rn "a,b" docs',
