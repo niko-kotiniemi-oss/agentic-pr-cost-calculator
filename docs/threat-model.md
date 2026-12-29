@@ -5997,15 +5997,16 @@ T371 (Boundary 9) also concerns this boundary: a contributor may run the tests o
 
 - **Kind:** information disclosure
 - **Impact:** 3 (high)
-- **Likelihood:** 1 (unlikely)
-- **Risk:** 3
+- **Likelihood:** 2 (possible)
+- **Risk:** 6
 - **Raw impact:** 3 (high)
 - **Raw likelihood:** 3 (likely)
 - **Raw risk:** 9
 - **What could happen:** the platform that a cloud session runs on asks it to end each commit message with a line that links the session. A run of the tests before the commit passes, nothing runs between the commit and the push, since no git hook is installed and the hook of R298 is not built, and CI's check fails only once the commit is public, where a force-push leaves the old commit readable by its ID.
-- **Answer:** `CLAUDE.md` says that no such link goes into a commit, and asks for the check of the commits before each push, which reads every commit beyond the base (R341, DR-358). None of the default branch's 306 commit messages held one on 28 December 2026.
+- **Answer:** `CLAUDE.md` says that no such link goes into a commit, and asks for the check of the commits before each push, which reads every commit beyond the base (R341, DR-358). None of the default branch's 306 commit messages held one on 28 December 2026. The implementation-stage review rated the likelihood 2: forgetting the check after a last commit or an amend is a mistake that people make, and nothing runs between the commit and the push.
 - **Residual:** an agent that does not follow `CLAUDE.md`, or a session that never gets it (T230, T233, T234), until the hook of R298, which task 1.63 builds, also refuses such a commit or push.
 - **Held by:** `CLAUDE.md`; `project-standards`: "A commit message with a private reference fails a test"; DR-358; `add-pr-cost-calculator` task 1.9
+- **Further answer:** the hook that blocks an agent's Bash command whose text holds a session link, before it runs, which refuses such a commit whose message stands in the command (R298, DR-315); `project-standards`: "A pull request's text with a session link is blocked before it is posted"; `add-pr-cost-calculator` task 1.63
 
 ### T385. git configuration sends the pin check's reads elsewhere
 
@@ -6027,7 +6028,7 @@ Generated from the ratings above. Each cell lists the threats whose impact and l
 
 | Impact \ Likelihood | 1 unlikely | 2 possible | 3 likely |
 |---|---|---|---|
-| 3 high | T1, T12, T14, T15, T23, T24, T28, T29, T35, T43, T46, T58, T59, T63, T64, T66, T67, T68, T73, T77, T81, T82, T83, T92, T93, T94, T95, T103, T107, T108, T119, T125, T133, T138, T140, T141, T142, T144, T147, T148, T150, T151, T160, T163, T164, T165, T167, T169, T174, T175, T177, T178, T180, T183, T184, T186, T187, T188, T190, T192, T210, T211, T212, T213, T214, T217, T219, T225, T226, T227, T229, T230, T231, T233, T234, T237, T240, T251, T252, T253, T254, T256, T257, T258, T259, T260, T261, T263, T264, T265, T270, T271, T279, T286, T288, T289, T294, T312, T315, T320, T325, T328, T329, T332, T333, T335, T336, T338, T339, T344, T351, T352, T353, T354, T357, T360, T361, T362, T371, T372, T373, T375, T376, T377, T380, T381, T382, T384 | T2, T32, T33, T34, T61, T62, T65, T132, T137, T232, T334 |  |
+| 3 high | T1, T12, T14, T15, T23, T24, T28, T29, T35, T43, T46, T58, T59, T63, T64, T66, T67, T68, T73, T77, T81, T82, T83, T92, T93, T94, T95, T103, T107, T108, T119, T125, T133, T138, T140, T141, T142, T144, T147, T148, T150, T151, T160, T163, T164, T165, T167, T169, T174, T175, T177, T178, T180, T183, T184, T186, T187, T188, T190, T192, T210, T211, T212, T213, T214, T217, T219, T225, T226, T227, T229, T230, T231, T233, T234, T237, T240, T251, T252, T253, T254, T256, T257, T258, T259, T260, T261, T263, T264, T265, T270, T271, T279, T286, T288, T289, T294, T312, T315, T320, T325, T328, T329, T332, T333, T335, T336, T338, T339, T344, T351, T352, T353, T354, T357, T360, T361, T362, T371, T372, T373, T375, T376, T377, T380, T381, T382 | T2, T32, T33, T34, T61, T62, T65, T132, T137, T232, T334, T384 |  |
 | 2 medium | T4, T6, T11, T13, T18, T25, T26, T38, T41, T42, T53, T55, T56, T57, T60, T69, T70, T76, T78, T79, T80, T84, T85, T86, T87, T88, T89, T90, T91, T97, T98, T99, T100, T101, T102, T104, T105, T109, T112, T115, T124, T126, T127, T135, T139, T146, T149, T152, T153, T155, T156, T157, T162, T172, T173, T179, T181, T182, T185, T189, T191, T193, T194, T195, T196, T197, T198, T199, T202, T206, T207, T215, T216, T220, T221, T223, T228, T235, T236, T238, T239, T245, T247, T248, T250, T266, T268, T269, T280, T284, T287, T290, T292, T295, T296, T298, T299, T300, T302, T303, T304, T306, T307, T308, T309, T310, T313, T316, T317, T321, T322, T323, T324, T326, T327, T330, T331, T337, T340, T341, T342, T343, T345, T347, T349, T350, T355, T358, T364, T366, T367, T368, T370, T374, T378, T379, T383 | T3, T9, T10, T17, T19, T20, T21, T22, T27, T30, T39, T40, T44, T45, T47, T48, T49, T50, T51, T52, T54, T71, T72, T74, T75, T96, T111, T116, T120, T121, T122, T123, T129, T130, T131, T134, T136, T143, T145, T154, T158, T159, T161, T166, T168, T170, T171, T176, T200, T201, T208, T209, T222, T224, T241, T242, T249, T283, T285, T291, T293, T305, T314, T318, T319, T346, T348, T359, T365 | T7, T8, T16, T128 |
 | 1 low | T113, T243, T244, T246, T262, T272, T273, T274, T275, T276, T277, T278, T281, T282, T297, T301, T311, T356, T363, T385 | T31, T36, T37, T110, T114, T118, T218, T267, T369 | T5, T106, T117, T205, T255 |
 
@@ -6048,6 +6049,7 @@ The threats with a risk of 6 or more:
 - **T137** (risk 6): One pull request changes the marketplace together with the check, the build or the workflow that compares it
 - **T232** (risk 6): Another repository's context files, loaded in the same session, steer work here
 - **T334** (risk 6): An agent installs a development tool around the lock
+- **T384** (risk 6): A session link that a tool adds to a commit is checked only after the push publishes it
 
 ## Assumptions
 
