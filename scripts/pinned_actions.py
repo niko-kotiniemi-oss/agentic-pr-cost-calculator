@@ -48,27 +48,31 @@ TIMEOUT = 60.0
 # and reads only the plain block form of YAML that the workflows here are written in: each key
 # plain, on a line of its own, after the dashes of the sequences that hold it, with its value on
 # that line; a value plain, quoted on its line alone, a flow sequence of quoted items and of
-# plain ones with no colon, or a block scalar after a key, whose lines it skips. It fails on
-# every other line, since a YAML reader could find there a `uses`, a `container` or a
-# `services` key that it would not: a flow mapping, a pair inside a flow sequence, a quoted
-# key, an anchor, an alias, a tag, an explicit key, or a value that runs on to the next line
-# (TA1, TA2, SR1, V1, CR1, NR1).
+# plain ones with no colon, or a block scalar, whose lines it skips, unless it is the value of
+# a `uses`, a `container` or a `services` key. It fails on every other line, since a YAML
+# reader could find there one of those three keys that it would not: a flow mapping, a pair
+# inside a flow sequence, a quoted key, an anchor, an alias, a tag, an explicit key, or a value
+# that runs on to the next line (TA1, TA2, SR1, V1, CR1, NR1).
 LINE = re.compile(r"(?P<indent> *)(?P<items>(?:-(?: +|$))*)(?P<body>.*)")
 KEY = re.compile(r"(?P<key>[A-Za-z0-9_][A-Za-z0-9_.-]*):(?: +(?P<value>.*))?")
 BLOCK = re.compile(r"[|>](?:[-+]?[1-9]?|[1-9][-+])(?: +#.*)?")
 DOUBLE = re.compile(r'"(?:[^"\\]|\\.)*" *(?:#.*)?')
 SINGLE = re.compile(r"'(?:[^']|'')*' *(?:#.*)?")
 # A flow sequence of quoted items, which may hold any character, and of plain ones, which hold
-# no colon, so that no item is a mapping of one pair (NR1).
+# no colon, so that no item is a mapping of one pair (NR1). A plain item ends in a sign that is
+# no space, and spaces stand in one place between two signs, so that a line matches in one way
+# only and no line stalls the check (MT3, MN2).
 QUOTED = r'"(?:[^"\\]|\\.)*"|\'(?:[^\']|\'\')*\''
-ITEM = rf"(?:{QUOTED}|[^\s\"'\[\]{{}},:#&*!?|>%@`][^\[\]{{}},:#]*)"
-FLOW = re.compile(rf"\[ *(?:{ITEM} *(?:, *{ITEM} *)*,? *)?\] *(?:#.*)?")
+ITEM = rf"(?:{QUOTED}|[^\s\"'\[\]{{}},:#&*!?|>%@`](?:[^\[\]{{}},:#]*[^\s\[\]{{}},:#])?)"
+FLOW = re.compile(rf"\[ *(?:{ITEM} *(?:, *{ITEM} *)*(?:, *)?)?\] *(?:#.*)?")
 # What no plain value may start with, as YAML reads it: a flow mapping, an anchor, an alias, a
 # tag, an explicit key, a directive, or what YAML keeps for itself.
 INDICATOR = "{}&*!?%@`,"
-# A use's value holds no backslash, which a double-quoted value would read as an escape (NR2).
-USES = re.compile(r"""(?P<quote>["']?)(?P<value>[^\s"'#\\]+)(?P=quote)\s*(?P<rest>.*)""")
-COMMENT = re.compile(r"#\s*(?P<tag>\S+)\s*$")
+# A use's value holds no backslash, which a double-quoted value would read as an escape (NR2),
+# and no sign that opens a block scalar, whose lines the check skips. A comment comes after a
+# space, as YAML reads one: a `#` that touches the value is part of it (MR2, MT1).
+USES = re.compile(r"""(?P<quote>["']?)(?P<value>(?!#)[^\s"'\\|>]+)(?P=quote)(?P<rest>(?: .*)?)""")
+COMMENT = re.compile(r" +# *(?P<tag>\S+) *")
 ACTION = re.compile(r"(?P<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(?:/[^@\s]+)?@(?P<pin>\S+)")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 FULL_TAG = re.compile(r"v?[0-9]+\.[0-9]+\.[0-9]+")
@@ -86,7 +90,7 @@ PROXIES = ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY")
 
 UNREAD = (
     "is written in a form of YAML that this check does not read: give each key plain, on a"
-    " line of its own, with its value on that line"
+    " line of its own, with its value on that line, and only printable ASCII"
 )
 LOCAL = "an action or a workflow of this repository's own, whose check is not built"
 
@@ -114,16 +118,22 @@ def value_problem(value: str | None) -> bool:
         return SINGLE.fullmatch(value) is None
     if value[0] == "[":
         return FLOW.fullmatch(value) is None
-    return value[0] in INDICATOR or ": " in value or value.endswith(":")
+    plain = value.split(" #")[0]  # A comment beside it may hold any sign (MT2).
+    return plain[0] in INDICATOR or ": " in plain or plain.endswith(":")
 
 
 def read_lines(text: str) -> Iterable[tuple[int, str | None, str | None]]:
     """Each line of a workflow that holds a key, with its number, its key and its value, and
-    each that the check does not read, with no key; a line of a block scalar, a comment or a
-    blank line gives nothing."""
+    each that the check does not read, with no key; a line inside a block scalar, a comment or a
+    blank line gives nothing. A key whose value is a block scalar gives the sign that opens it."""
     # The column of the key whose block scalar holds the lines that follow, if any.
     block: int | None = None
-    for number, line in enumerate(text.splitlines(), 1):
+    for number, line in enumerate(text.replace("\r\n", "\n").split("\n"), 1):
+        # YAML readers differ on which signs beyond printable ASCII end a line, in a comment or
+        # a block scalar too, so the check reads no line that holds one.
+        if not (line.isascii() and line.isprintable()):
+            yield number, None, None
+            continue
         found = LINE.fullmatch(line)
         assert found is not None  # Every line matches: each part may be empty.
         indent, items, body = len(found["indent"]), found["items"], found["body"]
@@ -141,6 +151,7 @@ def read_lines(text: str) -> Iterable[tuple[int, str | None, str | None]]:
         value = key["value"]
         if value is not None and BLOCK.fullmatch(value):
             block = indent + len(items)
+            yield number, key["key"], value
             continue
         if value_problem(value):
             yield number, None, None
@@ -307,6 +318,8 @@ def workflow_files(root: Path, commit: str | None) -> list[tuple[str, str]]:
                     ["git", "-C", str(root), "cat-file", "blob", found["item"]],
                     capture_output=True,
                 )
+                if blob.returncode != 0:
+                    raise LookupError(f"git cannot give {found['name']} of {commit}")
                 files.append((found["name"], blob.stdout.decode()))
     return files
 

@@ -94,8 +94,9 @@ def as_shown(text: str) -> list[str]:
     """The ways a page that renders Markdown may show the text, near enough for the patterns:
     each escape of a sign read as the sign, by a percent sign or as HTML writes it, with HTML's
     comments and tags and Markdown's escapes left out before the escapes are read, after, and
-    not at all, each plain (TA5, V2, CR2). A reference found in any of them fails, so that no
-    one reading of what a page leaves out lets one through (NS1, NT1, NT2)."""
+    not at all, each plain (TA5, V2, CR2). A reference found in any of them fails (NS1, NT1,
+    NT2). They are for a link that a tool adds, in one piece: one that someone splits on
+    purpose can pass all of them (T65, DR-361)."""
 
     def decoded(text: str) -> str:
         return html.unescape(urllib.parse.unquote(text))
