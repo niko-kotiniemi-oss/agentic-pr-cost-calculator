@@ -81,7 +81,7 @@ Every threat in the threat model SHALL carry an impact and a likelihood, each fr
 
 ### Requirement: Pull request text carries no private reference
 
-CI SHALL check a pull request's title, body and branch name against the private patterns and name hashes of tracked files, and SHALL fail when one matches, as written or as a page shows it, naming the pattern and where and quoting none of the text, or when it reads no title. The base commit's own copy of the check SHALL run when a pull request to any branch is opened, edited, reopened or updated, read the text from the event's file alone, and keep its patterns in one module that the tests share.
+CI SHALL check a pull request's title, body and branch name against the private patterns and name hashes of tracked files, and SHALL fail when one matches, as written or spelt as its scenarios give, naming the pattern and where and quoting none of the text, or when it reads no title. The base's own copy of the check SHALL run when a pull request to any branch is opened, edited, reopened or updated, read the text from the event's file alone, and share its patterns' module with the tests.
 
 #### Scenario: A private reference spelt otherwise than a page shows it fails CI
 
@@ -151,6 +151,21 @@ Every action that a workflow uses SHALL come from a repository on the check's li
 
 - **WHEN** a line of a workflow, outside a block scalar, is not a plain key with its value on its line, nor an item of a sequence, as where it gives a key in a flow mapping or a pair in a flow sequence, quoted, with an anchor, an alias or a tag, as an explicit key, or a value that runs on to the next line
 - **THEN** the pin check fails, names the workflow and the line, and asks for each key plain, on a line of its own, with its value
+
+#### Scenario: A use or an image on the line after its key fails the pin check
+
+- **WHEN** a workflow gives a `uses`, a `container` or a `services` key a block scalar, such as `uses: >-` with the action on the next line
+- **THEN** the pin check fails and names the workflow and the key's line
+
+#### Scenario: A workflow line with a character beyond printable ASCII fails the pin check
+
+- **WHEN** a line of a workflow, a comment or a line of a block scalar too, holds a character that is not printable ASCII, such as a lone carriage return or a line separator, at which one YAML reader ends the line and another does not
+- **THEN** the pin check fails and names the workflow and the line
+
+#### Scenario: The pin check passes no use that a YAML reader finds
+
+- **WHEN** the tests give an unlisted action or an image in every combination of the spellings of its key, its colon, its value and its place that they hold, and PyYAML reads it as one
+- **THEN** the pin check fails on it, and the test fails where PyYAML reads none of the combinations of a spelling
 
 #### Scenario: A local action fails the pin check
 

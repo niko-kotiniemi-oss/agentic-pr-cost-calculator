@@ -18,11 +18,13 @@ import sys
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
+from itertools import product
 from pathlib import Path
 from typing import Any
 
 import pinned_actions
 import pytest
+import yaml
 from pinned_actions import (
     ALLOWED,
     Pin,
@@ -301,7 +303,7 @@ def test_a_local_action_or_workflow_fails(upstream: Upstream, value: str) -> Non
 
 UNREAD = (
     "is written in a form of YAML that this check does not read: give each key plain, on a"
-    " line of its own, with its value on that line"
+    " line of its own, with its value on that line, and only printable ASCII"
 )
 
 
@@ -400,6 +402,113 @@ def test_a_path_that_leaves_its_repository_fails(upstream: Upstream, value: str)
     ]
 
 
+@pytest.mark.parametrize("sign", ["|", ">", ">-", "|2-", "| # v1.0.0"])
+def test_a_use_whose_value_is_a_block_scalar_fails(upstream: Upstream, sign: str) -> None:
+    """A YAML reader takes the next line as the action (found by the look back at #140)."""
+    text = workflow(f"actions/checkout@{upstream.light} # v1.0.0", sign)
+    text += "          someone/thing@main\n"
+    assert check(upstream, text)[0] == [f"ci.yml:7: {UNREAD}"]
+
+
+@pytest.mark.parametrize("key", ["container", "services"])
+def test_an_image_whose_value_is_a_block_scalar_fails(upstream: Upstream, key: str) -> None:
+    text = workflow(f"actions/checkout@{upstream.light} # v1.0.0")
+    text += f"    {key}: >-\n      alpine\n"
+    assert check(upstream, text)[0] == [
+        f"ci.yml:7: gives a `{key}` image, and the check of images is not built"
+    ]
+
+
+@pytest.mark.parametrize(
+    "sign", ["\r", "\x85", "\u2028", "\u2029", "\x0b", "\x0c", "\x1c", "\u00a0", "\t"]
+)
+@pytest.mark.parametrize("line", ["# a{}run: |", "- run: |\n          a{}b", "- run: a{}b"])
+def test_a_line_with_a_sign_beyond_printable_ascii_fails(
+    upstream: Upstream, line: str, sign: str
+) -> None:
+    """YAML readers differ on which signs end a line. Where one did for this check alone, a
+    comment could hold a `run: |` that hid the uses after it."""
+    text = workflow(f"actions/checkout@{upstream.light} # v1.0.0")
+    text += f"      {line.format(sign)}\n"
+    problems, _ = check(upstream, text + "      - run: b\n")
+    assert problems == [f"ci.yml:{text.count(chr(10))}: {UNREAD}"]
+
+
+def test_a_workflow_whose_lines_end_as_on_windows_passes(upstream: Upstream) -> None:
+    text = workflow(f"actions/checkout@{upstream.light} # v1.0.0") + "      - run: |\n          a\n"
+    windows = text.replace("\n", "\r\n")
+    assert check(upstream, windows) == ([], "1 pins of 1 repositories")
+
+
+# The parts of a line that gives a use or an image, each in the forms that YAML lets it take,
+# the ones that the check reads and the ones that it must fail on.
+NAMES = ("uses", "container", "services")
+SPELLINGS: tuple[Callable[[str], str], ...] = (
+    str,
+    lambda name: f'"{name}"',
+    lambda name: f"'{name}'",
+    lambda name: f'"\\x{ord(name[0]):02x}{name[1:]}"',
+    lambda name: f"&k {name}",
+    lambda name: f"!!str {name}",
+    lambda name: f"? {name}\n        ",
+)
+COLONS = (":", ": ", " : ", ":  ")
+VALUES = (
+    "{}",
+    '"{}"',
+    "'{}'",
+    "&v {}",
+    "!!str {}",
+    "{} # v1.0.0",
+    "\n            {}",
+    "# v1.0.0\n            {}",
+    "|\n            {}",
+    ">-\n            {}",
+    "|2-\n          {}",
+    "[{}]",
+    "{{image: {}}}",
+)
+PLACES = (
+    "      - {}",
+    "      - name: x\n        {}",
+    "      -\n        {}",
+    "      - - {}",
+    "      - {{{}}}",
+    "      - {{name: x, {}}}",
+    "      - {{name: x,\n        {}}}",
+    "      - [{}]",
+    "      - [name, {}]",
+)
+
+
+def gives_a_use_or_an_image(given: object) -> bool:
+    if isinstance(given, dict):
+        return any(key in NAMES or gives_a_use_or_an_image(given[key]) for key in given)
+    return isinstance(given, list) and any(gives_a_use_or_an_image(item) for item in given)
+
+
+def test_the_check_fails_on_each_use_that_a_yaml_reader_finds() -> None:
+    """The check reads YAML by itself, so PyYAML says what it must not pass over: of every
+    combination of the parts above that PyYAML reads as an unlisted action or an image, the
+    check passes none. Reviews found such forms by hand in three versions of the check, and
+    the look back at #140 one more in the version that they left (T376)."""
+    passed, taken = [], set()
+    for name, spell, colon, value, place in product(NAMES, SPELLINGS, COLONS, VALUES, PLACES):
+        line = place.format(spell(name) + colon + value.format("someone/thing@main"))
+        text = f"on: push\njobs:\n  a:\n    steps:\n{line}\n"
+        try:
+            given = yaml.safe_load(text)
+        except yaml.YAMLError:
+            continue
+        if gives_a_use_or_an_image(given):
+            taken |= {name, spell, colon, value, place}
+            if not pins_in("ci.yml", text)[1]:
+                passed.append(line)
+    assert passed == []
+    # Each part stood in a line that PyYAML read, so none of them is there for nothing.
+    assert taken == {*NAMES, *SPELLINGS, *COLONS, *VALUES, *PLACES}
+
+
 @pytest.mark.parametrize(
     ("value", "expected"),
     [
@@ -448,10 +557,17 @@ def test_each_line_after_a_line_of_each_kind_is_read(upstream: Upstream) -> None
         "          {not read}",
         "        shell: {read: again}",
         bad,
+        "      # a\ttab",
+        bad,
+        "      - uses: |",
+        "          someone/thing@main",
+        bad,
     ]
     problems, _ = check(upstream, "\n".join(lines) + "\n")
     named = [problem.split(":")[1] for problem in problems]
-    assert named == ["9", "10", "11", "12", "13", "14", "17", "20", "21"], problems
+    assert named == ["9", "10", "11", "12", "13", "14", "17", "20", "21", "22", "23", "24", "26"], (
+        problems
+    )
 
 
 @pytest.mark.parametrize(
