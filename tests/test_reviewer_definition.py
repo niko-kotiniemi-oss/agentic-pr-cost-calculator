@@ -331,6 +331,17 @@ REFUSED = [
     "[[ -v 'a[$(id)]' ]]",
     "(( 'a[$(id)]' ))",
     "[ -f CLAUDE.md ]",
+    "X+=/cat git push",
+    "X+=/bash git push",
+    "a[0]=x git push",
+    "/tmp/x/cat pr merge 1",
+    "cp /usr/bin/gh /tmp/x/cat",
+    "mv /usr/bin/gh /tmp/x/cat",
+    "sort -S 1K --co=bash f",
+    "sort --compress-p=x f",
+    "git init --template=/tmp/t /tmp/n",
+    "git init --temp=/tmp/t /tmp/n",
+    "git -c alias.x=!gh\\ pr\\ comment\\ 1\\ -b\\ x x",
 ]
 
 
@@ -424,6 +435,10 @@ READS = [
     "jq . file.json",
     "git fetch --prune origin",
     "git clone --depth 1 --no-tags https://github.com/o/r /tmp/r2",
+    ".venv/bin/pytest -q",
+    "/tmp/rv-venv/bin/ruff check .",
+    "git init /tmp/n",
+    "sort -u f",
 ]
 
 
