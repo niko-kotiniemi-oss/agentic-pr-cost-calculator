@@ -71,10 +71,11 @@ def found_in(text: str, hashes: frozenset[str] = PRIVATE_NAME_HASHES) -> list[st
 
 
 # What a page that renders Markdown leaves out of what it shows: a comment of HTML's, a tag,
-# and the backslash before a sign that Markdown escapes.
-HIDDEN = re.compile(
-    r"<!--.*?-->|</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?/?>|\\(?=[!-/:-@\[-`{-~])", re.S
-)
+# and the backslash before a sign that Markdown escapes. A tag is an open or closing one as
+# CommonMark reads it, with its attributes, and no other text in angle brackets (NR3, NS1).
+ATTRIBUTE = r"""\s+[A-Za-z_:][A-Za-z0-9_.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?"""
+TAG = rf"<[A-Za-z][A-Za-z0-9-]*(?:{ATTRIBUTE})*\s*/?>|</[A-Za-z][A-Za-z0-9-]*\s*>"
+HIDDEN = re.compile(rf"<!--.*?-->|{TAG}|\\(?=[!-/:-@\[-`{{-~])", re.S)
 # The characters that no one sees and that are no format characters, as Unicode's default
 # ignorable code points give them (V2, CR2).
 UNSEEN = re.compile(
@@ -87,7 +88,8 @@ def as_shown(text: str) -> str:
     escape of a sign by its code read as the sign, by a percent sign or as HTML writes it, each
     comment, tag and Markdown escape of HTML's and Markdown's left out, each character that no
     one sees taken out, and each letter of another width read as its plain one (TA5, V2, CR2)."""
-    shown = HIDDEN.sub("", html.unescape(urllib.parse.unquote(text)))
+    # Tags are left out before the escapes are read, since a page shows an escaped one (NS1).
+    shown = html.unescape(urllib.parse.unquote(HIDDEN.sub("", text)))
     shown = UNSEEN.sub("", unicodedata.normalize("NFKC", shown))
     return "".join(c for c in shown if unicodedata.category(c) != "Cf")
 
