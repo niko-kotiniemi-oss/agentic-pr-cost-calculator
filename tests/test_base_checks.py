@@ -847,6 +847,16 @@ ITS_OWN = {
     "openspec/changes/a/proposal.md": "x\n",
     "openspec/changes/a/specs/project-standards/spec.md": "x\n",
     "openspec/specs/project-standards/spec.md": "x\n",
+    "openspec/changes/a/.openspec.yaml": "x\n",
+    "openspec/changes/archive/2026-12-30-a/proposal.md": "x\n",
+    "openspec/changes/archive/2026-12-30-a/design.md": "x\n",
+    "openspec/changes/archive/2026-12-30-a/tasks.md": "x\n",
+    "openspec/changes/archive/2026-12-30-a/.openspec.yaml": "x\n",
+    "openspec/changes/archive/2026-12-30-a/specs/project-standards/spec.md": "x\n",
+    "docs/how-it-works.md": "x\n",
+    "docs/roadmap.md": "x\n",
+    "docs/backlog/B-999-x.md": "x\n",
+    "CONTRIBUTING.md": "x\n",
     "CHANGELOG.md": "x\n",
 }
 
@@ -897,6 +907,25 @@ def not_alone(review: Sequence[str], others: Sequence[str]) -> str:
             [REVIEWER],
             ["openspec/changes/a/notes.md"],
         ),
+        # A path below one of a file's name is no file of the list (F29).
+        ({REVIEWER: "x\n", "CHANGELOG.md/run.py": "x\n"}, [REVIEWER], ["CHANGELOG.md/run.py"]),
+        (
+            {REVIEWER: "x\n", "tests/test_reviews.py/conftest.py": "x\n"},
+            [REVIEWER],
+            ["tests/test_reviews.py/conftest.py"],
+        ),
+        # Nor is a path that only leads to a folder of the list, or begins with its name.
+        ({REVIEWER: "x\n", "docs/decisionsX.md": "x\n"}, [REVIEWER], ["docs/decisionsX.md"]),
+        (
+            {REVIEWER: "x\n", "openspec/changes/archive/a/specs/ledger/spec.md": "x\n"},
+            [REVIEWER],
+            ["openspec/changes/archive/a/specs/ledger/spec.md"],
+        ),
+        (
+            {REVIEWER: "x\n", "openspec/changes/a/b/proposal.md": "x\n"},
+            [REVIEWER],
+            ["openspec/changes/a/b/proposal.md"],
+        ),
     ],
 )
 def test_a_pull_request_that_changes_the_brief_or_the_definition_with_anything_else_fails(
@@ -927,6 +956,12 @@ def test_a_pull_request_that_changes_only_the_brief_and_the_definition_passes(
         " change is reviewed, and nothing else but their tests and records, as R345 asks",
         f"base checks: nothing in scope changed, so nothing was compared at {case.merge}",
     ]
+
+
+def test_the_lists_of_r345_hold_cases() -> None:
+    # A test over an empty list is skipped, and the run still exits 0 (F18).
+    assert ITS_OWN
+    assert base_checks.ITS_OWN
 
 
 @pytest.mark.parametrize("own", sorted(ITS_OWN))

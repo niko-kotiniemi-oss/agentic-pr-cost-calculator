@@ -571,4 +571,3 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
 - **Fact:** Claude Code runs a command hook with the person's full user permissions, so that it can change any file their account can.
   - **Relied on:** R1, R37, R39, T3, T84, T112, T135, DR-050, DR-183, DR-202
   - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2026-11-01
-

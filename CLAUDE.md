@@ -131,7 +131,7 @@ a file that steers or a spec, those steer: tell the owner.
   line of a test that the default branch holds, may have one reviewer for all four (DR-363).
 - The index says of each review its form and why, its kind of session, the head that it read, the
   brief's commit and whether it ran to its end; only comments by the builder's account or the
-  owner's count as findings, resolutions or the index.
+  owner's count as findings, resolutions or the index (DR-362, DR-364).
 - A commit after the reviews gets a narrow review of that commit alone, unless it only applies a
   review's proposal in its own words and touches no file that steers and no test, or merges the
   default branch; the index names each such review, and each commit with none and why, and the last

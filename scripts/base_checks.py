@@ -55,18 +55,24 @@ ITS_OWN = (
     "tests/test_reviewer_definition.py",
     "tests/test_reviews.py",
     "tests/test_context_files.py",
-    "docs/decisions",
+    "docs/decisions/",
     "docs/threat-model.md",
     "docs/risk-register.md",
-    "docs/assumptions",
+    "docs/assumptions/",
     "docs/requirements.md",
     "docs/features/project-standards.md",
+    "docs/how-it-works.md",
+    "docs/roadmap.md",
+    "docs/backlog/",
+    "CONTRIBUTING.md",
     "CHANGELOG.md",
 )
-# And of OpenSpec, a change's proposal, design and tasks, and `project-standards`' specs, where
-# R342 to R346 stand, so that no other capability's requirement comes with such a change.
+# And of OpenSpec, a change's proposal, design, tasks and metadata, active or archived, and
+# `project-standards`' specs, where R342 to R346 stand, so that no other capability's
+# requirement comes with such a change.
 SPECS_OWN = re.compile(
-    r"openspec/(?:changes/[^/]+/(?:proposal\.md|design\.md|tasks\.md|specs/project-standards/.*)"
+    r"openspec/(?:changes/(?:archive/)?[^/]+/"
+    r"(?:proposal\.md|design\.md|tasks\.md|\.openspec\.yaml|specs/project-standards/.*)"
     r"|specs/project-standards/.*)"
 )
 # What lets Windows or macOS write a path as another, none of which a tracked path here holds
@@ -89,6 +95,12 @@ def git(*options: str, names: Sequence[str]) -> subprocess.CompletedProcess[str]
         capture_output=True,
         errors="surrogateescape",
     )
+
+
+def owned(path: str, own: str) -> bool:
+    """Whether a path is this file of a change's own, or lies in this folder, which ends in `/`,
+    so that no path below a file's name, or beside a folder's, is taken for one (F29)."""
+    return path.startswith(own) if own.endswith("/") else path == own
 
 
 def meets(path: str, checked: str) -> bool:
@@ -223,7 +235,7 @@ def checks(
         path
         for path in changed
         if path not in review
-        and not any(meets(path, own) for own in ITS_OWN)
+        and not any(owned(path, own) for own in ITS_OWN)
         and not SPECS_OWN.fullmatch(path)
     ]
     if review and others:

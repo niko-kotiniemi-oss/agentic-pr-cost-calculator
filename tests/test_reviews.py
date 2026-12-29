@@ -41,7 +41,7 @@ RULES = (
     " four (DR-363).",
     "The index says of each review its form and why, its kind of session, the head that it"
     " read, the brief's commit and whether it ran to its end; only comments by the builder's"
-    " account or the owner's count as findings, resolutions or the index.",
+    " account or the owner's count as findings, resolutions or the index (DR-362, DR-364).",
     "A commit after the reviews gets a narrow review of that commit alone, unless it only"
     " applies a review's proposal in its own words and touches no file that steers and no"
     " test, or merges the default branch; the index names each such review, and each commit"
@@ -70,6 +70,8 @@ SETTINGS_ENFORCE = "The rules that the settings enforce"
 BRIEF_HOLDS = (
     "A brief names no path but the clone's and the temporary folder's, so that a report has no"
     " private path to echo",
+    # The root's rule that no branch by someone outside the project is checked out (F11).
+    "A pull request by someone outside the project is never checked out",
 )
 
 CONTRIBUTING = (

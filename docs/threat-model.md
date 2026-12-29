@@ -6034,8 +6034,8 @@ T371 (Boundary 9) also concerns this boundary: a contributor may run the tests o
 - **Raw likelihood:** 3 (likely)
 - **Raw risk:** 6
 - **What could happen:** a pull request weakens `.claude/skills/review-brief/SKILL.md` or `.claude/agents/reviewer.md`, by mistake or on purpose, such as by taking out the question on each new record's decider, together with the work that it is meant to review. Its reviewers, started on its branch, load the weakened copy (A5), and the pull request's own CI runs a form check that the same pull request can loosen.
-- **Answer:** the base commit's own checks, which the pull request cannot change, fail a pull request that changes a file of the skill's folder or of `.claude/agents/` with any path but their tests and records, so that every other pull request is reviewed by the brief that the default branch holds, and a change to the brief comes apart from any code, for the owner to read as a file that steers; the builder puts the default branch's text of the skill in each brief, from the commit that the index names (R342, R343, DR-366).
-- **Residual:** a pull request that changes the brief alone is reviewed with its own copy where a reviewer loads skills from its branch, and the owner's reading of that one file holds it; a skill elsewhere in `.claude/skills/` that gives the brief's name is refused only by the context files' test on the branch, which may come with such a change and is read with it, a decision record or an assumption may come with it too, and the root `CLAUDE.md` and `.claude/settings.json` steer a review too, held by the full form of `/code-review` that a change to a file that steers gets.
+- **Answer:** the base commit's own checks, which the pull request cannot change, fail a pull request that changes a file of the skill's folder or of `.claude/agents/` with any path but their tests and records, so that every other pull request is reviewed by the brief that the default branch holds, and a change to the brief comes apart from any code, for the owner to read as a file that steers; the builder puts the default branch's text of the skill in each brief, from the commit that the index names (R342, R343, R345, DR-366).
+- **Residual:** a pull request that changes the brief alone is reviewed with its own copy where a reviewer loads skills from its branch, and the owner's reading of that one file holds it; a skill elsewhere in `.claude/skills/` that gives the brief's name is refused only by the context files' test on the branch, which may come with such a change and is read with it, a decision record or an assumption may come with it too, and the root `CLAUDE.md` and `.claude/settings.json` steer a review too, held by the full form of `/code-review` that a change to a file that steers gets. A session that starts on the branch, on the owner's machine as in a cloud session, loads that branch's `.claude/agents/reviewer.md` too, so a pull request that weakens the hook is reviewed under the weakened hook unless its reviews start from a session on the default branch, and the owner's reading of that one file holds it. The pull request that brings this check in meets none of it, since the base that judges it holds no such check yet.
 - **Held by:** `project-standards`: "A pull request that changes the brief or the definition with anything else fails the base commit's checks"; `project-standards`: "A root that lacks a rule on reviews fails CI"; DR-366
 - **Assumptions:** A5
 
@@ -6105,7 +6105,7 @@ T371 (Boundary 9) also concerns this boundary: a contributor may run the tests o
 - **Raw likelihood:** 2 (possible)
 - **Raw risk:** 6
 - **What could happen:** the contributing page brings contributors into the flow of reviews, and one of them, or their agent, posts on their pull request a comment that holds a transcript excerpt, a private repository's name or a cost figure from private work, or a figure of one commit that now goes in comments rather than the description. The comment is public the moment it is posted, as T169 gives for an issue.
-- **Answer:** the section How a change is reviewed says that a comment is public at once and holds nothing private, that only the builder's or the owner's comments count as a review's findings or the index, and that a vulnerability goes to `SECURITY.md` (R344, DR-367).
+- **Answer:** the section How a change is reviewed says that a comment is public at once and holds nothing private, that only the builder's or the owner's comments count as a review's findings or the index, and that a vulnerability goes to `SECURITY.md` (R346, DR-367).
 - **Residual:** a person or an agent that does not read the page can still post private text, which no test can reach (A17).
 - **Held by:** `project-standards`: "A contributing page without its section on reviews fails CI"; DR-365; DR-367
 - **Assumptions:** A17
@@ -6120,7 +6120,7 @@ T371 (Boundary 9) also concerns this boundary: a contributor may run the tests o
 - **Raw likelihood:** 2 (possible)
 - **Raw risk:** 4
 - **What could happen:** anyone can comment on a public pull request, and someone posts a comment headed as an index or a resolution that says that the reviews ran in full or that the findings are closed.
-- **Answer:** only comments by the builder's account or the owner's count as a review's findings, its resolutions or the index, as the root `CLAUDE.md` and the contributing page say (R342, R344, DR-362).
+- **Answer:** only comments by the builder's account or the owner's count as a review's findings, its resolutions or the index, as the root `CLAUDE.md` and the contributing page say (R342, R346, DR-362).
 - **Residual:** the builder and the owner act through one account here, so a comment's author does not show which of them wrote it; the index names each review's session and the head that it read.
 - **Held by:** `project-standards`: "A root that lacks a rule on reviews fails CI"; `project-standards`: "A contributing page without its section on reviews fails CI"; DR-362; DR-367
 
@@ -6152,7 +6152,7 @@ T371 (Boundary 9) also concerns this boundary: a contributor may run the tests o
 - **Raw likelihood:** 3 (likely)
 - **Raw risk:** 9
 - **What could happen:** a reviewer that starts in a clone of a branch runs that branch's `.claude/settings.json`, its start hook and what it installs (A5, A61), and `/verify` runs the branch's code; for an outside contributor's pull request, that is code nobody here wrote, run with the session's credentials.
-- **Answer:** a contributor's code runs only in CI's jobs, which hold no secret and no token that can write, and `/verify` on their pull request reads those jobs' logs, as the contributing page and the brief's skill say; their pull request is reviewed from the default branch, its diff read as data, as the root `CLAUDE.md` asks (R343, R344, DR-367).
+- **Answer:** a contributor's code runs only in CI's jobs, which hold no secret and no token that can write, and `/verify` on their pull request reads those jobs' logs, as the contributing page and the brief's skill say; their pull request is reviewed from the default branch, its diff read as data, as the root `CLAUDE.md` asks (R343, R346, DR-367).
 - **Residual:** a branch that an agent here wrote runs its own hooks in its builder's session already (T224), and in its reviewers' too.
 - **Held by:** `project-standards`: "A contributing page without its section on reviews fails CI"; DR-367; DR-369
 - **Acceptance:** DR-369: the owner accepts it, since every session here acts as the owner's account, a contributor's code runs only in CI's jobs, and a branch that an agent here wrote already runs its own hooks in its builder's session (T224).
@@ -6186,6 +6186,8 @@ T371 (Boundary 9) also concerns this boundary: a contributor may run the tests o
 - **Answer:** the index says of each review whether it ran to its end, and a full form that stopped counts as one reader, with the reason; the owner may ask for it again (R342, DR-364).
 - **Residual:** a review that ends with partial output and says nothing of it.
 - **Held by:** `project-standards`: "A root that lacks a rule on reviews fails CI"; DR-364
+
+## Boundary 9, continued: found at the implementation-stage review of how a change is reviewed
 
 ### T397. The reviewer's hook is skipped where its folder is not trusted
 
