@@ -7,11 +7,15 @@ comment beside a pin, it requires a repository on `ALLOWED`, a full commit, and 
 names a full release tag, `v1.2.3` or `1.2.3`, never a moving major or minor tag such as `v7`
 (T326); it reads that repository's tags from GitHub and requires the tag to name the commit,
 peeled where it is annotated (T63, T377). It refuses every `container`, `services` and
-`docker://` image, whose check is not built (DR-360).
+`docker://` image, whose check is not built (DR-360), every local action or workflow, whose own
+uses it would not read, and every line that gives a `uses`, `container` or `services` key in a
+form that it does not read, such as a flow mapping or a quoted key, which a YAML reader would
+read (T376).
 
 It reads the tags with `git ls-remote` over HTTPS, in an empty folder and an environment built
-from nothing but what a connection needs, so that no configuration of the session's, the
-person's or the clone's sends the read elsewhere (T385). It fails and says so where GitHub
+from nothing but what a connection needs, above which git looks for no repository, so that
+no configuration of the session's, the person's, the clone's or a repository around the
+temporary folder sends the read elsewhere (T385). It fails and says so where GitHub
 cannot be reached, and where it found no action. It uses the standard library only.
 
 Run it as `python3 -I scripts/pinned_actions.py`, over the working tree's workflows, as CI's
@@ -44,6 +48,17 @@ USES = re.compile(
     r"""^\s*(?:-\s+)?uses:\s*(?P<quote>["']?)(?P<value>[^\s"'#]+)(?P=quote)\s*(?P<rest>.*)$"""
 )
 IMAGE = re.compile(r"^\s*(?:-\s+)?(?P<key>container|services):")
+# A `uses`, `container` or `services` key in any form that YAML gives one: plain, quoted, with
+# a tag or an anchor before it, in a flow mapping, or spaced from its colon; and the start of
+# an explicit key, or a quoted key that an escape spells. The check reads only the forms that
+# `USES` and `IMAGE` match, so a line that holds such a key in another fails (TA1, TA2).
+ANY_KEY = re.compile(
+    r"""(?:^|[\s{,\[])["']?(?:uses|container|services)["']?\s*:(?:\s|$)"""
+    r"""|^\s*(?:-\s+)?\?(?:\s|$)"""
+    r"""|"[^"]*\\[^"]*"\s*:(?:\s|$)"""
+)
+# The value of `uses:` that the line reader reads: one that does not stand on the next line.
+LONE_USES = re.compile(r"^\s*(?:-\s+)?uses:\s*(?:#.*)?$")
 COMMENT = re.compile(r"#\s*(?P<tag>\S+)\s*$")
 ACTION = re.compile(r"(?P<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(?:/[^@\s]+)?@(?P<pin>\S+)")
 COMMIT = re.compile(r"[0-9a-f]{40}")
@@ -58,6 +73,13 @@ TAG_LINE = re.compile(r"(?P<commit>[0-9a-f]{40})\trefs/tags/(?P<tag>\S+?)(?P<pee
 # What a connection needs of the environment, and nothing that steers git.
 CONNECTION = ("PATH", "SYSTEMROOT", "SSL_CERT_FILE", "SSL_CERT_DIR", "GIT_SSL_CAINFO")
 PROXIES = ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY")
+
+
+UNREAD = (
+    "holds a `uses`, `container` or `services` key in a form that this check does not read:"
+    " give each as a key of its own line, unquoted, with its value on that line"
+)
+LOCAL = "an action or a workflow of this repository's own, whose check is not built"
 
 
 class UnreachableError(Exception):
@@ -84,10 +106,15 @@ def pins_in(name: str, text: str) -> tuple[list[Pin], list[str]]:
             )
             continue
         uses = USES.match(line)
-        if uses is None:
+        if uses is None or LONE_USES.match(line):
+            # A comment's line holds no key. A comment after a key is read with it, since a
+            # ` #` in a quoted value starts none, and failing on one costs a reword.
+            if ANY_KEY.search(line) and not line.lstrip().startswith("#"):
+                problems.append(f"{where}: {UNREAD}")
             continue
         value = uses["value"]
         if value.startswith("./"):
+            problems.append(f"{where}: uses {value}, {LOCAL}")
             continue
         if value.startswith("docker://"):
             problems.append(f"{where}: uses {value}, and the check of images is not built")
@@ -119,7 +146,9 @@ def pins_in(name: str, text: str) -> tuple[list[Pin], list[str]]:
 
 def connection_environment(environ: Mapping[str, str], home: str) -> dict[str, str]:
     """An environment built from nothing but what a connection needs, with an empty home and
-    no configuration of git's, so that git reads no setting that would send it elsewhere."""
+    no configuration of git's, and no search for a repository above the empty folder in which
+    git runs, which a temporary folder inside a clone would give (TB1), so that git reads no
+    setting that would send it elsewhere."""
     kept = {name: environ[name] for name in CONNECTION if name in environ}
     for name in PROXIES:
         for spelt in (name, name.lower()):
@@ -130,6 +159,7 @@ def connection_environment(environ: Mapping[str, str], home: str) -> dict[str, s
         "GIT_CONFIG_GLOBAL": os.devnull,
         "GIT_CONFIG_NOSYSTEM": "1",
         "GIT_TERMINAL_PROMPT": "0",
+        "GIT_CEILING_DIRECTORIES": str(Path(home).parent),
     }
 
 

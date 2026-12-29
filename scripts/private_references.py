@@ -13,21 +13,25 @@ It uses the standard library only.
 from __future__ import annotations
 
 import hashlib
+import html
 import itertools
 import json
 import os
 import re
 import sys
+import unicodedata
+import urllib.parse
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 # Built from parts so that this file does not match its own patterns.
 PRIVATE_PATTERNS = [
-    re.compile(re.escape("claude.ai/code/" + "session_")),
+    # A host's name is read in any case, and so is a trailer's key (TA5).
+    re.compile(re.escape("claude.ai/code/" + "session_"), re.IGNORECASE),
     re.compile("cmsg" + r"_[0-9A-Za-z]{8,}"),
     re.compile("chan" + r"_[0-9A-Za-z]{8,}"),
     re.compile(re.escape("/mnt/" + "project-files")),
-    re.compile("Claude-" + "Session:"),
+    re.compile("Claude-" + "Session:", re.IGNORECASE),
     # The identifiers that a transcript carries, of a message, a request and a tool call (T186).
     # A server tool call's too, and a message's with a platform's infix.
     # Its value holds a digit, which an ordinary name such as a field's does not.
@@ -66,6 +70,16 @@ def found_in(text: str, hashes: frozenset[str] = PRIVATE_NAME_HASHES) -> list[st
     return found + [A_NAME] if private_names_in(text, hashes) else found
 
 
+def as_shown(text: str) -> str:
+    """The text as a page that renders Markdown shows it, near enough for the patterns: each
+    escape of a sign by its code read as the sign, by a percent sign or as HTML writes it, each
+    character that no one sees taken out, and each letter of another width read as its plain
+    one (TA5)."""
+    shown = html.unescape(urllib.parse.unquote(text))
+    shown = unicodedata.normalize("NFKC", shown)
+    return "".join(c for c in shown if unicodedata.category(c) != "Cf")
+
+
 def pull_request_problems(event: object, hashes: frozenset[str] = PRIVATE_NAME_HASHES) -> list[str]:
     """What a pull request's event gives that holds a private reference, or that it does not
     give: its title, its body, which may be empty or null, and its branch's name."""
@@ -82,7 +96,8 @@ def pull_request_problems(event: object, hashes: frozenset[str] = PRIVATE_NAME_H
         return ["the event holds no branch name of the pull request"]
     problems = []
     for where, text in (("title", title), ("body", body or ""), ("branch name", ref)):
-        problems += [f"the pull request's {where}: {name}" for name in found_in(text, hashes)]
+        found = dict.fromkeys(found_in(text, hashes) + found_in(as_shown(text), hashes))
+        problems += [f"the pull request's {where}: {name}" for name in found]
     return problems
 
 

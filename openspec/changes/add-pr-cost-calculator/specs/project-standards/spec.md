@@ -81,7 +81,12 @@ Every threat in the threat model SHALL carry an impact and a likelihood, each fr
 
 ### Requirement: Pull request text carries no private reference
 
-CI SHALL check a pull request's title, body and branch name against the private patterns and name hashes that tracked files are checked against, and SHALL fail when one matches, naming the pattern and where and quoting none of the text, or when it reads no title. The base commit's own copy of the check SHALL run when a pull request to any branch is opened, edited, reopened or updated, read the text from the event's file alone, and keep its patterns in one module that the tests share.
+CI SHALL check a pull request's title, body and branch name against the private patterns and name hashes of tracked files, and SHALL fail when one matches, as written or as a page shows it, naming the pattern and where and quoting none of the text, or when it reads no title. The base commit's own copy of the check SHALL run when a pull request to any branch is opened, edited, reopened or updated, read the text from the event's file alone, and keep its patterns in one module that the tests share.
+
+#### Scenario: A private reference spelt otherwise than a page shows it fails CI
+
+- **WHEN** a pull request's text spells a private reference with a host in capitals, a sign escaped by its code, a character that no one sees, or a letter of another width
+- **THEN** the check fails as it does for the reference as a page shows it
 
 #### Scenario: A pull request body with a private reference fails CI
 
@@ -110,7 +115,7 @@ CI SHALL check a pull request's title, body and branch name against the private 
 
 ### Requirement: Every pinned action is a commit its repository tagged
 
-Every action that a workflow uses SHALL come from a repository on the check's list and be pinned to a full commit that a tag of that repository names, with a comment that names the full release tag, such as `v7.0.1`, that names the commit, peeled where it is annotated. CI SHALL fail on any other pin, such as a fork's commit, a comment naming another tag, a container image, or GitHub out of reach. On a pull request to the default branch, the base commit's copy of the check SHALL judge.
+Every action that a workflow uses SHALL come from a repository on the check's list and be pinned to a full commit, with a comment naming the full release tag of that repository, such as `v7.0.1`, that names it, peeled where annotated. CI SHALL fail on any other pin, such as a fork's commit, a comment naming another tag, a container image, a local action, a use it cannot read, or GitHub out of reach. On a pull request to the default branch, the base commit's copy of the check SHALL judge.
 
 #### Scenario: An action pinned to an untagged commit fails CI
 
@@ -135,7 +140,22 @@ Every action that a workflow uses SHALL come from a repository on the check's li
 #### Scenario: An action from a repository that the list does not name fails CI
 
 - **WHEN** a workflow uses an action from a repository that the check's list does not name, such as one named like a listed one, or a pull request adds a repository to the list and uses it
-- **THEN** CI fails, names the action and says that its repository is not on the base's list
+- **THEN** CI fails, names the action and says that its repository is not on the list, which on a pull request to the default branch is the base's
+
+#### Scenario: A pull request that only adds a repository to the list passes
+
+- **WHEN** a pull request adds a repository to the check's list and no workflow uses it yet
+- **THEN** the pin check and the tests pass
+
+#### Scenario: A use or an image in a form that the check does not read fails
+
+- **WHEN** a workflow gives a `uses`, `container` or `services` key in a flow mapping, under a quoted key, as an explicit key, or with its value on another line
+- **THEN** the pin check fails, names the workflow and the line, and asks for the key on a line of its own, with its value
+
+#### Scenario: A local action fails the pin check
+
+- **WHEN** a workflow uses an action or a reusable workflow from this repository's own folder
+- **THEN** the pin check fails, names the workflow and the action, and says that its check is not built
 
 #### Scenario: A container image fails the pin check
 
@@ -149,7 +169,7 @@ Every action that a workflow uses SHALL come from a repository on the check's li
 
 #### Scenario: The pin check follows no git configuration
 
-- **WHEN** a configuration that the environment, the person or the clone gives git would send a read of a repository's tags elsewhere
+- **WHEN** a configuration that the environment, the person, the clone or a repository around the temporary folder gives git would send a read of a repository's tags elsewhere
 - **THEN** the check reads the tags from GitHub alone
 
 #### Scenario: A pin check that finds no action fails
@@ -184,7 +204,12 @@ The tests SHALL check the message, author, committer, paths and files of every c
 #### Scenario: A clone whose HEAD is every base reads HEAD's message
 
 - **WHEN** HEAD is every base, as in a fresh clone of the default branch
-- **THEN** the test reads HEAD's message alone, says so, and passes where it holds no private reference
+- **THEN** the check reads HEAD's message alone, says so in what it reports having read, and passes where it holds no private reference
+
+#### Scenario: Bases whose ranges overlap read each commit once
+
+- **WHEN** one base lies beyond another, as for a pull request stacked on another
+- **THEN** the test reads and names each commit that both ranges hold once
 
 #### Scenario: A push to the default branch reads the pushed commits once
 

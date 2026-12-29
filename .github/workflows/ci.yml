@@ -147,7 +147,8 @@ jobs:
   # comment names, read from GitHub's own copy of the action's repository, and no
   # workflow uses a container image (R34). The base commit's copy of this check
   # judges a pull request to `main` that changes a workflow; this job runs it on
-  # every push, so that a release tag that moves later is found too.
+  # pull request and every push to `main`, so that a release tag that moves
+  # later is found too.
   pins:
     runs-on: ubuntu-latest
     steps:

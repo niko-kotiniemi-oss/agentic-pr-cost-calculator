@@ -482,6 +482,19 @@ def test_a_push_s_two_bases_read_the_pushed_commits_once(tmp_path: Path) -> None
     assert what == "2 commits"
 
 
+def test_bases_whose_ranges_overlap_read_each_commit_once(tmp_path: Path) -> None:
+    """As on a pull request stacked on another, where one base lies beyond the other: each
+    commit that both ranges hold is read and named once."""
+    root = commits_repository(tmp_path / "repo")
+    first = run_git(root, "rev-parse", "HEAD")
+    named = commit_file(root, "a.txt", "plain\n", f"See {THREAD}")
+    second = run_git(root, "rev-parse", "HEAD")
+    commit_file(root, "b.txt", "plain\n")
+    problems, what = commit_problems(root, [first, second], hashes=SAMPLE_HASHES)
+    assert problems == [f"commit {named[:12]}: its message: {THREAD_PATTERN}"]
+    assert what == "2 commits"
+
+
 def test_a_read_of_fewer_messages_than_git_lists_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1237,7 +1250,10 @@ BASE_CHECKS_RUN = "python3 -I scripts/base_checks.py"
 # The check of a pull request's text, which runs for every pull request, and the filter of the
 # check of the merge commit, which runs only for those to `main` (R33, R321, DR-357).
 TEXT_RUN = "python3 -I scripts/private_references.py --pull-request-event"
-MAIN_ONLY = "github.event.pull_request.base.ref == 'main'"
+# The merge commit is checked for pull requests to `main` alone, and after a failed check of the
+# text too, which comes first, so that each check runs whatever the other found (TA4).
+MAIN_ONLY = "!cancelled() && github.event.pull_request.base.ref == 'main'"
+NEW_IF_LINE = f'      - if: "{MAIN_ONLY}"\n'
 TEXT_EVENTS = {"opened", "synchronize", "reopened", "edited"}
 
 
@@ -1354,12 +1370,22 @@ def base_checks_problems(name: str, doc: dict[Any, Any]) -> list[str]:
         for step in body.get("steps") or []
         if "run" in step
     ]
-    if any(run == BASE_CHECKS_RUN and when != MAIN_ONLY for run, when in runs):
-        problems.append(
-            f"{name} checks the merge commit of pull requests to other branches than `main`"
-        )
+    for run, when in runs:
+        if run != BASE_CHECKS_RUN or when == MAIN_ONLY:
+            continue
+        to_main = "github.event.pull_request.base.ref == 'main'"
+        if str(when) != to_main and not str(when).endswith(f" && {to_main}"):
+            problems.append(
+                f"{name} checks the merge commit of pull requests to other branches than `main`"
+            )
+        else:
+            problems.append(
+                f"{name} checks the merge commit only where the check of the text passed"
+            )
     if runs.count((TEXT_RUN, None)) != 1:
         problems.append(f"{name} does not check the text of every pull request")
+    elif runs[0] != (TEXT_RUN, None):
+        problems.append(f"{name} checks the text only where the check of the merge commit passed")
     if doc.get("permissions") != {"contents": "read"}:
         problems.append(f"{name} the workflow grants other than `contents: read`")
     if holds_expression({key: value for key, value in doc.items() if key != "jobs"}):
@@ -1467,11 +1493,11 @@ jobs:
       - uses: actions/checkout@0000000000000000000000000000000000000000 # v7
         with:
           persist-credentials: false
-      - if: github.event.pull_request.base.ref == 'main'
+      - run: python3 -I scripts/private_references.py --pull-request-event
+      - if: "!cancelled() && github.event.pull_request.base.ref == 'main'"
         run: python3 -I scripts/base_checks.py
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
-      - run: python3 -I scripts/private_references.py --pull-request-event
 """
 
 
@@ -1515,19 +1541,37 @@ def test_the_base_commit_s_checks_may_run_on_pull_request_target() -> None:
             "puts an expression outside a step's `env:` in job `base-checks`",
         ),
         (
-            "      - if: github.event.pull_request.base.ref == 'main'\n        run:",
+            NEW_IF_LINE + "        run:",
             "      - run:",
             "checks the merge commit of pull requests to other branches than `main`",
         ),
         (
-            "      - if: github.event.pull_request.base.ref == 'main'\n        run:",
+            NEW_IF_LINE + "        run:",
             "      - if: always()\n        run:",
             "checks the merge commit of pull requests to other branches than `main`",
+        ),
+        (
+            NEW_IF_LINE,
+            "      - if: github.event.pull_request.base.ref == 'main'\n",
+            "checks the merge commit only where the check of the text passed",
+        ),
+        (
+            NEW_IF_LINE,
+            "      - if: \"success() && github.event.pull_request.base.ref == 'main'\"\n",
+            "checks the merge commit only where the check of the text passed",
         ),
         (
             "      - run: python3 -I scripts/private_references.py --pull-request-event\n",
             "",
             "does not check the text of every pull request",
+        ),
+        (
+            "      - run: python3 -I scripts/private_references.py --pull-request-event\n"
+            + NEW_IF_LINE
+            + "        run: python3 -I scripts/base_checks.py\n",
+            NEW_IF_LINE + "        run: python3 -I scripts/base_checks.py\n"
+            "      - run: python3 -I scripts/private_references.py --pull-request-event\n",
+            "checks the text only where the check of the merge commit passed",
         ),
         (
             "      - run: python3 -I scripts/private_references.py --pull-request-event\n",

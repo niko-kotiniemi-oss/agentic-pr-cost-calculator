@@ -1025,8 +1025,8 @@ The trust boundaries:
 - **Raw likelihood:** 2 (possible)
 - **Raw risk:** 6
 - **What could happen:** a check that accepts any full commit id lets a pull request swap a pin for a fork's commit and keep the version comment, and the diff shows only a hash. The reusable workflow's pins run in every adopter's CI, with their repository's contents and `pull-requests: write`, and the release job's pins run with `contents: write`.
-- **Answer:** CI holds every action that a workflow uses to a repository on the check's list and a commit that a tag of that repository names, reading only that repository's tags, and refuses every container image until a check of images is built; on a pull request to the default branch the base commit's copy of the check judges (R34, DR-359, DR-360, T376, T377), checked against local repositories.
-- **Held by:** `project-standards`: "An action pinned to an untagged commit fails CI"; `project-standards`: "An action from a repository that the list does not name fails CI"; `project-standards`: "A container image fails the pin check"; DR-068; DR-359; DR-360; `add-pr-cost-calculator` task 1.15
+- **Answer:** CI holds every action that a workflow uses to a repository on the check's list and a commit that a tag of that repository names, reading only that repository's tags, and refuses every container image until a check of images is built, every local action, and every use or image in a form that it does not read; on a pull request to the default branch the base commit's copy of the check judges (R34, DR-359, DR-360, T376, T377), checked against local repositories.
+- **Held by:** `project-standards`: "An action pinned to an untagged commit fails CI"; `project-standards`: "An action from a repository that the list does not name fails CI"; `project-standards`: "A container image fails the pin check"; `project-standards`: "A use or an image in a form that the check does not read fails"; `project-standards`: "A local action fails the pin check"; DR-068; DR-359; DR-360; `add-pr-cost-calculator` task 1.15
 - **Assumptions:** A26, A28, A31
 
 ### T64. Agent sessions act on GitHub as the owner's own account
@@ -1054,9 +1054,9 @@ The trust boundaries:
 - **Raw likelihood:** 3 (likely)
 - **Raw risk:** 9
 - **What could happen:** tooling that opens pull requests can put a link to a session, project or thread, with its identifiers, into a pull request's public title or body, and the checks of tracked files and commit messages never read that text. An edit history keeps text that a later edit removes. Each review lane's findings and their resolutions, the index and an issue for each deferred finding are more such text (DR-262).
-- **Answer:** the base commit's own copy of a check, in the job of the base commit's checks, reads a pull request's title, body and branch name from the event's file, for a pull request to any branch, against the same private patterns and name hashes as tracked files (R33, DR-357, T381). `CLAUDE.md` says that no such link or identifier goes into a commit, a pull request's text, an issue or a comment here, whatever a tool adds.
+- **Answer:** the base commit's own copy of a check, in the job of the base commit's checks, reads a pull request's title, body and branch name from the event's file, for a pull request to any branch, against the same private patterns and name hashes as tracked files, both as written and as a page shows it, with escapes read, characters that no one sees taken out and a host's name in any case, and it runs before the check of the merge commit, which runs whatever it found (R33, DR-357, T381). `CLAUDE.md` says that no such link or identifier goes into a commit, a pull request's text, an issue or a comment here, whatever a tool adds.
 - **Residual:** issues and comments are not checked, the check runs only after the text is public, and the pull request that brings the check is judged by the base's copy, which lacks it. The further answer's hook would not run in a project's cloud thread, which runs none of the hooks that the repository's settings register (A61).
-- **Held by:** `project-standards`: "A pull request body with a private reference fails CI"; `project-standards`: "An edited body is checked again"; `project-standards`: "A pull request's branch name with a private reference fails CI"; DR-357; DR-069; DR-315; DR-070; DR-243; DR-262; `add-pr-cost-calculator` task 1.14; `CLAUDE.md`
+- **Held by:** `project-standards`: "A pull request body with a private reference fails CI"; `project-standards`: "A private reference spelt otherwise than a page shows it fails CI"; `project-standards`: "An edited body is checked again"; `project-standards`: "A pull request's branch name with a private reference fails CI"; DR-357; DR-069; DR-315; DR-070; DR-243; DR-262; `add-pr-cost-calculator` task 1.14; `CLAUDE.md`
 - **Further answer:** a hook that `.claude/settings.json` registers blocks an agent's tool call that would post a private reference or a session link to GitHub, before it is posted (R298, DR-315); `project-standards`: "A pull request's text with a session link is blocked before it is posted"
 - **Assumptions:** A6, A8, A9, A16, A61
 
@@ -5875,7 +5875,7 @@ T371 (Boundary 9) also concerns this boundary: a contributor may run the tests o
 - **Raw risk:** 9
 - **What could happen:** a commit is public for good with the name and the email of its author and its committer, which no check read. GitHub writes the owner's account email as the author of each merge that the owner makes with its button, and the design-stage review found that address, which a name that the private name hashes hold matches, on 59 of the default branch's 306 commits, 57 of them merges, on 28 December 2026.
 - **Answer:** the tests read each commit's author and committer beyond the base, as they read its message (R341, DR-358), and the owner keeps the account's email private on GitHub, so that its web merges carry GitHub's own address (see Settings the owner keeps).
-- **Residual:** the 59 commits stay, since the default branch cannot be rewritten; DR-358 says so. A name that no pattern knows gets through, as T32's residual says.
+- **Residual:** the 59 commits stay, since the default branch cannot be rewritten; DR-358 says so. A name that no pattern knows gets through, as T32's residual says. The tests read a commit only once it is pushed, and a merge that the owner makes with GitHub's button only at the next push to the default branch, so a name that the owner's setting alone keeps out would be public before a test names it; the implementation-stage review rated the likelihood 2 for that reason, and it stays 1 since the owner turned the setting on on 29 December 2026.
 - **Held by:** `project-standards`: "A commit's author with a private reference fails a test"; DR-358; `add-pr-cost-calculator` task 1.9
 - **Assumptions:** A7
 
@@ -5889,9 +5889,9 @@ T371 (Boundary 9) also concerns this boundary: a contributor may run the tests o
 - **Raw likelihood:** 2 (possible)
 - **Raw risk:** 6
 - **What could happen:** a pull request swaps a pin for a fork's commit, which is T63, and in the same diff changes the pin check's script, its list or the job that runs it, so that CI passes and the diff shows a hash and an ordinary line.
-- **Answer:** on a pull request to the default branch, the base commit's own copy of the check judges the merge commit's workflows, from the job of the base commit's checks, which the ruleset requires (R34, DR-359).
+- **Answer:** on a pull request to the default branch, the base commit's own copy of the check judges the merge commit's workflows, from the job of the base commit's checks, which the ruleset requires, and it fails on every use or image in a form that it does not read and on every local action, so that a test of the pull request's own, which the same pull request can change, is not what finds them (R34, DR-359).
 - **Residual:** a pull request to another branch is judged by its own copy until it is retargeted to the default branch, which runs the base's checks again.
-- **Held by:** `project-standards`: "An action pinned to an untagged commit fails CI"; DR-359; `add-pr-cost-calculator` task 1.15
+- **Held by:** `project-standards`: "An action pinned to an untagged commit fails CI"; `project-standards`: "A use or an image in a form that the check does not read fails"; `project-standards`: "A local action fails the pin check"; DR-359; `add-pr-cost-calculator` task 1.15
 
 ### T377. A pin moves to a look-alike repository that tags its own commit
 
@@ -5919,7 +5919,7 @@ T371 (Boundary 9) also concerns this boundary: a contributor may run the tests o
 - **What could happen:** a check that refuses every repository that the base does not already use fails each pull request that brings a new action, and the ruleset on the default branch has no bypass, so someone turns the check off, adds a bypass or does without the action.
 - **Answer:** the list lives in the check, so a pull request that only adds a repository to it passes, and the next one uses it (R34, DR-359).
 - **Residual:** a new action takes two pull requests.
-- **Held by:** `project-standards`: "An action from a repository that the list does not name fails CI"; DR-359
+- **Held by:** `project-standards`: "An action from a repository that the list does not name fails CI"; `project-standards`: "A pull request that only adds a repository to the list passes"; DR-359
 
 ### T379. The check of the commits fails a fresh clone, or every push to the default branch
 
@@ -6017,7 +6017,7 @@ T371 (Boundary 9) also concerns this boundary: a contributor may run the tests o
 - **Raw likelihood:** 2 (possible)
 - **Raw risk:** 2
 - **What could happen:** a session's environment gives git configuration through `GIT_CONFIG_COUNT`, as a cloud session's does, or a clone's configuration holds an `insteadOf`, and a run of the pin check reads a false tag from another source and reports pins as tagged. CI decides the merge, so the harm is a misleading local result.
-- **Answer:** the check starts git with an environment built from nothing but what a connection needs, an empty home folder, no global or system configuration and no prompt, in an empty folder, over HTTPS alone (R34, DR-359).
+- **Answer:** the check starts git with an environment built from nothing but what a connection needs, an empty home folder, no global or system configuration and no prompt, in an empty folder above which git looks for no repository, over HTTPS alone (R34, DR-359).
 - **Residual:** none known.
 - **Held by:** `project-standards`: "The pin check follows no git configuration"; DR-359
 

@@ -43,13 +43,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - if: github.event.pull_request.base.ref == 'main'
+      # The pull request's title, body and branch name, read from the event's
+      # file that GitHub names in GITHUB_EVENT_PATH, never from a command's
+      # text, against the private patterns. It names what it found and where,
+      # and quotes none of it (R33). It comes first, and the next step runs
+      # whatever it found, so that each check runs whatever the other found.
+      - run: python3 -I scripts/private_references.py --pull-request-event
+      - if: "!cancelled() && github.event.pull_request.base.ref == 'main'"
         run: python3 -I scripts/base_checks.py
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      # The pull request's title, body and branch name, read from the event's
-      # file that GitHub names in GITHUB_EVENT_PATH, never from a command's
-      # text, against the private patterns. It names what it found and where,
-      # and quotes none of it (R33).
-      - run: python3 -I scripts/private_references.py --pull-request-event

@@ -262,3 +262,52 @@ def test_no_problem_quotes_the_text_that_it_found(before: str, after: str, which
     assert problems
     joined = "\n".join(problems)
     assert "QWERTYUIOPASDF" not in joined
+
+
+# What a page that renders the text shows, though the text spells it otherwise (TA5 of the
+# threat review of the build): a host in capitals, an escape of a sign by its code, a character
+# that no one sees, and a full-width letter, each of which GitHub's page shows as the link.
+OTHERWISE = [
+    LINK.replace("claude.ai", "CLAUDE.AI"),
+    LINK.replace("/", "%2F"),
+    LINK.replace("/", "%2f"),
+    LINK.replace("_", "&#95;"),
+    LINK.replace("_", "&lowbar;"),
+    LINK.replace("session", "ses\u200bsion"),
+    LINK.replace("/", "\uff0f"),
+    SESSION_LINE.replace("Session", "SESSION"),
+]
+
+
+@pytest.mark.parametrize("text", OTHERWISE)
+def test_a_reference_spelt_otherwise_than_a_page_shows_it_fails_the_text_check(text: str) -> None:
+    problems = pull_request_problems(event(body=f"See {text} there"), HASHES)
+    assert len(problems) == 1, problems
+    assert problems[0].startswith("the pull request's body: ")
+    assert text not in problems[0]
+
+
+def test_a_reference_found_both_as_written_and_as_shown_is_named_once() -> None:
+    assert pull_request_problems(event(title=f"{LINK} and {LINK.upper()}"), HASHES) == [
+        f"the pull request's title: {PRIVATE_PATTERNS[0].pattern}"
+    ]
+
+
+def test_text_that_shows_no_reference_however_it_is_read_passes() -> None:
+    body = "Read 100%25 of it &amp; more, at https://example.com/code/%E2%9C%93"
+    assert pull_request_problems(event(body=body, title="A \uff21 title"), HASHES) == []
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        # Found as a page shows it alone: the escape is read as the hyphen that it spells.
+        "Made at Example&#45;Venture",
+        # Found as written alone: once the unseen character is taken out, the words run on.
+        "Made at Example\u200bVenture",
+    ],
+)
+def test_a_private_name_found_either_as_written_or_as_shown_is_named(body: str) -> None:
+    assert pull_request_problems(event(body=body), HASHES) == [
+        "the pull request's body: a private name"
+    ]
