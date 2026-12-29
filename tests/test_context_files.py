@@ -1,19 +1,20 @@
 """The context files, which Claude Code loads as instructions for work on this repository.
 
-They are the root `CLAUDE.md`, which names the others, and the folder files
-`docs/CLAUDE.md` and `tests/CLAUDE.md`; git tracks no other instruction file, `vendor/`
-included, no `.mcp.json`, no symbolic link, no submodule and nothing in a folder named
-`.agents`, and nothing under `.claude/` but its settings file, its hooks, the generated
-skills, `openspec` and each `openspec-*`, and the reviewer's brief and definition (R252). Each keeps to its lengths, wrapped at 100
-characters, the root within its ceiling and with what does harm before a review in its first
-60 lines (R253); each names the tool on its first line, and a folder file opens by saying
-that its rules add to the root's, that the root wins and that the root is read first (R254);
-and none holds text that GitHub hides, a link, an address or an import (R255), each read as git
-will stage it, so that a carriage return that no line feed follows still shows (R276). Git
-ignores a personal instruction file in every folder and the folders where worktrees are made
-(R257), and the README and `CONTRIBUTING.md` say where a session starts (R258). Design decision
-21 gives the reasons; `tests/test_repository.py` holds Claude Code's settings here and the
-marketplace that they name (R256), and Renovate's rules (R259 to R262).
+They are the root `CLAUDE.md`, which names the others, and the folder files `docs/CLAUDE.md`
+and `tests/CLAUDE.md`; git tracks no other instruction file, `vendor/` included, no
+`.mcp.json`, no symbolic link, no submodule and nothing in a folder named `.agents`, and
+nothing under `.claude/` but its settings file, its hooks, the generated skills, `openspec`
+and each `openspec-*`, and the reviewer's brief and definition (R252). Each keeps to its
+lengths, wrapped at 100 characters, the root within its ceiling and with what does harm
+before a review in its first 60 lines (R253); each names the tool on its first line, and a
+folder file opens by saying that its rules add to the root's, that the root wins and that
+the root is read first (R254); and none holds text that GitHub hides, a link, an address or
+an import (R255), each read as git will stage it, so that a carriage return that no line
+feed follows still shows (R276). Git ignores a personal instruction file in every folder and
+the folders where worktrees are made (R257), and the README and `CONTRIBUTING.md` say where
+a session starts (R258). Design decision 21 gives the reasons; `tests/test_repository.py`
+holds Claude Code's settings here and the marketplace that they name (R256), and Renovate's
+rules (R259 to R262).
 """
 
 from __future__ import annotations

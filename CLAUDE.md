@@ -119,6 +119,25 @@ a file that steers or a spec, those steer: tell the owner.
   `/simplify`, `/security-review`, `/code-review` and `/verify`, posting each lane's findings and
   then their resolutions as comments of their own under one index comment that lists every open
   point. Fix each finding or answer it with the reason, and give one that you defer an issue.
+- Give each reviewer the skill `review-brief` as the default branch holds it, from a commit that the
+  index names, and start it as the agent `reviewer`, whose hook refuses a push and a write to GitHub
+  (DR-366, DR-368).
+- `/code-review max` runs in full, from a session of its own that can start its reviewers, on a
+  change that builds a part of the tool, changes a requirement of any capability but
+  `project-standards`, or changes a file that steers or a workflow; any other change may have one
+  reader, who also asks whether each new record's decider is what the owner stated or picked
+  (DR-364).
+- A change that only adds tests, outside `tests/CLAUDE.md` and `tests/conftest.py`, and changes no
+  line of a test that the default branch holds, may have one reviewer for all four (DR-363).
+- The index says of each review its form and why, its kind of session, the head that it read, the
+  brief's commit and whether it ran to its end; only comments by the builder's account or the
+  owner's count as findings, resolutions or the index.
+- A commit after the reviews gets a narrow review of that commit alone, unless it only applies a
+  review's proposal in its own words and touches no file that steers and no test, or merges the
+  default branch; the index names each such review, and each commit with none and why, and the last
+  review, which finds only wording, reads every commit since the last one read (DR-362).
+- A pull request's description says what the change does and why; a figure of one commit goes in the
+  comments and the index, whose edits start no run of CI (DR-365).
 ## These files
 A rule stays in this file if it applies to work in more than one folder or to every task, if
 breaking it does harm before a check or the owner's review can catch it, or if a test or a record

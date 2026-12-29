@@ -1,6 +1,6 @@
 ---
 name: review-brief
-description: Use when briefing a reviewer of a change here, or acting as one: the standing brief.
+description: Use when briefing a reviewer of a change here, or when acting as one.
 ---
 
 # The standing brief of a review

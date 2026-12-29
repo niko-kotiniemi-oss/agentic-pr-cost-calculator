@@ -46,8 +46,11 @@ def front_matter(text: str) -> dict[str, Any]:
 def definition_problems(text: str) -> list[str]:
     """What is wrong with a definition's front matter, by R344."""
     matter = front_matter(text)
-    problems = [f"front matter key {key!r} is not one that the test lists" for key in matter
-                if key not in KEYS]
+    problems = [
+        f"front matter key {key!r} is not one that the test lists"
+        for key in matter
+        if key not in KEYS
+    ]
     if matter.get("name") != NAME:
         problems.append(f"name is {matter.get('name')!r}, not {NAME!r}")
     if not isinstance(matter.get("description"), str) or not matter["description"].strip():
@@ -111,13 +114,19 @@ GOOD = DEFINITION.read_text(encoding="utf-8") if DEFINITION.exists() else ""
     ("change", "problem"),
     [
         (("name: reviewer", "name: helper"), "name is 'helper', not 'reviewer'"),
-        (("tools: Read, Grep, Glob, Bash", "tools: Read, Grep, Glob, Bash, Agent"),
-         "it grants Agent, with which a reviewer would start reviewers"),
-        (("name: reviewer", "name: reviewer\nmodel: haiku"),
-         "front matter key 'model' is not one that the test lists"),
-        (("name: reviewer", "name: reviewer\npermissionMode: bypassPermissions"),
-         "front matter key 'permissionMode' is not one that the test lists"),
-        (("    - matcher: \"Bash\"", "    - matcher: \"Read\""), "it lacks its one PreToolUse hook"),
+        (
+            ("tools: Read, Grep, Glob, Bash", "tools: Read, Grep, Glob, Bash, Agent"),
+            "it grants Agent, with which a reviewer would start reviewers",
+        ),
+        (
+            ("name: reviewer", "name: reviewer\nmodel: haiku"),
+            "front matter key 'model' is not one that the test lists",
+        ),
+        (
+            ("name: reviewer", "name: reviewer\npermissionMode: bypassPermissions"),
+            "front matter key 'permissionMode' is not one that the test lists",
+        ),
+        (('    - matcher: "Bash"', '    - matcher: "Read"'), "it lacks its one PreToolUse hook"),
     ],
 )
 def test_a_definition_out_of_its_form_is_reported(change: tuple[str, str], problem: str) -> None:
@@ -139,7 +148,7 @@ REFUSED = [
     "/usr/bin/git push",
     "echo $(git push)",
     "bash -c 'git push origin x'",
-    "sh -c \"cd x; git push\"",
+    'sh -c "cd x; git push"',
     "eval 'git push'",
     "gh pr merge 1",
     "gh pr comment 1 --body x",

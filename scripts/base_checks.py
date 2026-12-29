@@ -8,11 +8,13 @@ from git's objects: it checks nothing out, runs nothing from that tree, and give
 name to git after `--end-of-options`.
 
 It fetches the merge commit that GitHub tests, fails where it cannot or where that commit
-merges another head than the event's, and runs the base's own vendor check over the
-commit's tree where the pull request changes `vendor/`, and the base's own pin check over
-its workflows where it changes `.github/workflows/` (R34, DR-359). The base holds no
-marketplace check until task 6.9 adds them, which the log says where the root marketplace
-file changes. Either way, the log says what was compared, or that nothing in scope changed.
+merges another head than the event's, and runs the base's own vendor check over the commit's
+tree where the pull request changes `vendor/`, and the base's own pin check over its
+workflows where it changes `.github/workflows/` (R34, DR-359). It fails a pull request that
+changes the reviewer's brief or definition together with any other path (R345). The base
+holds no marketplace check until task 6.9 adds them, which the log says where the root
+marketplace file changes. Either way, the log says what was compared, or that nothing in
+scope changed.
 
 The event's values reach it only through the environment: `PR_NUMBER`, `HEAD_SHA`, and
 GitHub's own `GITHUB_SERVER_URL` and `GITHUB_REPOSITORY`.
@@ -45,6 +47,9 @@ VENDOR = "vendor"
 COPY = "vendor/superpowers"
 MARKETPLACE = ".claude-plugin/marketplace.json"
 WORKFLOWS = ".github/workflows"
+# The two files that steer how a change is reviewed, each of which a pull request changes alone,
+# so that every other pull request is reviewed by the copies that the base holds (R345).
+REVIEW = (".claude/agents/reviewer.md", ".claude/skills/review-brief/SKILL.md")
 # What lets Windows or macOS write a path as another, none of which a tracked path here holds
 # (R268, R277): a character beyond printable ASCII, of which macOS leaves some out, a space,
 # which Windows drops at the end of a name and, by a page of Microsoft's, at its start, a `\`,
@@ -76,8 +81,8 @@ def misspelt(path: str) -> bool:
     """Whether a path holds what lets Windows or macOS write it as another, or is a checked
     one, falls under one or leads to it only in lower case."""
     return bool(ANOTHER.search(path)) or any(
-        meets(path.lower(), checked) and not meets(path, checked)
-        for checked in (VENDOR, COPY, MARKETPLACE)
+        meets(path.lower(), checked.lower()) and not meets(path, checked)
+        for checked in (VENDOR, COPY, MARKETPLACE, *REVIEW)
     )
 
 
@@ -194,6 +199,21 @@ def checks(
         )
     if wrong:
         return 1
+    review = [path for path in changed if any(meets(path, steers) for steers in REVIEW)]
+    others = [path for path in changed if path not in review]
+    if review and others:
+        print(
+            f"base checks: the pull request changes {', '.join(review)}, which steer how a change"
+            f" is reviewed, together with {', '.join(others)}: a change to either comes alone"
+            " (R345)",
+            file=sys.stderr,
+        )
+        return 1
+    if review:
+        print(
+            f"base checks: the pull request changes {', '.join(review)}, which steer how a change"
+            " is reviewed, and nothing else, as R345 asks"
+        )
     # The base's own copy of each check whose folder the pull request changes.
     scripts = ROOT / "scripts"
     wanted = []

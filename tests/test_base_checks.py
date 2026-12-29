@@ -97,6 +97,7 @@ def pull(
     changes: Mapping[str, str | None],
     merge_ref: bool = True,
     earlier: Sequence[dict[str, str]] = (),
+    base_extra: Mapping[str, str] | None = None,
 ) -> Pull:
     """A remote that holds the base and the merge commit that GitHub would test for a pull
     request with these changes, made after any earlier ones, each in a commit, and the base's
@@ -113,6 +114,7 @@ def pull(
         WORKFLOW: "on: push\n",
         "vendor/superpowers/LICENSE": "as released\n",
         "README.md": "a readme\n",
+        **(base_extra or {}),
     }
     base = commit_files(work, base_files, "base")
     git("checkout", "-q", "-b", "topic", cwd=work)
@@ -824,3 +826,66 @@ def test_a_value_that_the_event_does_not_give_is_named(variable: str) -> None:
 )
 def test_a_value_of_another_form_is_named(variable: str, value: str) -> None:
     assert base_checks.given({**EVENT, variable: value}) == WRONG[variable]
+
+
+# R345: a change to how a change is reviewed comes alone.
+
+BRIEF = ".claude/skills/review-brief/SKILL.md"
+REVIEWER = ".claude/agents/reviewer.md"
+
+
+def not_alone(review: Sequence[str], others: Sequence[str]) -> str:
+    return (
+        f"base checks: the pull request changes {', '.join(review)}, which steer how a change is"
+        f" reviewed, together with {', '.join(others)}: a change to either comes alone (R345)\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("changes", "review", "others"),
+    [
+        ({BRIEF: "weakened\n", "README.md": "changed\n"}, [BRIEF], ["README.md"]),
+        ({REVIEWER: "weakened\n", "scripts/x.py": "x\n"}, [REVIEWER], ["scripts/x.py"]),
+        ({BRIEF: "a\n", REVIEWER: "b\n", "docs/a.md": "c\n"}, [REVIEWER, BRIEF], ["docs/a.md"]),
+        ({BRIEF: None, "README.md": "changed\n"}, [BRIEF], ["README.md"]),
+    ],
+)
+def test_a_pull_request_that_changes_the_brief_or_the_definition_with_anything_else_fails(
+    tmp_path: Path,
+    run_the_job: RunJob,
+    changes: dict[str, str | None],
+    review: list[str],
+    others: list[str],
+) -> None:
+    case = pull(tmp_path, changes, base_extra={BRIEF: "as on main\n"})
+    done = run_the_job(case)
+    assert (done.returncode, said(done)) == (1, [])
+    assert done.stderr == not_alone(review, others)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{BRIEF: "changed\n"}, {REVIEWER: "changed\n"}, {BRIEF: "a\n", REVIEWER: "b\n"}],
+)
+def test_a_pull_request_that_changes_only_the_brief_and_the_definition_passes(
+    tmp_path: Path, run_the_job: RunJob, changes: dict[str, str]
+) -> None:
+    case = pull(tmp_path, changes)
+    done = run_the_job(case)
+    assert (done.returncode, done.stderr) == (0, "")
+    assert said(done) == [
+        f"base checks: the pull request changes {', '.join(sorted(changes))}, which steer how a"
+        " change is reviewed, and nothing else, as R345 asks",
+        f"base checks: nothing in scope changed, so nothing was compared at {case.merge}",
+    ]
+
+
+@pytest.mark.parametrize(
+    "path", [".claude/agents/Reviewer.md", ".Claude/skills/review-brief/SKILL.md"]
+)
+def test_a_path_that_differs_from_the_brief_or_the_definition_by_case_fails(
+    tmp_path: Path, run_the_job: RunJob, path: str
+) -> None:
+    done = run_the_job(pull(tmp_path, {path: "planted\n"}))
+    assert (done.returncode, said(done)) == (1, [])
+    assert done.stderr == misspelt(path)

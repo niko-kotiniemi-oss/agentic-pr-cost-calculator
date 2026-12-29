@@ -50,6 +50,22 @@ In a fork, the base commit's checks, `.github/workflows/base-checks.yml`, run on
 
 7. **Open the pull request** with the template, and keep it to one change.
 
+## How a change is reviewed
+
+Every change is reviewed by someone, a person or an agent, who did not build it. The rules are in [`CLAUDE.md`](CLAUDE.md), under Every change, and what each reviewer is told every time is the standing brief, [`review-brief`](.claude/skills/review-brief/SKILL.md), which is plain text that any reviewer can follow, with or without Claude Code. This section says what happens, in order.
+
+1. **Threats at design.** Before the owner approves a design, it gets a threat review at design, before the design is approved, one reviewer for each trust boundary that it touches, as the threat model's method says.
+2. **The four reviews.** Once the change is built, it gets a threat review against what was built, before the merge, and four reviews, each in a context apart from the builder's: a review of simplification, which looks for code that could be reused, shorter or clearer; a review of security, which looks for what the change lets someone do that they should not; a review of correctness, which looks for bugs and for broken rules of this repository; and a review that runs the change, which drives what was built, at its command line or in CI's logs, and checks that it does what its scenarios say. This repository runs them with Claude Code's `/simplify`, `/security-review`, `/code-review` and `/verify`, but any reviewer who looks for the same things can do them.
+3. **Full or short.** The review of correctness runs in full, with several reviewers, a check of each finding and a last look for what they missed, on a change that builds a part of the tool, changes what it must do, or changes a file that steers or a workflow. On any other change it may run by one reader, and a change that only adds tests may have one reviewer for all four reviews.
+4. **Later commits.** Each commit made after the reviews gets a narrow review of its own, of that commit alone, unless it only applies what a review proposed in the review's own words, or merges the default branch.
+5. **Findings.** Each review's findings, and then their resolutions, are comments of their own on the pull request, under one index comment that lists every open point and says how each review ran. Each finding is fixed, or answered with the reason, and one that is deferred becomes an issue. Only comments by the builder's account or the owner's count as a review's findings, its resolutions or the index.
+
+If you contribute from outside the project, run the checks above, open your pull request, and answer the findings. You need not run the reviews yourself. Code from a pull request by someone outside the project runs only in CI's jobs, which hold no secret and no token that can write: the reviews read its diff as data from the default branch, and the review that runs the change reads those jobs' logs.
+
+A review needs only read access, so give a reviewer of your own no token that can write. A comment is public as soon as it is posted, so a review's report holds nothing private, and a vulnerability goes to [`SECURITY.md`](SECURITY.md), never to a comment. The merge, and every decision, stay with the owner.
+
+A fork can follow the same steps with whatever reviewers it has, and can take the standing brief as it is: it names no person and no repository.
+
 ## What a pull request may not contain
 
 This repository is public. Never commit session transcripts, session identifiers, cost figures measured on someone's private work, internal names or secrets. Test data is synthetic.

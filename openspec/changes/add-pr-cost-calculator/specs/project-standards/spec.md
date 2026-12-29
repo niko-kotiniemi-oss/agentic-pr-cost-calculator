@@ -2042,7 +2042,7 @@ Compared with the base that the records' check uses, a pull request that rates a
 
 ### Requirement: The context files are the root `CLAUDE.md` and the folder files that it names
 
-The context files SHALL be the root `CLAUDE.md`, which names the others by their paths in inline code, `docs/CLAUDE.md` and `tests/CLAUDE.md`, each tracked. No other tracked file, `vendor/` included, SHALL bear an instruction file's name or the name `.mcp.json`, no tracked file under a `.claude` folder SHALL lie outside its settings, its hooks and the skills that the pinned OpenSpec generates, and git SHALL track no `.agents` folder, symbolic link or submodule. Tests SHALL fail otherwise.
+The context files SHALL be the root `CLAUDE.md`, which names the others by their paths in inline code, `docs/CLAUDE.md` and `tests/CLAUDE.md`, each tracked. No other tracked file, `vendor/` included, SHALL bear an instruction file's name or the name `.mcp.json`, no tracked file under a `.claude` folder SHALL lie outside its settings and hooks, OpenSpec's generated skills and the reviewer's two files, and git SHALL track no `.agents` folder, symbolic link or submodule. Tests SHALL fail otherwise.
 
 #### Scenario: An instruction file that the root does not name fails CI
 
@@ -2056,8 +2056,18 @@ The context files SHALL be the root `CLAUDE.md`, which names the others by their
 
 #### Scenario: A file under `.claude/` outside its named parts fails CI
 
-- **WHEN** a tracked file under a `.claude` folder, at the root or below it, is neither `.claude/settings.json` nor under `.claude/hooks/` or a generated skill's folder, `.claude/skills/openspec/` or `.claude/skills/openspec-*/`, as a `.claude/CLAUDE.md`, a file under `.claude/rules/`, a `.claude/settings.local.json` or a skill written by hand under `.claude/skills/` is
+- **WHEN** a tracked file under a `.claude` folder, at the root or below it, is neither `.claude/settings.json`, `.claude/skills/review-brief/SKILL.md` or `.claude/agents/reviewer.md` nor under `.claude/hooks/` or a generated skill's folder, `.claude/skills/openspec/` or `.claude/skills/openspec-*/`, as a `.claude/CLAUDE.md`, a file under `.claude/rules/`, a `.claude/settings.local.json` or a skill written by hand under `.claude/skills/` is
 - **THEN** a test fails and names the file
+
+#### Scenario: A file beside or in the place of the reviewer's brief or definition fails CI
+
+- **WHEN** a tracked file lies elsewhere in `.claude/skills/review-brief/` or `.claude/agents/`, in a folder below either, or at a path that differs from `.claude/skills/review-brief/SKILL.md` or `.claude/agents/reviewer.md` only in the case of its letters or by more letters, as `.claude/skills/review-brief/notes.md`, `.claude/skills/review-brief/sub/SKILL.md`, `.claude/skills/Review-Brief/SKILL.md`, `.claude/skills/review-brief-x/SKILL.md`, `.claude/agents/Reviewer.md` and `.claude/agents/other.md` do
+- **THEN** a test fails and names the file
+
+#### Scenario: The reviewer's brief and definition keep every check of characters
+
+- **WHEN** `scripts/conventions.py` lists the files that others write
+- **THEN** neither `.claude/skills/review-brief/SKILL.md` nor `.claude/agents/reviewer.md` is among them
 
 #### Scenario: A tracked file under `.agents/` fails CI
 
@@ -3736,3 +3746,108 @@ A refresh by `scripts/sync-superpowers.sh` or `scripts/verify-openspec.sh` SHALL
 
 - **WHEN** `scripts/sync-superpowers.sh` runs without an option where no `python3` is found, or the one found cannot run `scripts/characters.py`
 - **THEN** it stops before it writes any file, and says that it cannot read the characters of the files
+
+### Requirement: The root `CLAUDE.md` says how a change is reviewed
+
+The root `CLAUDE.md` SHALL hold, under its section Every change, the rules on reviews that its test lists: the brief given from the default branch, the reviewer's definition, the form of each review by what a change does, what the index says of each review and which comments count, the narrow review of each later commit, and a description that gives no figure of one commit. Tests SHALL fail otherwise.
+
+#### Scenario: A root that lacks a rule on reviews fails CI
+
+- **WHEN** the root `CLAUDE.md`, its spacing aside, lacks under Every change one of the sentences that the test lists, or holds it under another section
+- **THEN** a test fails and names the sentence
+
+#### Scenario: A check of the rules on reviews that examines nothing fails
+
+- **WHEN** the root has no section Every change, or the test's list of sentences is empty
+- **THEN** a test fails and says so
+
+#### Scenario: A root that holds every rule on reviews passes
+
+- **WHEN** the root holds each of those sentences under Every change
+- **THEN** the test passes it
+
+### Requirement: The reviewer's standing brief is one skill written here
+
+`.claude/skills/review-brief/SKILL.md` SHALL hold the standing part of every reviewer's brief: front matter that gives only its `name` and the `description` that its test gives, and the sections that its test lists, in order. It SHALL keep to the context files' rules on hidden text, a lone carriage return, a code fence, a link, a web address and an `@`, hold no `!` right before a backtick and no line over 100 characters, and at most 150 lines. Tests SHALL fail otherwise.
+
+#### Scenario: A brief's skill that is missing or out of its form fails CI
+
+- **WHEN** the skill is not tracked, its front matter gives another name, another description or any other key, such as `allowed-tools`, `hooks`, `model`, `agent` or `context`, or a section that the test lists is missing, repeated or out of order
+- **THEN** a test fails and names the file and what is wrong
+
+#### Scenario: A brief's skill that breaks a context file's rule fails CI
+
+- **WHEN** the skill holds hidden text, a carriage return that no line feed follows, a line that opens a code fence, a link, a web address, an `@`, a `!` right before a backtick, with which Claude Code runs a command as a skill loads, a line of more than 100 characters, or more than 150 lines
+- **THEN** a test fails and names the line
+
+#### Scenario: A check of the brief's form that examines nothing fails
+
+- **WHEN** the test's list of sections, or its description, is empty
+- **THEN** a test fails and says so
+
+#### Scenario: The brief's skill in its form passes
+
+- **WHEN** the skill is tracked with its front matter and its sections in order, within its lengths and the context files' rules
+- **THEN** the test passes it
+
+### Requirement: The reviewer's definition refuses a push and a write to GitHub
+
+`.claude/agents/reviewer.md` SHALL define the reviewer that a session here starts: front matter that gives only the keys that its test lists, with no `Agent` among its tools, and a `PreToolUse` hook on Bash whose program refuses each command that pushes, writes through `gh` or reaches the network by another program, refuses what it cannot read, and refuses where it cannot run. Tests SHALL fail otherwise.
+
+#### Scenario: A command that pushes or writes to GitHub is refused
+
+- **WHEN** the hook's program, as the definition gives it, reads a Bash call whose command runs `git push`, in any of the forms that the test lists, such as after `git -C <path>`, after variables or after `&&`, `;`, `|` or a line feed, any `gh` command but `gh api` with neither a method other than `GET` nor a field, nor `--input`, or `curl`, `wget`, `nc`, `ssh` or `scp`
+- **THEN** it exits 2 and says on its error stream which command it refused
+
+#### Scenario: A command that the program cannot read is refused
+
+- **WHEN** the call's input is not JSON, gives no command, or holds a command that the program cannot split into words
+- **THEN** it exits 2 and says so
+
+#### Scenario: A hook that cannot run refuses
+
+- **WHEN** the hook's command runs where `python3` is not found
+- **THEN** it exits 2
+
+#### Scenario: A reviewer's reads pass
+
+- **WHEN** the command reads, as `git log`, `git diff`, `git show`, `gh api repos/o/r/pulls/1` and `pytest -q` do
+- **THEN** it exits 0
+
+#### Scenario: A definition out of its form fails CI
+
+- **WHEN** the definition is not tracked, its front matter gives a key that the test does not list, grants `Agent`, or lacks the hook, or its hook's program differs from the one that the test runs
+- **THEN** a test fails and names what is wrong
+
+### Requirement: A change to how a change is reviewed comes alone
+
+The base commit's own checks SHALL fail a pull request that changes `.claude/skills/review-brief/SKILL.md` or `.claude/agents/reviewer.md` together with any path other than these two, so that every other pull request is reviewed by the brief and the definition that the default branch holds. The log SHALL say which. Tests SHALL fail otherwise.
+
+#### Scenario: A pull request that changes the brief or the definition with anything else fails the base commit's checks
+
+- **WHEN** the merge commit that GitHub tests for a pull request changes either file and any other path
+- **THEN** the base commit's checks fail and name the files and the other paths
+
+#### Scenario: A pull request that changes only the brief and the definition passes the base commit's checks
+
+- **WHEN** that merge commit changes either file or both and no other path, or neither
+- **THEN** the base commit's checks pass it on this account, and the log says which
+
+### Requirement: `CONTRIBUTING.md` says how a change is reviewed
+
+`CONTRIBUTING.md` SHALL have a section, How a change is reviewed, that holds the sentences and links that its test lists: on the threat reviews and the four reviews, when each runs and in which form, the narrow review of later commits, where findings go and which comments count, what a contributor from outside the project does, where their code runs, the read access that a review needs, that a comment is public at once, and what stays with the owner. Tests SHALL fail otherwise.
+
+#### Scenario: A contributing page without its section on reviews fails CI
+
+- **WHEN** `CONTRIBUTING.md` has no section How a change is reviewed, or the section lacks one of the sentences or links that the test lists
+- **THEN** a test fails and names what is missing
+
+#### Scenario: A check of the section that examines nothing fails
+
+- **WHEN** the test's list of sentences and links is empty
+- **THEN** a test fails and says so
+
+#### Scenario: The contributing page with its section on reviews passes
+
+- **WHEN** the section holds each sentence and link that the test lists
+- **THEN** the test passes it
