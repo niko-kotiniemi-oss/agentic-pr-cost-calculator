@@ -16,7 +16,7 @@ hooks:
             python3 -I -c '
             import json, os, sys
             DOLLAR, BACKTICK, QUOTE, DQUOTE = chr(36), chr(96), chr(39), chr(34)
-            # The programs that a reviewer runs, each named by itself or by a path.
+            # The programs that a reviewer runs, by name; PATHS lists those also run by a path.
             READERS = {"grep", "rg", "ls", "cat", "head", "tail", "wc", "sort", "uniq", "diff",
                        "cmp", "comm", "nl", "cut", "tr", "column", "tac", "rev", "fold", "od",
                        "xxd", "jq", "find", "stat", "file", "realpath", "dirname", "basename",
