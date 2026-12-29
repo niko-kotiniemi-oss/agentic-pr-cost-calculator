@@ -13,15 +13,17 @@ section, How a change is reviewed, that holds each sentence and link that `CONTR
 
 from __future__ import annotations
 
-import re
+import json
+import subprocess
 from pathlib import Path
 
 import pytest
-from test_context_files import hidden_problems, read
+from test_context_files import REVIEW_BRIEF, WIDTH, hidden_problems, lines_of, read
 from test_documentation import section
+from test_openspec_tooling import keys_and_values
 
 ROOT = Path(__file__).resolve().parents[1]
-BRIEF = ".claude/skills/review-brief/SKILL.md"
+BRIEF = REVIEW_BRIEF
 EVERY_CHANGE = "Every change"
 REVIEWED = "How a change is reviewed"
 
@@ -60,8 +62,15 @@ SECTIONS = (
     "What the index says of a review",
     "The questions that every review asks",
 )
-BRIEF_WIDTH = 100
 BRIEF_LINES = 150
+WHERE = "Where it works"
+SETTINGS_ENFORCE = "The rules that the settings enforce"
+# What the brief says under its section Where it works, so that a report has no private path
+# to echo (T389).
+BRIEF_HOLDS = (
+    "A brief names no path but the clone's and the temporary folder's, so that a report has no"
+    " private path to echo",
+)
 
 CONTRIBUTING = (
     "[`CLAUDE.md`](CLAUDE.md)",
@@ -87,24 +96,31 @@ CONTRIBUTING = (
 
 
 def spaced(text: str) -> str:
-    """Text with list markers dropped and each run of spacing taken as one space."""
-    text = re.sub(r"^\s*-\s+", " ", text, flags=re.M)
+    """Text with each run of spacing taken as one space."""
     return " ".join(text.split())
+
+
+def section_problems(
+    name: str, page: str, heading: str, wanted: tuple[str, ...], what: str
+) -> list[str]:
+    """Each item of `wanted` that the page's section `heading` lacks, its spacing aside, or
+    why the check would examine nothing."""
+    if not wanted:
+        return [f"the test lists no {what}, so it would examine nothing"]
+    body = section(page, heading)
+    if not body.strip():
+        return [f"{name} has no section {heading}"]
+    held = spaced(body)
+    return [
+        f"{name}'s section {heading} lacks the {what} {item!r}"
+        for item in wanted
+        if spaced(item) not in held
+    ]
 
 
 def rule_problems(root: str, rules: tuple[str, ...] = RULES) -> list[str]:
     """Each rule on reviews that the root's section Every change lacks, its spacing aside."""
-    if not rules:
-        return ["the test lists no rule on reviews, so it would examine nothing"]
-    body = section(root, EVERY_CHANGE)
-    if not body.strip():
-        return [f"the root has no section {EVERY_CHANGE}"]
-    held = spaced(body)
-    return [
-        f"the root's section {EVERY_CHANGE} lacks the sentence {rule!r}"
-        for rule in rules
-        if spaced(rule) not in held
-    ]
+    return section_problems("the root", root, EVERY_CHANGE, rules, "sentence")
 
 
 def test_the_root_holds_every_rule_on_reviews() -> None:
@@ -139,7 +155,7 @@ def test_a_check_of_the_rules_that_examines_nothing_fails() -> None:
         f"the root has no section {EVERY_CHANGE}"
     ]
     assert rule_problems(read(ROOT, "CLAUDE.md"), ()) == [
-        "the test lists no rule on reviews, so it would examine nothing"
+        "the test lists no sentence, so it would examine nothing"
     ]
 
 
@@ -150,18 +166,11 @@ def brief_problems(text: str, sections: tuple[str, ...] = SECTIONS) -> list[str]
     """What is wrong with the brief's skill, by R343."""
     if not sections or not DESCRIPTION:
         return ["the test lists no section or no description, so it would examine nothing"]
-    problems = []
     lines = text.split("\n")
     if lines[:1] != ["---"] or "---" not in lines[1:]:
         return [f"{BRIEF} opens with no front matter"]
     end = lines.index("---", 1)
-    matter = {}
-    for line in lines[1:end]:
-        key, _, value = line.partition(":")
-        if not _ or key != key.strip() or not key:
-            problems.append(f"{BRIEF}'s front matter holds a line that is not one key: {line!r}")
-            continue
-        matter[key] = value.strip()
+    matter, problems = keys_and_values(f"{BRIEF}'s front matter", "\n".join(lines[1:end]))
     for key in matter:
         if key not in ("name", "description"):
             problems.append(f"{BRIEF}'s front matter gives the key {key!r}")
@@ -176,19 +185,34 @@ def brief_problems(text: str, sections: tuple[str, ...] = SECTIONS) -> list[str]
     for number, line in enumerate(lines, 1):
         if "!`" in line:
             problems.append(f"{BRIEF}:{number} holds ! right before a backtick")
-        if len(line) > BRIEF_WIDTH:
-            problems.append(f"{BRIEF}:{number} holds {len(line)} characters, over {BRIEF_WIDTH}")
-    count = len(lines) - (1 if lines[-1] == "" else 0)
+        if len(line) > WIDTH:
+            problems.append(f"{BRIEF}:{number} holds {len(line)} characters, over {WIDTH}")
+    count = len(lines_of(text))
     if count > BRIEF_LINES:
         problems.append(f"{BRIEF} holds {count} lines, over {BRIEF_LINES}")
-    return problems
+    problems += section_problems(BRIEF, text, WHERE, BRIEF_HOLDS, "sentence")
+    variables = tuple(f"`{name}`" for name in settings_variables())
+    return problems + section_problems(BRIEF, text, SETTINGS_ENFORCE, variables, "variable")
+
+
+def settings_variables() -> list[str]:
+    """The variables that `.claude/settings.json` sets, which a project's cloud thread does
+    not, so that the brief names each (T395)."""
+    return sorted(json.loads(read(ROOT, ".claude/settings.json")).get("env", {}))
 
 
 def the_brief() -> str:
     return read(ROOT, BRIEF)
 
 
-def test_the_brief_is_in_its_form() -> None:
+def test_the_brief_is_tracked_and_in_its_form() -> None:
+    tracked = subprocess.run(
+        ["git", "-C", str(ROOT), "ls-files", "--error-unmatch", "--", BRIEF],
+        capture_output=True,
+        check=False,
+    )
+    assert tracked.returncode == 0, f"{BRIEF} is not tracked"
+    assert settings_variables(), "the settings give no variable, so that check examines nothing"
     assert brief_problems(the_brief()) == []
 
 
@@ -225,6 +249,14 @@ def test_the_brief_is_in_its_form() -> None:
         ("This is the part", "This is\r the part", "holds"),
         ("This is the part", "```\nThis is the part", "opens a code fence"),
         ("This is the part", "This is the part" + " word" * 30, "characters, over 100"),
+        ("This is the part", "This is" + chr(0x200B) + " the part", "holds"),
+        (
+            "name: review-brief",
+            "name: review-brief\nname: review-brief",
+            "gives the key name more than once",
+        ),
+        ("`DO_NOT_TRACK`, ", "", "lacks the variable '`DO_NOT_TRACK`'"),
+        ("A brief names no path", "A brief names a path", "lacks the sentence"),
     ],
 )
 def test_a_brief_out_of_its_form_is_reported(old: str, new: str, problem: str) -> None:
@@ -247,6 +279,9 @@ def test_a_check_of_the_brief_that_examines_nothing_fails() -> None:
     assert brief_problems(the_brief(), ()) == [
         "the test lists no section or no description, so it would examine nothing"
     ]
+    assert section_problems(BRIEF, the_brief(), WHERE, (), "sentence") == [
+        "the test lists no sentence, so it would examine nothing"
+    ]
 
 
 # R346: the contributing page's section.
@@ -254,17 +289,7 @@ def test_a_check_of_the_brief_that_examines_nothing_fails() -> None:
 
 def contributing_problems(page: str, wanted: tuple[str, ...] = CONTRIBUTING) -> list[str]:
     """Each sentence or link that the section How a change is reviewed lacks."""
-    if not wanted:
-        return ["the test lists no sentence or link, so it would examine nothing"]
-    body = section(page, REVIEWED)
-    if not body.strip():
-        return [f"CONTRIBUTING.md has no section {REVIEWED}"]
-    held = spaced(body)
-    return [
-        f"CONTRIBUTING.md's section {REVIEWED} lacks {item!r}"
-        for item in wanted
-        if spaced(item) not in held
-    ]
+    return section_problems("CONTRIBUTING.md", page, REVIEWED, wanted, "sentence or link")
 
 
 def test_the_contributing_page_says_how_a_change_is_reviewed() -> None:
@@ -276,7 +301,8 @@ def test_a_contributing_page_that_lacks_a_sentence_is_reported() -> None:
     assert "A review needs only read access" in page
     cut = page.replace("A review needs only read access", "A review needs access", 1)
     assert contributing_problems(cut) == [
-        f"CONTRIBUTING.md's section {REVIEWED} lacks 'A review needs only read access'"
+        f"CONTRIBUTING.md's section {REVIEWED} lacks the sentence or link"
+        " 'A review needs only read access'"
     ]
 
 

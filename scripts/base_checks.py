@@ -11,10 +11,10 @@ It fetches the merge commit that GitHub tests, fails where it cannot or where th
 merges another head than the event's, and runs the base's own vendor check over the commit's
 tree where the pull request changes `vendor/`, and the base's own pin check over its
 workflows where it changes `.github/workflows/` (R34, DR-359). It fails a pull request that
-changes the reviewer's brief or definition together with any other path (R345). The base
-holds no marketplace check until task 6.9 adds them, which the log says where the root
-marketplace file changes. Either way, the log says what was compared, or that nothing in
-scope changed.
+changes a file of the reviewer's definitions or brief together with any other path than their
+tests and records (R345). The base holds no marketplace check until task 6.9 adds them, which
+the log says where the root marketplace file changes. Either way, the log says what was
+compared, or that nothing in scope changed.
 
 The event's values reach it only through the environment: `PR_NUMBER`, `HEAD_SHA`, and
 GitHub's own `GITHUB_SERVER_URL` and `GITHUB_REPOSITORY`.
@@ -47,9 +47,24 @@ VENDOR = "vendor"
 COPY = "vendor/superpowers"
 MARKETPLACE = ".claude-plugin/marketplace.json"
 WORKFLOWS = ".github/workflows"
-# The two files that steer how a change is reviewed, each of which a pull request changes alone,
-# so that every other pull request is reviewed by the copies that the base holds (R345).
-REVIEW = (".claude/agents/reviewer.md", ".claude/skills/review-brief/SKILL.md")
+# The folders of the files that steer how a change is reviewed, which a pull request changes
+# with nothing but their tests and records, so that every other pull request is reviewed by the
+# copies that the base holds, and a fix of them can come with its test (R345).
+REVIEW = (".claude/agents", ".claude/skills/review-brief")
+ITS_OWN = (
+    "tests/test_reviewer_definition.py",
+    "tests/test_reviews.py",
+    "tests/test_context_files.py",
+    "docs/decisions",
+    "docs/threat-model.md",
+    "docs/risk-register.md",
+    "docs/assumptions",
+    "docs/requirements.md",
+    "docs/features/project-standards.md",
+    "openspec/changes",
+    "openspec/specs",
+    "CHANGELOG.md",
+)
 # What lets Windows or macOS write a path as another, none of which a tracked path here holds
 # (R268, R277): a character beyond printable ASCII, of which macOS leaves some out, a space,
 # which Windows drops at the end of a name and, by a page of Microsoft's, at its start, a `\`,
@@ -200,19 +215,23 @@ def checks(
     if wrong:
         return 1
     review = [path for path in changed if any(meets(path, steers) for steers in REVIEW)]
-    others = [path for path in changed if path not in review]
+    others = [
+        path
+        for path in changed
+        if path not in review and not any(meets(path, own) for own in ITS_OWN)
+    ]
     if review and others:
         print(
             f"base checks: the pull request changes {', '.join(review)}, which steer how a change"
-            f" is reviewed, together with {', '.join(others)}: a change to either comes alone"
-            " (R345)",
+            f" is reviewed, together with {', '.join(others)}: a change to them comes alone, or"
+            " with their tests and records (R345)",
             file=sys.stderr,
         )
         return 1
     if review:
         print(
             f"base checks: the pull request changes {', '.join(review)}, which steer how a change"
-            " is reviewed, and nothing else, as R345 asks"
+            " is reviewed, and nothing else but their tests and records, as R345 asks"
         )
     # The base's own copy of each check whose folder the pull request changes.
     scripts = ROOT / "scripts"

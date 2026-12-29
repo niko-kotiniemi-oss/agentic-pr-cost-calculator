@@ -3768,11 +3768,11 @@ The root `CLAUDE.md` SHALL hold, under its section Every change, the rules on re
 
 ### Requirement: The reviewer's standing brief is one skill written here
 
-`.claude/skills/review-brief/SKILL.md` SHALL hold the standing part of every reviewer's brief: front matter that gives only its `name` and the `description` that its test gives, and the sections that its test lists, in order. It SHALL keep to the context files' rules on hidden text, a lone carriage return, a code fence, a link, a web address and an `@`, hold no `!` right before a backtick and no line over 100 characters, and at most 150 lines. Tests SHALL fail otherwise.
+`.claude/skills/review-brief/SKILL.md` SHALL be tracked and hold each reviewer's standing brief: front matter of only its `name` and the `description` its test gives, each once, the sections, in order, and sentences its test lists, and each variable of `.claude/settings.json`. It SHALL keep to the context files' rules on hidden text, a lone carriage return, a code fence, a link, an address and an `@`, no `!` before a backtick, 100 characters a line and 150 lines. Tests SHALL fail otherwise.
 
 #### Scenario: A brief's skill that is missing or out of its form fails CI
 
-- **WHEN** the skill is not tracked, its front matter gives another name, another description or any other key, such as `allowed-tools`, `hooks`, `model`, `agent` or `context`, or a section that the test lists is missing, repeated or out of order
+- **WHEN** the skill is not tracked, its front matter gives another name, another description, a key twice or any other key, such as `allowed-tools`, `hooks`, `model`, `agent` or `context`, a section that the test lists is missing, repeated or out of order, or it lacks a sentence that the test lists or a variable that `.claude/settings.json` sets
 - **THEN** a test fails and names the file and what is wrong
 
 #### Scenario: A brief's skill that breaks a context file's rule fails CI
@@ -3782,7 +3782,7 @@ The root `CLAUDE.md` SHALL hold, under its section Every change, the rules on re
 
 #### Scenario: A check of the brief's form that examines nothing fails
 
-- **WHEN** the test's list of sections, or its description, is empty
+- **WHEN** the test's list of sections, its description, its list of sentences or the variables that the settings set is empty
 - **THEN** a test fails and says so
 
 #### Scenario: The brief's skill in its form passes
@@ -3792,16 +3792,21 @@ The root `CLAUDE.md` SHALL hold, under its section Every change, the rules on re
 
 ### Requirement: The reviewer's definition refuses a push and a write to GitHub
 
-`.claude/agents/reviewer.md` SHALL define the reviewer that a session here starts: front matter that gives only the keys that its test lists, with no `Agent` among its tools, and a `PreToolUse` hook on Bash whose program refuses each command that pushes, writes through `gh` or reaches the network by another program, refuses what it cannot read, and refuses where it cannot run. Tests SHALL fail otherwise.
+`.claude/agents/reviewer.md` SHALL be tracked and define the reviewer: front matter of the keys its test lists, each once, no `Agent` among its tools, a `PreToolUse` hook on every tool, run by bash, that blocks on failure, whose program refuses each tool but Read, Grep, Glob and Bash, each command that pushes, writes through `gh` or reaches the network in the forms that its test lists, and what it cannot read, and a body that stops a reviewer where it did not run. Tests SHALL fail otherwise.
 
 #### Scenario: A command that pushes or writes to GitHub is refused
 
-- **WHEN** the hook's program, as the definition gives it, reads a Bash call whose command runs `git push`, in any of the forms that the test lists, such as after `git -C <path>`, after variables or after `&&`, `;`, `|` or a line feed, any `gh` command but `gh api` with neither a method other than `GET` nor a field, nor `--input`, or `curl`, `wget`, `nc`, `ssh` or `scp`
+- **WHEN** the hook's program, as the definition gives it, reads a Bash call whose command pushes, writes through `gh` or reaches the network, in any of the forms that the test lists, such as `git push` after `git -C <path>`, `&&`, `;`, `|`, a line feed, a variable, a program that starts another, such as `env` or `xargs`, a substitution or a word that holds a `#`, a git alias or `git send-pack`, a command named by an expansion, any `gh` command but `gh api` with no method other than `GET` and no field unless the method is `GET`, nor `--input`, and but the commands that view pull requests, issues, runs, releases and the repository, or `curl`, `wget`, `nc`, `ssh`, `scp` or a redirection to `/dev/tcp`
 - **THEN** it exits 2 and says on its error stream which command it refused
+
+#### Scenario: A tool that a reviewer is not given is refused
+
+- **WHEN** the hook's program reads a call of a tool other than Read, Grep, Glob and Bash, such as Write or a connector's
+- **THEN** it exits 2 and says so
 
 #### Scenario: A command that the program cannot read is refused
 
-- **WHEN** the call's input is not JSON, gives no command, or holds a command that the program cannot split into words
+- **WHEN** the call's input is not JSON, gives no tool or no command, or holds a command that the program cannot split into words, such as one with a quote or a substitution that is not closed
 - **THEN** it exits 2 and says so
 
 #### Scenario: A hook that cannot run refuses
@@ -3811,27 +3816,27 @@ The root `CLAUDE.md` SHALL hold, under its section Every change, the rules on re
 
 #### Scenario: A reviewer's reads pass
 
-- **WHEN** the command reads, as `git log`, `git diff`, `git show`, `gh api repos/o/r/pulls/1` and `pytest -q` do
+- **WHEN** the command reads, in any of the forms that the test lists, such as `git log`, `git diff`, `git show`, a search whose text names `git push`, `curl` or `gh pr`, `gh api repos/o/r/pulls/1`, `gh pr view` and `pytest -q`, or the call is of Read, Grep or Glob
 - **THEN** it exits 0
 
 #### Scenario: A definition out of its form fails CI
 
-- **WHEN** the definition is not tracked, its front matter gives a key that the test does not list, grants `Agent`, or lacks the hook, or its hook's program differs from the one that the test runs
+- **WHEN** the definition is not tracked, its front matter gives a key that the test does not list or a key twice, grants `Agent`, lacks the hook or gives it another matcher, shell, failure or time limit, its body does not have a reviewer stop where the hook did not run, or the file holds a character that is not printable ASCII or its body hidden text
 - **THEN** a test fails and names what is wrong
 
-### Requirement: A change to how a change is reviewed comes alone
+### Requirement: A change to how a change is reviewed comes with only its tests and records
 
-The base commit's own checks SHALL fail a pull request that changes `.claude/skills/review-brief/SKILL.md` or `.claude/agents/reviewer.md` together with any path other than these two, so that every other pull request is reviewed by the brief and the definition that the default branch holds. The log SHALL say which. Tests SHALL fail otherwise.
+The base commit's own checks SHALL fail a pull request that changes a file under `.claude/agents/` or `.claude/skills/review-brief/` together with any path but those, their tests, and the records, pages, specs and changelog that its list gives, so that every other pull request is reviewed by the brief and the definition that the default branch holds, and a fix of either can come with its test. The log SHALL name the files. Tests SHALL fail otherwise.
 
 #### Scenario: A pull request that changes the brief or the definition with anything else fails the base commit's checks
 
-- **WHEN** the merge commit that GitHub tests for a pull request changes either file and any other path
+- **WHEN** the merge commit that GitHub tests for a pull request changes such a file and any path that the list does not give
 - **THEN** the base commit's checks fail and name the files and the other paths
 
-#### Scenario: A pull request that changes only the brief and the definition passes the base commit's checks
+#### Scenario: A pull request that changes only the brief, the definition, their tests and records passes the base commit's checks
 
-- **WHEN** that merge commit changes either file or both and no other path, or neither
-- **THEN** the base commit's checks pass it on this account, and the log says which
+- **WHEN** that merge commit changes such files and only paths that the list gives, or none of them
+- **THEN** the base commit's checks pass it on this account, and where it changes such files the log names them
 
 ### Requirement: `CONTRIBUTING.md` says how a change is reviewed
 

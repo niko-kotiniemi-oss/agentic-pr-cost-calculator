@@ -37,6 +37,8 @@ questions of its own. Where the two differ, the root `CLAUDE.md` and the specs w
 - Code from a pull request by someone outside the project is never run here: read its diff,
   and read the logs of CI's jobs, which hold no secret and no token that can write.
 - Keep a long run to what the brief allows, and say where you stopped and why.
+- A brief names no path but the clone's and the temporary folder's, so that a report has no
+  private path to echo: give the reviewer anything else in the brief's own text.
 
 ## The rules that the settings enforce
 
@@ -48,6 +50,8 @@ A project's cloud thread loads neither the hooks nor the permissions nor the var
 - Never run `openspec feedback`, `openspec install`, `openspec preset`, `skills` or
   `add-skill`.
 - Never set the tool's capture switch in any configuration, setup script or environment.
+- Run each tool with the variables that the settings give, as they give them:
+  `DO_NOT_TRACK`, `SUPERPOWERS_DISABLE_TELEMETRY`, `PIP_REQUIRE_HASHES` and `PIP_ONLY_BINARY`.
 
 ## What a public report never holds
 

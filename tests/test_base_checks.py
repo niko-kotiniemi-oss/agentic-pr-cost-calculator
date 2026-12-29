@@ -828,16 +828,27 @@ def test_a_value_of_another_form_is_named(variable: str, value: str) -> None:
     assert base_checks.given({**EVENT, variable: value}) == WRONG[variable]
 
 
-# R345: a change to how a change is reviewed comes alone.
+# R345: a change to how a change is reviewed comes alone, or with its tests and records.
 
 BRIEF = ".claude/skills/review-brief/SKILL.md"
 REVIEWER = ".claude/agents/reviewer.md"
+ITS_OWN = {
+    "tests/test_reviewer_definition.py": "x\n",
+    "tests/test_reviews.py": "x\n",
+    "tests/test_context_files.py": "x\n",
+    "docs/decisions/DR-999-x.md": "x\n",
+    "docs/threat-model.md": "x\n",
+    "docs/assumptions/claude-code.md": "x\n",
+    "openspec/changes/a/tasks.md": "x\n",
+    "CHANGELOG.md": "x\n",
+}
 
 
 def not_alone(review: Sequence[str], others: Sequence[str]) -> str:
     return (
         f"base checks: the pull request changes {', '.join(review)}, which steer how a change is"
-        f" reviewed, together with {', '.join(others)}: a change to either comes alone (R345)\n"
+        f" reviewed, together with {', '.join(others)}: a change to them comes alone, or with their"
+        " tests and records (R345)\n"
     )
 
 
@@ -848,6 +859,22 @@ def not_alone(review: Sequence[str], others: Sequence[str]) -> str:
         ({REVIEWER: "weakened\n", "scripts/x.py": "x\n"}, [REVIEWER], ["scripts/x.py"]),
         ({BRIEF: "a\n", REVIEWER: "b\n", "docs/a.md": "c\n"}, [REVIEWER, BRIEF], ["docs/a.md"]),
         ({BRIEF: None, "README.md": "changed\n"}, [BRIEF], ["README.md"]),
+        (
+            {".claude/agents/helper.md": "name: reviewer\n", "scripts/x.py": "x\n"},
+            [".claude/agents/helper.md"],
+            ["scripts/x.py"],
+        ),
+        (
+            {".claude/skills/review-brief/notes.md": "x\n", "README.md": "x\n"},
+            [".claude/skills/review-brief/notes.md"],
+            ["README.md"],
+        ),
+        (
+            {REVIEWER: "x\n", "tests/test_other.py": "x\n", "CLAUDE.md": "x\n"},
+            [REVIEWER],
+            ["CLAUDE.md", "tests/test_other.py"],
+        ),
+        ({BRIEF: "x\n", "docs/patterns.md": "x\n"}, [BRIEF], ["docs/patterns.md"]),
     ],
 )
 def test_a_pull_request_that_changes_the_brief_or_the_definition_with_anything_else_fails(
@@ -875,13 +902,31 @@ def test_a_pull_request_that_changes_only_the_brief_and_the_definition_passes(
     assert (done.returncode, done.stderr) == (0, "")
     assert said(done) == [
         f"base checks: the pull request changes {', '.join(sorted(changes))}, which steer how a"
-        " change is reviewed, and nothing else, as R345 asks",
+        " change is reviewed, and nothing else but their tests and records, as R345 asks",
         f"base checks: nothing in scope changed, so nothing was compared at {case.merge}",
     ]
 
 
+@pytest.mark.parametrize("own", sorted(ITS_OWN))
+def test_the_brief_or_the_definition_with_its_own_tests_and_records_passes(
+    tmp_path: Path, run_the_job: RunJob, own: str
+) -> None:
+    case = pull(tmp_path, {REVIEWER: "fixed\n", own: ITS_OWN[own]})
+    done = run_the_job(case)
+    assert (done.returncode, done.stderr) == (0, "")
+    assert said(done)[0] == (
+        f"base checks: the pull request changes {REVIEWER}, which steer how a change is"
+        " reviewed, and nothing else but their tests and records, as R345 asks"
+    )
+
+
 @pytest.mark.parametrize(
-    "path", [".claude/agents/Reviewer.md", ".Claude/skills/review-brief/SKILL.md"]
+    "path",
+    [
+        ".claude/Agents/reviewer.md",
+        ".Claude/skills/review-brief/SKILL.md",
+        ".claude/skills/Review-Brief/SKILL.md",
+    ],
 )
 def test_a_path_that_differs_from_the_brief_or_the_definition_by_case_fails(
     tmp_path: Path, run_the_job: RunJob, path: str

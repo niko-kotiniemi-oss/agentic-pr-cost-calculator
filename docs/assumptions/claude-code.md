@@ -297,17 +297,20 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
 
 ## A73. Claude Code loads a subagent's definition from a clone's `.claude/agents/` as a session starts, a project's cloud thread among them, and runs the `PreToolUse` hook in the definition's own front matter before each of that subagent's tool calls, refusing a call where the hook exits 2.
 
-- **Rests on it:** T393, DR-368
+- **Rests on it:** T393, T397, T398, T399, DR-368
 - **If it is wrong:** If a project's cloud thread did not load the reviewer's definition, or loaded it and did not run its hook, a reviewer there would have no guard but its rules, and T393's further answer would hold nothing where the reviews run (DR-368). If a hook's exit 2 did not refuse the call, a refused push would run.
-- **Fact:** A project subagent is a Markdown file in `.claude/agents/` whose front matter can name its tools and give hooks scoped to it, a `PreToolUse` hook among them, which runs before each of the subagent's tool calls when it is started through the Agent tool; a hook that exits 2 refuses the call, and a definition's hooks are skipped until its folder is trusted.
-  - **Relied on:** T393, DR-368
+- **Fact:** A project subagent is a Markdown file in `.claude/agents/` whose front matter can name its tools and give hooks scoped to it, a `PreToolUse` hook among them, which runs before each of the subagent's tool calls when it is started through the Agent tool; a hook that exits 2 refuses the call; and a definition's hooks are skipped until the folder that holds it is trusted, where trusting a folder above it is not enough and a session started with `-p` does not count, with only an error in the debug log.
+  - **Relied on:** T393, T397, DR-368
   - **Checked:** documented: <https://code.claude.com/docs/en/sub-agents>, read 2026-12-29
+- **Fact:** A hook's matcher `*` matches every tool, a connector's among them; a command hook's `shell` of `bash` runs it in Git Bash on Windows and in `sh` elsewhere, where without it Windows without Git Bash runs it in PowerShell; and with `onFailure` of `block`, from Claude Code 2.1.295, a hook that fails or times out blocks the call, where without it only exit status 2 does.
+  - **Relied on:** T398, T399, DR-368
+  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2026-12-29
 - **Fact:** A project's cloud thread loads the definitions in each clone's `.claude/agents/` from the branch that the clone is on as the thread starts, and not one written there later in the session.
   - **Relied on:** T393, DR-368
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.75 checks it, in a session that the owner starts on this change's branch; a thread on 2026-12-29 listed the definitions that another clone's default branch holds, and did not find one written into this clone during the session
-- **Fact:** Claude Code runs the hook of the reviewer's definition, as `.claude/agents/reviewer.md` gives it, in a session started on this repository, and refuses the calls that the hook refuses.
-  - **Relied on:** T393, DR-368
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.75 checks it, in a session that the owner starts on this change's branch
+  - **Checked:** not yet: none will, since a thread loads a definition only from the default branch, so that the first review in a project's cloud thread after the merge observes it, by the definition's first command, which the hook refuses; a thread on 2026-12-29 listed the definitions that another clone's default branch holds, and did not find one written into this clone during the session
+- **Fact:** Claude Code runs the hook of the reviewer's definition, as `.claude/agents/reviewer.md` gives it, in a session started on this repository, on every tool of the reviewer, including where it runs in the background, and refuses the calls that the hook refuses.
+  - **Relied on:** T393, T397, T398, T399, DR-368
+  - **Checked:** not yet: `add-pr-cost-calculator` task 1.75 checks it, in a session that the owner starts on this change's branch, which also records whether the folder was trusted and the reviewer's tools
 
 ## A72. A person adds the plugin on claude.ai by uploading a zip or by adding a GitHub repository as a marketplace, whose plugins then update from its default branch when the person checks for updates or turns on syncing, with nothing to accept.
 

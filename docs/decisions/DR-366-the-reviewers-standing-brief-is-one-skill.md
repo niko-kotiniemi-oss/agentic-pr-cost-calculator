@@ -16,7 +16,7 @@ Each review starts from a written brief. On the mutation gate's four pull reques
 
 ## Decision
 
-`.claude/skills/review-brief/SKILL.md` holds the standing part of every reviewer's brief: what to read first, what a review never does, where it works, the rules that only the settings enforce, what a public report never holds, the form of a finding and its ratings, what the index says of a review, and the questions that every review asks. A brief gives the rest, and the skill's text as the default branch holds it, from the commit that the index names. A pull request that changes the skill changes nothing else, held by the base commit's checks (R345). The skill names no person and no repository, so that a fork can take it as it is.
+`.claude/skills/review-brief/SKILL.md` holds the standing part of every reviewer's brief: what to read first, what a review never does, where it works, the rules that only the settings enforce, what a public report never holds, the form of a finding and its ratings, what the index says of a review, and the questions that every review asks. A brief gives the rest, and the skill's text as the default branch holds it, from the commit that the index names. A pull request that changes the skill changes nothing else but its tests and records, held by the base commit's checks (R345). The skill names no person and no repository, so that a fork can take it as it is.
 
 ## Alternatives
 

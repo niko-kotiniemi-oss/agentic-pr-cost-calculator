@@ -356,7 +356,7 @@ The capability names the spec that holds the requirement. Each capability is one
 | R342 | non-functional | `project-standards` | The root `CLAUDE.md` says how a change is reviewed |
 | R343 | non-functional | `project-standards` | The reviewer's standing brief is one skill written here |
 | R344 | non-functional | `project-standards` | The reviewer's definition refuses a push and a write to GitHub |
-| R345 | non-functional | `project-standards` | A change to how a change is reviewed comes alone |
+| R345 | non-functional | `project-standards` | A change to how a change is reviewed comes with only its tests and records |
 | R346 | non-functional | `project-standards` | `CONTRIBUTING.md` says how a change is reviewed |
 
 IDs are stable: a requirement keeps its ID while it exists, and a new one takes the next free number, so the rows follow the order in which requirements were added rather than the order of the specs. A requirement that a later change removes leaves the table, and its ID is listed below with the change that removed it, never to be used again.
