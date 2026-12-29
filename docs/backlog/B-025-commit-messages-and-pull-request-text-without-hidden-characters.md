@@ -1,9 +1,9 @@
 # B-025: Commit messages and pull request text without hidden characters
 
 - **Status:** Open to feedback and contributions
-- **Last changed:** 2026-11-21
+- **Last changed:** 2026-12-28
 - **Brief:** A check that holds the messages of the commits that a pull request adds, and its title and body, to characters that a reader can see, as the files that this repository writes are held.
-- **Rests on:** T251, DR-274, task 1.9 of `add-pr-cost-calculator`, task 1.14 of `add-pr-cost-calculator`
+- **Rests on:** T251, DR-274, R33, R341
 - **Issue:** none
 - **Pull requests:** none
 

@@ -5524,7 +5524,11 @@ def test_everything_that_a_failing_run_of_the_test_of_characters_prints_is_print
         capture_output=True,
         env={
             **session_free_environment(),
-            "PYTHONPATH": os.pathsep.join(str(ROOT / folder) for folder in ("tests", "scripts")),
+            # The root too, where `tests/conftest.py` finds a script that a test module imports
+            # by its bare name.
+            "PYTHONPATH": os.pathsep.join(
+                str(ROOT / folder) for folder in ("tests", "scripts", "")
+            ),
         },
     )
     # Pytest itself names the folder that it runs in and its Python, by paths that can hold a letter

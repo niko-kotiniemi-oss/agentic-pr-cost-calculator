@@ -352,6 +352,7 @@ The capability names the spec that holds the requirement. Each capability is one
 | R338 | non-functional | `project-standards` | A refresh of the files that others write names each character that their list refuses |
 | R339 | non-functional | `project-standards` | The tests run in the same hard surroundings on every machine |
 | R340 | non-functional | `project-standards` | The Python code is read as on Windows too |
+| R341 | non-functional | `project-standards` | The commits since the base carry no private reference |
 
 IDs are stable: a requirement keeps its ID while it exists, and a new one takes the next free number, so the rows follow the order in which requirements were added rather than the order of the specs. A requirement that a later change removes leaves the table, and its ID is listed below with the change that removed it, never to be used again.
 

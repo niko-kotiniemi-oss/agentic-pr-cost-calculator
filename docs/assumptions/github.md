@@ -4,7 +4,7 @@ The assumptions about GitHub: this repository's settings there, and its workflow
 
 ## A7. The repository's settings on GitHub are applied, and stay applied, as the threat model's section on the settings the owner keeps lists them.
 
-- **Rests on it:** R27, R299, T28, T33, T35, T37, T61, T62, T64, T67, T68, T76, T100, T132, T133, T142, T231, T320, DR-073, DR-074, DR-075, DR-076, DR-077, DR-078, DR-084, DR-089, DR-119, DR-122, DR-140, DR-141, DR-144, DR-161, DR-203, DR-243, DR-244, DR-321, DR-322
+- **Rests on it:** R27, R299, T28, T33, T35, T37, T61, T62, T64, T67, T68, T76, T100, T132, T133, T142, T231, T320, T375, DR-073, DR-074, DR-075, DR-076, DR-077, DR-078, DR-084, DR-089, DR-119, DR-122, DR-140, DR-141, DR-144, DR-161, DR-203, DR-243, DR-244, DR-321, DR-322, DR-358
 - **If it is wrong:** Each answer that rests on a setting would fail without any sign: a change could reach `main` without a pull request or `ci`, also from an agent session acting as the owner's account (T62, T64), a release or its tag could change after adopters took it (T67), a workflow that declares no permissions could get a write token (T68), a fork's pull request could run CI before the owner looked at it (T37), two pull requests could take one record's number (T76), a reporter could find no private route (T61), a published release's zip could change after people checked it (T133), someone could serve another plugin from the address that people added the marketplace by (T142), and an update could merge itself once its checks pass (T64, T231). No test reads a setting on GitHub, so nothing would show that one changed (T100).
 - **Fact:** A ruleset that requires branches to be up to date before merging makes a pull request's CI run on what the default branch holds before the pull request merges.
   - **Relied on:** T76, DR-119
@@ -15,6 +15,9 @@ The assumptions about GitHub: this repository's settings there, and its workflow
 - **Fact:** **The ruleset on `main`** is set as the threat model's section on the settings the owner keeps says, and stays so.
   - **Relied on:** T28, T33, T35, T62, T64, T100, T132, DR-084, DR-089, DR-140, DR-322, `docs/threat-model.md`
   - **Checked:** not yet: none will, since no test may read a setting on GitHub
+- **Fact:** **The account's email kept private** is set as the threat model's section on the settings the owner keeps says, and stays so.
+  - **Relied on:** T100, T375, DR-358, `docs/threat-model.md`
+  - **Checked:** not yet: none will, since no test may read a setting on GitHub; the check of the commits fails on the push of a merge that carries the address
 - **Fact:** **Auto-merge off** is set as the threat model's section on the settings the owner keeps says, and stays so.
   - **Relied on:** T64, T100, T231, `docs/threat-model.md`
   - **Checked:** not yet: none will, since no test may read a setting on GitHub

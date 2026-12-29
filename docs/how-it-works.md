@@ -89,7 +89,7 @@ Everything that crosses the tool's boundary, in three tables, each row with how 
 |---|---|---|---|
 | Superpowers | The vendored skills that guide how code is built | A commit and its tag in `vendor/superpowers/UPSTREAM.lock`, compared with upstream in CI | DR-041, DR-349, DR-284 |
 | OpenSpec | Its command line program, with the packages that it brings, and its generated skills | Exact versions in `package-lock.json`, one of the packages, tar, held to a version that `package.json` overrides; its skills written in a scratch project and compared in CI; its configuration held to what a test lists; and those of its commands and programs that install from elsewhere refused to agents | DR-042, DR-343, DR-344, DR-347, DR-348, DR-196 |
-| GitHub actions | `actions/checkout`, `actions/setup-python` and `actions/setup-node`, which the workflows run | A full commit that its repository tagged | DR-068 |
+| GitHub actions | `actions/checkout`, `actions/setup-python` and `actions/setup-node`, which the workflows run, and no container image | A full commit that a full release tag of a listed repository names, checked against that repository's tags | DR-068, DR-359, DR-360 |
 | Development tools | pytest, ruff, mypy and the other tools that `requirements-dev.in` names, and every package that they bring | Exact versions in the lock, `requirements-dev.txt`, with the SHA-256 of each file, which `uv pip compile` writes for every supported Python and every system, building no package, from files uploaded at least 14 days before but those of a fix that an exemption dated at its release lets in, and which every install reads with `--require-hashes` and `--only-binary :all:`; mutmut, and the packages that only it brings, install on Linux and on Macs with Apple silicon alone, and pytest, with this repository's settings, loads the plugin of no package installed but Hypothesis's | DR-126, DR-328, DR-330, DR-333, DR-334 |
 | ShellCheck | Its binary, from its release on GitHub, run over the repository's shell scripts in CI, in sessions and on contributors' machines | A version and each system's SHA-256 in `scripts/install_shellcheck.py`, which refuses a file with any other | DR-331 |
 | Updates | Renovate's pull requests, and the alerts that find vulnerabilities | Renovate's preset `config:best-practices` is not pinned | DR-028, DR-111, DR-145, DR-332, DR-267, DR-345, DR-350 |
@@ -462,6 +462,7 @@ Each job of each workflow in this repository, with the permissions it is granted
 | `ci.yml` | `python` | `contents: read` |
 | `ci.yml` | `mutation` | `contents: read` |
 | `ci.yml` | `openspec` | `contents: read` |
+| `ci.yml` | `pins` | `contents: read` |
 | `ci.yml` | `vendor` | `contents: read` |
 | `ci.yml` | `windows-line-endings` | `contents: read` |
 | `ci.yml` | `ci` | `contents: read` |
@@ -516,6 +517,8 @@ Prices are never fetched: the price table is a file at the tool's commit, change
 | CI's probe outside the tests' namespace, `scripts/no_network.py` | `pypi.org`, `files.pythonhosted.org`, `github.com` and `registry.npmjs.org`, the hosts to which the jobs first connect to install their tools, on port 443 | TCP, closed once open, with nothing sent | Show that the probe fails where a network can be reached, as the step requires; the same probe, run first in the tests' namespace, must find no interface but the loopback one and reach none of them (R325) |
 | The base commit's checks | This repository on GitHub, by git, with no credential | HTTPS, git | Fetch the merge commit that GitHub tests for a pull request, as `refs/pull/<number>/merge`, to read its tree as data (R299, R317) |
 | The base commit's checks | `github.com/obra/superpowers` | HTTPS, git | Check that the pull request's `vendor/superpowers/` matches the commit that its own `UPSTREAM.lock` pins, from GitHub whatever `SYNC_REMOTE_BASE` says (R317) |
+| CI's job `pins` | `github.com/actions/checkout`, `github.com/actions/setup-python` and `github.com/actions/setup-node`, by git, with no credential and no git configuration followed | HTTPS, git | Read each repository's tags, to check that each pin is the commit that its comment's full release tag names (R34, DR-359) |
+| The base commit's checks | The same three repositories, in the same way | HTTPS, git | Run the base's own copy of that check over the merge commit's workflows, for a pull request to `main` that changes one (R34, DR-359) |
 | The daily check of Renovate's proposals | The Python Package Index's JSON API and the npm registry | HTTPS | Read when each release of a pinned tool was published (R263) |
 | The daily check of Renovate's proposals | GitHub's REST API, at the host in `GITHUB_API_URL` | HTTPS | List Renovate's pull requests, the head commits of its open ones and its dependency dashboard, with the workflow's own token (R263) |
 

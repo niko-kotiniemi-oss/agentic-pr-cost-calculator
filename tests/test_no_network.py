@@ -581,7 +581,7 @@ def namespace_problems(name: str, workflow: Any) -> list[str]:
 # tests or the gate run while the step's command reads as written, as PYTEST_ADDOPTS, which
 # can also leave this folder's conftest and its guard out, PYTHONPATH or COVERAGE_RCFILE
 # would (R325, R328).
-TEST_STEP_VARIABLES = frozenset({"BASE_COMMIT"})
+TEST_STEP_VARIABLES = frozenset({"BASE_COMMIT", "HEAD_COMMIT"})
 GITHUB_FILES = {"GITHUB_ENV": "variables", "GITHUB_PATH": "PATH"}
 
 
@@ -600,9 +600,9 @@ def variables(holder: Any) -> list[str]:
 
 
 def variable_problems(name: str, workflow: Any) -> list[str]:
-    """Each variable but the step's own BASE_COMMIT that the `env` of the workflow, of the
-    job or of a step that runs pytest sets, and each step of that job whose own command names
-    a file from which GitHub sets the later steps' variables or PATH."""
+    """Each variable but the step's own BASE_COMMIT and HEAD_COMMIT that the `env` of the
+    workflow, of the job or of a step that runs pytest sets, and each step of that job whose own
+    command names a file from which GitHub sets the later steps' variables or PATH."""
     jobs = workflow.get("jobs") if isinstance(workflow, dict) else None
     tested = jobs_running_the_tests(workflow)
     if not tested:
