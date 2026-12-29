@@ -214,6 +214,7 @@ REFUSED = [
     "gh api -if body=x repos/o/r/issues/1/comments",
     "gh api -ifbody=x repos/o/r/issues/1/comments",
     "git -c alias.p=push p origin HEAD",
+    "git -c alias.x=!gh\\ pr\\ comment\\ 1\\ -b\\ x x",
     "git send-pack https://github.com/o/r HEAD:refs/heads/x",
     "echo push | xargs git",
     "p=push; git $p origin HEAD",
