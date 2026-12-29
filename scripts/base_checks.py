@@ -61,9 +61,13 @@ ITS_OWN = (
     "docs/assumptions",
     "docs/requirements.md",
     "docs/features/project-standards.md",
-    "openspec/changes",
-    "openspec/specs",
     "CHANGELOG.md",
+)
+# And of OpenSpec, a change's proposal, design and tasks, and `project-standards`' specs, where
+# R342 to R346 stand, so that no other capability's requirement comes with such a change.
+SPECS_OWN = re.compile(
+    r"openspec/(?:changes/[^/]+/(?:proposal\.md|design\.md|tasks\.md|specs/project-standards/.*)"
+    r"|specs/project-standards/.*)"
 )
 # What lets Windows or macOS write a path as another, none of which a tracked path here holds
 # (R268, R277): a character beyond printable ASCII, of which macOS leaves some out, a space,
@@ -218,7 +222,9 @@ def checks(
     others = [
         path
         for path in changed
-        if path not in review and not any(meets(path, own) for own in ITS_OWN)
+        if path not in review
+        and not any(meets(path, own) for own in ITS_OWN)
+        and not SPECS_OWN.fullmatch(path)
     ]
     if review and others:
         print(

@@ -839,7 +839,14 @@ ITS_OWN = {
     "docs/decisions/DR-999-x.md": "x\n",
     "docs/threat-model.md": "x\n",
     "docs/assumptions/claude-code.md": "x\n",
+    "docs/risk-register.md": "x\n",
+    "docs/requirements.md": "x\n",
+    "docs/features/project-standards.md": "x\n",
     "openspec/changes/a/tasks.md": "x\n",
+    "openspec/changes/a/design.md": "x\n",
+    "openspec/changes/a/proposal.md": "x\n",
+    "openspec/changes/a/specs/project-standards/spec.md": "x\n",
+    "openspec/specs/project-standards/spec.md": "x\n",
     "CHANGELOG.md": "x\n",
 }
 
@@ -875,6 +882,21 @@ def not_alone(review: Sequence[str], others: Sequence[str]) -> str:
             ["CLAUDE.md", "tests/test_other.py"],
         ),
         ({BRIEF: "x\n", "docs/patterns.md": "x\n"}, [BRIEF], ["docs/patterns.md"]),
+        (
+            {REVIEWER: "x\n", "openspec/specs/ledger/spec.md": "x\n"},
+            [REVIEWER],
+            ["openspec/specs/ledger/spec.md"],
+        ),
+        (
+            {REVIEWER: "x\n", "openspec/changes/a/specs/ledger/spec.md": "x\n"},
+            [REVIEWER],
+            ["openspec/changes/a/specs/ledger/spec.md"],
+        ),
+        (
+            {REVIEWER: "x\n", "openspec/changes/a/notes.md": "x\n"},
+            [REVIEWER],
+            ["openspec/changes/a/notes.md"],
+        ),
     ],
 )
 def test_a_pull_request_that_changes_the_brief_or_the_definition_with_anything_else_fails(
