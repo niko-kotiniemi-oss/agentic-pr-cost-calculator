@@ -12,15 +12,15 @@
 
 ## Context
 
-T65 is about tooling that puts a link to a session, project or thread into a pull request's public text. The check that answers it (DR-357) reads the text as written and near to how a page shows it. On pull request 140, five rounds of review in a row found one more way to split such a link so that a page still shows it whole and the check passes it, and each was answered with one more spelling. A trial of links split at random by HTML on 2026-12-29 still found some that pass, and one of links split by Markdown's signs too. Each needs a person or an agent that splits the link on purpose, who could as well write its identifier in words.
+T65 is about tooling that puts a link to a session, project or thread into a pull request's public text. The check that answers it (DR-357) reads the text as written and near to how a page shows it. On pull request 140, five rounds of review in a row found a way to write such a link so that a page still shows it whole and the check passes it, and each was answered by one more change to how the check reads the text. A trial of links split at random by HTML on 2026-12-29 still found some that pass, and one of links split by Markdown's signs too. Each needs a person or an agent that splits the link on purpose, who could as well write its identifier in words.
 
 ## Decision
 
-The check fails on a private reference in one piece, as written or in the spellings that R33's scenarios give, which stay. It gains no more spellings of a reference that someone splits on purpose, and a review that finds one has found no gap. The owner chose this on 2026-12-29, from the look back at pull request 140.
+The check fails on a private reference in one piece, as written or in the spellings that R33's scenarios give, which stay. It gains no more spellings of a link to a session, project or thread that someone splits on purpose, and a review that finds one has found no gap. The owner chose on 2026-12-29, from the look back at pull request 140, to say how far the check for session links goes and to stop adding spellings to it; that R33 says so too, for every private reference, is the change's own reading of that choice.
 
 ## Alternatives
 
-- One more spelling for each that a review finds, which had no end over five rounds.
+- One more change for each way that a review finds, which had no end over five rounds.
 - A reader of Markdown and HTML in the check, which the standard library lacks, and which the base commit's job would have to install.
 
 ## Consequences

@@ -434,7 +434,7 @@ def test_a_line_with_a_sign_beyond_printable_ascii_fails(line: str) -> None:
     assert problems == [f"ci.yml:{text.count(chr(10))}: {UNREAD}"]
 
 
-@pytest.mark.parametrize("line", ["a: [" + "b , " * 24 + ":]", "a: [b" + " " * 1000 + ":]"])
+@pytest.mark.parametrize("line", ["a: [" + "b , " * 24 + ":]", "a: [b" + " " * 32_000 + ":]"])
 def test_a_line_that_a_pattern_could_match_in_many_ways_is_read_in_time(line: str) -> None:
     """A pull request's one short line could hold the job until its limit (T376)."""
     started = time.perf_counter()

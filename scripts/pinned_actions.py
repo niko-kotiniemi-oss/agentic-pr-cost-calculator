@@ -60,10 +60,11 @@ DOUBLE = re.compile(r'"(?:[^"\\]|\\.)*" *(?:#.*)?')
 SINGLE = re.compile(r"'(?:[^']|'')*' *(?:#.*)?")
 # A flow sequence of quoted items, which may hold any character, and of plain ones, which hold
 # no colon, so that no item is a mapping of one pair (NR1). A plain item ends in a sign that is
-# no space, so that a line matches in one way only and no line stalls the check (MT3).
+# no space, and spaces stand in one place between two signs, so that a line matches in one way
+# only and no line stalls the check (MT3, MN2).
 QUOTED = r'"(?:[^"\\]|\\.)*"|\'(?:[^\']|\'\')*\''
 ITEM = rf"(?:{QUOTED}|[^\s\"'\[\]{{}},:#&*!?|>%@`](?:[^\[\]{{}},:#]*[^\s\[\]{{}},:#])?)"
-FLOW = re.compile(rf"\[ *(?:{ITEM} *(?:, *{ITEM} *)*,? *)?\] *(?:#.*)?")
+FLOW = re.compile(rf"\[ *(?:{ITEM} *(?:, *{ITEM} *)*(?:, *)?)?\] *(?:#.*)?")
 # What no plain value may start with, as YAML reads it: a flow mapping, an anchor, an alias, a
 # tag, an explicit key, a directive, or what YAML keeps for itself.
 INDICATOR = "{}&*!?%@`,"
