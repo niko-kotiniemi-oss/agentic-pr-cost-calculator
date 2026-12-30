@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -272,6 +273,30 @@ def test_a_brief_out_of_its_form_is_reported(old: str, new: str, problem: str) -
 def test_a_brief_over_its_length_is_reported() -> None:
     found = brief_problems(the_brief() + "- A line.\n" * BRIEF_LINES)
     assert any(line.endswith(f"lines, over {BRIEF_LINES}") for line in found), found
+
+
+def test_a_brief_at_its_limits_passes_and_one_past_them_is_reported() -> None:
+    # F35: the limits are held at their edge, not only far past it.
+    good = the_brief()
+    room = BRIEF_LINES - len(lines_of(good))
+    assert room >= 0
+    assert brief_problems(good + "- A line.\n" * room) == []
+    found = brief_problems(good + "- A line.\n" * (room + 1))
+    assert found == [f"{BRIEF} holds {BRIEF_LINES + 1} lines, over {BRIEF_LINES}"], found
+    wide = "- " + "x" * (WIDTH - 2) + "\n"
+    assert brief_problems(good + wide) == []
+    found = brief_problems(good + "x" + wide)
+    count = len(good.split("\n"))
+    assert found == [f"{BRIEF}:{count} holds {WIDTH + 1} characters, over {WIDTH}"], found
+
+
+def test_a_check_of_the_brief_with_no_description_examines_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sys.modules[__name__], "DESCRIPTION", "")
+    assert brief_problems(the_brief()) == [
+        "the test lists no section or no description, so it would examine nothing"
+    ]
 
 
 def test_a_missing_brief_is_reported() -> None:
