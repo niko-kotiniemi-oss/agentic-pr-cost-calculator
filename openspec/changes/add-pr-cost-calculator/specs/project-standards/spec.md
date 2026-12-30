@@ -3792,7 +3792,7 @@ The root `CLAUDE.md` SHALL hold, under its section Every change, the rules on re
 
 ### Requirement: The reviewer's definition refuses a push and a write to GitHub
 
-`.claude/agents/reviewer.md` SHALL be tracked and define the reviewer: front matter of the keys its test lists, each once, no `Agent` among its tools, a `PreToolUse` hook on every tool, run by bash, that blocks on failure, whose program refuses each tool but Read, Grep, Glob and Bash and passes only a plain command of a program that its list gives, and of git and `gh` only what reads or works locally, and a body that stops a reviewer where it did not run. Tests SHALL fail otherwise.
+`.claude/agents/reviewer.md` SHALL be tracked and define the reviewer: front matter of the keys its test lists, each once, no `Agent` among its tools, a `PreToolUse` hook on every tool, whose shell is `bash`, that blocks on failure, whose program refuses each tool but Read, Grep, Glob and Bash and passes only a plain command of a program that its list gives, and of git and `gh` only what reads or works locally, and a body that stops a reviewer where it did not run. Tests SHALL fail otherwise.
 
 #### Scenario: A command that pushes or writes to GitHub is refused
 

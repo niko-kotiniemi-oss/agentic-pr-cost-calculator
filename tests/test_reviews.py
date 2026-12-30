@@ -31,8 +31,10 @@ REVIEWED = "How a change is reviewed"
 RULES = (
     "Give each reviewer the skill `review-brief` as the default branch holds it, from a commit"
     " that the index names, and start it as the agent `reviewer`, whose hook refuses a push and"
-    " a write to GitHub; the full form's own session, which starts helpers, has no such hook, and"
-    " a review whose first command the hook did not refuse does not count (DR-366, DR-368).",
+    " a write to GitHub: the full form's session starts each of its reviewers, checkers and last"
+    " look so, and it alone runs with no such hook. Where a reviewer's first command is not"
+    " refused by that hook, its review does not count: tell the owner. A person's review, or one"
+    " outside Claude Code, counts as the index describes it (DR-366, DR-368).",
     "`/code-review max` runs in full, from a session of its own that can start its reviewers,"
     " on a change that builds a part of the tool, changes a requirement of any capability but"
     " `project-standards`, or changes a file that steers or a workflow; any other change may"
@@ -96,6 +98,9 @@ CONTRIBUTING = (
     "A review needs only read access",
     "A comment is public as soon as it is posted",
     "The merge, and every decision, stay with the owner",
+    # G16, G18: which reviewers run under the hook, and how a review outside it counts.
+    "the full form's reviewers, checkers and last look among them, runs as",
+    "A review by a person, or outside Claude Code, counts as the index describes it",
 )
 
 

@@ -121,8 +121,10 @@ Where one differs from a file that steers or a spec, those steer: tell the owner
   point. Fix each finding or answer it with the reason, and give one that you defer an issue.
 - Give each reviewer the skill `review-brief` as the default branch holds it, from a commit that the
   index names, and start it as the agent `reviewer`, whose hook refuses a push and a write to
-  GitHub; the full form's own session, which starts helpers, has no such hook, and a review whose
-  first command the hook did not refuse does not count (DR-366, DR-368).
+  GitHub: the full form's session starts each of its reviewers, checkers and last look so, and it
+  alone runs with no such hook. Where a reviewer's first command is not refused by that hook, its
+  review does not count: tell the owner. A person's review, or one outside Claude Code, counts as
+  the index describes it (DR-366, DR-368).
 - `/code-review max` runs in full, from a session of its own that can start its reviewers, on a
   change that builds a part of the tool, changes a requirement of any capability but
   `project-standards`, or changes a file that steers or a workflow; any other change may have one

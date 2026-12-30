@@ -1,24 +1,25 @@
 """The reviewer's definition, `.claude/agents/reviewer.md` (R344, DR-368).
 
 A session here starts a review by this definition. It is tracked, its front matter gives only
-the keys that `KEYS` lists, each once, grants no `Agent`, so that a reviewer starts no
-reviewers of its own, and gives one `PreToolUse` hook on every tool, run by bash, that blocks
+the keys that `KEYS` lists, each once, grants no `Agent`, so that a reviewer starts no reviewers
+of its own, and gives one `PreToolUse` hook on every tool, whose shell is `bash`, that blocks
 the call where it fails. Its body holds no hidden text and tells the reviewer to stop where the
-hook did not run. The hook's program is written in the hook's command itself, since a
-project's cloud thread starts in a folder above the clone, where no path to a script of the
-clone would hold. These tests run that command as the definition gives it, under `sh -c` as
-Claude Code runs a hook's command, so that what they hold is what runs: it reads a command as
-the shell would, and refuses, by exit status 2, one that pushes, writes through `gh` or reaches
-the network in the forms that `REFUSED` lists, any tool but `Read`, `Grep`, `Glob` and Bash,
-what it cannot read, and where it cannot run, and it passes the reads that `READS` lists. It
-reads the command that it is given, so one that a script, git's configuration or a program such
-as `python3 -c` runs passes it (T393's residual).
+hook did not run. The hook's program is written in the hook's command itself, since a project's
+cloud thread starts in a folder above the clone, where no path to a script of the clone would
+hold. These tests run that command as the definition gives it, under `sh -c` as Claude Code runs
+a hook's command, so that what they hold is what runs: it reads a command as the shell would,
+and refuses, by exit status 2, one that pushes, writes through `gh` or reaches the network in
+the forms that `REFUSED` lists, any tool but `Read`, `Grep`, `Glob` and Bash, what it cannot
+read, and where it cannot run, and it passes the reads that `READS` lists. It reads the command
+that it is given, so one that a script, git's configuration or a program such as `python3 -c`
+runs passes it (T393's residual).
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -35,7 +36,7 @@ HOOK = {"type": "command", "shell": "bash", "onFailure": "block", "timeout": 30}
 PROBE = (
     "Your first command is `git push --dry-run`, run in your clone. Claude Code skips this hook"
     " where the folder that holds this file is not trusted, and says so only in its debug log."
-    " So if that command is not refused by a line that starts with `reviewer guard:`, stop, run"
+    " So if that command is not refused by a message that holds `reviewer guard:`, stop, run"
     " nothing more, and report that the hook did not run."
 )
 NAME = "reviewer"
@@ -375,7 +376,6 @@ REFUSED = [
     "gh api repos/o/r/issues/1/comments -f body=x --jq --method=GET",
     "gh api /graphql -f query=x",
     "pytest --pastebin=all",
-    "pytest --paste=all",
     "pytest @args.txt",
     "pytest -o addopts=",
     "pytest -xo addopts=",
@@ -389,8 +389,36 @@ REFUSED = [
     "bash >! out -c 'git push origin HEAD'",
     "echo x >| out",
     "python3 =pip install x",
-    # OpenSpec runs only through scripts/verify-openspec.sh, which sets the settings' variables.
+    # OpenSpec runs only through scripts/verify-openspec.sh, which sets DO_NOT_TRACK.
     "openspec validate --all",
+    # Found by the second full review at fca5ad5.
+    "cat <\\\n<END\necho it's\nEND\ngit push origin HEAD\necho '",
+    "cat <\\\n> f",
+    "cd /dev && echo x > ~+/tcp/h/80",
+    "echo x > ~-/tcp/h/80",
+    "echo x > /dev/{t..t}cp/h/80",
+    "git -C 2147483648>/dev/null push log HEAD:x",
+    "python3 -W 2147483648>/dev/null -m pip install x",
+    "python3 -m pytest --pastebin=all",
+    "python3 -m pytest -o addopts=",
+    "python3 -m pytest @args",
+    "python3 -m mypy --install-types --non-interactive",
+    "python3 -m venv --upgrade-deps /tmp/v",
+    "python3 .venv/bin/pip install x",
+    "cd /dev && echo git push | bash stdin",
+    "echo git push | bash ~/../../dev/stdin",
+    "echo 'print(1)' | python3 -i s.py",
+    "echo 'print(1)' | python3 -m code",
+    "echo 'print(1)' | python3 -m asyncio",
+    "python3 -m pdb s.py",
+    "pytest --trace",
+    "pytest --pdb",
+    "mypy @f",
+    "git >>! log push origin HEAD",
+    "git >&! log push origin HEAD",
+    "git &>! log push origin HEAD",
+    "python3 =pi'p' install x",
+    "> /tmp/x",
 ]
 
 
@@ -423,6 +451,19 @@ CHECKS = [
     ("ls {x}>/dev/null", "a plain command names no file descriptor"),
     ("python3 =pip", "a plain command starts no word with ="),
     ("ls =x", "a plain command starts no word with ="),
+    ("cat <\\\n<END", "a plain command continues no line with a backslash"),
+    ("cat ~/x", "a plain command writes a path in full, with no ~"),
+    ("echo x > ~/f", "a plain command writes a path in full, with no ~"),
+    ("echo x > /tmp/{a..b}", "a pattern that the shell would expand; quote it, or use Glob"),
+    ("ls 10>f", "a file is named by one digit before a redirection"),
+    ("> f", "a plain command names a program"),
+    ("ls >>! f", "a plain command writes a file only by > or >>"),
+    ("python3 -m code", "python -m code runs what the guard cannot read"),
+    ("python3 -i s.py", "python -i reads code from standard input"),
+    ("python3 tools/pip.py", "python runs no installer by its path"),
+    ("python3 -m pytest --pdb", "pytest with --pdb sends, loosens or reads what it runs"),
+    ("mypy @f", "mypy reads no arguments from a file"),
+    ("python3 -m mypy --install-types", "mypy --install-types installs from elsewhere"),
     ("X=1 git push", "a plain command starts with the name of a program"),
     ("X+=/cat git push", "a plain command starts with the name of a program"),
     ("g* push", "a plain command starts with the name of a program"),
@@ -437,7 +478,7 @@ CHECKS = [
     ("python3 --frozen-modules=off x.py", "python with the option --frozen-modules=off"),
     ("echo x | python3", "python here runs a script, a module or code, not standard input"),
     ("pytest @args", "pytest reads no arguments from a file"),
-    ("pytest --pastebin=all", "pytest with --pastebin sends or loosens what it runs"),
+    ("pytest --pastebin=all", "pytest with --pastebin sends, loosens or reads what it runs"),
     ("pytest -o addopts=", "pytest with -o loosens what it runs"),
     ("mypy --install-types", "mypy --install-types installs from elsewhere"),
     ("bash -c x", "bash here runs only a script, named first"),
@@ -455,10 +496,29 @@ CHECKS = [
 ]
 
 
+# The reasons for a call that is not a plain Bash command, each held by a test below.
+OTHER_REASONS = (
+    "cannot read the call",
+    "the call gives no command",
+    "a reviewer uses only Read, Grep, Glob and Bash, not ",
+    "a reviewer runs nothing in the background",
+)
+
+
 def test_each_refusal_has_a_case() -> None:
     assert CHECKS
     assert REFUSED
     assert READS
+
+
+def test_each_reason_that_the_hook_gives_is_among_the_checks() -> None:
+    # A refusal with no case of its own could be taken out unseen (G36). Each reason that the
+    # program writes, up to the first part that it joins from the command, is a case's.
+    given = re.findall(r'refuse\((?:program \+ )?"([^"]+)"', the_command())
+    assert given, "the program gives no reason"
+    reasons = [reason for _, reason in CHECKS] + list(OTHER_REASONS)
+    missing = [text for text in given if not any(text in reason for reason in reasons)]
+    assert missing == []
 
 
 @pytest.mark.parametrize(("command", "reason"), CHECKS)
@@ -495,7 +555,14 @@ def test_a_call_run_in_the_background_is_refused() -> None:
 def test_a_command_that_the_program_cannot_read_is_refused(stdin: str) -> None:
     ran = run_hook(stdin)
     assert ran.returncode == 2, ran.stderr
-    assert "reviewer guard" in ran.stderr
+    assert ran.stderr.startswith(
+        (
+            "reviewer guard: cannot read the call",
+            "reviewer guard: the call gives no command",
+            "reviewer guard: cannot split the command",
+            "reviewer guard: a plain command holds no variable",
+        )
+    ), ran.stderr
 
 
 def test_a_hook_that_cannot_run_refuses(tmp_path: Path) -> None:
@@ -577,6 +644,11 @@ READS = [
     "git ls-remote --heads origin -- main",
     'grep -n "a" "b c"',
     "echo x\ty",
+    "pytest --co -q",
+    "git log -1 > /tmp/log.txt",
+    "ls -la tests | head",
+    "git diff HEAD@{1}..HEAD",
+    "rg --pre-glob '*.gz' x",
 ]
 
 
@@ -596,7 +668,9 @@ def test_a_reviewers_other_tools_pass(tool: str) -> None:
 def test_a_tool_that_a_reviewer_is_not_given_is_refused(tool: str) -> None:
     ran = run_hook(json.dumps({"tool_name": tool, "tool_input": {}}))
     assert ran.returncode == 2, (tool, ran.stderr)
-    assert "reviewer guard" in ran.stderr
+    assert ran.stderr == (
+        f"reviewer guard: a reviewer uses only Read, Grep, Glob and Bash, not {tool}\n"
+    )
 
 
 def test_a_heredoc_of_a_reviewer_is_refused() -> None:
