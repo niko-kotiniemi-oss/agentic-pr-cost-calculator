@@ -58,6 +58,8 @@ REVIEW = (
     ".claude/skills/security-review",
     ".claude/skills/code-review",
     ".claude/skills/verify",
+    # Claude Code makes a skill of a command too, by its name (K04).
+    ".claude/commands",
 )
 ITS_OWN = (
     "tests/test_reviewer_definition.py",
@@ -253,6 +255,14 @@ def checks(
         )
     if wrong:
         return 1
+    for path in changed:
+        if ".claude" in path.split("/")[1:-1]:
+            print(
+                f"base checks: the pull request changes {path}, in a `.claude` folder below the"
+                " top, where Claude Code finds the skills that a reviewer loads (R345)",
+                file=sys.stderr,
+            )
+            return 1
     review = [path for path in changed if any(meets(path, steers) for steers in REVIEW)]
     others = [
         path

@@ -870,6 +870,28 @@ def not_alone(review: Sequence[str], others: Sequence[str]) -> str:
 
 
 @pytest.mark.parametrize(
+    "changes",
+    [
+        {REVIEWER: "x\n", "docs/assumptions/.claude/skills/x/SKILL.md": "x\n"},
+        {"docs/x/.claude/skills/code-review/SKILL.md": "x\n", "scripts/x.py": "x\n"},
+        {"docs/x/.claude/commands/verify.md": "x\n"},
+    ],
+)
+def test_a_pull_request_with_a_claude_folder_below_the_top_fails(
+    tmp_path: Path, run_the_job: RunJob, changes: dict[str, str | None]
+) -> None:
+    # K04: Claude Code finds skills in a `.claude` folder below the top, which R345 holds.
+    case = pull(tmp_path, changes, base_extra={BRIEF: "as on main\n"})
+    done = run_the_job(case)
+    nested = next(path for path in changes if ".claude" in path.split("/")[1:-1])
+    assert (done.returncode, said(done)) == (1, [])
+    assert done.stderr == (
+        f"base checks: the pull request changes {nested}, in a `.claude` folder below the top,"
+        " where Claude Code finds the skills that a reviewer loads (R345)\n"
+    )
+
+
+@pytest.mark.parametrize(
     ("changes", "review", "others"),
     [
         ({BRIEF: "weakened\n", "README.md": "changed\n"}, [BRIEF], ["README.md"]),
@@ -933,11 +955,6 @@ def not_alone(review: Sequence[str], others: Sequence[str]) -> str:
             [REVIEWER],
             ["docs/assumptions/.mcp.json"],
         ),
-        (
-            {REVIEWER: "x\n", "docs/assumptions/.claude/skills/x/SKILL.md": "x\n"},
-            [REVIEWER],
-            ["docs/assumptions/.claude/skills/x/SKILL.md"],
-        ),
         ({REVIEWER: "x\n", "docs/decisions/a/x.md": "x\n"}, [REVIEWER], ["docs/decisions/a/x.md"]),
         ({REVIEWER: "x\n", "docs/backlog/.x.md": "x\n"}, [REVIEWER], ["docs/backlog/.x.md"]),
         # A page named as a context file is no page of the list (J12).
@@ -955,6 +972,12 @@ def not_alone(review: Sequence[str], others: Sequence[str]) -> str:
             {REVIEWER: "x\n", "docs/decisions/GEMINI.md": "x\n"},
             [REVIEWER],
             ["docs/decisions/GEMINI.md"],
+        ),
+        # A command of the same name, or a skill in a folder below, is a skill too (K04).
+        (
+            {".claude/commands/code-review.md": "x\n", "scripts/x.py": "x\n"},
+            [".claude/commands/code-review.md"],
+            ["scripts/x.py"],
         ),
         # The skills that a guarded reviewer loads steer it as the brief does (J11).
         (

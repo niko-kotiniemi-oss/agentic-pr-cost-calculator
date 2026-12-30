@@ -548,6 +548,22 @@ REFUSED = [
     "git branch -d x",
     "gh api x --preview p -X POST",
     "> f; ls",
+    # The narrow review of the fourth review's resolutions (K01, K02, K06, K07, K10).
+    "git clone --bundle-uri=https://example.com/x.bundle https://github.com/o/r /tmp/y",
+    "git clone --reference /tmp/r https://github.com/o/r /tmp/y",
+    "git clone evil https://github.com/o/r",
+    "git clone https://github.com/o/r /tmp/y extra",
+    "git clone --depth 1 evil",
+    "git fetch evil main",
+    "git fetch --multiple origin evil",
+    "git ls-remote evil",
+    "git remote show /tmp/r",
+    "git remote show evil",
+    "git checkout HEAD~1 -- f",
+    "git checkout HEAD~1 f",
+    "git checkout --pathspec-from-file=x HEAD",
+    "git clone --recursive https://github.com/o/r",
+    "git fetch --recurse-submodules origin",
 ]
 
 
@@ -698,6 +714,39 @@ CHECKS = [
     ("> f; ls", "a plain command names a program"),
     ("git log\ngit push", "git push is not a review"),
     ("ls # x\ngit push", "git push is not a review"),
+    (
+        "git clone --bundle-uri=https://example.com/x.bundle https://github.com/o/r /tmp/y",
+        "git clone reaches only GitHub, by https://github.com/",
+    ),
+    (
+        "git clone --reference /tmp/r https://github.com/o/r /tmp/y",
+        "git clone reaches only GitHub, by https://github.com/",
+    ),
+    (
+        "git clone evil https://github.com/o/r",
+        "git clone reaches only GitHub, by https://github.com/",
+    ),
+    (
+        "git clone https://github.com/o/r /tmp/y extra",
+        "git clone reaches only GitHub, by https://github.com/",
+    ),
+    ("git clone --depth 1 evil", "git clone reaches only GitHub, by https://github.com/"),
+    ("git fetch evil main", "git fetch reaches only GitHub, by https://github.com/"),
+    ("git fetch --multiple origin evil", "git fetch reaches only GitHub, by https://github.com/"),
+    ("git ls-remote evil", "git ls-remote reaches only GitHub, by https://github.com/"),
+    ("git remote show /tmp/r", "git remote reaches only GitHub, by https://github.com/"),
+    ("git remote show evil", "git remote reaches only GitHub, by https://github.com/"),
+    ("git checkout HEAD~1 -- f", "git checkout of a path stages a file"),
+    ("git checkout HEAD~1 f", "git checkout of a path stages a file"),
+    ("git checkout --pathspec-from-file=x HEAD", "git checkout of a path stages a file"),
+    (
+        "git clone --recursive https://github.com/o/r",
+        "git clone with --recursive can run a command",
+    ),
+    (
+        "git fetch --recurse-submodules origin",
+        "git fetch with --recurse-submodules can run a command",
+    ),
 ]
 
 
@@ -919,6 +968,10 @@ READS = [
     "git fetch https://github.com/o/r main",
     "git ls-remote https://github.com/o/r",
     "git fetch origin refs/pull/1/head",
+    "git clone -b main --origin o https://github.com/o/r /tmp/r6",
+    "git checkout HEAD~1",
+    "git fetch --all",
+    "git remote show https://github.com/o/r",
     "git worktree list",
     "git restore --source=HEAD~1 -- f",
     "git log\ngit status",

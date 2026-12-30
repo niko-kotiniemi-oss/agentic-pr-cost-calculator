@@ -45,6 +45,15 @@ hooks:
             # The short letters of a git command that take the rest of their word as a value.
             GIT_VALUES = {"grep": "efABCm"}
             # The options with which git moves or writes a branch of this clone.
+            GIT_TAKES = {"clone": (("--depth", "--branch", "--origin", "--reference",
+                                    "--reference-if-able", "--separate-git-dir", "--jobs",
+                                    "--shallow-since", "--shallow-exclude", "--server-option",
+                                    "--filter", "--bundle-uri", "--revision"), "obj"),
+                         "fetch": (("--depth", "--deepen", "--jobs", "--shallow-since",
+                                    "--shallow-exclude", "--server-option", "--negotiation-tip",
+                                    "--filter"), "oj"),
+                         "ls-remote": (("--server-option", "--sort"), "o"),
+                         "checkout": (("--conflict",), "b")}
             GIT_MOVES = {"fetch": (("--update-head-ok", "--refmap", "--stdin", "--set-upstream"),
                                    "u"),
                          "worktree": ((), "B"),
@@ -380,25 +389,67 @@ hooks:
                                 break
                     elif verb == "fetch" and ":" in flag and "://" not in flag:
                         moved(verb, flag)
-                named = [word for word in following if not word.startswith("-")]
-                if verb == "remote" and named and named[0] not in ("show", "get-url"):
-                    refuse("git remote only lists, shows and gives a URL")
+                named = positionals(verb, following)
+                if verb == "remote":
+                    if named and named[0] not in ("show", "get-url"):
+                        refuse("git remote only lists, shows and gives a URL")
+                    if any(not github(word) for word in named[1:]):
+                        refuse("git remote reaches only GitHub, by https://github.com/")
+                pathed = any(word.startswith("--pathspec") for word in following)
+                if verb == "checkout" and (len(named) > 1 or "--" in following or pathed):
+                    refuse("git checkout of a path stages a file")
                 if verb in ("clone", "fetch", "ls-remote"):
-                    reach(verb, named)
+                    reach(verb, following, named)
 
 
-            def reach(verb, named):
-                # Of a clone, a fetch and a list of refs, only an address on GitHub, or a remote
-                # that the clone names; the last word of a clone of two is its own folder.
-                github = [word for word in named if word.startswith("https://github.com/")]
-                if verb == "clone" and not github:
-                    refuse("git clone reaches only GitHub, by https://github.com/")
-                for spot, word in enumerate(named):
-                    if verb == "clone" and spot == len(named) - 1 and spot:
+            def positionals(verb, following):
+                # The words that are no option and no value of one, as git reads them.
+                long, letters = GIT_TAKES.get(verb, ((), ""))
+                named, at = [], 0
+                while at < len(following):
+                    word = following[at]
+                    if word == "--":
+                        return named + following[at + 1:]
+                    if word.startswith("--") and "=" not in word:
+                        if any(option.startswith(word) for option in long):
+                            at += 1
+                    elif word.startswith("-") and not word.startswith("--"):
+                        for spot, letter in enumerate(word[1:]):
+                            if letter in letters:
+                                at += spot == len(word) - 2
+                                break
+                    else:
+                        named.append(word)
+                    at += 1
+                return named
+
+
+            def github(word):
+                # A remote that the clone names, or an address on GitHub.
+                return word == "origin" or word.startswith("https://github.com/")
+
+
+            def reach(verb, following, named):
+                # Of a clone, a fetch and a list of refs, only GitHub: the repository first, by
+                # an address on GitHub or the remote origin, and of a clone its own folder last.
+                reason = "git " + verb + " reaches only GitHub, by https://github.com/"
+                first = named[0] if named else "origin"
+                if not github(first) or verb == "clone" and (first == "origin" or len(named) > 2):
+                    refuse(reason)
+                if verb == "fetch" and any("--multiple".startswith(word) and len(word) > 3
+                                           for word in following):
+                    refuse(reason)
+                for spot, word in enumerate(following):
+                    value = word.split("=", 1)[-1]
+                    last = spot + 1 == len(following) and named and word == named[-1]
+                    if verb == "clone" and last:
                         continue
-                    address = "://" in word or word.startswith(("/", ".", "~"))
-                    if (address or re.match(r"[^/]*:", word)) and word not in github:
-                        refuse("git " + verb + " reaches only GitHub, by https://github.com/")
+                    if value.startswith("https://github.com/"):
+                        continue
+                    if "://" in value or value.startswith(("/", ".", "~")):
+                        refuse(reason)
+                    if not word.startswith("-") and re.match(r"[^/]*:", word):
+                        refuse(reason)
 
 
             def moved(verb, flag):
@@ -491,8 +542,8 @@ reviews and your brief, so that you run a review's own command, such as `/code-r
 pass. Python runs here only `pytest`, `mypy`, `mutmut` and `ruff` by `-m`, a `.py` file of a
 `scripts` or `tests` folder, named by its full path, or `-c`. So write each read plainly, one
 step at a time, quote a pattern, and run OpenSpec only by `bash` and the full path of
-`scripts/verify-openspec.sh` in your clone, the one script that a shell runs here. It cannot
-read a command that a program runs for you, such as a test, a plugin, a script, git's
+`scripts/verify-openspec.sh` in your clone: a shell here runs only a script of that name. It
+cannot read a command that a program runs for you, such as a test, a plugin, a script, git's
 configuration or `python3 -c`, nor know a program that you wrote over one of its list: running
 one to do what the hook refuses is not yours. A refusal means that the step is not yours to
 take: say in your report what you would have needed, and go on with the rest.
