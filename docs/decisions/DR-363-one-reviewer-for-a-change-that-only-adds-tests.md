@@ -12,7 +12,7 @@
 
 ## Context
 
-Pull requests 100 and 101 each changed one test file, and one reviewer apart from the builder covered all four reviews; it found a real gap on 100 (issue 105). Issue 105 left the bound to the owner, and its design-stage review narrowed it: `tests/CLAUDE.md` steers, `tests/conftest.py` sets up every test, and a change to a test that the default branch holds can loosen it.
+Pull requests 100 and 101 each changed one test file, and one reviewer apart from the builder covered all four reviews; it found a real gap on 100 (issue 105). Issue 105 left the bound to the owner, and its design-stage review narrowed it: `tests/CLAUDE.md` steers, `tests/conftest.py` sets up every test, and a change to a test that the default branch holds can loosen it. That bound is the change's, from its design-stage review, and the owner approved the design that holds it on 2026-12-29.
 
 ## Decision
 
