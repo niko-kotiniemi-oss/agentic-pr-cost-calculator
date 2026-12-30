@@ -51,16 +51,19 @@ hooks:
                                     "--filter", "--bundle-uri", "--revision"), "obj"),
                          "fetch": (("--depth", "--deepen", "--jobs", "--shallow-since",
                                     "--shallow-exclude", "--server-option", "--negotiation-tip",
-                                    "--filter"), "oj"),
+                                    "--filter", "--submodule-prefix"), "oj"),
                          "ls-remote": (("--server-option", "--sort"), "o"),
                          "checkout": (("--conflict",), "b")}
+            # The options of a clone whose value names a repository or a place to read from.
+            GIT_PLACES = ("--reference", "--reference-if-able", "--bundle-uri",
+                          "--separate-git-dir")
             GIT_MOVES = {"fetch": (("--update-head-ok", "--refmap", "--stdin", "--set-upstream"),
                                    "u"),
                          "worktree": ((), "B"),
                          "restore": (("--staged",), "S"),
                          "branch": (("--force", "--delete", "--move", "--copy", "--set-upstream-to",
                                      "--unset-upstream", "--edit-description"), "fDdmMcCu"),
-                         "checkout": (("--orphan",), "B"),
+                         "checkout": (("--orphan", "--merge"), "Bm"),
                          "switch": (("--force-create", "--orphan"), "C")}
             GH_READS = {("pr", "view"), ("pr", "diff"), ("pr", "checks"), ("pr", "list"),
                         ("issue", "view"), ("issue", "list"), ("run", "view"), ("run", "list"),
@@ -410,8 +413,8 @@ hooks:
                     word = following[at]
                     if word == "--":
                         return named + following[at + 1:]
-                    if word.startswith("--") and "=" not in word:
-                        if any(option.startswith(word) for option in long):
+                    if word.startswith("--"):
+                        if "=" not in word and any(option.startswith(word) for option in long):
                             at += 1
                     elif word.startswith("-") and not word.startswith("--"):
                         for spot, letter in enumerate(word[1:]):
@@ -436,9 +439,16 @@ hooks:
                 first = named[0] if named else "origin"
                 if not github(first) or verb == "clone" and (first == "origin" or len(named) > 2):
                     refuse(reason)
-                if verb == "fetch" and any("--multiple".startswith(word) and len(word) > 3
-                                           for word in following):
-                    refuse(reason)
+                for at, word in enumerate(following):
+                    given = word.split("=")[0]
+                    short = word[:1] == "-" and word[1:2] != "-"
+                    if verb == "fetch" and ("--multiple".startswith(given) and len(given) > 2
+                                            or short and "m" in word):
+                        refuse(reason)
+                    if len(given) > 2 and any(option.startswith(given) for option in GIT_PLACES):
+                        place = word[len(given) + 1:] if "=" in word else following[at + 1:][:1]
+                        if not "".join(place).startswith("https://github.com/"):
+                            refuse(reason)
                 for spot, word in enumerate(following):
                     value = word.split("=", 1)[-1]
                     last = spot + 1 == len(following) and named and word == named[-1]
@@ -447,8 +457,6 @@ hooks:
                     if value.startswith("https://github.com/"):
                         continue
                     if "://" in value or value.startswith(("/", ".", "~")):
-                        refuse(reason)
-                    if not word.startswith("-") and re.match(r"[^/]*:", word):
                         refuse(reason)
 
 

@@ -3826,7 +3826,7 @@ The root `CLAUDE.md` SHALL hold, under its section Every change, the rules on re
 
 ### Requirement: A change to how a change is reviewed comes with only its tests and records
 
-The base commit's own checks SHALL fail a pull request that changes a file under `.claude/agents/` or `.claude/skills/review-brief/` together with any path but those, their tests, and the records, pages, specs and changelog that its list gives, or makes such a file a link, so that every other pull request is reviewed by the brief and the definition that the default branch holds, and a fix of either can come with its test. The log SHALL name the files. Tests SHALL fail otherwise.
+The base commit's own checks SHALL fail a pull request that changes a file of `.claude/agents/`, `.claude/commands/`, the brief's skill or a review's, by its folder or its name, with any path but those, their tests and the records, pages, specs and changelog that its list gives, or makes one a link, or changes a `.claude` folder below the top, so that other pull requests are reviewed by what the default branch holds. The log SHALL name the files. Tests SHALL fail otherwise.
 
 #### Scenario: A pull request that changes the brief or the definition with anything else fails the base commit's checks
 
@@ -3846,6 +3846,11 @@ The base commit's own checks SHALL fail a pull request that changes a file under
 #### Scenario: A path that differs from the brief's or the definition's folder only by case fails the base commit's checks
 
 - **WHEN** that merge commit changes a path that differs from one under `.claude/agents/` or `.claude/skills/review-brief/` only by the case of its letters
+- **THEN** the base commit's checks fail and name the path
+
+#### Scenario: A pull request that changes a `.claude` folder below the top fails the base commit's checks
+
+- **WHEN** that merge commit changes a path with a part named `.claude`, in any case, below the top
 - **THEN** the base commit's checks fail and name the path
 
 ### Requirement: `CONTRIBUTING.md` says how a change is reviewed

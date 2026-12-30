@@ -229,6 +229,27 @@ def said(done: subprocess.CompletedProcess[str]) -> list[str]:
     return lines
 
 
+@pytest.mark.parametrize(
+    "skill",
+    [
+        "---\nname: openspec\n---\n",
+        "---\nname: code-reviews\n---\n",
+        "no front matter\n",
+        None,
+    ],
+)
+def test_a_skill_that_names_no_reviews_skill_passes_with_anything_else(
+    tmp_path: Path, run_the_job: RunJob, skill: str | None
+) -> None:
+    # L05's negatives: another skill's name, none, or a skill removed is no file of R345's.
+    changes = {".claude/skills/other/SKILL.md": skill, "scripts/x.py": "x\n"}
+    case = pull(
+        tmp_path, changes, base_extra={".claude/skills/other/SKILL.md": "name: code-review\n"}
+    )
+    done = run_the_job(case)
+    assert (done.returncode, done.stderr) == (0, ""), said(done)
+
+
 def test_a_pull_request_that_changes_nothing_in_scope_passes_and_says_so(
     tmp_path: Path, run_the_job: RunJob
 ) -> None:
@@ -877,6 +898,9 @@ def not_alone(review: Sequence[str], others: Sequence[str]) -> str:
         {"docs/x/.claude/commands/verify.md": "x\n"},
         # Right below the top's first folder, and holding the file itself (mutants 42 and 44).
         {"docs/.claude/verify.md": "x\n"},
+        # A last part so named, and one that only its case keeps apart (L04).
+        {"docs/.claude": "x\n", "scripts/x.py": "x\n"},
+        {"docs/.Claude/verify.md": "x\n"},
     ],
 )
 def test_a_pull_request_with_a_claude_folder_below_the_top_fails(
@@ -885,7 +909,7 @@ def test_a_pull_request_with_a_claude_folder_below_the_top_fails(
     # K04: Claude Code finds skills in a `.claude` folder below the top, which R345 holds.
     case = pull(tmp_path, changes, base_extra={BRIEF: "as on main\n"})
     done = run_the_job(case)
-    nested = next(path for path in changes if ".claude" in path.split("/")[1:-1])
+    nested = next(path for path in changes if ".claude" in path.lower().split("/")[1:])
     assert (done.returncode, said(done)) == (1, [])
     assert done.stderr == (
         f"base checks: the pull request changes {nested}, in a `.claude` folder below the top,"
@@ -974,6 +998,15 @@ def test_a_pull_request_with_a_claude_folder_below_the_top_fails(
             {REVIEWER: "x\n", "docs/decisions/GEMINI.md": "x\n"},
             [REVIEWER],
             ["docs/decisions/GEMINI.md"],
+        ),
+        # A skill that names itself as one of the four reviews' by its front matter (L05).
+        (
+            {
+                ".claude/skills/other/SKILL.md": "---\nname: code-review\n---\n",
+                "scripts/x.py": "x\n",
+            },
+            [".claude/skills/other/SKILL.md"],
+            ["scripts/x.py"],
         ),
         # A command of the same name, or a skill in a folder below, is a skill too (K04).
         (

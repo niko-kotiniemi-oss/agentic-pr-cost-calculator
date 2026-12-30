@@ -133,6 +133,20 @@ def meets(path: str, checked: str) -> bool:
     return all(map(eq, path.split("/"), checked.split("/")))
 
 
+# A skill's name as its front matter gives it, which Claude Code may load it by (L05).
+NAMED = re.compile(r"^name:[ \t]*(\S+)[ \t]*$", re.MULTILINE)
+
+
+def named_as_review(merge: str, path: str) -> bool:
+    """Whether the merge holds this path as a skill whose front matter names it as one of the
+    skills that R345 holds."""
+    if not (path.startswith(".claude/skills/") and path.endswith("/SKILL.md")):
+        return False
+    shown = git("show", names=(f"{merge}:{path}",))
+    names = NAMED.findall(shown.stdout) if shown.returncode == 0 else []
+    return any(f".claude/skills/{name}" in REVIEW for name in names)
+
+
 def misspelt(path: str) -> bool:
     """Whether a path holds what lets Windows or macOS write it as another, or is a checked
     one, falls under one or leads to it only in lower case."""
@@ -256,14 +270,18 @@ def checks(
     if wrong:
         return 1
     for path in changed:
-        if ".claude" in path.split("/")[1:-1]:
+        if ".claude" in path.lower().split("/")[1:]:
             print(
                 f"base checks: the pull request changes {path}, in a `.claude` folder below the"
                 " top, where Claude Code finds the skills that a reviewer loads (R345)",
                 file=sys.stderr,
             )
             return 1
-    review = [path for path in changed if any(meets(path, steers) for steers in REVIEW)]
+    review = [
+        path
+        for path in changed
+        if any(meets(path, steers) for steers in REVIEW) or named_as_review(merge, path)
+    ]
     others = [
         path
         for path in changed
