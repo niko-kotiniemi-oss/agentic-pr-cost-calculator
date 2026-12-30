@@ -1079,6 +1079,19 @@ def test_a_pull_request_that_refreshes_the_skills_that_openspec_writes_passes(
     ]
 
 
+def test_a_pull_request_that_changes_every_skill_of_openspecs_here_passes(
+    tmp_path: Path, run_the_job: RunJob
+) -> None:
+    # Q03: the form of the front matter is held by the skills that OpenSpec did write.
+    changes = {
+        path.relative_to(ROOT).as_posix(): path.read_text(encoding="utf-8")
+        for path in ROOT.glob(".claude/skills/openspec*/SKILL.md")
+    }
+    assert f"{OPENSPEC}/SKILL.md" in changes
+    done = run_the_job(pull(tmp_path, {**changes, "package.json": "x\n"}))
+    assert (done.returncode, done.stderr) == (0, "")
+
+
 @pytest.mark.parametrize(
     ("path", "text"),
     [
@@ -1103,6 +1116,9 @@ def test_a_pull_request_that_refreshes_the_skills_that_openspec_writes_passes(
         (f"{OPENSPEC}/SKILL.md", "---\nname: openspec\nx:y\n---\n"),
         (f"{OPENSPEC}/SKILL.md", "no front matter\n"),
         (f"{OPENSPEC}/SKILL.md", "no front matter\nname: openspec\n"),
+        # A second skill's file beside the folder's own, or in a folder below it (Q02).
+        (f"{OPENSPEC}/skill.md", "---\nname: code-review\n---\n"),
+        (f"{OPENSPEC}/code-review/SKILL.md", "---\nname: code-review\n---\n"),
         # The file that names the skill is gone, and another of its files stays.
         (f"{OPENSPEC}/SKILL.md", None),
         # A folder that OpenSpec may write, with no `SKILL.md`, or one spelt otherwise.

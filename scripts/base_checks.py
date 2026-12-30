@@ -151,17 +151,23 @@ FRONT = re.compile(r"---\nname: (\S+)(?:\n(?!name:)[a-z-]+:(?: .*)?(?:\n .*)*)*"
 
 def generated(merge: str, path: str) -> bool:
     """Whether a path lies in the folder of a skill that OpenSpec writes, which the merge
-    either no longer holds or holds under the folder's own name, so that no skill there takes
-    the name of one that a reviewer loads (M01)."""
+    either no longer holds or holds under the folder's own name, as the one skill there, so
+    that no skill there takes the name of one that a reviewer loads (M01)."""
     found = GENERATED.match(path)
     if not found:
         return False
-    if not git("ls-tree", merge, names=(found[0],)).stdout:
+    held = git("ls-tree", "-r", "-z", "--name-only", merge, names=(found[0],)).stdout
+    if not held:
         return True
-    front = git("show", names=(f"{merge}:{found[0]}SKILL.md",)).stdout.partition("\n---\n")[0]
+    # A computer that ignores case reads a `skill.md` as the folder's own file, and a folder below
+    # may hold a skill too (Q02).
+    skill = f"{found[0]}SKILL.md"
+    if [name for name in held.split("\0") if name.lower().endswith("/skill.md")] != [skill]:
+        return False
+    front = git("show", names=(f"{merge}:{skill}",)).stdout.partition("\n---\n")[0]
     # A line ends where any reader ends one, as at a next line or a line separator.
-    held = FRONT.fullmatch("\n".join(front.splitlines()))
-    return held is not None and held[1] == found[1]
+    named = FRONT.fullmatch("\n".join(front.splitlines()))
+    return named is not None and named[1] == found[1]
 
 
 def misspelt(path: str) -> bool:

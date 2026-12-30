@@ -3860,8 +3860,8 @@ The base commit's own checks SHALL fail a pull request that changes `scripts/rev
 
 #### Scenario: A pull request that refreshes the skills that OpenSpec writes passes the base commit's checks
 
-- **WHEN** that merge commit changes files in the folders `.claude/skills/openspec/` or `.claude/skills/openspec-*/`, each of which is gone or holds a `SKILL.md` whose front matter begins with the folder's name as its one `name`, together with any other path
-- **THEN** the base commit's checks pass it on this account, and where such a folder holds another `SKILL.md` or none, they take its files for ones that steer how a change is reviewed
+- **WHEN** that merge commit changes files in the folders `.claude/skills/openspec/` or `.claude/skills/openspec-*/`, each of which is gone or holds one `SKILL.md`, its own, whatever the case of its letters and in the folders below it too, whose front matter begins with the folder's name as its one `name` and gives each other key plain and at the left, together with any other path
+- **THEN** the base commit's checks pass it on this account, and where such a folder holds a `SKILL.md` of another form, a second one or none, they take its files for ones that steer how a change is reviewed
 
 #### Scenario: A pull request that changes a `.claude` folder below the top fails the base commit's checks
 

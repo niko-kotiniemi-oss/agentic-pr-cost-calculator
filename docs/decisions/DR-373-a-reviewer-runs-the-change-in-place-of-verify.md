@@ -4,7 +4,7 @@
 - **Boundary:** inside
 - **Reversibility:** reversible
 - **Status:** accepted
-- **Decided by:** the owner, 2026-12-30
+- **Decided by:** the change `add-pr-cost-calculator`, as the owner asked on 2026-12-30
 - **Requirements:** R342, R343, R344, R346
 - **Threats:** T232, T401
 - **Replaces:** none
