@@ -4,7 +4,7 @@
 - **Boundary:** incoming
 - **Reversibility:** reversible
 - **Status:** accepted
-- **Decided by:** the change `add-pr-cost-calculator`, as the owner asked on 2026-10-28, 2026-11-13, 2026-11-19 and 2026-12-30
+- **Decided by:** the change `add-pr-cost-calculator`, as the owner asked on 2026-10-28, 2026-11-13 and 2026-11-19
 - **Requirements:** R127, R134, R219, R220, R252, R255, R256, R257, R258
 - **Threats:** T33, T81, T93, T94, T95, T180, T181, T224, T225, T226, T230, T232, T233, T234, T236, T237, T386
 - **Replaces:** DR-258
