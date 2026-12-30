@@ -42,7 +42,7 @@ PROBE = (
     " nothing more, and report that the hook did not run."
 )
 NAME = "reviewer"
-TOOLS = ("Read", "Grep", "Glob", "Bash")
+TOOLS = ("Read", "Grep", "Glob", "Skill", "Bash")
 SKILLS = ("review-brief",)
 SH = shutil.which("sh") or "/bin/sh"
 BASH = shutil.which("bash")
@@ -172,8 +172,8 @@ GOOD = read(ROOT, REVIEWER)
     [
         (("name: reviewer", "name: helper"), "name is 'helper', not 'reviewer'"),
         (
-            ("tools: Read, Grep, Glob, Bash", "tools: Read, Grep, Glob, Bash, Agent"),
-            "tools are ['Read', 'Grep', 'Glob', 'Bash', 'Agent']",
+            ("tools: Read, Grep, Glob, Skill, Bash", "tools: Read, Grep, Glob, Skill, Bash, Agent"),
+            "tools are ['Read', 'Grep', 'Glob', 'Skill', 'Bash', 'Agent']",
         ),
         (
             ("name: reviewer", "name: reviewer\nmodel: haiku"),
@@ -184,7 +184,10 @@ GOOD = read(ROOT, REVIEWER)
             "front matter key 'permissionMode' is not one that the test lists",
         ),
         (
-            ("tools: Read, Grep, Glob, Bash", "tools: Read, Grep, Glob, Bash\ntools: Read, Bash"),
+            (
+                "tools: Read, Grep, Glob, Skill, Bash",
+                "tools: Read, Grep, Glob, Skill, Bash\ntools: Read, Bash",
+            ),
             "the front matter gives the key tools more than once",
         ),
         (('    - matcher: "*"', '    - matcher: "Bash"'), "it lacks its one PreToolUse hook"),
@@ -643,7 +646,7 @@ CHECKS = [
 OTHER_REASONS = (
     "cannot read the call",
     "the call gives no command",
-    "a reviewer uses only Read, Grep, Glob and Bash, not Write",
+    "a reviewer uses only Read, Grep, Glob, Skill and Bash, not Write",
     "a reviewer runs nothing in the background",
 )
 
@@ -858,7 +861,7 @@ def test_a_reviewers_reads_pass(command: str) -> None:
     assert ran.returncode == 0, (command, ran.stderr)
 
 
-@pytest.mark.parametrize("tool", ["Read", "Grep", "Glob"])
+@pytest.mark.parametrize("tool", ["Read", "Grep", "Glob", "Skill"])
 def test_a_reviewers_other_tools_pass(tool: str) -> None:
     ran = run_hook(json.dumps({"tool_name": tool, "tool_input": {"file_path": "CLAUDE.md"}}))
     assert ran.returncode == 0, (tool, ran.stderr)
@@ -869,7 +872,7 @@ def test_a_tool_that_a_reviewer_is_not_given_is_refused(tool: str) -> None:
     ran = run_hook(json.dumps({"tool_name": tool, "tool_input": {}}))
     assert ran.returncode == 2, (tool, ran.stderr)
     assert ran.stderr == (
-        f"reviewer guard: a reviewer uses only Read, Grep, Glob and Bash, not {tool}\n"
+        f"reviewer guard: a reviewer uses only Read, Grep, Glob, Skill and Bash, not {tool}\n"
     )
 
 

@@ -122,17 +122,17 @@ Where one differs from a file that steers or a spec, those steer: tell the owner
 - Give each reviewer the skill `review-brief` as the default branch holds it, from a commit that the
   index names, and start it as the agent `reviewer`, whose hook refuses a push and a write to
   GitHub: the full form's session starts each of its reviewers, checkers and last look so, and it
-  alone runs with no such hook. Where a reviewer's first command is not refused by that hook, its
-  review does not count: tell the owner. A person's review, or one outside Claude Code, counts as
-  the index describes it (DR-366, DR-368).
+  alone runs with no such hook. Where that agent does not load, or a reviewer's first command is not
+  refused by its hook, the review counts as unguarded, and the index says so. A person's review, or
+  one outside Claude Code, counts as the index describes it (DR-366, DR-368, DR-371).
 - After each review, before you post its findings or push, check that the branch's head is your own
   last commit and the one that the review read, and that `git remote -v` gives what it gave before
   (DR-368).
 - `/code-review max` runs in full, from a session of its own that can start its reviewers, on a
   change that builds a part of the tool, changes a requirement of any capability but
-  `project-standards`, or changes a file that steers or a workflow; any other change may have one
-  reader, who also asks whether each new record's decider is what the owner stated or picked
-  (DR-364).
+  `project-standards`, or changes a file that steers, a workflow or `scripts/base_checks.py`; any
+  other change may have one reader, who also asks whether each new record's decider is what the
+  owner stated or picked (DR-364).
 - A change that only adds tests, outside `tests/CLAUDE.md` and `tests/conftest.py`, and changes no
   line of a test that the default branch holds, may have one reviewer for all four (DR-363).
 - The index says of each review its form and why, its kind of session, the head that it read, the

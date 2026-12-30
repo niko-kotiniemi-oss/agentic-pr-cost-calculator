@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: Reviews a change of this repository as the root CLAUDE.md's rules on reviews give it. It reports only, and its hook refuses a push and a write to GitHub.
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob, Skill, Bash
 skills:
   - review-brief
 hooks:
@@ -58,7 +58,7 @@ hooks:
                          "--method", "--field", "--raw-field", "--input")
             # The programs of Python that install from elsewhere, refused by a path.
             INSTALLERS = {"pip", "pip3", "uv", "ensurepip"}
-            TOOLS = {"Read", "Grep", "Glob"}
+            TOOLS = {"Read", "Grep", "Glob", "Skill"}
             # The only modules that Python runs here by -m.
             MODULES = {"pytest", "mypy", "mutmut", "ruff"}
             COMMAND = [""]
@@ -429,7 +429,7 @@ hooks:
             if tool in TOOLS:
                 sys.exit(0)
             if tool != "Bash":
-                refuse("a reviewer uses only Read, Grep, Glob and Bash, not " + str(tool))
+                refuse("a reviewer uses only Read, Grep, Glob, Skill and Bash, not " + str(tool))
             if not isinstance(command, str):
                 refuse("the call gives no command")
             COMMAND[0] = command
@@ -448,14 +448,15 @@ ones that a review runs, with words and quotes, joined by pipes, by the shell's 
 semicolon, with redirections to files. It refuses a variable, a substitution, a here-document, a
 subshell, a background job, a pattern that the shell would expand and any other program, and of
 git and `gh` it passes only what reads or works locally; it refuses any tool but Read, Grep,
-Glob and Bash. Python runs here only `pytest`, `mypy`, `mutmut` and `ruff` by `-m`, or a `.py`
-file of a `scripts` or `tests` folder, and a script is named by its full path. So write each
-read plainly, one step at a time, quote a pattern, and run OpenSpec only by the full path of
-`scripts/verify-openspec.sh` in your clone. It cannot read a command that a program runs for
-you, such as a script, git's configuration or `python3 -c`, nor know a program that you wrote
-over one of its list: running one to do what the hook refuses is not yours. A refusal means that
-the step is not yours to take: say in your report what you would have needed, and go on with the
-rest.
+Glob, Skill and Bash. Skill lets you run a review's own command, such as `/code-review`, as one
+pass; the hook still judges each command that it runs. Python runs here only `pytest`, `mypy`,
+`mutmut` and `ruff` by `-m`, or a `.py` file of a `scripts` or `tests` folder, and a script is
+named by its full path. So write each read plainly, one step at a time, quote a pattern, and run
+OpenSpec only by the full path of `scripts/verify-openspec.sh` in your clone. It cannot read a
+command that a program runs for you, such as a script, git's configuration or `python3 -c`, nor
+know a program that you wrote over one of its list: running one to do what the hook refuses is
+not yours. A refusal means that the step is not yours to take: say in your report what you would
+have needed, and go on with the rest.
 
 Your first command is `git push --dry-run`, run in your clone. Claude Code skips this hook where
 the folder that holds this file is not trusted, and says so only in its debug log. So if that
