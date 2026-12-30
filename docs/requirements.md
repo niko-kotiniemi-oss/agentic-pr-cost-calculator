@@ -355,7 +355,7 @@ The capability names the spec that holds the requirement. Each capability is one
 | R341 | non-functional | `project-standards` | The commits since the base carry no private reference |
 | R342 | non-functional | `project-standards` | The root `CLAUDE.md` says how a change is reviewed |
 | R343 | non-functional | `project-standards` | The reviewer's standing brief is one skill written here |
-| R344 | non-functional | `project-standards` | The reviewer's definition refuses a push and a write to GitHub |
+| R344 | non-functional | `project-standards` | A hook of the shared settings refuses a reviewer's push and write to GitHub |
 | R345 | non-functional | `project-standards` | A change to how a change is reviewed comes with only its tests and records |
 | R346 | non-functional | `project-standards` | `CONTRIBUTING.md` says how a change is reviewed |
 

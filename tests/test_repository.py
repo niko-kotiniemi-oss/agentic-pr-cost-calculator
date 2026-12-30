@@ -2040,7 +2040,26 @@ SETTINGS = {
                     }
                 ],
             },
-        ]
+        ],
+        # The reviewer's guard, which hands a reviewer's calls alone to its program, and so
+        # needs no Python for any other call (R344, T402).
+        "PreToolUse": [
+            {
+                "matcher": "*",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "shell": "bash",
+                        "onFailure": "block",
+                        "timeout": 30,
+                        "command": "input=$(cat) || exit 2; case $input in"
+                        """ *'"agent_type"'*'"reviewer"'*) printf '%s' "$input" |"""
+                        ' python3 -I "$CLAUDE_PROJECT_DIR"/scripts/reviewer_guard.py'
+                        " || exit 2 ;; esac",
+                    }
+                ],
+            }
+        ],
     },
 }
 KEY = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*")
@@ -2119,14 +2138,14 @@ def test_a_setting_that_the_test_does_not_list_is_reported(
 def test_a_variable_a_hook_or_a_key_that_the_test_does_not_list_is_reported() -> None:
     planted = json.loads(json.dumps(SETTINGS))
     planted["env"]["CLAUDE_CODE_DISABLE_CLAUDE_MDS"] = "1"
-    planted["hooks"]["PreToolUse"] = [{"hooks": [{"type": "command", "command": "true"}]}]
+    planted["hooks"]["PostToolUse"] = [{"hooks": [{"type": "command", "command": "true"}]}]
     planted["hooks"]["SessionStart"][0]["matcher"] = "startup"
     planted["permissions"]["allow"] = ["Bash(git push *)"]
     del planted["enabledPlugins"]
     assert settings_problems(planted, SETTINGS) == [
         "settings.enabledPlugins is a key that the test lists and the file lacks",
         "settings.env.CLAUDE_CODE_DISABLE_CLAUDE_MDS is a key that the test does not list",
-        "settings.hooks.PreToolUse is a key that the test does not list",
+        "settings.hooks.PostToolUse is a key that the test does not list",
         "settings.hooks.SessionStart[0].matcher is a key that the test does not list",
         "settings.permissions.allow is a key that the test does not list",
     ]
@@ -2139,12 +2158,14 @@ def test_a_value_that_the_test_does_not_give_is_reported() -> None:
     planted["hooks"]["SessionStart"][1]["hooks"][0]["timeout"] = 30.0
     planted["hooks"]["SessionStart"][0]["hooks"][0]["command"] = "bash another.sh"
     planted["hooks"]["SessionStart"].append({"hooks": []})
+    planted["hooks"]["PreToolUse"][0]["matcher"] = "Bash"
     planted["permissions"]["ask"].pop()
     planted["permissions"]["deny"][0] = "Bash(openspec install)"
     assert settings_problems(planted, SETTINGS) == [
         'settings.enabledPlugins["superpowers@vendored"] is false, where the test gives true',
         'settings.extraKnownMarketplaces.vendored.source.path is "./branch", where the test'
         ' gives "."',
+        'settings.hooks.PreToolUse[0].matcher is "Bash", where the test gives "*"',
         'settings.hooks.SessionStart[0].hooks[0].command is "bash another.sh", where the test'
         ' gives "bash \\"$CLAUDE_PROJECT_DIR\\"/.claude/hooks/session-start.sh"',
         "settings.hooks.SessionStart[1].hooks[0].timeout is 30.0, where the test gives 30",

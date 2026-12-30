@@ -3790,43 +3790,48 @@ The root `CLAUDE.md` SHALL hold, under its section Every change, the rules on re
 - **WHEN** the skill is tracked with its front matter and its sections in order, within its lengths and the context files' rules
 - **THEN** the test passes it
 
-### Requirement: The reviewer's definition refuses a push and a write to GitHub
+### Requirement: A hook of the shared settings refuses a reviewer's push and write to GitHub
 
-`.claude/agents/reviewer.md` SHALL be tracked and define the reviewer: front matter of the keys its test lists, each once, no `Agent` tool, a `PreToolUse` hook on every tool, whose shell is `bash`, that blocks on failure, whose program refuses each tool but Read, Grep, Glob, Skill and Bash and passes only a plain command of a program that its list gives, and of git and `gh` only what reads or works locally, and a body that stops a reviewer where it did not run. Tests SHALL fail otherwise.
+`.claude/settings.json` SHALL register a hook on every tool call, whose shell is `bash`, that blocks on failure, passes each call but a reviewer's, and refuses a reviewer each tool but Read, Grep, Glob, Skill and Bash and passes only a plain command of a program that its list gives, and of git and `gh` only what reads or works locally. `.claude/agents/reviewer.md` SHALL be tracked, grant no `Agent` tool and stop a reviewer where that hook did not run. Tests SHALL fail otherwise.
 
 #### Scenario: A command that pushes or writes to GitHub is refused
 
-- **WHEN** the hook's program, as the definition gives it, reads a Bash call whose command, in any of the forms that the test lists, is not plain, as one that holds a variable, a substitution, an expansion, a control character, a here-document, a subshell, a group, a background job, a named file descriptor or a pattern that the shell would expand is not, or runs a program that its list does not give, such as `curl`, `env`, `xargs` or `eval`, or runs git but to read, such as `git push` after `git -C <path>`, `&&`, `;`, `|` or a line feed, a git alias, `git send-pack` or an option of a fetch or a search that runs a command, cut short or not, or runs `gh` but `gh api` with no method other than `GET` and no field unless the method is `GET`, nor `--input`, or the commands that view pull requests, issues, runs, releases and the repository, or runs Python's installer, a script from standard input or `pytest --pastebin`, or redirects to `/dev/tcp`
+- **WHEN** the hook's program, `scripts/reviewer_guard.py`, reads a reviewer's Bash call whose command, in any of the forms that the test lists, is not plain, as one that holds a variable, a substitution, an expansion, a control character, a here-document, a subshell, a group, a background job, a named file descriptor or a pattern that the shell would expand is not, or runs a program that its list does not give, such as `curl`, `env`, `xargs` or `eval`, or runs git but to read, such as `git push` after `git -C <path>`, `&&`, `;`, `|` or a line feed, a git alias, `git send-pack` or an option of a fetch or a search that runs a command, cut short or not, or runs `gh` but `gh api` with no method other than `GET` and no field unless the method is `GET`, nor `--input`, or the commands that view pull requests, issues, runs, releases and the repository, or runs Python's installer, a script from standard input or `pytest --pastebin`, or redirects to `/dev/tcp`
 - **THEN** it exits 2 and says on its error stream which command it refused and why
 
 #### Scenario: A tool that a reviewer is not given is refused
 
-- **WHEN** the hook's program reads a call of a tool other than Read, Grep, Glob, Skill and Bash, such as Write or a connector's, or of Skill with any skill but those of the four reviews and the brief
+- **WHEN** the program reads a reviewer's call of a tool other than Read, Grep, Glob, Skill and Bash, such as Write or a connector's, or of Skill with any skill but those of the four reviews and the brief
 - **THEN** it exits 2 and says so
 
 #### Scenario: A command that the program cannot read is refused
 
-- **WHEN** the call's input is not JSON, gives no tool or no command, or holds a command that the program cannot split into words, such as one with a quote or a substitution that is not closed
+- **WHEN** the call's input is not JSON, or is a reviewer's that gives no tool or no command, or holds a command that the program cannot split into words, such as one with a quote or a substitution that is not closed
 - **THEN** it exits 2 and says so
 
 #### Scenario: A hook that cannot run refuses
 
-- **WHEN** the hook's command runs where `python3` is not found
+- **WHEN** the hook's command reads a reviewer's call where `python3` or the program is not found
 - **THEN** it exits 2
+
+#### Scenario: A call that is not a reviewer's passes
+
+- **WHEN** the hook's command reads a call whose input names no agent, or an agent of another type, whatever the tool and its text, such as a push, and, unless a whole value of the call is the reviewer's type, even where `python3` is not found
+- **THEN** it exits 0 and prints nothing
 
 #### Scenario: A reviewer's reads pass
 
-- **WHEN** the command is a plain read, in any of the forms that the test lists, such as `git log`, `git diff`, `git show`, a search whose text names `git push`, `curl` or `gh pr`, `gh api repos/o/r/pulls/1`, `gh pr view`, `pytest -q` and a redirection of its output to a file, or the call is of Read, Grep or Glob, or of Skill with the skill of one of the four reviews or the brief's
+- **WHEN** a reviewer's command is a plain read, in any of the forms that the test lists, such as `git log`, `git diff`, `git show`, a search whose text names `git push`, `curl` or `gh pr`, `gh api repos/o/r/pulls/1`, `gh pr view`, `pytest -q` and a redirection of its output to a file, or the call is of Read, Grep or Glob, or of Skill with the skill of one of the four reviews or the brief's
 - **THEN** it exits 0
 
 #### Scenario: A definition out of its form fails CI
 
-- **WHEN** the definition is not tracked, its front matter gives a key that the test does not list or a key twice, grants `Agent`, lacks the hook or gives it another matcher, shell, failure or time limit, its body does not have a reviewer stop where the hook did not run, or the file holds a character that is not printable ASCII or its body hidden text
+- **WHEN** the definition is not tracked, its front matter gives a key that the test does not list, such as `hooks`, or a key twice, grants `Agent`, its body does not have a reviewer stop where the hook did not run, unless it is told that it runs in a project's cloud thread, or the file holds a character that is not printable ASCII or its body hidden text
 - **THEN** a test fails and names what is wrong
 
 ### Requirement: A change to how a change is reviewed comes with only its tests and records
 
-The base commit's own checks SHALL fail a pull request that changes a file of `.claude/agents/`, `.claude/commands/` or `.claude/skills/`, but a skill that OpenSpec writes under its folder's name, with any path but those, their tests and the records, pages, specs and changelog that its list gives, or makes one a link, or changes a `.claude` folder below the top, so that other pull requests are reviewed by what the default branch holds. The log SHALL name the files. Tests SHALL fail otherwise.
+The base commit's own checks SHALL fail a pull request that changes `scripts/reviewer_guard.py` or a file of `.claude/agents/`, `.claude/commands/` or `.claude/skills/`, but a skill that OpenSpec writes, with any path but those and the tests, records, pages, specs and changelog that its list gives, or makes one a link, or changes a `.claude` folder below the top, so that other pull requests are reviewed by what the default branch holds. The log SHALL name the files. Tests SHALL fail otherwise.
 
 #### Scenario: A pull request that changes the brief or the definition with anything else fails the base commit's checks
 

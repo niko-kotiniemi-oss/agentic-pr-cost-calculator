@@ -6,8 +6,9 @@ description: Use when briefing a reviewer of a change here, or when acting as on
 # The standing brief of a review
 
 This is the part of a reviewer's brief that holds for every review of a change here. The brief
-that you are given adds the rest: the commits that you read, what is known already, and the
-questions of its own. Where the two differ, the root `CLAUDE.md` and the specs win, so say so.
+that you are given adds the rest: the commits that you read, whether you run in a project's
+cloud thread, where no hook of this repository runs, what is known already, and the questions of
+its own. Where the two differ, the root `CLAUDE.md` and the specs win, so say so.
 
 ## What to read first
 
@@ -53,7 +54,7 @@ A project's cloud thread loads neither the hooks nor the permissions nor the var
 - Never set the tool's capture switch in any configuration, setup script or environment.
 - Run each tool with the variables that the settings give, as they give them:
   `DO_NOT_TRACK`, `SUPERPOWERS_DISABLE_TELEMETRY`, `PIP_REQUIRE_HASHES` and `PIP_ONLY_BINARY`;
-  under the reviewer's hook, which refuses a variable, run OpenSpec only by the full path of
+  under the reviewer's guard, which refuses a variable, run OpenSpec only by the full path of
   `scripts/verify-openspec.sh`, which sets the first of them, and leave pip to CI.
 
 ## What a public report never holds
@@ -89,10 +90,11 @@ End with the counts by rating, and with what you did not read and why.
 
 The builder's index comment names, for each review: its form, in full or by one reader, and
 why; the kind of session that ran it; the head commit that it read; the commit of this brief
-that it was given; whether it ran to its end; and whether it ran unguarded, where the
-reviewer's definition did not load. A review that stopped before its end counts as one reader,
-and one whose guard loaded and did not refuse its first command does not count. Say each of
-these in your report, so that the index can give them.
+that it was given; whether it ran to its end; and whether it ran unguarded, as in a project's
+cloud thread, which runs no hook of a repository, or where the reviewer's definition did not
+load. A review that stopped before its end counts as one reader, and one in any other session
+whose first command the guard did not refuse does not count. Say each of these in your report,
+so that the index can give them.
 
 ## The questions that every review asks
 

@@ -30,21 +30,22 @@ REVIEWED = "How a change is reviewed"
 
 RULES = (
     "Give each reviewer the skill `review-brief` as the default branch holds it, from a "
-    "commit that the index names, and start it as the agent `reviewer`, whose hook refuses a "
-    "push and a write to GitHub: the full form's session starts each of its reviewers, "
-    "checkers and last look so, and it alone runs with no such hook. Where that agent does "
-    "not load, the review counts as unguarded, and the index says so; where it loads and a "
-    "reviewer's first command is not refused by its hook, the review does not count: tell the"
-    " owner and run it again. A person's review, or one outside Claude Code, counts as the "
-    "index describes it (DR-366, DR-368, DR-371).",
+    "commit that the index names, and start it as the agent `reviewer`, to which a hook of "
+    "`.claude/settings.json` refuses a push and a write to GitHub: the full form's session "
+    "starts each of its reviewers, checkers and last look so, and is itself not held. In a "
+    "project's cloud thread, which runs no hook of a repository, or where that agent does not "
+    "load, the review counts, and the index says that it ran unguarded; in any other session "
+    "whose reviewer's first command is not refused by that hook, it does not count: tell the "
+    "owner and run it again. A person's review, or one outside Claude Code, counts as the index "
+    "describes it (DR-366, DR-368, DR-371).",
     "After each review, before you post its findings or push, check that the branch's head is"
     " your own last commit, and that `git remote -v`, `git status` and the branch's upstream "
     "give what they gave before; where one does not, push nothing and tell the owner "
     "(DR-368).",
     "`/code-review max` runs in full, from a session of its own that can start its reviewers,"
     " on a change that builds a part of the tool, changes a requirement of any capability but"
-    " `project-standards`, or changes a file that steers, a workflow or"
-    " `scripts/base_checks.py`; any other change may"
+    " `project-standards`, or changes a file that steers, a workflow,"
+    " `scripts/base_checks.py` or `scripts/reviewer_guard.py`; any other change may"
     " have one reader, who also asks whether each new record's decider is what the owner"
     " stated or picked (DR-364).",
     "A change that only adds tests, outside `tests/CLAUDE.md` and `tests/conftest.py`, and"
@@ -110,15 +111,16 @@ CONTRIBUTING = (
     "A review by a person, or outside Claude Code, counts as the index describes it",
     # H27: the root's trigger for the full form and its limits on a change that only adds tests.
     "changes a requirement of any capability but `project-standards`, or changes a file that"
-    " steers, a workflow or `scripts/base_checks.py`",
+    " steers, a workflow, `scripts/base_checks.py` or `scripts/reviewer_guard.py`",
     "a change that only adds tests, outside `tests/CLAUDE.md` and `tests/conftest.py`, and"
     " changes no line of a test that the default branch holds, may have one reviewer for all"
     " four reviews",
-    # J13, J14: a guard that loads and did not refuse the first command leaves no review.
-    "one where it loads and did not refuse that command does not count: the owner is told, and"
-    " the review runs again",
-    # H21: what the definition does where its folder is not trusted.
-    "Claude Code skips that hook where the folder that holds it is not trusted",
+    # J13, J14: a guard that did not refuse the first command leaves no review, but in a
+    # project's cloud thread, where the owner knows that none runs.
+    "In any other session a review whose first command was not refused does not count: the owner"
+    " is told, and the review runs again",
+    "A project's cloud thread runs no hook of a repository, so a review there counts, and the"
+    " index says that it ran unguarded",
 )
 
 

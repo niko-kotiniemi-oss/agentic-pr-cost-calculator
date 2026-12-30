@@ -9,13 +9,13 @@ name to git after `--end-of-options`.
 
 It fetches the merge commit that GitHub tests, fails where it cannot or where that commit
 merges another head than the event's, and runs the base's own vendor check over the commit's
-tree where the pull request changes `vendor/`, and the base's own pin check over its
-workflows where it changes `.github/workflows/` (R34, DR-359). It fails a pull request that
-changes a file of the reviewer's definitions, or a command or a skill that OpenSpec does not
-write, the brief among them, together with any other path than their tests and records, or a
-`.claude` folder below the top (R345). The base holds no marketplace check until task 6.9 adds
-them, which the log says where the root marketplace file changes. Either way, the log says
-what was compared, or that nothing in scope changed.
+tree where the pull request changes `vendor/`, and the base's own pin check over its workflows
+where it changes `.github/workflows/` (R34, DR-359). It fails a pull request that changes a
+file of the reviewer's definitions, or a command or a skill that OpenSpec does not write, the
+brief among them, or the program that judges a reviewer's calls, together with any other path
+than their tests and records, or a `.claude` folder below the top (R345). The base holds no
+marketplace check until task 6.9 adds them, which the log says where the root marketplace file
+changes. Either way, the log says what was compared, or that nothing in scope changed.
 
 The event's values reach it only through the environment: `PR_NUMBER`, `HEAD_SHA`, and
 GitHub's own `GITHUB_SERVER_URL` and `GITHUB_REPOSITORY`.
@@ -48,9 +48,9 @@ VENDOR = "vendor"
 COPY = "vendor/superpowers"
 MARKETPLACE = ".claude-plugin/marketplace.json"
 WORKFLOWS = ".github/workflows"
-# The folders of the files that steer how a change is reviewed, which a pull request changes
-# with nothing but their tests and records, so that every other pull request is reviewed by the
-# copies that the base holds, and a fix of them can come with its test (R345).
+# The files that steer how a change is reviewed, by their folders or alone, which a pull
+# request changes with nothing but their tests and records, so that every other pull request is
+# reviewed by the copies that the base holds, and a fix of them can come with its test (R345).
 REVIEW = (
     ".claude/agents",
     # Each skill, since one may name itself as a review's in more ways than one (M01), but
@@ -65,9 +65,12 @@ REVIEW = (
     ".claude/skills/verify",
     # Claude Code makes a skill of a command too, by its name (K04).
     ".claude/commands",
+    # What the hook of `.claude/settings.json` hands a reviewer's calls (DR-368).
+    "scripts/reviewer_guard.py",
 )
 ITS_OWN = (
     "tests/test_reviewer_definition.py",
+    "tests/test_reviewer_guard.py",
     "tests/test_reviews.py",
     "tests/test_context_files.py",
     "docs/decisions/",

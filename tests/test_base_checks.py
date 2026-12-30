@@ -832,10 +832,12 @@ def test_a_value_of_another_form_is_named(variable: str, value: str) -> None:
 
 BRIEF = ".claude/skills/review-brief/SKILL.md"
 REVIEWER = ".claude/agents/reviewer.md"
+GUARD = "scripts/reviewer_guard.py"
 OPENSPEC = ".claude/skills/openspec"
 GENERATED = "---\nname: openspec\ndescription: x\n---\n"
 ITS_OWN = {
     "tests/test_reviewer_definition.py": "x\n",
+    "tests/test_reviewer_guard.py": "x\n",
     "tests/test_reviews.py": "x\n",
     "tests/test_context_files.py": "x\n",
     "docs/decisions/DR-999-x.md": "x\n",
@@ -903,6 +905,8 @@ def test_a_pull_request_with_a_claude_folder_below_the_top_fails(
     [
         ({BRIEF: "weakened\n", "README.md": "changed\n"}, [BRIEF], ["README.md"]),
         ({REVIEWER: "weakened\n", "scripts/x.py": "x\n"}, [REVIEWER], ["scripts/x.py"]),
+        # The program that judges a reviewer's calls steers a review as its definition does.
+        ({GUARD: "weakened\n", "scripts/x.py": "x\n"}, [GUARD], ["scripts/x.py"]),
         ({BRIEF: "a\n", REVIEWER: "b\n", "docs/a.md": "c\n"}, [REVIEWER, BRIEF], ["docs/a.md"]),
         ({BRIEF: None, "README.md": "changed\n"}, [BRIEF], ["README.md"]),
         (
@@ -1100,7 +1104,12 @@ def test_a_skill_in_a_folder_of_openspecs_under_another_name_counts_as_a_reviewe
 
 @pytest.mark.parametrize(
     "changes",
-    [{BRIEF: "changed\n"}, {REVIEWER: "changed\n"}, {BRIEF: "a\n", REVIEWER: "b\n"}],
+    [
+        {BRIEF: "changed\n"},
+        {REVIEWER: "changed\n"},
+        {GUARD: "changed\n"},
+        {BRIEF: "a\n", REVIEWER: "b\n", GUARD: "c\n"},
+    ],
 )
 def test_a_pull_request_that_changes_only_the_brief_and_the_definition_passes(
     tmp_path: Path, run_the_job: RunJob, changes: dict[str, str]
@@ -1119,7 +1128,7 @@ def test_a_pull_request_that_changes_only_the_brief_and_the_definition_passes(
 @pytest.mark.parametrize(
     "path",
     # The brief, the definition, a skill's file and folder, and one where OpenSpec's stand.
-    [REVIEWER, BRIEF, ".claude/skills/other", f"{OPENSPEC}/SKILL.md", OPENSPEC],
+    [REVIEWER, BRIEF, GUARD, ".claude/skills/other", f"{OPENSPEC}/SKILL.md", OPENSPEC],
 )
 def test_a_pull_request_that_makes_the_brief_or_the_definition_a_link_fails(
     tmp_path: Path, run_the_job: RunJob, path: str, mode: str
@@ -1146,6 +1155,7 @@ def test_r345_admits_only_the_paths_that_dr_366_gives() -> None:
     # lists the same paths (H31).
     assert base_checks.ITS_OWN == (
         "tests/test_reviewer_definition.py",
+        "tests/test_reviewer_guard.py",
         "tests/test_reviews.py",
         "tests/test_context_files.py",
         "docs/decisions/",
@@ -1182,6 +1192,7 @@ def test_the_brief_or_the_definition_with_its_own_tests_and_records_passes(
     "path",
     [
         ".claude/Agents/reviewer.md",
+        "scripts/Reviewer_Guard.py",
         ".Claude/skills/review-brief/SKILL.md",
         ".claude/skills/Review-Brief/SKILL.md",
         ".claude/skills/Simplify/SKILL.md",
