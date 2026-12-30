@@ -55,10 +55,10 @@ RULES = (
     " read, the brief's commit and whether it ran to its end; only comments by the builder's"
     " account or the owner's count as findings, resolutions or the index (DR-362, DR-364).",
     "A commit after the reviews gets a narrow review of that commit alone, unless it only"
-    " applies a review's proposal in its own words and touches no file that steers and no"
-    " test, or merges the default branch; the index names each such review, and each commit"
-    " with none and why, and the last review, which finds only wording, reads every commit"
-    " since the last one read (DR-362).",
+    " applies a review's proposal in its own words and touches no file that steers, no test and"
+    " not `scripts/reviewer_guard.py`, or merges the default branch; the index names each such"
+    " review, and each commit with none and why, and the last review, which finds only wording,"
+    " reads every commit since the last one read (DR-362).",
     "A pull request's description says what the change does and why; a figure of one commit"
     " goes in the comments and the index, whose edits start no run of CI (DR-365).",
 )
@@ -88,7 +88,13 @@ BRIEF_HOLDS = (
     # clone, which has no such ref (A73).
     "`/security-review` compares the clone in which its session started with `origin/HEAD`",
     "`git remote set-head origin main`",
+    # Where that clone stands elsewhere, the command reads nothing and finds nothing (N01).
+    "One that lists no commit, or others than the brief names, has read nothing",
 )
+
+# What the brief says under its section on what the settings enforce, beside their variables: a
+# reviewer that no hook holds keeps to what the hook passes (N07).
+ENFORCED_HOLDS = ("Keep to the calls that `.claude/agents/reviewer.md` says the hook passes",)
 
 CONTRIBUTING = (
     "[`CLAUDE.md`](CLAUDE.md)",
@@ -224,6 +230,7 @@ def brief_problems(text: str, sections: tuple[str, ...] = SECTIONS) -> list[str]
     if count > BRIEF_LINES:
         problems.append(f"{BRIEF} holds {count} lines, over {BRIEF_LINES}")
     problems += section_problems(BRIEF, text, WHERE, BRIEF_HOLDS, "sentence")
+    problems += section_problems(BRIEF, text, SETTINGS_ENFORCE, ENFORCED_HOLDS, "sentence")
     variables = tuple(f"`{name}`" for name in settings_variables())
     return problems + section_problems(BRIEF, text, SETTINGS_ENFORCE, variables, "variable")
 

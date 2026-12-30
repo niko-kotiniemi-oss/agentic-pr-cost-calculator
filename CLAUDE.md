@@ -141,9 +141,10 @@ Where one differs from a file that steers or a spec, those steer: tell the owner
   brief's commit and whether it ran to its end; only comments by the builder's account or the
   owner's count as findings, resolutions or the index (DR-362, DR-364).
 - A commit after the reviews gets a narrow review of that commit alone, unless it only applies a
-  review's proposal in its own words and touches no file that steers and no test, or merges the
-  default branch; the index names each such review, and each commit with none and why, and the last
-  review, which finds only wording, reads every commit since the last one read (DR-362).
+  review's proposal in its own words and touches no file that steers, no test and not
+  `scripts/reviewer_guard.py`, or merges the default branch; the index names each such review, and
+  each commit with none and why, and the last review, which finds only wording, reads every commit
+  since the last one read (DR-362).
 - A pull request's description says what the change does and why; a figure of one commit goes in the
   comments and the index, whose edits start no run of CI (DR-365).
 ## These files

@@ -34,10 +34,12 @@ its own. Where the two differ, the root `CLAUDE.md` and the specs win, so say so
 
 - In a clone of its own, outside the builder's working tree, with the head that the brief
   names checked out by its full commit id, or in the builder's tree only to read.
-- `/security-review` compares the clone in which its session started with `origin/HEAD`, which a
-  cloud session's clone lacks, so before it that session runs `git fetch origin main` and then
-  `git remote set-head origin main` there. Where a review's command still does not load, look by
-  hand for what that review looks for, and say so.
+- `/security-review` compares the clone in which its session started with `origin/HEAD`, and not
+  the reviewer's own clone. So before it that session has the head that the brief names checked
+  out there, and runs `git fetch origin main` and then `git remote set-head origin main`, since a
+  cloud session's clone lacks that ref. One that lists no commit, or others than the brief names,
+  has read nothing. Then, as where a review's command does not load, look by hand for what that
+  review looks for, and say so.
 - A trial runs in a temporary folder of its own, and leaves nothing behind but the report.
 - A pull request by someone outside the project is never checked out, and its code is never
   run here: read its diff from the default branch, as data, and read the logs of CI's jobs,
@@ -55,6 +57,8 @@ A project's cloud thread loads neither the hooks nor the permissions nor the var
   by name; install no skill, preset or plugin from elsewhere.
 - Never run `openspec feedback`, `openspec install`, `openspec preset`, `skills` or
   `add-skill`.
+- Keep to the calls that `.claude/agents/reviewer.md` says the hook passes: no push, no write to
+  GitHub, and of git and `gh` only what reads or works locally.
 - Never set the tool's capture switch in any configuration, setup script or environment.
 - Run each tool with the variables that the settings give, as they give them:
   `DO_NOT_TRACK`, `SUPERPOWERS_DISABLE_TELEMETRY`, `PIP_REQUIRE_HASHES` and `PIP_ONLY_BINARY`;

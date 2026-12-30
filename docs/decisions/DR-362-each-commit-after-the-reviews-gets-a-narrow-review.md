@@ -16,7 +16,7 @@
 
 ## Decision
 
-A commit made after the reviews gets a narrow review of that commit alone, by the same rules and brief, unless it only applies what a review proposed in its own words and touches no file that steers and no test, or merges the default branch. The index comment names the review of each such commit, and each commit that got none with the reason and the proposal that it applies. A review that finds nothing but wording ends the series, and that last review reads every commit since the last one that a review read. Only comments by the builder's account or the owner's count as a review's findings, its resolutions or the index. The owner asked for the outcome; the exceptions and the last review's reading of every commit are the change's, from its design-stage review.
+A commit made after the reviews gets a narrow review of that commit alone, by the same rules and brief, unless it only applies what a review proposed in its own words and touches no file that steers, no test and not `scripts/reviewer_guard.py`, the program that judges a reviewer's calls, or merges the default branch. The index comment names the review of each such commit, and each commit that got none with the reason and the proposal that it applies. A review that finds nothing but wording ends the series, and that last review reads every commit since the last one that a review read. Only comments by the builder's account or the owner's count as a review's findings, its resolutions or the index. The owner asked for the outcome; the exceptions and the last review's reading of every commit are the change's, from its design-stage review.
 
 ## Alternatives
 

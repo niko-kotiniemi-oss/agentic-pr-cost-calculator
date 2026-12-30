@@ -834,7 +834,9 @@ BRIEF = ".claude/skills/review-brief/SKILL.md"
 REVIEWER = ".claude/agents/reviewer.md"
 GUARD = "scripts/reviewer_guard.py"
 OPENSPEC = ".claude/skills/openspec"
-GENERATED = "---\nname: openspec\ndescription: x\n---\n"
+# As OpenSpec writes one: each key plain at the left, and the metadata's own below it, a `name`
+# among them that names no skill.
+GENERATED = "---\nname: openspec\ndescription: x\nmetadata:\n  name: x\n---\n"
 ITS_OWN = {
     "tests/test_reviewer_definition.py": "x\n",
     "tests/test_reviewer_guard.py": "x\n",
@@ -1085,6 +1087,10 @@ def test_a_pull_request_that_refreshes_the_skills_that_openspec_writes_passes(
         (f"{OPENSPEC}/SKILL.md", "---\nname: openspec-x\n---\n"),
         (f"{OPENSPEC}/SKILL.md", "---\nname: openspec\nname: code-review\n---\n"),
         (f"{OPENSPEC}/SKILL.md", "---\nname: openspec\nname : code-review\n---\n"),
+        # A second name in a spelling that is no plain key, after the first and before it (N03).
+        (f"{OPENSPEC}/SKILL.md", '---\nname: openspec\n"name": code-review\n---\n'),
+        (f"{OPENSPEC}/SKILL.md", '---\n"name": code-review\nname: openspec\n---\n'),
+        (f"{OPENSPEC}/SKILL.md", "---\nname: openspec\n? name\n: code-review\n---\n"),
         (f"{OPENSPEC}/SKILL.md", "no front matter\n"),
         (f"{OPENSPEC}/SKILL.md", "no front matter\nname: openspec\n"),
         # The file that names the skill is gone, and another of its files stays.

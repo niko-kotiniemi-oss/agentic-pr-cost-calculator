@@ -143,20 +143,25 @@ def meets(path: str, checked: str) -> bool:
 
 # A file of a skill that OpenSpec writes, by its folder's name.
 GENERATED = re.compile(r"\.claude/skills/(openspec(?:-[^/]+)?)/")
+# A line of a skill's front matter that gives a key as OpenSpec writes each: plain, at the left.
+PLAIN_KEY = re.compile(r"[a-z-]+:( |$)")
 
 
 def generated(merge: str, path: str) -> bool:
     """Whether a path lies in the folder of a skill that OpenSpec writes, which the merge
     either no longer holds or holds under the folder's own name, so that no skill there takes
-    the name of one that a reviewer loads (M01)."""
+    the name of one that a reviewer loads (M01), nor by a key in another spelling (N03)."""
     found = GENERATED.match(path)
     if not found:
         return False
     if not git("ls-tree", merge, names=(found[0],)).stdout:
         return True
     front = git("show", names=(f"{merge}:{found[0]}SKILL.md",)).stdout.partition("\n---\n")[0]
-    names = [line for line in front.split("\n") if line.startswith("name")]
-    return front.startswith("---\n") and names == [f"name: {found[1]}"]
+    first, *lines = front.split("\n")
+    keys = [line for line in lines if not line.startswith(" ")]
+    names = [line for line in keys if line.startswith("name:")]
+    plain = all(PLAIN_KEY.match(line) for line in keys)
+    return first == "---" and plain and names == [f"name: {found[1]}"]
 
 
 def misspelt(path: str) -> bool:
