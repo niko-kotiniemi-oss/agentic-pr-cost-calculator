@@ -3838,6 +3838,11 @@ The base commit's own checks SHALL fail a pull request that changes a file under
 - **WHEN** that merge commit changes such files and only paths that the list gives, or none of them
 - **THEN** the base commit's checks pass it on this account, and where it changes such files the log names them
 
+#### Scenario: A path that differs from the brief's or the definition's folder only by case fails the base commit's checks
+
+- **WHEN** that merge commit changes a path that differs from one under `.claude/agents/` or `.claude/skills/review-brief/` only by the case of its letters
+- **THEN** the base commit's checks fail and name the path
+
 ### Requirement: `CONTRIBUTING.md` says how a change is reviewed
 
 `CONTRIBUTING.md` SHALL have a section, How a change is reviewed, that holds the sentences and links that its test lists: on the threat reviews and the four reviews, when each runs and in which form, the narrow review of later commits, where findings go and which comments count, what a contributor from outside the project does, where their code runs, the read access that a review needs, that a comment is public at once, and what stays with the owner. Tests SHALL fail otherwise.

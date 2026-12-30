@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_context_files import REVIEWER, hidden_problems
+from test_context_files import REVIEWER, hidden_problems, read
 from test_openspec_tooling import keys_and_values
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -104,7 +104,7 @@ def hook_command(matter: dict[str, Any]) -> str:
 
 
 def the_command() -> str:
-    return hook_command(front_matter(DEFINITION.read_text(encoding="utf-8"))[0])
+    return hook_command(front_matter(read(ROOT, REVIEWER))[0])
 
 
 def run_hook(stdin: str, environ: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
@@ -131,10 +131,10 @@ def test_the_definition_is_tracked_and_in_its_form() -> None:
         check=False,
     )
     assert tracked.returncode == 0, f"{DEFINITION.name} is not tracked"
-    assert definition_problems(DEFINITION.read_text(encoding="utf-8")) == []
+    assert definition_problems(read(ROOT, REVIEWER)) == []
 
 
-GOOD = DEFINITION.read_text(encoding="utf-8") if DEFINITION.exists() else ""
+GOOD = read(ROOT, REVIEWER)
 
 
 @pytest.mark.parametrize(

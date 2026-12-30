@@ -964,6 +964,26 @@ def test_the_lists_of_r345_hold_cases() -> None:
     assert base_checks.ITS_OWN
 
 
+def test_r345_admits_only_the_paths_that_its_record_gives() -> None:
+    # A path added to the script's list passes every other test here unseen (G37).
+    assert base_checks.ITS_OWN == (
+        "tests/test_reviewer_definition.py",
+        "tests/test_reviews.py",
+        "tests/test_context_files.py",
+        "docs/decisions/",
+        "docs/threat-model.md",
+        "docs/risk-register.md",
+        "docs/assumptions/",
+        "docs/requirements.md",
+        "docs/features/project-standards.md",
+        "docs/how-it-works.md",
+        "docs/roadmap.md",
+        "docs/backlog/",
+        "CONTRIBUTING.md",
+        "CHANGELOG.md",
+    )
+
+
 @pytest.mark.parametrize("own", sorted(ITS_OWN))
 def test_the_brief_or_the_definition_with_its_own_tests_and_records_passes(
     tmp_path: Path, run_the_job: RunJob, own: str

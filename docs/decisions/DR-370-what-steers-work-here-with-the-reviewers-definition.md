@@ -33,7 +33,7 @@ A test fails on any other instruction file that git tracks, `vendor/` included, 
 
 ## Consequences
 
-- DR-258 is closed, and what it held is restated above with `.claude/agents/` added. The threats and pages that cited DR-258 for what steers cite this record, and T386 cites it too, since a change to the reviewer's definition is now a change to a file that steers.
+- DR-258 is closed, and what it held is restated above with `.claude/agents/` added. The threats and pages that cited DR-258 for what steers cite this record, and T386 cites it too, since a change to the reviewer's definition is now a change to a file that steers. DR-259, DR-264, DR-266, DR-274 and DR-348, which name DR-258 in their text, still hold and keep their text.
 - DR-237 and DR-238 are closed. What each held is restated above, and their consequences hold:
   - whether a text instructs or describes is not something a test can decide, so only the rule holds the pages that describe (T33's residual), while the guide's opening, its rank and the changes to its principles are held by tests (R219, R220, R228);
   - what steers changes only through the owner's merge (T33, DR-080), and the guide steers as the default branch holds it (DR-240);
