@@ -61,6 +61,11 @@ RULES = (
     " reads every commit since the last one read (DR-362).",
     "A pull request's description says what the change does and why; a figure of one commit"
     " goes in the comments and the index, whose edits start no run of CI (DR-365).",
+    "Before the owner merges it, a context apart from the builder's reviews it with Claude Code's"
+    " own `/simplify`, `/security-review` and `/code-review`, and by running the change in place"
+    " of `/verify`, which only a person can start (DR-373), posting each lane's findings and then"
+    " their resolutions as comments of their own under one index comment that lists every open"
+    " point. Fix each finding or answer it with the reason, and give one that you defer an issue.",
 )
 
 DESCRIPTION = "Use when briefing a reviewer of a change here, or when acting as one."
@@ -88,6 +93,8 @@ BRIEF_HOLDS = (
     # clone, which has no such ref (A73).
     "`/security-review` compares the clone in which its session started with `origin/HEAD`",
     "`git remote set-head origin main`",
+    # Who runs the change, since Claude Code keeps its own command for a person (DR-373).
+    "The review that runs the change stands in place of `/verify`",
     # Where that clone stands elsewhere, the command reads nothing and finds nothing (N01).
     "One that lists no commit, or others than the brief names, has read nothing",
 )

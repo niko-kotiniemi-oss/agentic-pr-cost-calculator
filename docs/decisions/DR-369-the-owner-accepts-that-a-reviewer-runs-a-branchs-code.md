@@ -12,7 +12,7 @@
 
 ## Context
 
-The design-stage review of how a change is reviewed rated T394 at impact 3 and likelihood 2: a reviewer that starts in a clone of a branch runs its settings and start hook, and `/verify` runs its code, with the session's credentials, which act as the owner's account. Its answers are rules, and no setting found gives a reviewer read-only access. At risk 6, DR-255 asks for a further answer or the owner's acceptance. The owner chose on 2026-12-29, on the card that added the reviewer's definition, to accept the rest.
+The design-stage review of how a change is reviewed rated T394 at impact 3 and likelihood 2: a reviewer that starts in a clone of a branch runs its settings and start hook, and the review that runs the change runs its code, with the session's credentials, which act as the owner's account. Its answers are rules, and no setting found gives a reviewer read-only access. At risk 6, DR-255 asks for a further answer or the owner's acceptance. The owner chose on 2026-12-29, on the card that added the reviewer's definition, to accept the rest.
 
 ## Decision
 
@@ -23,7 +23,7 @@ T394 cites this record in its Acceptance and its Held by.
 ## Alternatives
 
 - A further answer: none found that keeps a reviewer from running a branch's code with the session's credentials.
-- Reviews that run no code of a branch, which would leave `/verify` with nothing to drive.
+- Reviews that run no code of a branch, which would leave the review that runs the change with nothing to drive.
 
 ## Consequences
 
