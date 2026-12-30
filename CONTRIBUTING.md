@@ -64,7 +64,7 @@ If you contribute from outside the project, run the checks above, open your pull
 
 A review needs only read access, so give a reviewer of your own no token that can write. A comment is public as soon as it is posted, so a review's report holds nothing private, and a vulnerability goes to [`SECURITY.md`](SECURITY.md), never to a comment. The merge, and every decision, stay with the owner.
 
-A pull request that changes the standing brief or a file under `.claude/agents/` changes nothing else but their tests and records, or the base commit's checks fail it.
+A reviewer that a session here starts runs as `.claude/agents/reviewer.md`, whose hook refuses a push, a write to GitHub and any command but a plain read. A pull request that changes the standing brief or a file under `.claude/agents/` changes nothing else but their tests and records, or the base commit's checks fail it.
 
 A fork can follow the same steps with whatever reviewers it has, and can take the standing brief as it is: it names no person and no repository.
 
