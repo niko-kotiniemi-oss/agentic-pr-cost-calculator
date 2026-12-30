@@ -105,7 +105,9 @@ that it was given; whether it ran to its end; and whether it ran unguarded, as i
 cloud thread, which runs no hook of a repository, or where the reviewer's definition did not
 load. A review that stopped before its end counts as one reader, and one in any other session
 whose first command the guard did not refuse does not count. Say each of these in your report,
-so that the index can give them.
+so that the index can give them. The index, and a message that hands over a pull request,
+call the fourth review the review that runs the change, and name `/verify` only where a person
+started it.
 
 ## The questions that every review asks
 

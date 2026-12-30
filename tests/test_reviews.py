@@ -62,10 +62,11 @@ RULES = (
     "A pull request's description says what the change does and why; a figure of one commit"
     " goes in the comments and the index, whose edits start no run of CI (DR-365).",
     "Before the owner merges it, a context apart from the builder's reviews it with Claude Code's"
-    " own `/simplify`, `/security-review` and `/code-review`, and by running the change in place"
-    " of `/verify`, which only a person can start (DR-373), posting each lane's findings and then"
-    " their resolutions as comments of their own under one index comment that lists every open"
-    " point. Fix each finding or answer it with the reason, and give one that you defer an issue.",
+    " own `/simplify`, `/security-review` and `/code-review`, and by the review that runs the"
+    " change, in place of `/verify`, which only a person can start (DR-373), posting each lane's"
+    " findings and then their resolutions as comments of their own under one index comment that"
+    " lists every open point. Fix each finding or answer it with the reason, and give one that"
+    " you defer an issue.",
 )
 
 DESCRIPTION = "Use when briefing a reviewer of a change here, or when acting as one."
@@ -94,7 +95,9 @@ BRIEF_HOLDS = (
     "`/security-review` compares the clone in which its session started with `origin/HEAD`",
     "`git remote set-head origin main`",
     # Who runs the change, since Claude Code keeps its own command for a person (DR-373).
-    "The review that runs the change stands in place of `/verify`",
+    "The review that runs the change stands in place of `/verify`, which Claude Code lets only a"
+    " person start: it drives what was built, at its command line or in CI's logs, and checks that"
+    " it does what its scenarios say",
     # Where that clone stands elsewhere, the command reads nothing and finds nothing (N01).
     "One that lists no commit, or others than the brief names, has read nothing",
 )
@@ -102,6 +105,13 @@ BRIEF_HOLDS = (
 # What the brief says under its section on what the settings enforce, beside their variables: a
 # reviewer that no hook holds keeps to what the hook passes (N07).
 ENFORCED_HOLDS = ("Keep to the calls that `.claude/agents/reviewer.md` says the hook passes",)
+
+# What the brief says of the name of the fourth review, under its section on the index (P05).
+INDEX_SAYS = "What the index says of a review"
+INDEX_HOLDS = (
+    "The index, and a message that hands over a pull request, call the fourth review the review"
+    " that runs the change, and name `/verify` only where a person started it",
+)
 
 CONTRIBUTING = (
     "[`CLAUDE.md`](CLAUDE.md)",
@@ -238,6 +248,7 @@ def brief_problems(text: str, sections: tuple[str, ...] = SECTIONS) -> list[str]
         problems.append(f"{BRIEF} holds {count} lines, over {BRIEF_LINES}")
     problems += section_problems(BRIEF, text, WHERE, BRIEF_HOLDS, "sentence")
     problems += section_problems(BRIEF, text, SETTINGS_ENFORCE, ENFORCED_HOLDS, "sentence")
+    problems += section_problems(BRIEF, text, INDEX_SAYS, INDEX_HOLDS, "sentence")
     variables = tuple(f"`{name}`" for name in settings_variables())
     return problems + section_problems(BRIEF, text, SETTINGS_ENFORCE, variables, "variable")
 
@@ -309,6 +320,10 @@ def test_the_brief_is_tracked_and_in_its_form() -> None:
         ),
         ("`DO_NOT_TRACK`, ", "", "lacks the variable '`DO_NOT_TRACK`'"),
         ("A brief names no path", "A brief names a path", "lacks the sentence"),
+        # P02: each of these was held by no case, so that nothing showed its check fail.
+        ("Keep to the calls that", "Mind the calls that", "lacks the sentence"),
+        ("it drives what was built", "it reads what was built", "lacks the sentence"),
+        ("call the fourth review", "call the last review", "lacks the sentence"),
     ],
 )
 def test_a_brief_out_of_its_form_is_reported(old: str, new: str, problem: str) -> None:

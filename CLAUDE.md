@@ -116,10 +116,10 @@ Where one differs from a file that steers or a spec, those steer: tell the owner
 - Right before each push, run `pytest tests/test_repository.py -k commit`: CI reads the commits'
   messages only once the push has published them (T32).
 - Before the owner merges it, a context apart from the builder's reviews it with Claude Code's own
-  `/simplify`, `/security-review` and `/code-review`, and by running the change in place of
-  `/verify`, which only a person can start (DR-373), posting each lane's findings and then their
-  resolutions as comments of their own under one index comment that lists every open point. Fix
-  each finding or answer it with the reason, and give one that you defer an issue.
+  `/simplify`, `/security-review` and `/code-review`, and by the review that runs the change, in
+  place of `/verify`, which only a person can start (DR-373), posting each lane's findings and then
+  their resolutions as comments of their own under one index comment that lists every open point.
+  Fix each finding or answer it with the reason, and give one that you defer an issue.
 - Give each reviewer the skill `review-brief` as the default branch holds it, from a commit that the
   index names, and start it as the agent `reviewer`, to which a hook of `.claude/settings.json`
   refuses a push and a write to GitHub: the full form's session starts each of its reviewers,

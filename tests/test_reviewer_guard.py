@@ -751,7 +751,7 @@ OTHER_REASONS = (
     "the call gives no command",
     "a reviewer uses only Read, Grep, Glob, Skill, Bash and SubagentHandback, not Write",
     "a reviewer runs nothing in the background",
-    "a reviewer loads only the skills of the four reviews and its brief, not 'openspec'",
+    "a reviewer loads only simplify, security-review, code-review and review-brief, not 'openspec'",
 )
 
 
@@ -1070,26 +1070,34 @@ def skill_call(given: Any) -> str:
 
 
 @pytest.mark.parametrize("skill", sorted(SKILLS))
-def test_a_reviewer_loads_the_skills_of_the_four_reviews_and_its_brief(
+def test_a_reviewer_loads_the_skills_of_three_reviews_and_its_brief(
     judged: Judged, skill: str
 ) -> None:
     assert judged(skill_call({"skill": skill})) == (0, "")
 
 
-def test_the_skills_are_those_of_the_four_reviews_and_the_brief() -> None:
-    assert {"simplify", "security-review", "code-review", "verify", "review-brief"} == SKILLS
+def test_the_skills_are_those_of_three_reviews_and_the_brief() -> None:
+    assert {"simplify", "security-review", "code-review", "review-brief"} == SKILLS
 
 
 @pytest.mark.parametrize(
     "given",
-    [{"skill": "openspec"}, {"skill": "code-review "}, {"skill": 3}, {}, {"skill": "Verify"}],
+    [
+        {"skill": "openspec"},
+        {"skill": "code-review "},
+        {"skill": 3},
+        {},
+        {"skill": "Simplify"},
+        # A reviewer runs the change itself, so a skill of this name is someone else's (DR-373).
+        {"skill": "verify"},
+    ],
 )
 def test_a_reviewer_loads_no_other_skill(judged: Judged, given: dict[str, Any]) -> None:
-    # J10: the owner allowed the four reviews' commands, and the guard passed any skill.
+    # J10: the owner allowed the reviews' own commands, and the guard passed any skill.
     assert judged(skill_call(given)) == (
         2,
-        "reviewer guard: a reviewer loads only the skills of the four reviews and its brief,"
-        f" not {given.get('skill')!r}\n",
+        "reviewer guard: a reviewer loads only simplify, security-review, code-review and"
+        f" review-brief, not {given.get('skill')!r}\n",
     )
 
 

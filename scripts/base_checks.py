@@ -56,8 +56,8 @@ REVIEW = (
     # Each skill, since one may name itself as a review's in more ways than one (M01), but
     # those that OpenSpec writes, by `generated`.
     ".claude/skills",
-    # The brief's and the four reviews', which a guarded reviewer loads by name (J11), each
-    # here so that a folder that only its case tells from one of them fails.
+    # The brief's and the four reviews', of which a guarded reviewer loads all but the last by
+    # name (J11), each here so that a folder that only its case tells from one of them fails.
     ".claude/skills/review-brief",
     ".claude/skills/simplify",
     ".claude/skills/security-review",
@@ -143,25 +143,25 @@ def meets(path: str, checked: str) -> bool:
 
 # A file of a skill that OpenSpec writes, by its folder's name.
 GENERATED = re.compile(r"\.claude/skills/(openspec(?:-[^/]+)?)/")
-# A line of a skill's front matter that gives a key as OpenSpec writes each: plain, at the left.
-PLAIN_KEY = re.compile(r"[a-z-]+:( |$)")
+# The front matter of such a skill: its name first, and no second one, then each key plain and at
+# the left, with what belongs to it on lines below it that start with a space, so that no reader of
+# YAML finds another name there (N03, P01).
+FRONT = re.compile(r"---\nname: (\S+)(?:\n(?!name:)[a-z-]+:(?: .*)?(?:\n .*)*)*")
 
 
 def generated(merge: str, path: str) -> bool:
     """Whether a path lies in the folder of a skill that OpenSpec writes, which the merge
     either no longer holds or holds under the folder's own name, so that no skill there takes
-    the name of one that a reviewer loads (M01), nor by a key in another spelling (N03)."""
+    the name of one that a reviewer loads (M01)."""
     found = GENERATED.match(path)
     if not found:
         return False
     if not git("ls-tree", merge, names=(found[0],)).stdout:
         return True
     front = git("show", names=(f"{merge}:{found[0]}SKILL.md",)).stdout.partition("\n---\n")[0]
-    first, *lines = front.split("\n")
-    keys = [line for line in lines if not line.startswith(" ")]
-    names = [line for line in keys if line.startswith("name:")]
-    plain = all(PLAIN_KEY.match(line) for line in keys)
-    return first == "---" and plain and names == [f"name: {found[1]}"]
+    # A line ends where any reader ends one, as at a next line or a line separator.
+    held = FRONT.fullmatch("\n".join(front.splitlines()))
+    return held is not None and held[1] == found[1]
 
 
 def misspelt(path: str) -> bool:

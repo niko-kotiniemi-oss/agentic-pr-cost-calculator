@@ -17,8 +17,9 @@ quotes, joined by pipes, by the shell's and, or and semicolon, with redirections
 refuses a variable, a substitution, a here-document, a subshell, a background job, a pattern
 that the shell would expand and any other program, and of git and `gh` it passes only what reads
 or works locally, with git reaching only GitHub; it refuses any tool but Read, Grep, Glob,
-Skill, Bash and SubagentHandback. Skill loads only the skills of the four reviews and your
-brief, so that you run a review's own command, such as `/code-review`, as one pass. Python runs
+Skill, Bash and SubagentHandback. Skill loads only `simplify`, `security-review`, `code-review`
+and your brief, so that you run a review's own command, such as `/code-review`, as one pass, and
+the review that runs the change is yours to do by the brief's words, not by `/verify`. Python runs
 here only `pytest`, `mypy`, `mutmut` and `ruff` by `-m`, a `.py` file of a `scripts` or `tests`
 folder, named by its full path, or `-c`. So write each read plainly, one step at a time, quote a
 pattern, and run OpenSpec only by `bash` and the full path of `scripts/verify-openspec.sh` in

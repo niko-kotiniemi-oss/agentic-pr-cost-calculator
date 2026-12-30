@@ -1091,6 +1091,16 @@ def test_a_pull_request_that_refreshes_the_skills_that_openspec_writes_passes(
         (f"{OPENSPEC}/SKILL.md", '---\nname: openspec\n"name": code-review\n---\n'),
         (f"{OPENSPEC}/SKILL.md", '---\n"name": code-review\nname: openspec\n---\n'),
         (f"{OPENSPEC}/SKILL.md", "---\nname: openspec\n? name\n: code-review\n---\n"),
+        # A name that only a reader of YAML finds: keys below a space, with OpenSpec's name in a
+        # quoted value, and one after a line's end that is no line feed (P01).
+        (f"{OPENSPEC}/SKILL.md", '---\n name: code-review\n x: "\nname: openspec\n y"\n---\n'),
+        (f"{OPENSPEC}/SKILL.md", "---\nname: openspec\nx: y\u2028name: code-review\n---\n"),
+        (f"{OPENSPEC}/SKILL.md", "---\nname: openspec\nx: y\x85name: code-review\n---\n"),
+        # A name that is not the first key, or that goes on below its line.
+        (f"{OPENSPEC}/SKILL.md", "---\ndescription: x\nname: openspec\n---\n"),
+        (f"{OPENSPEC}/SKILL.md", "---\nname: openspec\n code-review\n---\n"),
+        # A line that is no key at all, since no space follows its colon.
+        (f"{OPENSPEC}/SKILL.md", "---\nname: openspec\nx:y\n---\n"),
         (f"{OPENSPEC}/SKILL.md", "no front matter\n"),
         (f"{OPENSPEC}/SKILL.md", "no front matter\nname: openspec\n"),
         # The file that names the skill is gone, and another of its files stays.

@@ -5,8 +5,8 @@ it does. A reviewer is a subagent that a session starts by the type `reviewer`, 
 `.claude/agents/reviewer.md` defines. The hook that `.claude/settings.json` registers before
 every tool call hands a call to this program where the call's input names that type, and Claude
 Code then refuses the call where this program exits with 2. It passes Read, Grep and Glob,
-SubagentHandback, by which a reviewer hands in its report, the skills of the four reviews and of
-the reviewer's brief, and a Bash command that is plain: one that runs a program of a short list,
+SubagentHandback, by which a reviewer hands in its report, the skills of three of the reviews and
+of the reviewer's brief, and a Bash command that is plain: one that runs a program of a short list,
 with words, quotes, pipes, the shell's and, or and semicolon and redirections to files, and of
 git and `gh` only what reads or works locally. It refuses what it cannot read.
 
@@ -36,8 +36,9 @@ REVIEWER = "reviewer"
 # The tools that a reviewer uses with any input, beside Skill and Bash: its reads, and the one by
 # which Claude Code has a subagent give its report to the session that started it (A73).
 TOOLS = frozenset({"Read", "Grep", "Glob", "SubagentHandback"})
-# The skills that a reviewer loads: the four reviews and its brief.
-SKILLS = frozenset({"simplify", "security-review", "code-review", "verify", "review-brief"})
+# The skills that a reviewer loads: three of the reviews and its brief. It runs the change itself in
+# place of the fourth, `/verify`, which only a person can start (DR-373).
+SKILLS = frozenset({"simplify", "security-review", "code-review", "review-brief"})
 
 # The programs that a reviewer runs, by name.
 PROGRAMS = frozenset(
@@ -659,8 +660,8 @@ def judge_call(tool: str, given: dict[str, Any]) -> None:
     if tool == "Skill":
         if given.get("skill") not in SKILLS:
             refuse(
-                "a reviewer loads only the skills of the four reviews and its brief, not "
-                + repr(given.get("skill"))
+                "a reviewer loads only simplify, security-review, code-review and review-brief,"
+                " not " + repr(given.get("skill"))
             )
         return
     if tool != "Bash":

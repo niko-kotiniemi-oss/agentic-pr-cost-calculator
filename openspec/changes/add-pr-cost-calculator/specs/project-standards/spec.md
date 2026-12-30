@@ -3749,7 +3749,7 @@ A refresh by `scripts/sync-superpowers.sh` or `scripts/verify-openspec.sh` SHALL
 
 ### Requirement: The root `CLAUDE.md` says how a change is reviewed
 
-The root `CLAUDE.md` SHALL hold, under its section Every change, the rules on reviews that its test lists: the brief given from the default branch, the reviewer's definition, the form of each review by what a change does, what the index says of each review and which comments count, the narrow review of each later commit, and a description that gives no figure of one commit. Tests SHALL fail otherwise.
+The root `CLAUDE.md` SHALL hold, under its section Every change, the rules on reviews that its test lists: who gives each of the four reviews, the brief given from the default branch, the reviewer's definition, the form of each review by what a change does, what the index says of each review and which comments count, the narrow review of each later commit, and a description that gives no figure of one commit. Tests SHALL fail otherwise.
 
 #### Scenario: A root that lacks a rule on reviews fails CI
 
@@ -3801,7 +3801,7 @@ The root `CLAUDE.md` SHALL hold, under its section Every change, the rules on re
 
 #### Scenario: A tool that a reviewer is not given is refused
 
-- **WHEN** the program reads a reviewer's call of a tool other than Read, Grep, Glob, Skill, Bash and SubagentHandback, such as Write, SendMessage or a connector's, or of Skill with any skill but those of the four reviews and the brief
+- **WHEN** the program reads a reviewer's call of a tool other than Read, Grep, Glob, Skill, Bash and SubagentHandback, such as Write, SendMessage or a connector's, or of Skill with any skill but those of `/simplify`, `/security-review`, `/code-review` and the brief, such as `verify`
 - **THEN** it exits 2 and says so
 
 #### Scenario: A command that the program cannot read is refused
@@ -3821,7 +3821,7 @@ The root `CLAUDE.md` SHALL hold, under its section Every change, the rules on re
 
 #### Scenario: A reviewer's reads pass
 
-- **WHEN** a reviewer's command is a plain read, in any of the forms that the test lists, such as `git log`, `git diff`, `git show`, a search whose text names `git push`, `curl` or `gh pr`, `gh api repos/o/r/pulls/1`, `gh pr view`, `pytest -q` and a redirection of its output to a file, or the call is of Read, Grep or Glob, or of Skill with the skill of one of the four reviews or the brief's
+- **WHEN** a reviewer's command is a plain read, in any of the forms that the test lists, such as `git log`, `git diff`, `git show`, a search whose text names `git push`, `curl` or `gh pr`, `gh api repos/o/r/pulls/1`, `gh pr view`, `pytest -q` and a redirection of its output to a file, or the call is of Read, Grep or Glob, or of Skill with the skill of `/simplify`, `/security-review` or `/code-review` or the brief's
 - **THEN** it exits 0
 
 #### Scenario: A reviewer hands in its report
