@@ -4,11 +4,11 @@ R344 in `project-standards`, design decision 32 of `add-pr-cost-calculator` and 
 it does. A reviewer is a subagent that a session starts by the type `reviewer`, which
 `.claude/agents/reviewer.md` defines. The hook that `.claude/settings.json` registers before
 every tool call hands a call to this program where the call's input names that type, and Claude
-Code then refuses the call where this program exits with 2. It passes Read, Grep and Glob, the
-skills of the four reviews and of the reviewer's brief, and a Bash command that is plain: one
-that runs a program of a short list, with words, quotes, pipes, the shell's and, or and semicolon
-and redirections to files, and of git and `gh` only what reads or works locally. It refuses what
-it cannot read.
+Code then refuses the call where this program exits with 2. It passes Read, Grep and Glob,
+SubagentHandback, by which a reviewer hands in its report, the skills of the four reviews and of
+the reviewer's brief, and a Bash command that is plain: one that runs a program of a short list,
+with words, quotes, pipes, the shell's and, or and semicolon and redirections to files, and of
+git and `gh` only what reads or works locally. It refuses what it cannot read.
 
 It reads the command that it is given, so one that a script, git's configuration or a program
 such as `python3 -c` runs for the reviewer passes it (T393's residual, DR-372).
@@ -33,8 +33,9 @@ from typing import Any, NoReturn
 REFUSED = 2
 # The type of the agent whose calls it judges, as a hook's input names it.
 REVIEWER = "reviewer"
-# The tools that a reviewer uses with any input, beside Skill and Bash.
-TOOLS = frozenset({"Read", "Grep", "Glob"})
+# The tools that a reviewer uses with any input, beside Skill and Bash: its reads, and the one by
+# which Claude Code has a subagent give its report to the session that started it (A73).
+TOOLS = frozenset({"Read", "Grep", "Glob", "SubagentHandback"})
 # The skills that a reviewer loads: the four reviews and its brief.
 SKILLS = frozenset({"simplify", "security-review", "code-review", "verify", "review-brief"})
 
@@ -663,7 +664,9 @@ def judge_call(tool: str, given: dict[str, Any]) -> None:
             )
         return
     if tool != "Bash":
-        refuse("a reviewer uses only Read, Grep, Glob, Skill and Bash, not " + tool)
+        refuse(
+            "a reviewer uses only Read, Grep, Glob, Skill, Bash and SubagentHandback, not " + tool
+        )
     command = given["command"]
     if not isinstance(command, str):
         refuse("the call gives no command")

@@ -3792,7 +3792,7 @@ The root `CLAUDE.md` SHALL hold, under its section Every change, the rules on re
 
 ### Requirement: A hook of the shared settings refuses a reviewer's push and write to GitHub
 
-`.claude/settings.json` SHALL register a hook on every tool call, whose shell is `bash`, that blocks on failure, passes each call but a reviewer's, and refuses a reviewer each tool but Read, Grep, Glob, Skill and Bash and passes only a plain command of a program that its list gives, and of git and `gh` only what reads or works locally. `.claude/agents/reviewer.md` SHALL be tracked, grant no `Agent` tool and stop a reviewer where that hook did not run. Tests SHALL fail otherwise.
+`.claude/settings.json` SHALL register a hook on every tool call, whose shell is `bash`, that blocks on failure, passes each call but a reviewer's, and refuses a reviewer each tool but Read, Grep, Glob, Skill, Bash and SubagentHandback and passes only a plain command of a program on its list, and of git and `gh` only what reads or works locally. `.claude/agents/reviewer.md` SHALL be tracked, grant no `Agent` tool and stop a reviewer where that hook did not run. Tests SHALL fail otherwise.
 
 #### Scenario: A command that pushes or writes to GitHub is refused
 
@@ -3801,7 +3801,7 @@ The root `CLAUDE.md` SHALL hold, under its section Every change, the rules on re
 
 #### Scenario: A tool that a reviewer is not given is refused
 
-- **WHEN** the program reads a reviewer's call of a tool other than Read, Grep, Glob, Skill and Bash, such as Write or a connector's, or of Skill with any skill but those of the four reviews and the brief
+- **WHEN** the program reads a reviewer's call of a tool other than Read, Grep, Glob, Skill, Bash and SubagentHandback, such as Write, SendMessage or a connector's, or of Skill with any skill but those of the four reviews and the brief
 - **THEN** it exits 2 and says so
 
 #### Scenario: A command that the program cannot read is refused
@@ -3822,6 +3822,11 @@ The root `CLAUDE.md` SHALL hold, under its section Every change, the rules on re
 #### Scenario: A reviewer's reads pass
 
 - **WHEN** a reviewer's command is a plain read, in any of the forms that the test lists, such as `git log`, `git diff`, `git show`, a search whose text names `git push`, `curl` or `gh pr`, `gh api repos/o/r/pulls/1`, `gh pr view`, `pytest -q` and a redirection of its output to a file, or the call is of Read, Grep or Glob, or of Skill with the skill of one of the four reviews or the brief's
+- **THEN** it exits 0
+
+#### Scenario: A reviewer hands in its report
+
+- **WHEN** the program reads a reviewer's call of SubagentHandback, whatever text its report holds, such as one that names `git push`
 - **THEN** it exits 0
 
 #### Scenario: A definition out of its form fails CI

@@ -4,12 +4,13 @@ The hook that `.claude/settings.json` registers before each tool call hands the 
 of a subagent of the type `reviewer`, and Claude Code refuses the call where the program exits
 with 2. These tests give the program each call as that hook does: one that pushes, writes
 through `gh` or reaches the network in the forms that `REFUSED` lists, any tool but `Read`,
-`Grep`, `Glob`, `Skill` and `Bash`, and what it cannot read are refused, and the reads that
-`READS` lists pass. They call it in their own process, where alone mutmut switches a mutant of it
-on (R330), and run the hook's own command as the settings give it, under `sh -c` as Claude Code
-runs one, over the calls that show that the command hands on a reviewer's alone and refuses
-where the program cannot run. The program reads the command that it is given, so one that a
-script, git's configuration or a program such as `python3 -c` runs passes it (T393's residual).
+`Grep`, `Glob`, `Skill`, `Bash` and `SubagentHandback`, and what it cannot read are refused, and
+the reads that `READS` lists pass. They call it in their own process, where alone mutmut switches
+a mutant of it on (R330), and run the hook's own command as the settings give it, under `sh -c`
+as Claude Code runs one, over the calls that show that the command hands on a reviewer's alone
+and refuses where the program cannot run. The program reads the command that it is given, so one
+that a script, git's configuration or a program such as `python3 -c` runs passes it (T393's
+residual).
 """
 
 from __future__ import annotations
@@ -748,7 +749,7 @@ CHECKS = [
 # The reasons for a call that is not a plain Bash command, each held by a test below.
 OTHER_REASONS = (
     "the call gives no command",
-    "a reviewer uses only Read, Grep, Glob, Skill and Bash, not Write",
+    "a reviewer uses only Read, Grep, Glob, Skill, Bash and SubagentHandback, not Write",
     "a reviewer runs nothing in the background",
     "a reviewer loads only the skills of the four reviews and its brief, not 'openspec'",
 )
@@ -1056,6 +1057,14 @@ def test_a_reviewers_other_tools_pass(judged: Judged, tool: str) -> None:
     assert judged(call("git push", tool)) == (0, "")
 
 
+def test_a_reviewer_hands_in_its_report(judged: Judged) -> None:
+    # Measured on 2026-12-30: the guard refused the tool by which a subagent gives its report to
+    # the session that started it, so a review ran to its end and nothing of it arrived.
+    report = {"message": "(a) `git push --dry-run` was refused"}
+    given = {"tool_name": "SubagentHandback", "tool_input": report, "agent_type": "reviewer"}
+    assert judged(json.dumps(given)) == (0, "")
+
+
 def skill_call(given: Any) -> str:
     return json.dumps({"tool_name": "Skill", "tool_input": given, "agent_type": "reviewer"})
 
@@ -1084,11 +1093,24 @@ def test_a_reviewer_loads_no_other_skill(judged: Judged, given: dict[str, Any]) 
     )
 
 
-@pytest.mark.parametrize("tool", ["Write", "Edit", "Agent", "WebFetch", "mcp__github__merge"])
+@pytest.mark.parametrize(
+    "tool",
+    [
+        "Write",
+        "Edit",
+        "Agent",
+        "WebFetch",
+        "SendMessage",
+        "subagenthandback",
+        "SubagentHandback2",
+        "mcp__github__merge",
+    ],
+)
 def test_a_tool_that_a_reviewer_is_not_given_is_refused(judged: Judged, tool: str) -> None:
     assert judged(call("git log", tool)) == (
         2,
-        f"reviewer guard: a reviewer uses only Read, Grep, Glob, Skill and Bash, not {tool}\n",
+        "reviewer guard: a reviewer uses only Read, Grep, Glob, Skill, Bash and SubagentHandback,"
+        f" not {tool}\n",
     )
 
 
