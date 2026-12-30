@@ -113,7 +113,8 @@ def owned(path: str, own: str) -> bool:
 def plain(merge: str, path: str) -> bool:
     """Whether the merge commit holds this path as a file, or not at all: not as a link or a
     submodule."""
-    listed = git("ls-tree", "-z", merge, names=(path,))
+    # Only the mode is read, which leads each line however git quotes the path after it.
+    listed = git("ls-tree", merge, names=(path,))
     return listed.returncode == 0 and listed.stdout[:6] not in ("120000", "160000")
 
 
