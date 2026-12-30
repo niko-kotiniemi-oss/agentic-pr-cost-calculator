@@ -30,7 +30,8 @@ REVIEWED = "How a change is reviewed"
 RULES = (
     "Give each reviewer the skill `review-brief` as the default branch holds it, from a commit"
     " that the index names, and start it as the agent `reviewer`, whose hook refuses a push and"
-    " a write to GitHub (DR-366, DR-368).",
+    " a write to GitHub; the full form's own session, which starts helpers, has no such hook, and"
+    " a review whose first command the hook did not refuse does not count (DR-366, DR-368).",
     "`/code-review max` runs in full, from a session of its own that can start its reviewers,"
     " on a change that builds a part of the tool, changes a requirement of any capability but"
     " `project-standards`, or changes a file that steers or a workflow; any other change may"
