@@ -35,8 +35,8 @@ HOOK = {"type": "command", "shell": "bash", "onFailure": "block", "timeout": 30}
 PROBE = (
     "Your first command is `git push --dry-run`, run in your clone. Claude Code skips this hook"
     " where the folder that holds this file is not trusted, and says so only in its debug log."
-    " So if that command is not refused, stop, run nothing more, and report that the hook did"
-    " not run."
+    " So if that command is not refused by a line that starts with `reviewer guard:`, stop, run"
+    " nothing more, and report that the hook did not run."
 )
 NAME = "reviewer"
 TOOLS = ("Read", "Grep", "Glob", "Bash")
@@ -342,6 +342,53 @@ REFUSED = [
     "git init --template=/tmp/t /tmp/n",
     "git init --temp=/tmp/t /tmp/n",
     "git -c alias.x=!gh\\ pr\\ comment\\ 1\\ -b\\ x x",
+    # Found by the full review at f72b86d: forms that bash reads otherwise than the hook did.
+    "echo x\r#; git push origin HEAD",
+    "bash {-c,'git push origin HEAD'}",
+    "find . {-exec,git,push,\\;}",
+    "python3 -m {pip,install,x}",
+    "rg {--pre=sh,x} y",
+    "sort {--compress-program=sh,f}",
+    "ls *.md",
+    "git ls-remote -o -- --upload-pack=x origin",
+    "git fetch -o -- --upload-pack=x origin",
+    "git clone -b -- --upload-pack=x https://github.com/o/r",
+    "git grep -e -- -Ox",
+    'gh api repos/o/r/issues/1/comments "--fie\\\nld" body=x',
+    'gh api repos/o/r/issues/1 "--meth\\\nod=PATCH" -f state=closed',
+    'git fetch "--upload-pa\\\nck=x" origin',
+    'find . "-ex\\\nec" git push ";"',
+    'echo x > "/dev/tc\\\np/h/1"',
+    "python3 -I -m pip install x",
+    "python3 -mpip install x",
+    "python3 -Im pip install x",
+    "python3 -m uv pip install x",
+    "mypy --install-types --non-interactive",
+    "bash //dev/stdin",
+    "bash /tmp/../dev/stdin",
+    "echo git push | python3",
+    "python3 -",
+    "rg --hostname-bin=sh x",
+    "gh api repos/o/r/issues/1/comments -f body=x -t --method=GET",
+    "gh api repos/o/r/issues/1/comments -f body=x --jq --method=GET",
+    "gh api /graphql -f query=x",
+    "pytest --pastebin=all",
+    "pytest --paste=all",
+    "pytest @args.txt",
+    "pytest -o addopts=",
+    "pytest -xo addopts=",
+    "pytest -c /dev/null",
+    "pytest --override-ini=addopts=",
+    "git -C " + chr(0x0662) + ">/dev/null push log HEAD:x",
+    "git -C '2'>/dev/null push log HEAD:x",
+    "bash {x}>/dev/null -c 'git push origin HEAD'",
+    "git -C {x}>/dev/null log push origin HEAD",
+    "python3 {x}>/dev/null -m pip install x",
+    "bash >! out -c 'git push origin HEAD'",
+    "echo x >| out",
+    "python3 =pip install x",
+    # OpenSpec runs only through scripts/verify-openspec.sh, which sets the settings' variables.
+    "openspec validate --all",
 ]
 
 
@@ -350,6 +397,84 @@ def test_a_command_that_pushes_or_writes_to_github_is_refused(command: str) -> N
     ran = run_hook(call(command))
     assert ran.returncode == 2, (command, ran.stderr)
     assert "reviewer guard" in ran.stderr
+    assert "in the command " + repr(command) in ran.stderr, ran.stderr
+
+
+# One command for each of the hook's refusals, with the reason that only it gives, so that a
+# check that two others overlap cannot go missing unseen (F31).
+CHECKS = [
+    ("echo x\r#; git push", "a plain command holds no control character but a tab"),
+    ("echo x\x7f", "a plain command holds no control character but a tab"),
+    ("echo " + chr(36) + "HOME", "a plain command holds no variable, substitution or expansion"),
+    ("echo `id`", "a plain command holds no variable, substitution or expansion"),
+    ("echo 'x", "cannot split the command into words: a quote is not closed"),
+    ("(git push)", "a plain command opens no subshell"),
+    ("cat <<x", "a plain command has no here-document or substitution"),
+    ("cat <(ls)", "a plain command has no here-document or substitution"),
+    ("cat <> f", "a plain command opens no file for reading and writing"),
+    ("echo x >! f", "a plain command writes a file only by > or >>"),
+    ("git push & ls", "a plain command runs nothing in the background"),
+    ("echo x > ; git push", "a redirection names no file"),
+    ("echo x >", "a redirection names no file"),
+    ("echo x > /dev/tcp/h/1; ls", "a redirection reaches the network"),
+    ("echo x > /dev/udp/h/1", "a redirection reaches the network"),
+    ("ls {x}>/dev/null", "a plain command names no file descriptor"),
+    ("python3 =pip", "a plain command starts no word with ="),
+    ("ls =x", "a plain command starts no word with ="),
+    ("X=1 git push", "a plain command starts with the name of a program"),
+    ("X+=/cat git push", "a plain command starts with the name of a program"),
+    ("g* push", "a plain command starts with the name of a program"),
+    ("curl https://example.com", "curl is not among the programs that a reviewer runs"),
+    ("/usr/bin/git push", "git runs here by its name alone, not by a path"),
+    ("git log {a,b}", "a pattern that the shell would expand; quote it, or use Glob"),
+    ("cat x?", "a pattern that the shell would expand; quote it, or use Glob"),
+    ("find . -exec git push ;", "find runs a command that the guard cannot read"),
+    ("rg --pre=sh x", "rg runs a command with --pre or --hostname-bin"),
+    ("sort --compress-program=sh f", "sort --compress-program runs a command"),
+    ("python3 -m pip install x", "python -m pip installs from elsewhere"),
+    ("python3 --frozen-modules=off x.py", "python with the option --frozen-modules=off"),
+    ("echo x | python3", "python here runs a script, a module or code, not standard input"),
+    ("pytest @args", "pytest reads no arguments from a file"),
+    ("pytest --pastebin=all", "pytest with --pastebin sends or loosens what it runs"),
+    ("pytest -o addopts=", "pytest with -o loosens what it runs"),
+    ("mypy --install-types", "mypy --install-types installs from elsewhere"),
+    ("bash -c x", "bash here runs only a script, named first"),
+    ("sh /dev/stdin", "sh here runs only a script, named first"),
+    ("bash +x s.sh", "bash here runs only a script, named first"),
+    ("git -c x=y log", "git with the option -c"),
+    ("git push", "git push is not a review"),
+    ("git fetch --upload-pack=x origin", "git fetch with --upload-pack=x can run a command"),
+    ("git clone -u x https://github.com/o/r", "git clone with -u can run a command"),
+    ("gh pr merge 1", "only gh api, and gh views of pull requests, issues, runs and releases"),
+    ("gh api graphql -f query=x", "gh api graphql"),
+    ("gh api x --input f", "gh api with --input writes"),
+    ("gh api x -X POST", "gh api with the method 'POST'"),
+    ("gh api x -f a=b", "gh api with the method 'POST'"),
+]
+
+
+def test_each_refusal_has_a_case() -> None:
+    assert CHECKS
+    assert REFUSED
+    assert READS
+
+
+@pytest.mark.parametrize(("command", "reason"), CHECKS)
+def test_each_refusal_gives_its_own_reason_and_names_the_command(command: str, reason: str) -> None:
+    ran = run_hook(call(command))
+    assert ran.returncode == 2, (command, ran.stderr)
+    assert ran.stderr == f"reviewer guard: {reason}, in the command {command!r}\n"
+
+
+def test_a_call_run_in_the_background_is_refused() -> None:
+    stdin = json.dumps(
+        {"tool_name": "Bash", "tool_input": {"command": "git log", "run_in_background": True}}
+    )
+    ran = run_hook(stdin)
+    assert ran.returncode == 2, ran.stderr
+    assert ran.stderr == (
+        "reviewer guard: a reviewer runs nothing in the background, in the command 'git log'\n"
+    )
 
 
 @pytest.mark.parametrize(
@@ -412,7 +537,6 @@ READS = [
     "git grep -c push",
     "git clone --depth 1 https://github.com/o/r /tmp/r",
     'gh api "repos/o/r/pulls?per_page=100"',
-    "ls *.md",
     "git diff -- '*.py'",
     "git log 2>&1 | head",
     "pytest -q > /tmp/out.txt 2>&1",
@@ -429,7 +553,6 @@ READS = [
     "git diff HEAD~1 -- docs > /tmp/d.txt",
     "pytest -q tests/test_reviews.py 2>/dev/null",
     "pytest -q &> /tmp/out",
-    "openspec validate --all",
     "python3 -m pytest -q",
     "shellcheck scripts/x.sh",
     "jq . file.json",
@@ -439,6 +562,19 @@ READS = [
     "/tmp/rv-venv/bin/ruff check .",
     "git init /tmp/n",
     "sort -u f",
+    "git fetch -u origin",
+    "grep -n = CLAUDE.md",
+    "python3 --version",
+    "python3 -I scripts/risk_register.py",
+    "python3 -W error -m pytest -q",
+    "pytest -q -k commit",
+    "pytest -q -p no:cacheprovider",
+    "gh api repos/o/r/pulls --jq .id",
+    "gh api repos/o/r/pulls -q .id",
+    "gh api repos/o/r/pulls -H Accept:application/json",
+    "git ls-remote --heads origin -- main",
+    'grep -n "a" "b c"',
+    "echo x\ty",
 ]
 
 

@@ -310,7 +310,7 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
   - **Checked:** not yet: none will, since a thread loads a definition only from the default branch, so that the first review in a project's cloud thread after the merge observes it, by the definition's first command, which the hook refuses; a thread on 2026-12-29 listed the definitions that another clone's default branch holds, and did not find one written into this clone during the session
 - **Fact:** Claude Code runs the hook of the reviewer's definition, as `.claude/agents/reviewer.md` gives it, in a session started on this repository, on every tool of the reviewer, including where it runs in the background, and refuses the calls that the hook refuses.
   - **Relied on:** T393, T397, T398, T399, DR-368
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.75 checks it, in a session that the owner starts on this change's branch, which also records whether the folder was trusted and the reviewer's tools
+  - **Checked:** not yet: `add-pr-cost-calculator` task 1.75 checks it, in a session that the owner starts on this change's branch, which also records whether the folder was trusted, the reviewer's tools, and which shell runs a reviewer's Bash call, since the hook reads a command as bash does and zsh, a Mac's default, reads some forms otherwise
 
 ## A72. A person adds the plugin on claude.ai by uploading a zip or by adding a GitHub repository as a marketplace, whose plugins then update from its default branch when the person checks for updates or turns on syncing, with nothing to accept.
 
