@@ -84,6 +84,10 @@ BRIEF_HOLDS = (
     " private path to echo",
     # The root's rule that no branch by someone outside the project is checked out (F11).
     "A pull request by someone outside the project is never checked out",
+    # The owner's session of 2026-12-30: the command failed as it loaded, in a cloud session's
+    # clone, which has no such ref (A73).
+    "`/security-review` compares the clone in which its session started with `origin/HEAD`",
+    "`git remote set-head origin main`",
 )
 
 CONTRIBUTING = (
