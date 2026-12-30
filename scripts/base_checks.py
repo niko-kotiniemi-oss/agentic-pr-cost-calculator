@@ -11,10 +11,11 @@ It fetches the merge commit that GitHub tests, fails where it cannot or where th
 merges another head than the event's, and runs the base's own vendor check over the commit's
 tree where the pull request changes `vendor/`, and the base's own pin check over its
 workflows where it changes `.github/workflows/` (R34, DR-359). It fails a pull request that
-changes a file of the reviewer's definitions or brief together with any other path than their
-tests and records (R345). The base holds no marketplace check until task 6.9 adds them, which
-the log says where the root marketplace file changes. Either way, the log says what was
-compared, or that nothing in scope changed.
+changes a file of the reviewer's definitions, or a command or a skill that OpenSpec does not
+write, the brief among them, together with any other path than their tests and records, or a
+`.claude` folder below the top (R345). The base holds no marketplace check until task 6.9 adds
+them, which the log says where the root marketplace file changes. Either way, the log says
+what was compared, or that nothing in scope changed.
 
 The event's values reach it only through the environment: `PR_NUMBER`, `HEAD_SHA`, and
 GitHub's own `GITHUB_SERVER_URL` and `GITHUB_REPOSITORY`.
@@ -52,8 +53,12 @@ WORKFLOWS = ".github/workflows"
 # copies that the base holds, and a fix of them can come with its test (R345).
 REVIEW = (
     ".claude/agents",
+    # Each skill, since one may name itself as a review's in more ways than one (M01), but
+    # those that OpenSpec writes, by `generated`.
+    ".claude/skills",
+    # The brief's and the four reviews', which a guarded reviewer loads by name (J11), each
+    # here so that a folder that only its case tells from one of them fails.
     ".claude/skills/review-brief",
-    # The skills of the four reviews, which a guarded reviewer loads by name (J11).
     ".claude/skills/simplify",
     ".claude/skills/security-review",
     ".claude/skills/code-review",
@@ -133,18 +138,22 @@ def meets(path: str, checked: str) -> bool:
     return all(map(eq, path.split("/"), checked.split("/")))
 
 
-# A skill's name as its front matter gives it, which Claude Code may load it by (L05).
-NAMED = re.compile(r"^name:[ \t]*(\S+)[ \t]*$", re.MULTILINE)
+# A file of a skill that OpenSpec writes, by its folder's name.
+GENERATED = re.compile(r"\.claude/skills/(openspec(?:-[^/]+)?)/")
 
 
-def named_as_review(merge: str, path: str) -> bool:
-    """Whether the merge holds this path as a skill whose front matter names it as one of the
-    skills that R345 holds."""
-    if not (path.startswith(".claude/skills/") and path.endswith("/SKILL.md")):
+def generated(merge: str, path: str) -> bool:
+    """Whether a path lies in the folder of a skill that OpenSpec writes, which the merge
+    either no longer holds or holds under the folder's own name, so that no skill there takes
+    the name of one that a reviewer loads (M01)."""
+    found = GENERATED.match(path)
+    if not found:
         return False
-    shown = git("show", names=(f"{merge}:{path}",))
-    names = NAMED.findall(shown.stdout) if shown.returncode == 0 else []
-    return any(f".claude/skills/{name}" in REVIEW for name in names)
+    if not git("ls-tree", merge, names=(found[0],)).stdout:
+        return True
+    front = git("show", names=(f"{merge}:{found[0]}SKILL.md",)).stdout.partition("\n---\n")[0]
+    names = [line for line in front.split("\n") if line.startswith("name")]
+    return front.startswith("---\n") and names == [f"name: {found[1]}"]
 
 
 def misspelt(path: str) -> bool:
@@ -280,7 +289,7 @@ def checks(
     review = [
         path
         for path in changed
-        if any(meets(path, steers) for steers in REVIEW) or named_as_review(merge, path)
+        if any(meets(path, steers) for steers in REVIEW) and not generated(merge, path)
     ]
     others = [
         path

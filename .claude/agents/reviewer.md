@@ -44,7 +44,7 @@ hooks:
                         "init": (("--template",), "")}
             # The short letters of a git command that take the rest of their word as a value.
             GIT_VALUES = {"grep": "efABCm"}
-            # The options with which git moves or writes a branch of this clone.
+            # The options that take the next word as their value, given apart.
             GIT_TAKES = {"clone": (("--depth", "--branch", "--origin", "--reference",
                                     "--reference-if-able", "--separate-git-dir", "--jobs",
                                     "--shallow-since", "--shallow-exclude", "--server-option",
@@ -53,18 +53,20 @@ hooks:
                                     "--shallow-exclude", "--server-option", "--negotiation-tip",
                                     "--filter", "--submodule-prefix"), "oj"),
                          "ls-remote": (("--server-option", "--sort"), "o"),
-                         "checkout": (("--conflict",), "b")}
-            # The options of a clone whose value names a repository or a place to read from.
+                         "checkout": ((), "b")}
+            # The options of a clone whose value names a repository, a file or a folder of git.
             GIT_PLACES = ("--reference", "--reference-if-able", "--bundle-uri",
                           "--separate-git-dir")
+            # The options with which git moves or writes a branch of this clone, or stages a file.
             GIT_MOVES = {"fetch": (("--update-head-ok", "--refmap", "--stdin", "--set-upstream"),
                                    "u"),
                          "worktree": ((), "B"),
                          "restore": (("--staged",), "S"),
                          "branch": (("--force", "--delete", "--move", "--copy", "--set-upstream-to",
                                      "--unset-upstream", "--edit-description"), "fDdmMcCu"),
-                         "checkout": (("--orphan", "--merge"), "Bm"),
-                         "switch": (("--force-create", "--orphan"), "C")}
+                         "checkout": (("--orphan", "--merge", "--conflict", "--patch"), "Bmp"),
+                         "switch": (("--force-create", "--orphan", "--merge", "--conflict"),
+                                    "Cm")}
             GH_READS = {("pr", "view"), ("pr", "diff"), ("pr", "checks"), ("pr", "list"),
                         ("issue", "view"), ("issue", "list"), ("run", "view"), ("run", "list"),
                         ("repo", "view"), ("release", "view"), ("release", "list")}
@@ -398,6 +400,8 @@ hooks:
                         refuse("git remote only lists, shows and gives a URL")
                     if any(not github(word) for word in named[1:]):
                         refuse("git remote reaches only GitHub, by https://github.com/")
+                if verb == "stash" and named and named[0] not in ("list", "show", "push"):
+                    refuse("git stash only lists, shows and pushes")
                 pathed = any(word.startswith("--pathspec") for word in following)
                 if verb == "checkout" and (len(named) > 1 or "--" in following or pathed):
                     refuse("git checkout of a path stages a file")

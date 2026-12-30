@@ -229,27 +229,6 @@ def said(done: subprocess.CompletedProcess[str]) -> list[str]:
     return lines
 
 
-@pytest.mark.parametrize(
-    "skill",
-    [
-        "---\nname: openspec\n---\n",
-        "---\nname: code-reviews\n---\n",
-        "no front matter\n",
-        None,
-    ],
-)
-def test_a_skill_that_names_no_reviews_skill_passes_with_anything_else(
-    tmp_path: Path, run_the_job: RunJob, skill: str | None
-) -> None:
-    # L05's negatives: another skill's name, none, or a skill removed is no file of R345's.
-    changes = {".claude/skills/other/SKILL.md": skill, "scripts/x.py": "x\n"}
-    case = pull(
-        tmp_path, changes, base_extra={".claude/skills/other/SKILL.md": "name: code-review\n"}
-    )
-    done = run_the_job(case)
-    assert (done.returncode, done.stderr) == (0, ""), said(done)
-
-
 def test_a_pull_request_that_changes_nothing_in_scope_passes_and_says_so(
     tmp_path: Path, run_the_job: RunJob
 ) -> None:
@@ -853,6 +832,8 @@ def test_a_value_of_another_form_is_named(variable: str, value: str) -> None:
 
 BRIEF = ".claude/skills/review-brief/SKILL.md"
 REVIEWER = ".claude/agents/reviewer.md"
+OPENSPEC = ".claude/skills/openspec"
+GENERATED = "---\nname: openspec\ndescription: x\n---\n"
 ITS_OWN = {
     "tests/test_reviewer_definition.py": "x\n",
     "tests/test_reviews.py": "x\n",
@@ -999,13 +980,21 @@ def test_a_pull_request_with_a_claude_folder_below_the_top_fails(
             [REVIEWER],
             ["docs/decisions/GEMINI.md"],
         ),
-        # A skill that names itself as one of the four reviews' by its front matter (L05).
+        # A skill may name itself as a review's in more ways than one, in a file spelt otherwise
+        # and with files of its own, so each file of a skill counts, whatever it holds (L05, M01).
         (
-            {
-                ".claude/skills/other/SKILL.md": "---\nname: code-review\n---\n",
-                "scripts/x.py": "x\n",
-            },
+            {".claude/skills/other/SKILL.md": "---\nname: other\n---\n", "scripts/x.py": "x\n"},
             [".claude/skills/other/SKILL.md"],
+            ["scripts/x.py"],
+        ),
+        (
+            {".claude/skills/other/run.sh": "x\n", "scripts/x.py": "x\n"},
+            [".claude/skills/other/run.sh"],
+            ["scripts/x.py"],
+        ),
+        (
+            {".claude/skills/OpenSpec/SKILL.md": GENERATED, "scripts/x.py": "x\n"},
+            [".claude/skills/OpenSpec/SKILL.md"],
             ["scripts/x.py"],
         ),
         # A command of the same name, or a skill in a folder below, is a skill too (K04).
@@ -1062,6 +1051,55 @@ def test_a_pull_request_that_changes_the_brief_or_the_definition_with_anything_e
 
 @pytest.mark.parametrize(
     "changes",
+    [
+        {f"{OPENSPEC}/SKILL.md": GENERATED + "refreshed\n"},
+        {f"{OPENSPEC}/references/answers.md": "refreshed\n"},
+        # What the body says is no front matter.
+        {f"{OPENSPEC}/SKILL.md": GENERATED + "\nname: code-review\n\n---\n"},
+        # A new version of OpenSpec may write a skill more, or one fewer.
+        {".claude/skills/openspec-new/SKILL.md": "---\nname: openspec-new\n---\n"},
+        {f"{OPENSPEC}/SKILL.md": None, f"{OPENSPEC}/references/answers.md": None},
+    ],
+)
+def test_a_pull_request_that_refreshes_the_skills_that_openspec_writes_passes(
+    tmp_path: Path, run_the_job: RunJob, changes: dict[str, str | None]
+) -> None:
+    base = {f"{OPENSPEC}/SKILL.md": GENERATED, f"{OPENSPEC}/references/answers.md": "x\n"}
+    case = pull(tmp_path, {**changes, "package.json": "x\n"}, base_extra=base)
+    done = run_the_job(case)
+    assert (done.returncode, done.stderr) == (0, "")
+    assert said(done) == [
+        f"base checks: nothing in scope changed, so nothing was compared at {case.merge}"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("path", "text"),
+    [
+        (f"{OPENSPEC}/SKILL.md", "---\nname: code-review\n---\n"),
+        (f"{OPENSPEC}/SKILL.md", '---\nname: "openspec"\n---\n'),
+        (f"{OPENSPEC}/SKILL.md", "---\nname: openspec-x\n---\n"),
+        (f"{OPENSPEC}/SKILL.md", "---\nname: openspec\nname: code-review\n---\n"),
+        (f"{OPENSPEC}/SKILL.md", "---\nname: openspec\nname : code-review\n---\n"),
+        (f"{OPENSPEC}/SKILL.md", "no front matter\n"),
+        (f"{OPENSPEC}/SKILL.md", "no front matter\nname: openspec\n"),
+        # The file that names the skill is gone, and another of its files stays.
+        (f"{OPENSPEC}/SKILL.md", None),
+        # A folder that OpenSpec may write, with no `SKILL.md`, or one spelt otherwise.
+        (".claude/skills/openspec-x/skill.md", "---\nname: openspec-x\n---\n"),
+    ],
+)
+def test_a_skill_in_a_folder_of_openspecs_under_another_name_counts_as_a_reviewers(
+    tmp_path: Path, run_the_job: RunJob, path: str, text: str | None
+) -> None:
+    base = {f"{OPENSPEC}/SKILL.md": GENERATED, f"{OPENSPEC}/references/answers.md": "x\n"}
+    done = run_the_job(pull(tmp_path, {path: text, "package.json": "x\n"}, base_extra=base))
+    assert (done.returncode, said(done)) == (1, [])
+    assert done.stderr == not_alone([path], ["package.json"])
+
+
+@pytest.mark.parametrize(
+    "changes",
     [{BRIEF: "changed\n"}, {REVIEWER: "changed\n"}, {BRIEF: "a\n", REVIEWER: "b\n"}],
 )
 def test_a_pull_request_that_changes_only_the_brief_and_the_definition_passes(
@@ -1078,7 +1116,11 @@ def test_a_pull_request_that_changes_only_the_brief_and_the_definition_passes(
 
 
 @pytest.mark.parametrize("mode", [LINK, SUBMODULE])
-@pytest.mark.parametrize("path", [REVIEWER, BRIEF])
+@pytest.mark.parametrize(
+    "path",
+    # The brief, the definition, a skill's file and folder, and one where OpenSpec's stand.
+    [REVIEWER, BRIEF, ".claude/skills/other", f"{OPENSPEC}/SKILL.md", OPENSPEC],
+)
 def test_a_pull_request_that_makes_the_brief_or_the_definition_a_link_fails(
     tmp_path: Path, run_the_job: RunJob, path: str, mode: str
 ) -> None:
@@ -1142,6 +1184,12 @@ def test_the_brief_or_the_definition_with_its_own_tests_and_records_passes(
         ".claude/Agents/reviewer.md",
         ".Claude/skills/review-brief/SKILL.md",
         ".claude/skills/Review-Brief/SKILL.md",
+        ".claude/skills/Simplify/SKILL.md",
+        ".claude/skills/Security-Review/SKILL.md",
+        ".claude/skills/Code-Review/SKILL.md",
+        ".claude/skills/Verify/SKILL.md",
+        ".claude/Commands/verify.md",
+        ".Claude/skills/other/SKILL.md",
     ],
 )
 def test_a_path_that_differs_from_the_brief_or_the_definition_by_case_fails(
