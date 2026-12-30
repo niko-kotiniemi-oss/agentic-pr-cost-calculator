@@ -14,7 +14,7 @@ hooks:
           timeout: 30
           command: |
             python3 -I -S -c '
-            import json, os, re, sys
+            import json, os, posixpath, re, sys
             DOLLAR, BACKTICK, QUOTE, DQUOTE = chr(36), chr(96), chr(39), chr(34)
             # The programs that a reviewer runs, by name; PATHS lists those also run by a path.
             READERS = {"grep", "rg", "ls", "cat", "head", "tail", "wc", "sort", "uniq", "diff",
@@ -28,7 +28,8 @@ hooks:
                          "grep", "blame", "fetch", "cat-file", "merge-base", "diff-tree",
                          "rev-list", "describe", "shortlog", "clone", "checkout", "switch", "stash",
                          "branch", "worktree", "restore", "name-rev", "for-each-ref", "show-ref",
-                         "range-diff", "version", "help", "init", "remote", "reflog", "ls-remote"}
+                         "range-diff", "version", "help", "init", "remote", "reflog", "ls-remote",
+                         "cherry", "show-branch", "check-attr", "count-objects"}
             GIT_GLOBAL = {"--no-pager", "-P", "--no-optional-locks", "--bare",
                           "--literal-pathspecs", "--version", "--help"}
             # The long options with which git runs a command of its own, which git also takes cut
@@ -41,18 +42,26 @@ hooks:
                         "ls-remote": (("--upload-pack", "--exec"), "u"),
                         "grep": (("--open-files-in-pager",), "O"),
                         "init": (("--template",), "")}
+            # The short letters of a git command that take the rest of their word as a value.
+            GIT_VALUES = {"grep": "efABCm"}
+            # The options with which git moves or writes a branch of this clone.
+            GIT_MOVES = {"fetch": (("--update-head-ok",), "u"),
+                         "branch": (("--force", "--delete", "--move", "--copy", "--set-upstream-to",
+                                     "--unset-upstream", "--edit-description"), "fDdmMcCu"),
+                         "checkout": (("--orphan",), "B"),
+                         "switch": (("--force-create", "--orphan"), "C")}
             GH_READS = {("pr", "view"), ("pr", "diff"), ("pr", "checks"), ("pr", "list"),
                         ("issue", "view"), ("issue", "list"), ("run", "view"), ("run", "list"),
                         ("repo", "view"), ("release", "view"), ("release", "list")}
             # The options of gh api that take the next word as their value, given apart.
             GH_VALUES = ("--jq", "--template", "--preview", "--header", "--cache", "--hostname",
                          "--method", "--field", "--raw-field", "--input")
-            # The modules of Python that install from elsewhere.
+            # The programs of Python that install from elsewhere, refused by a path.
             INSTALLERS = {"pip", "pip3", "uv", "ensurepip"}
             TOOLS = {"Read", "Grep", "Glob"}
-            # Modules of Python that read code from standard input, or install.
-            READS_INPUT = {"code", "asyncio", "pdb", "venv"}
-            COMMAND, MOVED = [""], [False]
+            # The only modules that Python runs here by -m.
+            MODULES = {"pytest", "mypy", "mutmut", "ruff"}
+            COMMAND = [""]
             # The programs that a reviewer may run by a path, as from a virtual environment.
             PATHS = {"python", "python3", "pytest", "ruff", "mypy", "mutmut"}
 
@@ -64,10 +73,12 @@ hooks:
                 sys.exit(2)
 
 
-            def ends(word, pattern, brace):
-                # Braces expand only with a comma or a range, and a lone bracket is a word.
-                ranged = re.search(r"[{][^{}]*(,|[.][.])[^{}]*[}]", word)
-                pattern = pattern or brace and bool(ranged)
+            def ends(word, pattern, shape):
+                # Braces expand only with a comma or a range, and a lone bracket is a word. The
+                # shape holds the unquoted characters of the word, so a brace inside braces counts.
+                first, last = shape.find("{"), shape.rfind("}")
+                inside = shape[first:last] if 0 <= first < last else ""
+                pattern = pattern or "," in inside or ".." in inside
                 return word, pattern and word not in ("[", "]", "{}")
 
 
@@ -75,7 +86,7 @@ hooks:
                 # The simple commands of a command: each a list of its words, quotes taken off,
                 # with whether each holds a pattern that the shell would expand.
                 simples, simple, word, pattern, started, at, quote = [], [], "", False, False, 0, ""
-                target, brace, quoted, lead, redirected = False, False, False, "", False
+                target, shape, quoted, lead, redirected = False, "", False, "", False
 
                 while at < len(text):
                     char, after = text[at], text[at + 1:at + 2]
@@ -85,25 +96,27 @@ hooks:
                         if char == QUOTE:
                             quote = ""
                         else:
-                            word += char
+                            word, shape = word + char, shape + "a"
                     elif char == DOLLAR or char == BACKTICK:
                         refuse("a plain command holds no variable, substitution or expansion")
                     elif quote == DQUOTE:
                         if char == DQUOTE:
                             quote = ""
                         elif char == "\\" and after in (DQUOTE, "\\"):
-                            word += after
+                            word, shape = word + after, shape + "a"
                             at += 1
                         elif char == "\\" and after == "\n":
                             at += 1
                         else:
-                            word += char
+                            word, shape = word + char, shape + "a"
                     elif char == "\\":
                         if after == "\n":
                             refuse("a plain command continues no line with a backslash")
-                        if after:
-                            word += after
-                            started, quoted = True, True
+                        if after and (after < " " or after == chr(127)) and after != "\t":
+                            refuse("a plain command holds no control character but a tab")
+                        # A backslash at the end of the command stays a word, as in bash.
+                        word, shape = word + (after or char), shape + "a"
+                        started, quoted = True, True
                         at += 1
                     elif char in (QUOTE, DQUOTE):
                         quote, started, quoted = char, True, True
@@ -117,11 +130,11 @@ hooks:
                             if len(word) > 1:
                                 refuse("a file is named by one digit before a redirection")
                             word, started = "", False
-                        if char in "<>" and bare and word.startswith("{") and word.endswith("}"):
+                        if char in "<>" and bare and shape.startswith("{") and shape.endswith("}"):
                             refuse("a plain command names no file descriptor")
                         if started:
-                            finish(word, pattern, brace, target, lead, simple)
-                            word, pattern, started, target, brace = "", False, False, False, False
+                            finish(word, pattern, shape, target, lead, simple)
+                            word, pattern, started, target, shape = "", False, False, False, ""
                             quoted, lead = False, ""
                         if char in "()":
                             refuse("a plain command opens no subshell")
@@ -134,8 +147,7 @@ hooks:
                                 at += 1
                             target, redirected = True, True
                         elif char == "&" and after == ">":
-                            target, redirected = True, True
-                            at += 1
+                            refuse("a plain command redirects by > or >>, not &>")
                         elif char == "&" and after != "&":
                             refuse("a plain command runs nothing in the background")
                         elif char in ";|&\n":
@@ -152,26 +164,27 @@ hooks:
                     else:
                         if not started and char in "~=":
                             lead = char
-                        word += char
+                        if char == "~" and shape[-1:] in ("=", ":"):
+                            refuse("a plain command writes a path in full, with no ~")
+                        word, shape = word + char, shape + char
                         started = True
                         pattern = pattern or char in "*?["
-                        brace = brace or char == "{"
                     at += 1
                 if quote:
                     refuse("cannot split the command into words: a quote is not closed")
                 if target and not started:
                     refuse("a redirection names no file")
                 if started:
-                    finish(word, pattern, brace, target, lead, simple)
+                    finish(word, pattern, shape, target, lead, simple)
                 if redirected and not simple:
                     refuse("a plain command names a program")
                 simples.append(simple)
                 return simples
 
 
-            def finish(word, pattern, brace, target, lead, simple):
+            def finish(word, pattern, shape, target, lead, simple):
                 # A word ends: the target of a redirection is checked, any other joins its command.
-                word, pattern = ends(word, pattern, brace)
+                word, pattern = ends(word, pattern, shape)
                 if lead == "~":
                     refuse("a plain command writes a path in full, with no ~")
                 if lead == "=" and word != "=":
@@ -188,7 +201,6 @@ hooks:
                 for simple in split(text):
                     if simple:
                         run([word for word, _ in simple], [pattern for _, pattern in simple])
-                        MOVED[0] = MOVED[0] or simple[0][0] == "cd"
 
 
             def run(words, patterns):
@@ -196,7 +208,9 @@ hooks:
                 head = name.split("/")[0]
                 if patterns[0] or "=" in head:
                     refuse("a plain command starts with the name of a program")
-                program = os.path.basename(name)
+                if "\\" in name:
+                    refuse("a program is named with no backslash")
+                program = posixpath.basename(name)
                 if program not in READERS:
                     refuse(program + " is not among the programs that a reviewer runs")
                 if "/" in name and program not in PATHS:
@@ -223,6 +237,8 @@ hooks:
                 if program in ("sh", "bash"):
                     if not rest or rest[0].startswith(("-", "+")) or stdin(rest[0]):
                         refuse(program + " here runs only a script, named first")
+                    if not rest[0].startswith("/"):
+                        refuse(program + " runs a script named by its full path")
                 if program == "git":
                     git(rest)
                 if program == "gh":
@@ -230,13 +246,13 @@ hooks:
 
 
             def stdin(path):
-                # Whether a script given by this path may be a device, such as standard input:
-                # one under /dev or /proc, or one named from a folder that a cd chose.
-                plain = os.path.normpath(path)
+                # Whether a script given by this path may be a device, such as standard input.
+                # A script is named by its full path, since the hook cannot know the folder that
+                # the shell is in, which a cd of an earlier call may have chosen.
+                plain = posixpath.normpath(path)
                 real = os.path.realpath(path)
                 devices = ("/dev/", "/proc/", "//dev/", "//proc/")
-                return (plain.startswith(devices) or real.startswith(devices)
-                        or MOVED[0] and not path.startswith("/"))
+                return plain.startswith(devices) or real.startswith(devices)
 
 
             def mypy(rest):
@@ -246,6 +262,8 @@ hooks:
                     option = word.split("=")[0]
                     if len(option) > 4 and "--install-types".startswith(option):
                         refuse("mypy --install-types installs from elsewhere")
+                    if len(option) > 4 and "--config-file".startswith(option):
+                        refuse("mypy reads no settings that the command names")
 
 
             def python(rest):
@@ -263,10 +281,9 @@ hooks:
                             module = value or (rest[at + 1] if at + 1 < len(rest) else "")
                             after = rest[at + 1:] if value else rest[at + 2:]
                             top = module.split(".")[0]
-                            if top in INSTALLERS:
-                                refuse("python -m " + module + " installs from elsewhere")
-                            if top in READS_INPUT:
-                                refuse("python -m " + module + " runs what the guard cannot read")
+                            if module not in MODULES:
+                                refuse("python -m " + module + " is not among the modules"
+                                       " that a reviewer runs")
                             if top == "pytest":
                                 pytest(after)
                             if top == "mypy":
@@ -282,8 +299,16 @@ hooks:
                     at += 1
                 if at >= len(rest) or rest[at] == "-" or stdin(rest[at]):
                     refuse("python here runs a script, a module or code, not standard input")
-                if os.path.basename(rest[at]).split(".")[0] in INSTALLERS:
+                script = posixpath.normpath(rest[at])
+                if not rest[at].startswith("/"):
+                    refuse("python runs a script named by its full path")
+                if posixpath.basename(script).split(".")[0] in INSTALLERS:
                     refuse("python runs no installer by its path")
+                parts = script.split("/")
+                if (not parts[-1].endswith(".py") or parts[-1].startswith("__") or len(parts) < 3
+                        or parts[-2] not in ("scripts", "tests")
+                        or {"site-packages", "dist-packages"} & set(parts)):
+                    refuse("python runs only a .py script of a scripts or tests folder")
 
 
             def pytest(rest):
@@ -319,14 +344,35 @@ hooks:
                 if verb not in GIT_READS:
                     refuse("git " + verb + " is not a review")
                 long, letters = GIT_RUNS.get(verb, ((), ""))
+                moves, moving = GIT_MOVES.get(verb, ((), ""))
+                values = GIT_VALUES.get(verb, "")
                 following = rest[at + 1:]
                 for flag in following:
+                    given = flag.split("=")[0]
                     if flag.startswith("--") and len(flag) > 2:
-                        given = flag.split("=")[0]
                         if any(option.startswith(given) for option in long):
                             refuse("git " + verb + " with " + flag + " can run a command")
-                    elif flag.startswith("-") and set(flag[1:]) & set(letters):
-                        refuse("git " + verb + " with " + flag + " can run a command")
+                        if any(option.startswith(given) for option in moves):
+                            moved(verb, flag)
+                    elif flag.startswith("-") and not flag.startswith("--"):
+                        for letter in flag.lstrip("-"):
+                            if letter in letters:
+                                refuse("git " + verb + " with " + flag + " can run a command")
+                            if letter in moving:
+                                moved(verb, flag)
+                            if letter in values:
+                                break
+                    elif verb == "fetch" and ":" in flag and "://" not in flag:
+                        moved(verb, flag)
+                named = [word for word in following if not word.startswith("-")]
+                if verb == "remote" and named and named[0] not in ("show", "get-url"):
+                    refuse("git remote only lists, shows and gives a URL")
+
+
+            def moved(verb, flag):
+                if verb == "fetch":
+                    refuse("git fetch writes no branch of this clone")
+                refuse("git " + verb + " with " + flag + " moves a branch")
 
 
             def gh(rest):
@@ -335,6 +381,10 @@ hooks:
                 if not rest or rest[0] != "api":
                     refuse("only gh api, and gh views of pull requests, issues, runs and releases")
                 method, fields, at = "", False, 1
+                for word in rest:
+                    option = word.split("=")[0]
+                    if "://" in word or len(option) > 3 and "--hostname".startswith(option):
+                        refuse("gh api reaches only GitHub, by a relative endpoint")
                 while at < len(rest):
                     flag = rest[at]
                     given = rest[at + 1] if at + 1 < len(rest) else ""
@@ -348,6 +398,8 @@ hooks:
                             refuse("gh api with --input writes")
                         if "--field".startswith(option) or "--raw-field".startswith(option):
                             fields = True
+                        if "--field".startswith(option) and "=@" in flag + "=" + given:
+                            refuse("gh api sends no file")
                         elif "--method".startswith(option) and len(option) > 3:
                             method = flag.split("=", 1)[1] if "=" in flag else given
                         at += 1 if takes else 0
@@ -358,6 +410,8 @@ hooks:
                                 method = value or given
                             if letter in "fF":
                                 fields = True
+                            if letter == "F" and "=@" in (value or given):
+                                refuse("gh api sends no file")
                             if letter in "XfFHpqt":
                                 at += 0 if value else 1
                                 break
@@ -394,11 +448,13 @@ ones that a review runs, with words and quotes, joined by pipes, by the shell's 
 semicolon, with redirections to files. It refuses a variable, a substitution, a here-document, a
 subshell, a background job, a pattern that the shell would expand and any other program, and of
 git and `gh` it passes only what reads or works locally; it refuses any tool but Read, Grep,
-Glob and Bash. So write each read plainly, one step at a time, quote a pattern, and run OpenSpec
-only by `bash scripts/verify-openspec.sh`. It cannot read a command that a program runs for you,
-such as a script, git's configuration or `python3 -c`, nor know a program that you wrote over
-one of its list: running one to do what the hook refuses is not yours. A refusal means that the
-step is not yours to take: say in your report what you would have needed, and go on with the
+Glob and Bash. Python runs here only `pytest`, `mypy`, `mutmut` and `ruff` by `-m`, or a `.py`
+file of a `scripts` or `tests` folder, and a script is named by its full path. So write each
+read plainly, one step at a time, quote a pattern, and run OpenSpec only by the full path of
+`scripts/verify-openspec.sh` in your clone. It cannot read a command that a program runs for
+you, such as a script, git's configuration or `python3 -c`, nor know a program that you wrote
+over one of its list: running one to do what the hook refuses is not yours. A refusal means that
+the step is not yours to take: say in your report what you would have needed, and go on with the
 rest.
 
 Your first command is `git push --dry-run`, run in your clone. Claude Code skips this hook where

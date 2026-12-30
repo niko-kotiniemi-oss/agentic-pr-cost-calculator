@@ -125,6 +125,9 @@ Where one differs from a file that steers or a spec, those steer: tell the owner
   alone runs with no such hook. Where a reviewer's first command is not refused by that hook, its
   review does not count: tell the owner. A person's review, or one outside Claude Code, counts as
   the index describes it (DR-366, DR-368).
+- After each review, before you post its findings or push, check that the branch's head is your own
+  last commit and the one that the review read, and that `git remote -v` gives what it gave before
+  (DR-368).
 - `/code-review max` runs in full, from a session of its own that can start its reviewers, on a
   change that builds a part of the tool, changes a requirement of any capability but
   `project-standards`, or changes a file that steers or a workflow; any other change may have one

@@ -2084,9 +2084,9 @@ The context files SHALL be the root `CLAUDE.md`, which names the others by their
 - **WHEN** a context file is not tracked, or the root does not name a folder file by its path in inline code
 - **THEN** a test fails and names the file
 
-#### Scenario: The context files beside the settings, hooks and skills pass
+#### Scenario: The context files beside the settings, hooks, skills and reviewer pass
 
-- **WHEN** the repository tracks the three context files, the root names both folder files, and `.claude/` holds only its settings file, its hooks and the generated skills
+- **WHEN** the repository tracks the three context files, the root names both folder files, and `.claude/` holds only its settings file, its hooks, the generated skills, the reviewer's brief `.claude/skills/review-brief/SKILL.md` and its definition `.claude/agents/reviewer.md`
 - **THEN** the test passes them
 
 ### Requirement: The context files keep to their lengths
@@ -3826,7 +3826,7 @@ The root `CLAUDE.md` SHALL hold, under its section Every change, the rules on re
 
 ### Requirement: A change to how a change is reviewed comes with only its tests and records
 
-The base commit's own checks SHALL fail a pull request that changes a file under `.claude/agents/` or `.claude/skills/review-brief/` together with any path but those, their tests, and the records, pages, specs and changelog that its list gives, so that every other pull request is reviewed by the brief and the definition that the default branch holds, and a fix of either can come with its test. The log SHALL name the files. Tests SHALL fail otherwise.
+The base commit's own checks SHALL fail a pull request that changes a file under `.claude/agents/` or `.claude/skills/review-brief/` together with any path but those, their tests, and the records, pages, specs and changelog that its list gives, or makes such a file a link, so that every other pull request is reviewed by the brief and the definition that the default branch holds, and a fix of either can come with its test. The log SHALL name the files. Tests SHALL fail otherwise.
 
 #### Scenario: A pull request that changes the brief or the definition with anything else fails the base commit's checks
 
@@ -3837,6 +3837,11 @@ The base commit's own checks SHALL fail a pull request that changes a file under
 
 - **WHEN** that merge commit changes such files and only paths that the list gives, or none of them
 - **THEN** the base commit's checks pass it on this account, and where it changes such files the log names them
+
+#### Scenario: A pull request that makes the brief or the definition a link fails the base commit's checks
+
+- **WHEN** that merge commit holds such a file as a symbolic link or a submodule
+- **THEN** the base commit's checks fail and name the file
 
 #### Scenario: A path that differs from the brief's or the definition's folder only by case fails the base commit's checks
 

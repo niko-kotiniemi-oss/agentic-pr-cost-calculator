@@ -35,6 +35,9 @@ RULES = (
     " look so, and it alone runs with no such hook. Where a reviewer's first command is not"
     " refused by that hook, its review does not count: tell the owner. A person's review, or one"
     " outside Claude Code, counts as the index describes it (DR-366, DR-368).",
+    "After each review, before you post its findings or push, check that the branch's head is"
+    " your own last commit and the one that the review read, and that `git remote -v` gives what"
+    " it gave before (DR-368).",
     "`/code-review max` runs in full, from a session of its own that can start its reviewers,"
     " on a change that builds a part of the tool, changes a requirement of any capability but"
     " `project-standards`, or changes a file that steers or a workflow; any other change may"
@@ -101,6 +104,14 @@ CONTRIBUTING = (
     # G16, G18: which reviewers run under the hook, and how a review outside it counts.
     "the full form's reviewers, checkers and last look among them, runs as",
     "A review by a person, or outside Claude Code, counts as the index describes it",
+    # H27: the root's trigger for the full form and its limits on a change that only adds tests.
+    "changes a requirement of any capability but `project-standards`, or changes a file that"
+    " steers or a workflow",
+    "a change that only adds tests, outside `tests/CLAUDE.md` and `tests/conftest.py`, and"
+    " changes no line of a test that the default branch holds, may have one reviewer for all"
+    " four reviews",
+    # H21: what the definition does where its folder is not trusted.
+    "Claude Code skips that hook where the folder that holds it is not trusted",
 )
 
 
@@ -348,3 +359,17 @@ def test_a_check_of_the_section_that_examines_nothing_fails() -> None:
     assert contributing_problems(read(ROOT, "CONTRIBUTING.md"), ()) == [
         "the test lists no sentence or link, so it would examine nothing"
     ]
+
+
+HOOK_WORDS = (
+    "passes only a plain command of a program that its list gives, and of git and `gh` only what"
+    " reads or works locally"
+)
+
+
+def test_the_changelog_says_what_the_hook_passes_in_its_requirements_words() -> None:
+    # H19: the changelog said that the hook refuses any command but a plain read, which R344
+    # does not say. It copies R344's words, as the other pages do (G20).
+    text = " ".join(read(ROOT, "CHANGELOG.md").split())
+    assert HOOK_WORDS in text
+    assert "any command but a plain read" not in text

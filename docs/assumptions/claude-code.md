@@ -236,10 +236,10 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
 
 ## A6. The agent runs git in forms that capture recognises, and acts on GitHub as the owner's own account.
 
-- **Rests on it:** R7, R26, R33, R48, R52, R56, R79, R80, R82, R87, R112, T8, T10, T19, T32, T62, T64, T65, T189, T233, DR-007, DR-316, DR-013, DR-014, DR-030, DR-034, DR-035, DR-055, DR-070, DR-111, DR-128, DR-140, DR-141, DR-144
+- **Rests on it:** R7, R26, R33, R48, R52, R56, R79, R80, R82, R87, R112, T8, T10, T19, T32, T62, T64, T65, T189, T233, T393, DR-007, DR-316, DR-013, DR-014, DR-030, DR-034, DR-035, DR-055, DR-070, DR-111, DR-128, DR-140, DR-141, DR-144
 - **If it is wrong:** Commits made in other forms, through a wrapper, an alias, another tool or a person, would get no ledger file, so their calls would wait for a later commit or reach none (T8), and a change of branch made that way would send calls to the next branch (T19). If an agent could not read back and remove a link that a tool adds, private references would reach the public repository (T32, T65), as they would from a session that works here without the root, which says to remove one (T233), and if agent sessions had an identity of their own, rulesets could hold what only `CLAUDE.md` holds today (T64).
 - **Fact:** Claude Code applies the aliases and functions of the person's shell start-up file to every Bash command, so git run through one of them does not match the hook's condition.
-  - **Relied on:** R7, R82, T8, T19, T189, DR-030
+  - **Relied on:** R7, R82, T8, T19, T189, T393, DR-030
   - **Checked:** not yet: none will, since no test may reach Claude Code
 - **Fact:** The agent's Bash command runs in a shell that reads it as a POSIX shell does: quoting, here-documents, substitutions, `&&`, `;`, `||`, pipes, `&`, subshells and groups.
   - **Relied on:** R48, R79, R82, R112, T8, T10, DR-034, DR-128
@@ -305,9 +305,9 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
 - **Fact:** A hook's matcher `*` matches every tool, a connector's among them; a command hook's `shell` of `bash` runs it in Git Bash on Windows and in `sh` elsewhere, where without it Windows without Git Bash runs it in PowerShell; and with `onFailure` of `block`, from Claude Code 2.1.295, a hook that fails or times out blocks the call, where without it only exit status 2 does.
   - **Relied on:** T398, T399, DR-368
   - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2026-12-29
-- **Fact:** A project's cloud thread loads the definitions in each clone's `.claude/agents/` from the branch that the clone is on as the thread starts, and not one written there later in the session.
+- **Fact:** A project's cloud thread loads the definitions in each clone's `.claude/agents/` as the thread starts, and not one written there later in the session; from which of a clone's branches it reads them is not known, so a definition is taken to load there only once the default branch holds it.
   - **Relied on:** T393, DR-368
-  - **Checked:** not yet: none will, since a thread loads a definition only from the default branch, so that the first review in a project's cloud thread after the merge observes it, by the definition's first command, which the hook refuses; a thread on 2026-12-29 listed the definitions that another clone's default branch holds, and did not find one written into this clone during the session
+  - **Checked:** not yet: none will, since before the merge no thread here has started with a default branch that holds a definition of this repository; the first review in a project's cloud thread after the merge observes it, by the definition's first command, which the hook refuses; a thread on 2026-12-29 listed the definitions that another clone's default branch holds, and did not find one written into this clone during the session, and a thread on 2026-12-30 found no agent type `reviewer` while this change's branch held its definition
 - **Fact:** Claude Code runs the hook of the reviewer's definition, as `.claude/agents/reviewer.md` gives it, in a session started on this repository, on every tool of the reviewer, including where it runs in the background, and refuses the calls that the hook refuses.
   - **Relied on:** T393, T397, T398, T399, DR-368
   - **Checked:** not yet: `add-pr-cost-calculator` task 1.75 checks it, in a session that the owner starts on this change's branch, which also records whether the folder was trusted, the reviewer's tools, and which shell runs a reviewer's Bash call, since the hook reads a command as bash does and zsh, a Mac's default, reads some forms otherwise

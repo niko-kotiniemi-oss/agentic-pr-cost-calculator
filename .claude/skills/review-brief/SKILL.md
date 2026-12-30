@@ -53,8 +53,8 @@ A project's cloud thread loads neither the hooks nor the permissions nor the var
 - Never set the tool's capture switch in any configuration, setup script or environment.
 - Run each tool with the variables that the settings give, as they give them:
   `DO_NOT_TRACK`, `SUPERPOWERS_DISABLE_TELEMETRY`, `PIP_REQUIRE_HASHES` and `PIP_ONLY_BINARY`;
-  under the reviewer's hook, run OpenSpec by `bash scripts/verify-openspec.sh`, which sets
-  the first of them.
+  under the reviewer's hook, which refuses a variable, run OpenSpec only by the full path of
+  `scripts/verify-openspec.sh`, which sets the first of them, and leave pip to CI.
 
 ## What a public report never holds
 

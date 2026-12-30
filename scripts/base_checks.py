@@ -72,8 +72,8 @@ ITS_OWN = (
 # requirement comes with such a change.
 SPECS_OWN = re.compile(
     r"openspec/(?:changes/(?:archive/)?[^/]+/"
-    r"(?:proposal\.md|design\.md|tasks\.md|\.openspec\.yaml|specs/project-standards/.*)"
-    r"|specs/project-standards/.*)"
+    r"(?:proposal\.md|design\.md|tasks\.md|\.openspec\.yaml|specs/project-standards/spec\.md)"
+    r"|specs/project-standards/spec\.md)"
 )
 # What lets Windows or macOS write a path as another, none of which a tracked path here holds
 # (R268, R277): a character beyond printable ASCII, of which macOS leaves some out, a space,
@@ -97,10 +97,24 @@ def git(*options: str, names: Sequence[str]) -> subprocess.CompletedProcess[str]
     )
 
 
+# The name of a page in a folder of a change's own: no folder below it, and no file that
+# steers, such as `.mcp.json` or a `CLAUDE.md` of its own, which a name of this form is not (H28).
+PAGE = re.compile(r"[A-Za-z0-9-]+\.md")
+
+
 def owned(path: str, own: str) -> bool:
-    """Whether a path is this file of a change's own, or lies in this folder, which ends in `/`,
-    so that no path below a file's name, or beside a folder's, is taken for one (F29)."""
-    return path.startswith(own) if own.endswith("/") else path == own
+    """Whether a path is this file of a change's own, or a page in this folder, which ends in
+    `/`, so that no path below a file's name, or beside a folder's, is taken for one (F29)."""
+    if own.endswith("/"):
+        return path.startswith(own) and bool(PAGE.fullmatch(path[len(own) :]))
+    return path == own
+
+
+def plain(merge: str, path: str) -> bool:
+    """Whether the merge commit holds this path as a file, or not at all: not as a link or a
+    submodule."""
+    listed = git("ls-tree", "-z", merge, names=(path,))
+    return listed.returncode == 0 and listed.stdout[:6] not in ("120000", "160000")
 
 
 def meets(path: str, checked: str) -> bool:
@@ -238,6 +252,14 @@ def checks(
         and not any(owned(path, own) for own in ITS_OWN)
         and not SPECS_OWN.fullmatch(path)
     ]
+    for path in review:
+        if not plain(merge, path):
+            print(
+                f"base checks: the pull request makes {path} other than a plain file, and it"
+                " steers how a change is reviewed (R345)",
+                file=sys.stderr,
+            )
+            return 1
     if review and others:
         print(
             f"base checks: the pull request changes {', '.join(review)}, which steer how a change"
@@ -266,7 +288,9 @@ def checks(
             " task 6.9 adds them"
         )
     elif not wanted:
-        print(f"base checks: nothing in scope changed, so nothing was compared at {merge}")
+        # After R345's line, the other checks found nothing of theirs (H30).
+        some = "nothing else" if review else "nothing"
+        print(f"base checks: {some} in scope changed, so nothing was compared at {merge}")
     statuses = []
     for what, command in wanted:
         sys.stdout.flush()

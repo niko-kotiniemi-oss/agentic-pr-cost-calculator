@@ -16,7 +16,7 @@ The owner asked on 2026-12-29 that how reviews run be written down in the reposi
 
 ## Decision
 
-`CONTRIBUTING.md` has a section, How a change is reviewed, that describes in this repository's own words the threat reviews, what each of the four reviews looks for, when each runs and in which form, the narrow review of later commits, where findings go and which comments count, what a contributor from outside the project does, that their code runs only in CI's jobs, that a review needs only read access, that a comment is public at once, and what stays with the owner. It cites the rules and the brief, and states neither again.
+`CONTRIBUTING.md` has a section, How a change is reviewed, that describes in this repository's own words the threat reviews, what each of the four reviews looks for, when each runs and in which form, the narrow review of later commits, where findings go and which comments count, what a contributor from outside the project does, that their code runs only in CI's jobs, that a review needs only read access, that a comment is public at once, and what stays with the owner. It cites the rules and the brief as the sources, and restates in plain words only what a contributor meets of them, such as when the full form runs and the root's limits on a change that only adds tests, which its test holds.
 
 ## Alternatives
 

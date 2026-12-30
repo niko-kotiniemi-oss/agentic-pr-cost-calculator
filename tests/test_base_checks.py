@@ -926,6 +926,30 @@ def not_alone(review: Sequence[str], others: Sequence[str]) -> str:
             [REVIEWER],
             ["openspec/changes/a/b/proposal.md"],
         ),
+        # A folder of the list admits only a page in it, and a spec folder only its spec,
+        # so that a file that steers cannot come in under one (H28).
+        (
+            {REVIEWER: "x\n", "docs/assumptions/.mcp.json": "x\n"},
+            [REVIEWER],
+            ["docs/assumptions/.mcp.json"],
+        ),
+        (
+            {REVIEWER: "x\n", "docs/assumptions/.claude/skills/x/SKILL.md": "x\n"},
+            [REVIEWER],
+            ["docs/assumptions/.claude/skills/x/SKILL.md"],
+        ),
+        ({REVIEWER: "x\n", "docs/decisions/a/x.md": "x\n"}, [REVIEWER], ["docs/decisions/a/x.md"]),
+        ({REVIEWER: "x\n", "docs/backlog/.x.md": "x\n"}, [REVIEWER], ["docs/backlog/.x.md"]),
+        (
+            {REVIEWER: "x\n", "openspec/specs/project-standards/CLAUDE.md": "x\n"},
+            [REVIEWER],
+            ["openspec/specs/project-standards/CLAUDE.md"],
+        ),
+        (
+            {REVIEWER: "x\n", "openspec/changes/a/specs/project-standards/x/spec.md": "x\n"},
+            [REVIEWER],
+            ["openspec/changes/a/specs/project-standards/x/spec.md"],
+        ),
     ],
 )
 def test_a_pull_request_that_changes_the_brief_or_the_definition_with_anything_else_fails(
@@ -954,8 +978,24 @@ def test_a_pull_request_that_changes_only_the_brief_and_the_definition_passes(
     assert said(done) == [
         f"base checks: the pull request changes {', '.join(sorted(changes))}, which steer how a"
         " change is reviewed, and nothing else but their tests and records, as R345 asks",
-        f"base checks: nothing in scope changed, so nothing was compared at {case.merge}",
+        f"base checks: nothing else in scope changed, so nothing was compared at {case.merge}",
     ]
+
+
+@pytest.mark.parametrize("mode", [LINK, SUBMODULE])
+@pytest.mark.parametrize("path", [REVIEWER, BRIEF])
+def test_a_pull_request_that_makes_the_brief_or_the_definition_a_link_fails(
+    tmp_path: Path, run_the_job: RunJob, path: str, mode: str
+) -> None:
+    # H29: R345 read names alone, so a link in place of the file, with a loosened link test,
+    # would let later pull requests change what it points at unseen.
+    case = with_entry(pull(tmp_path, {path: "x\n"}), mode, path)
+    done = run_the_job(case)
+    assert (done.returncode, said(done)) == (1, [])
+    assert done.stderr == (
+        f"base checks: the pull request makes {path} other than a plain file, and it steers how"
+        " a change is reviewed (R345)\n"
+    )
 
 
 def test_the_lists_of_r345_hold_cases() -> None:
@@ -964,8 +1004,9 @@ def test_the_lists_of_r345_hold_cases() -> None:
     assert base_checks.ITS_OWN
 
 
-def test_r345_admits_only_the_paths_that_its_record_gives() -> None:
-    # A path added to the script's list passes every other test here unseen (G37).
+def test_r345_admits_only_the_paths_that_dr_366_gives() -> None:
+    # A path added to the script's list passes every other test here unseen (G37); DR-366
+    # lists the same paths (H31).
     assert base_checks.ITS_OWN == (
         "tests/test_reviewer_definition.py",
         "tests/test_reviews.py",
@@ -982,6 +1023,9 @@ def test_r345_admits_only_the_paths_that_its_record_gives() -> None:
         "CONTRIBUTING.md",
         "CHANGELOG.md",
     )
+    record = (SCRIPT.parents[1] / "docs/decisions").glob("DR-366-*.md")
+    (text,) = [path.read_text(encoding="utf-8") for path in record]
+    assert [own for own in base_checks.ITS_OWN if f"`{own}`" not in text] == []
 
 
 @pytest.mark.parametrize("own", sorted(ITS_OWN))

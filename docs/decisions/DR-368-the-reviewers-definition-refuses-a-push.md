@@ -12,7 +12,7 @@
 
 ## Context
 
-Every session here acts on GitHub as the owner's own account, and the design-stage review rated at 6, high, the threat that a reviewer pushes, posts, approves or merges against its brief (T393). The owner asked on 2026-12-29 for a further answer beyond rules. A project's cloud thread loads no hook from `.claude/settings.json` (A61), but Claude Code lets a subagent's definition carry a `PreToolUse` hook in its own front matter (A73). The owner chose on 2026-12-29 to add such a definition, measured in a session of the owner's own on the repository before the merge; a project's cloud thread loads a definition only from the default branch, so the first review there after the merge measures that kind of session (A73). After the narrow review of a hook that read commands as the shell would found more forms of bash that it misread, the owner chose on 2026-12-29 a hook that passes only plain commands.
+Every session here acts on GitHub as the owner's own account, and the design-stage review rated at 6, high, the threat that a reviewer pushes, posts, approves or merges against its brief (T393). The owner asked on 2026-12-29 for a further answer beyond rules. A project's cloud thread loads no hook from `.claude/settings.json` (A61), but Claude Code lets a subagent's definition carry a `PreToolUse` hook in its own front matter (A73). The owner chose on 2026-12-29 to add such a definition, measured in a session of the owner's own on the repository before the merge; a project's cloud thread has loaded no definition of this change's branch, so the first review there after the merge measures that kind of session (A73). After the narrow review of a hook that read commands as the shell would found more forms of bash that it misread, the owner chose on 2026-12-29 a hook that passes only plain commands.
 
 ## Decision
 
@@ -20,7 +20,7 @@ Every session here acts on GitHub as the owner's own account, and the design-sta
 
 The full form of `/code-review` runs from a session of its own that starts its reviewers, checkers and last look, which this definition cannot. So that session starts each of them as `reviewer`, and it alone runs with no such hook. The owner asked on 2026-12-30 for a further answer that reaches the full form; this answer is the change's. Where a reviewer's first command is not refused by the hook, its review does not count and the builder tells the owner; a review by a person, or outside Claude Code, counts as the index describes it.
 
-The full review of the change, at the head that held this hook, found eleven single commands that it still passed, in the forms that design decision 32 lists. The owner chose on 2026-12-30 to mend each and review the change again, rather than give reviewers no shell or narrow the hook further. Each is a case of the hook's test, and the hook names the command that it refused and why.
+The full review of the change, at the head that held this hook, found eleven single commands that it still passed, in the forms that design decision 32 lists. The owner chose on 2026-12-30 to mend each and review the change again, rather than give reviewers no shell or narrow the hook further. Each is a case of the hook's test, and the hook names the command that it refused and why. The second full review found nine more, and the owner chose on 2026-12-30 to patch the nine and review again; the third found five, among them a brace inside braces and Python's own runners of modules, and the owner chose on 2026-12-30 to patch the five and review in full again. So Python runs here only `pytest`, `mypy`, `mutmut` and `ruff` by `-m`, or a `.py` file of a `scripts` or `tests` folder, and a shell or Python runs a script only by its full path, since the hook cannot know the folder that a `cd` of an earlier call chose; git writes and moves no branch of the clone, `git remote` only lists and shows, and `gh api` sends no file and reaches only GitHub. That list is the change's.
 
 ## Alternatives
 
@@ -31,7 +31,7 @@ The full review of the change, at the head that held this hook, found eleven sin
 ## Consequences
 
 - R344's tests run the hook's command as the definition gives it.
-- A command that a program runs for the reviewer, such as a script that it starts, git's configuration that it wrote or `python3 -c`, gets past it, and it holds only reviewers started by that type, not the helpers that `/code-review max` starts in its full form (T393's residual).
+- A command that a program runs for the reviewer, such as a script that it starts, git's configuration that it wrote or `python3 -c`, gets past it, and it holds only reviewers started by that type, which the full form's session starts as its helpers, while that session runs with no hook (T393's residual).
 - A reviewer writes each read plainly, one step at a time, where the hook refuses a loop, a variable or a here-document (T400).
 
 ## Scope
