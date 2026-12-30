@@ -153,9 +153,10 @@ def lines_of(text: str) -> list[str]:
 
 def instruction_file_problems(paths: Iterable[str], root_text: str) -> list[str]:
     """Each tracked instruction file that is not a context file, each tracked `.mcp.json`,
-    each tracked file under `.claude/` outside its settings, its hooks and the generated
-    skills, each in a folder named `.agents`, each context file that git does not track, and
-    each folder file that the root does not name by its path in inline code."""
+    each tracked file under `.claude/` outside its settings, its hooks, the generated skills,
+    the standing brief and the reviewer's definition, each in a folder named `.agents`, each
+    context file that git does not track, and each folder file that the root does not name by
+    its path in inline code."""
     tracked = set(paths)
     problems = []
     for path in sorted(tracked):

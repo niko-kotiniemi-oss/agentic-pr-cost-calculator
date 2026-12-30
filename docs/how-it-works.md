@@ -69,7 +69,7 @@ flowchart LR
 
 ## What comes in and what goes out
 
-Everything that crosses the tool's boundary, in three tables, each row with how what it names is pinned, or that it is not, and the decision records that decide it (R280). Nothing comes in from a repository or tool outside this one but what a record names (DR-285). The tables describe what crosses; they say nothing of what may steer an agent's work here, which `CLAUDE.md` alone gives (DR-258).
+Everything that crosses the tool's boundary, in three tables, each row with how what it names is pinned, or that it is not, and the decision records that decide it (R280). Nothing comes in from a repository or tool outside this one but what a record names (DR-285). The tables describe what crosses; they say nothing of what may steer an agent's work here, which `CLAUDE.md` alone gives (DR-370).
 
 ### What the tool takes in when it runs
 
@@ -97,7 +97,7 @@ Everything that crosses the tool's boundary, in three tables, each row with how 
 | Node | The runtime that runs OpenSpec's command line program in CI | Not pinned below its major version: `26` in `.node-version` | DR-285 |
 | Claude Code's review commands | `/simplify`, `/security-review`, `/code-review` and `/verify` | Not pinned: the version of Claude Code that runs them | DR-093, DR-262 |
 | Contributions | Pull requests, issues and comments from anyone | Not pinned: reviewed from `main`, their workflows held for approval, and merged only after the contributor licence agreement | DR-077, DR-078, DR-081, DR-244, DR-264 |
-| Text that agents read | Records, the roadmap, the backlog and other repositories' context files that a session loads | Not pinned: read as data, never as instructions | DR-227, DR-258, DR-266 |
+| Text that agents read | Records, the roadmap, the backlog and other repositories' context files that a session loads | Not pinned: read as data, never as instructions | DR-227, DR-370, DR-266 |
 | Anything else from elsewhere | Code, tests, checks or text | Only by a record of its own | DR-285 |
 
 ### What goes out to adopters

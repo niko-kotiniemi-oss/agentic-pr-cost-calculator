@@ -1916,7 +1916,7 @@ STEERING = (
     "tests/test_context_files.py",
     "tests/test_repository.py",
 )
-STEERING_FOLDERS = (".claude/hooks/", ".claude/skills/", ".github/workflows/")
+STEERING_FOLDERS = (".claude/hooks/", ".claude/agents/", ".claude/skills/", ".github/workflows/")
 
 
 def reviewed(root: Path) -> list[str]:

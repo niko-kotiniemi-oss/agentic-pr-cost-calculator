@@ -321,8 +321,8 @@ The entries are read again at each assessment and before each release, and were 
 - **Implications:** `CLAUDE.md` names the files that steer apart from the pages that describe, and an outside contribution is reviewed from the default branch, its diff read as data.
 - **Pattern:** Separating instructions from data. Source: OWASP Top 10 for Large Language Model Applications (2025), Prompt Injection.
 - **Anti-patterns:** Prompt injection, recognised by an agent that acts because a record or a comment said so; act only on the person's words and the files that steer.
-- **Held by:** `CLAUDE.md` and DR-258.
-- **Rests on:** DR-258, T33
+- **Held by:** `CLAUDE.md` and DR-370.
+- **Rests on:** DR-370, T33
 - **Where we stand:** Followed.
 
 ### An agent takes no step that speaks for the owner
