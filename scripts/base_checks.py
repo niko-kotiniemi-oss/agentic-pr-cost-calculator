@@ -50,7 +50,15 @@ WORKFLOWS = ".github/workflows"
 # The folders of the files that steer how a change is reviewed, which a pull request changes
 # with nothing but their tests and records, so that every other pull request is reviewed by the
 # copies that the base holds, and a fix of them can come with its test (R345).
-REVIEW = (".claude/agents", ".claude/skills/review-brief")
+REVIEW = (
+    ".claude/agents",
+    ".claude/skills/review-brief",
+    # The skills of the four reviews, which a guarded reviewer loads by name (J11).
+    ".claude/skills/simplify",
+    ".claude/skills/security-review",
+    ".claude/skills/code-review",
+    ".claude/skills/verify",
+)
 ITS_OWN = (
     "tests/test_reviewer_definition.py",
     "tests/test_reviews.py",
@@ -99,7 +107,7 @@ def git(*options: str, names: Sequence[str]) -> subprocess.CompletedProcess[str]
 
 # The name of a page in a folder of a change's own: no folder below it, and no file that
 # steers, such as `.mcp.json` or a `CLAUDE.md` of its own, which a name of this form is not (H28).
-PAGE = re.compile(r"[A-Za-z0-9-]+\.md")
+PAGE = re.compile(r"(?!(?:CLAUDE|AGENTS|GEMINI)\.md$)[A-Za-z0-9-]+\.md")
 
 
 def owned(path: str, own: str) -> bool:

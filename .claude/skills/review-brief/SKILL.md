@@ -89,8 +89,10 @@ End with the counts by rating, and with what you did not read and why.
 
 The builder's index comment names, for each review: its form, in full or by one reader, and
 why; the kind of session that ran it; the head commit that it read; the commit of this brief
-that it was given; and whether it ran to its end. A review that stopped before its end counts
-as one reader. Say each of these in your report, so that the index can give them.
+that it was given; whether it ran to its end; and whether it ran unguarded, where the
+reviewer's definition did not load. A review that stopped before its end counts as one reader,
+and one whose guard loaded and did not refuse its first command does not count. Say each of
+these in your report, so that the index can give them.
 
 ## The questions that every review asks
 

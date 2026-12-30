@@ -16,7 +16,7 @@ The reviewer's definition holds a reviewer only where Claude Code loads it and r
 
 ## Decision
 
-The owner accepts T393's high risk where the reviewer runs with no hook: a review where the definition does not load or its first command is not refused, and the full form's own session. Such a review counts, and the index marks it unguarded. A review by a person, or outside Claude Code, counts as the index describes it.
+The owner accepts T393's high risk where the reviewer runs with no hook: a review where the definition does not load, and the full form's own session. A review where it loads and the reviewer's first command is not refused is not covered: it does not count, the owner is told, and it runs again, as the owner chose on 2026-12-30 on a card that asked how a guard that did not refuse counts. Such a review counts, and the index marks it unguarded. A review by a person, or outside Claude Code, counts as the index describes it.
 
 T393 cites this record in its Acceptance and its Held by.
 
@@ -28,7 +28,7 @@ T393 cites this record in its Acceptance and its Held by.
 ## Consequences
 
 - T393 carries an acceptance that cites this record, so the check of R249 passes it.
-- The root `CLAUDE.md` says that such a review counts, marked unguarded.
+- The root `CLAUDE.md` says that such a review counts, marked unguarded, and that one whose guard loaded and did not refuse does not.
 
 ## Scope
 

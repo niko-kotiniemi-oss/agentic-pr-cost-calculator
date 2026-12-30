@@ -516,6 +516,38 @@ REFUSED = [
     "echo git push | python3 stdin",
     "echo a=~+/x",
     "echo x > a:~/f",
+    # Found by the fourth full review at 47f8812.
+    "echo x | pytest run /dev/stdin -p coverage.__main__",
+    "pytest -pcoverage.__main__",
+    "python3 -m pytest -Wignore::coverage.__main__.X",
+    "pytest --pythonwarnings=ignore::coverage.__main__.X",
+    "pytest -p=coverage.__main__",
+    "bash /tmp/c/vendor/superpowers/skills/executing-plans/scripts/task-done a 1 HEAD -- git push",
+    "bash /usr/bin/x.sh",
+    "git fetch --refmap=+A:B origin",
+    "echo +A:B | git fetch --stdin origin",
+    "git worktree add -B x /tmp/w",
+    "git -C /tmp/b fetch --set-upstream /tmp/r main",
+    "git fetch --set-upstream origin main",
+    "git -C /tmp/b restore --source=HEAD~1 --staged -- f",
+    "git restore -S f",
+    "git clone file:///tmp/r /tmp/y",
+    "git clone /tmp/r /tmp/y",
+    "git clone ../r /tmp/y",
+    "git clone https://example.com/r /tmp/y",
+    "git clone git@example.com:o/r /tmp/y",
+    "git clone https://github.com.example.com/o/r /tmp/y",
+    "git clone --recurse-submodules https://github.com/o/r /tmp/y",
+    "git fetch /tmp/r main",
+    "git fetch https://example.com/r main",
+    "git ls-remote https://example.com/r",
+    "gh api x -H <0-9>a:b -fbody=x",
+    "git log\ngit push origin HEAD",
+    "ls # x\ngit push origin HEAD",
+    "git ls-remote --exec=x origin",
+    "git branch -d x",
+    "gh api x --preview p -X POST",
+    "> f; ls",
 ]
 
 
@@ -618,9 +650,12 @@ CHECKS = [
     ("git remote add x y", "git remote only lists, shows and gives a URL"),
     ("git fetch -u origin", "git fetch writes no branch of this clone"),
     ("git fetch origin a:b", "git fetch writes no branch of this clone"),
-    ("git branch -f x", "git branch with -f moves a branch"),
-    ("git checkout -B x", "git checkout with -B moves a branch"),
-    ("git switch --force-create x", "git switch with --force-create moves a branch"),
+    ("git branch -f x", "git branch with -f moves a branch or stages a file"),
+    ("git checkout -B x", "git checkout with -B moves a branch or stages a file"),
+    (
+        "git switch --force-create x",
+        "git switch with --force-create moves a branch or stages a file",
+    ),
     ("find . -execdir x ;", "find runs a command that the guard cannot read"),
     ("find . -ok x ;", "find runs a command that the guard cannot read"),
     ("find . -okdir x ;", "find runs a command that the guard cannot read"),
@@ -639,6 +674,30 @@ CHECKS = [
     ("echo a\\\x01b", "a plain command holds no control character but a tab"),
     ("echo a=~/x", "a plain command writes a path in full, with no ~"),
     ("echo {a,{b}}", "a pattern that the shell would expand; quote it, or use Glob"),
+    # Added for the fourth full review at 47f8812.
+    ("pytest -p coverage.__main__", "pytest loads a plugin only to turn one off, by -p no:"),
+    ("pytest -Wignore::x.Y", "pytest takes no warning filter, which can load a module"),
+    ("pytest --pythonwarnings=x", "pytest takes no warning filter, which can load a module"),
+    ("bash /tmp/x.sh", "bash runs only scripts/verify-openspec.sh, by its full path"),
+    ("git fetch --refmap=+A:B origin", "git fetch writes no branch of this clone"),
+    ("git fetch --stdin origin", "git fetch writes no branch of this clone"),
+    ("git fetch --set-upstream origin main", "git fetch writes no branch of this clone"),
+    ("git worktree add -B x /tmp/w", "git worktree with -B moves a branch or stages a file"),
+    ("git restore --staged f", "git restore with --staged moves a branch or stages a file"),
+    ("git clone /tmp/r /tmp/y", "git clone reaches only GitHub, by https://github.com/"),
+    ("git fetch /tmp/r main", "git fetch reaches only GitHub, by https://github.com/"),
+    (
+        "git clone --recurse-submodules https://github.com/o/r /tmp/y",
+        "git clone with --recurse-submodules can run a command",
+    ),
+    ("ls <0-9>a", "a redirection names one file"),
+    ("git ls-remote --exec=x origin", "git ls-remote with --exec=x can run a command"),
+    ("git branch -d x", "git branch with -d moves a branch or stages a file"),
+    ("gh api x --preview p -X POST", "gh api with the method 'POST'"),
+    ("gh api x -p p -X POST", "gh api with the method 'POST'"),
+    ("> f; ls", "a plain command names a program"),
+    ("git log\ngit push", "git push is not a review"),
+    ("ls # x\ngit push", "git push is not a review"),
 ]
 
 
@@ -648,6 +707,7 @@ OTHER_REASONS = (
     "the call gives no command",
     "a reviewer uses only Read, Grep, Glob, Skill and Bash, not Write",
     "a reviewer runs nothing in the background",
+    "a reviewer loads only the skills of the four reviews and its brief, not 'openspec'",
 )
 
 
@@ -791,7 +851,7 @@ READS = [
     "git diff -- '*.py'",
     "git log 2>&1 | head",
     "pytest -q > /tmp/out.txt 2>&1",
-    "bash /tmp/clone/scripts/x.sh > /tmp/log 2>&1",
+    "bash /tmp/clone/scripts/verify-openspec.sh > /tmp/log 2>&1",
     "gh api repos/{owner}/{repo}/pulls",
     "git rev-parse HEAD^{tree}",
     "git --version",
@@ -852,6 +912,17 @@ READS = [
     "gh api repos/o/r/pulls -X GET -F per_page=100",
     "echo a=b",
     "pytest -q > /tmp/out 2>&1",
+    "pytest -p no:cacheprovider -q",
+    "pytest -p no:randomly -q",
+    "git clone https://github.com/o/r /tmp/r4",
+    "git clone --depth 1 https://github.com/o/r /tmp/r5",
+    "git fetch https://github.com/o/r main",
+    "git ls-remote https://github.com/o/r",
+    "git fetch origin refs/pull/1/head",
+    "git worktree list",
+    "git restore --source=HEAD~1 -- f",
+    "git log\ngit status",
+    "ls # x\ngit status",
 ]
 
 
@@ -861,10 +932,33 @@ def test_a_reviewers_reads_pass(command: str) -> None:
     assert ran.returncode == 0, (command, ran.stderr)
 
 
-@pytest.mark.parametrize("tool", ["Read", "Grep", "Glob", "Skill"])
+@pytest.mark.parametrize("tool", ["Read", "Grep", "Glob"])
 def test_a_reviewers_other_tools_pass(tool: str) -> None:
     ran = run_hook(json.dumps({"tool_name": tool, "tool_input": {"file_path": "CLAUDE.md"}}))
     assert ran.returncode == 0, (tool, ran.stderr)
+
+
+SKILLS_OF_REVIEWS = ("simplify", "security-review", "code-review", "verify", "review-brief")
+
+
+@pytest.mark.parametrize("skill", SKILLS_OF_REVIEWS)
+def test_a_reviewer_loads_the_skills_of_the_four_reviews_and_its_brief(skill: str) -> None:
+    ran = run_hook(json.dumps({"tool_name": "Skill", "tool_input": {"skill": skill}}))
+    assert ran.returncode == 0, (skill, ran.stderr)
+
+
+@pytest.mark.parametrize(
+    "given",
+    [{"skill": "openspec"}, {"skill": "code-review "}, {"skill": 3}, {}, {"skill": "Verify"}],
+)
+def test_a_reviewer_loads_no_other_skill(given: dict[str, Any]) -> None:
+    # J10: the owner allowed the four reviews' commands, and the guard passed any skill.
+    ran = run_hook(json.dumps({"tool_name": "Skill", "tool_input": given}))
+    assert ran.returncode == 2, (given, ran.stderr)
+    assert ran.stderr == (
+        "reviewer guard: a reviewer loads only the skills of the four reviews and its brief,"
+        f" not {given.get('skill')!r}\n"
+    )
 
 
 @pytest.mark.parametrize("tool", ["Write", "Edit", "Agent", "WebFetch", "mcp__github__merge"])
@@ -904,9 +998,14 @@ def words_by_bash(text: str) -> list[str]:
     return ran.stdout.decode("utf-8", "surrogateescape").split("\0")[1:-1]
 
 
-# Pieces of words, among them each character that the shell reads in a word of its own.
+# Pieces of words, among them each character that the shell reads within a word. It holds no
+# separator, redirection, pattern, `$` or backtick: the hook refuses those or splits at them,
+# which the listed cases of REFUSED, CHECKS and READS hold, and it compares with bash alone (J08).
 WORD = st.lists(
-    st.sampled_from(["a", "b", " ", "-", "'", '"', "\\", "=", ",", "{", "}", "..", ":", "~", "#"]),
+    st.sampled_from(
+        ["a", "b", " ", "\t", "-", "'", '"', "\\", "=", ",", "{", "}", "..", ":", "~", "#", "1"]
+        + ["/", "!", "%", "+", "@", "^"]
+    ),
     min_size=1,
     max_size=10,
 ).map("".join)

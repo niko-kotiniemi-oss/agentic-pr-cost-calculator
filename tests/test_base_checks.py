@@ -940,6 +940,43 @@ def not_alone(review: Sequence[str], others: Sequence[str]) -> str:
         ),
         ({REVIEWER: "x\n", "docs/decisions/a/x.md": "x\n"}, [REVIEWER], ["docs/decisions/a/x.md"]),
         ({REVIEWER: "x\n", "docs/backlog/.x.md": "x\n"}, [REVIEWER], ["docs/backlog/.x.md"]),
+        # A page named as a context file is no page of the list (J12).
+        (
+            {REVIEWER: "x\n", "docs/assumptions/CLAUDE.md": "x\n"},
+            [REVIEWER],
+            ["docs/assumptions/CLAUDE.md"],
+        ),
+        (
+            {REVIEWER: "x\n", "docs/backlog/AGENTS.md": "x\n"},
+            [REVIEWER],
+            ["docs/backlog/AGENTS.md"],
+        ),
+        (
+            {REVIEWER: "x\n", "docs/decisions/GEMINI.md": "x\n"},
+            [REVIEWER],
+            ["docs/decisions/GEMINI.md"],
+        ),
+        # The skills that a guarded reviewer loads steer it as the brief does (J11).
+        (
+            {".claude/skills/code-review/SKILL.md": "x\n", "scripts/x.py": "x\n"},
+            [".claude/skills/code-review/SKILL.md"],
+            ["scripts/x.py"],
+        ),
+        (
+            {".claude/skills/verify/SKILL.md": "x\n", "scripts/x.py": "x\n"},
+            [".claude/skills/verify/SKILL.md"],
+            ["scripts/x.py"],
+        ),
+        (
+            {".claude/skills/simplify/SKILL.md": "x\n", "scripts/x.py": "x\n"},
+            [".claude/skills/simplify/SKILL.md"],
+            ["scripts/x.py"],
+        ),
+        (
+            {".claude/skills/security-review/SKILL.md": "x\n", "scripts/x.py": "x\n"},
+            [".claude/skills/security-review/SKILL.md"],
+            ["scripts/x.py"],
+        ),
         (
             {REVIEWER: "x\n", "openspec/specs/project-standards/CLAUDE.md": "x\n"},
             [REVIEWER],

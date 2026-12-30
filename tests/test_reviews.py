@@ -29,16 +29,18 @@ EVERY_CHANGE = "Every change"
 REVIEWED = "How a change is reviewed"
 
 RULES = (
-    "Give each reviewer the skill `review-brief` as the default branch holds it, from a commit"
-    " that the index names, and start it as the agent `reviewer`, whose hook refuses a push and"
-    " a write to GitHub: the full form's session starts each of its reviewers, checkers and last"
-    " look so, and it alone runs with no such hook. Where that agent does not load, or a"
-    " reviewer's first command is not refused by its hook, the review counts as unguarded, and"
-    " the index says so. A person's review, or one outside Claude Code, counts as the index"
-    " describes it (DR-366, DR-368, DR-371).",
+    "Give each reviewer the skill `review-brief` as the default branch holds it, from a "
+    "commit that the index names, and start it as the agent `reviewer`, whose hook refuses a "
+    "push and a write to GitHub: the full form's session starts each of its reviewers, "
+    "checkers and last look so, and it alone runs with no such hook. Where that agent does "
+    "not load, the review counts as unguarded, and the index says so; where it loads and a "
+    "reviewer's first command is not refused by its hook, the review does not count: tell the"
+    " owner and run it again. A person's review, or one outside Claude Code, counts as the "
+    "index describes it (DR-366, DR-368, DR-371).",
     "After each review, before you post its findings or push, check that the branch's head is"
-    " your own last commit and the one that the review read, and that `git remote -v` gives what"
-    " it gave before (DR-368).",
+    " your own last commit, and that `git remote -v`, `git status` and the branch's upstream "
+    "give what they gave before; where one does not, push nothing and tell the owner "
+    "(DR-368).",
     "`/code-review max` runs in full, from a session of its own that can start its reviewers,"
     " on a change that builds a part of the tool, changes a requirement of any capability but"
     " `project-standards`, or changes a file that steers, a workflow or"
@@ -112,6 +114,9 @@ CONTRIBUTING = (
     "a change that only adds tests, outside `tests/CLAUDE.md` and `tests/conftest.py`, and"
     " changes no line of a test that the default branch holds, may have one reviewer for all"
     " four reviews",
+    # J13, J14: a guard that loads and did not refuse the first command leaves no review.
+    "one where it loads and did not refuse that command does not count: the owner is told, and"
+    " the review runs again",
     # H21: what the definition does where its folder is not trusted.
     "Claude Code skips that hook where the folder that holds it is not trusted",
 )
@@ -227,13 +232,18 @@ def the_brief() -> str:
     return read(ROOT, BRIEF)
 
 
-def test_the_brief_is_tracked_and_in_its_form() -> None:
+def untracked(root: Path, path: str) -> list[str]:
+    """That a path is not tracked in the repository at the root, where git does not track it."""
     tracked = subprocess.run(
-        ["git", "-C", str(ROOT), "ls-files", "--error-unmatch", "--", BRIEF],
+        ["git", "-C", str(root), "ls-files", "--error-unmatch", "--", path],
         capture_output=True,
         check=False,
     )
-    assert tracked.returncode == 0, f"{BRIEF} is not tracked"
+    return [] if tracked.returncode == 0 else [f"{path} is not tracked"]
+
+
+def test_the_brief_is_tracked_and_in_its_form() -> None:
+    assert untracked(ROOT, BRIEF) == []
     assert settings_variables(), "the settings give no variable, so that check examines nothing"
     assert brief_problems(the_brief()) == []
 
@@ -268,10 +278,10 @@ def test_the_brief_is_tracked_and_in_its_form() -> None:
         ("This is the part", "This is <https://example.com> the part", "holds an address"),
         ("This is the part", "This is @CLAUDE.md the part", "holds @"),
         ("This is the part", "This is !`echo` the part", "holds ! right before a backtick"),
-        ("This is the part", "This is\r the part", "holds"),
+        ("This is the part", "This is\r the part", "holds U+000D"),
         ("This is the part", "```\nThis is the part", "opens a code fence"),
         ("This is the part", "This is the part" + " word" * 30, "characters, over 100"),
-        ("This is the part", "This is" + chr(0x200B) + " the part", "holds"),
+        ("This is the part", "This is" + chr(0x200B) + " the part", "holds U+200B"),
         (
             "name: review-brief",
             "name: review-brief\nname: review-brief",
@@ -315,6 +325,13 @@ def test_a_check_of_the_brief_with_no_description_examines_nothing(
     assert brief_problems(the_brief()) == [
         "the test lists no section or no description, so it would examine nothing"
     ]
+
+
+def test_a_brief_that_git_does_not_track_is_reported(tmp_path: Path) -> None:
+    # J34: the check that the brief is tracked fails on a brief that git does not track.
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / "SKILL.md").write_text("x\n", encoding="utf-8")
+    assert untracked(tmp_path, "SKILL.md") == ["SKILL.md is not tracked"]
 
 
 def test_a_missing_brief_is_reported() -> None:

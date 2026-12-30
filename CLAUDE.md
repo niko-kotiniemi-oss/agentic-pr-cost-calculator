@@ -122,12 +122,13 @@ Where one differs from a file that steers or a spec, those steer: tell the owner
 - Give each reviewer the skill `review-brief` as the default branch holds it, from a commit that the
   index names, and start it as the agent `reviewer`, whose hook refuses a push and a write to
   GitHub: the full form's session starts each of its reviewers, checkers and last look so, and it
-  alone runs with no such hook. Where that agent does not load, or a reviewer's first command is not
-  refused by its hook, the review counts as unguarded, and the index says so. A person's review, or
-  one outside Claude Code, counts as the index describes it (DR-366, DR-368, DR-371).
+  alone runs with no such hook. Where that agent does not load, the review counts as unguarded, and
+  the index says so; where it loads and a reviewer's first command is not refused by its hook, the
+  review does not count: tell the owner and run it again. A person's review, or one outside Claude
+  Code, counts as the index describes it (DR-366, DR-368, DR-371).
 - After each review, before you post its findings or push, check that the branch's head is your own
-  last commit and the one that the review read, and that `git remote -v` gives what it gave before
-  (DR-368).
+  last commit, and that `git remote -v`, `git status` and the branch's upstream give what they gave
+  before; where one does not, push nothing and tell the owner (DR-368).
 - `/code-review max` runs in full, from a session of its own that can start its reviewers, on a
   change that builds a part of the tool, changes a requirement of any capability but
   `project-standards`, or changes a file that steers, a workflow or `scripts/base_checks.py`; any

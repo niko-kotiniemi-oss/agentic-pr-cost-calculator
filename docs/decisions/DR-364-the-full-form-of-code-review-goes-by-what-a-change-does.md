@@ -4,7 +4,7 @@
 - **Boundary:** inside
 - **Reversibility:** reversible
 - **Status:** accepted
-- **Decided by:** the owner, 2026-12-29
+- **Decided by:** the change `add-pr-cost-calculator`, as the owner asked on 2026-12-29
 - **Requirements:** R342
 - **Threats:** T388, T396
 - **Replaces:** none
@@ -16,7 +16,7 @@ At its level `max`, `/code-review` starts several reviewers, a checker for each 
 
 ## Decision
 
-A change gets the full form of `/code-review max`, from a session of its own that can start its reviewers, where it builds a part of the tool, its code, its hook file, its plugin or the workflow that adopters call, changes a requirement of any capability but `project-standards`, or changes a file that steers, a workflow or `scripts/base_checks.py`. That `scripts/base_checks.py` gets it too, since its R345 holds the reviewer's files, is the change's, from the third full review, and the owner was told on 2026-12-30. Any other change may have one reader, whose brief asks whether each new record's decider is what the owner stated or picked. The index says of each review whether it ran in full or as one reader, and why, its kind of session, the head that it read, the brief's commit and whether it ran to its end, and a full form that stops before its end counts as one reader. The owner may ask for the full form on any change. The owner chose the bound by what a change does; that files that steer and workflows get the full form too is the change's, from its design-stage review, and the owner was told before approving it.
+A change gets the full form of `/code-review max`, from a session of its own that can start its reviewers, where it builds a part of the tool, its code, its hook file, its plugin or the workflow that adopters call, changes a requirement of any capability but `project-standards`, or changes a file that steers, a workflow or `scripts/base_checks.py`. That `scripts/base_checks.py` gets it too, since its R345 holds the reviewer's files, is the change's, from the third full review, and the resolutions of that review told the owner on 2026-12-30. Any other change may have one reader, whose brief asks whether each new record's decider is what the owner stated or picked. The index says of each review whether it ran in full or as one reader, and why, its kind of session, the head that it read, the brief's commit and whether it ran to its end, and a full form that stops before its end counts as one reader. The owner may ask for the full form on any change. The owner chose the bound by what a change does; that files that steer and workflows get the full form too is the change's, from its design-stage review, and the owner was told before approving it.
 
 ## Alternatives
 

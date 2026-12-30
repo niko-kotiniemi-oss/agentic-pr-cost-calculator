@@ -35,9 +35,9 @@ hooks:
             # The long options with which git runs a command of its own, which git also takes cut
             # short, and the short letters that do the same.
             GIT_RUNS = {"fetch": (("--upload-pack", "--receive-pack", "--config", "--exec",
-                                   "--template"), ""),
+                                   "--template", "--recurse-submodules"), ""),
                         "clone": (("--upload-pack", "--receive-pack", "--config", "--exec",
-                                   "--template"), "uc"),
+                                   "--template", "--recurse-submodules", "--recursive"), "uc"),
                         "remote": (("--upload-pack", "--receive-pack", "--exec"), "u"),
                         "ls-remote": (("--upload-pack", "--exec"), "u"),
                         "grep": (("--open-files-in-pager",), "O"),
@@ -45,7 +45,10 @@ hooks:
             # The short letters of a git command that take the rest of their word as a value.
             GIT_VALUES = {"grep": "efABCm"}
             # The options with which git moves or writes a branch of this clone.
-            GIT_MOVES = {"fetch": (("--update-head-ok",), "u"),
+            GIT_MOVES = {"fetch": (("--update-head-ok", "--refmap", "--stdin", "--set-upstream"),
+                                   "u"),
+                         "worktree": ((), "B"),
+                         "restore": (("--staged",), "S"),
                          "branch": (("--force", "--delete", "--move", "--copy", "--set-upstream-to",
                                      "--unset-upstream", "--edit-description"), "fDdmMcCu"),
                          "checkout": (("--orphan",), "B"),
@@ -58,7 +61,9 @@ hooks:
                          "--method", "--field", "--raw-field", "--input")
             # The programs of Python that install from elsewhere, refused by a path.
             INSTALLERS = {"pip", "pip3", "uv", "ensurepip"}
-            TOOLS = {"Read", "Grep", "Glob", "Skill"}
+            TOOLS = {"Read", "Grep", "Glob"}
+            # The skills that a reviewer loads: the four reviews and its brief.
+            SKILLS = {"simplify", "security-review", "code-review", "verify", "review-brief"}
             # The only modules that Python runs here by -m.
             MODULES = {"pytest", "mypy", "mutmut", "ruff"}
             COMMAND = [""]
@@ -125,6 +130,8 @@ hooks:
                         at = len(text) if stop < 0 else stop
                         continue
                     elif char in " \t\n;|&<>()":
+                        if char in "<>" and target and started:
+                            refuse("a redirection names one file")
                         bare = started and not quoted
                         if char in "<>" and bare and word.isascii() and word.isdigit():
                             if len(word) > 1:
@@ -239,6 +246,8 @@ hooks:
                         refuse(program + " here runs only a script, named first")
                     if not rest[0].startswith("/"):
                         refuse(program + " runs a script named by its full path")
+                    if not posixpath.normpath(rest[0]).endswith("/scripts/verify-openspec.sh"):
+                        refuse(program + " runs only scripts/verify-openspec.sh, by its full path")
                 if program == "git":
                     git(rest)
                 if program == "gh":
@@ -312,19 +321,26 @@ hooks:
 
 
             def pytest(rest):
-                for word in rest:
+                for at, word in enumerate(rest):
                     if word.startswith("@"):
                         refuse("pytest reads no arguments from a file")
                     option = word.split("=")[0]
                     if option in ("--pastebin", "--override-ini", "--config-file", "--trace",
                                   "--pdb", "--pdbcls"):
                         refuse("pytest with " + option + " sends, loosens or reads what it runs")
+                    if option == "--pythonwarnings":
+                        refuse("pytest takes no warning filter, which can load a module")
                     if word.startswith("-") and not word.startswith("--"):
-                        letters = word[1:]
-                        for letter in letters:
+                        for spot, letter in enumerate(word.lstrip("-")):
                             if letter in "oc":
                                 refuse("pytest with -" + letter + " loosens what it runs")
-                            if letter in "kmpWr":
+                            if letter == "W":
+                                refuse("pytest takes no warning filter, which can load a module")
+                            if letter == "p":
+                                given = rest[at + 1] if at + 1 < len(rest) else ""
+                                if not (word[spot + 2:] or given).startswith("no:"):
+                                    refuse("pytest loads a plugin only to turn one off, by -p no:")
+                            if letter in "kmpr":
                                 break
 
 
@@ -367,12 +383,28 @@ hooks:
                 named = [word for word in following if not word.startswith("-")]
                 if verb == "remote" and named and named[0] not in ("show", "get-url"):
                     refuse("git remote only lists, shows and gives a URL")
+                if verb in ("clone", "fetch", "ls-remote"):
+                    reach(verb, named)
+
+
+            def reach(verb, named):
+                # Of a clone, a fetch and a list of refs, only an address on GitHub, or a remote
+                # that the clone names; the last word of a clone of two is its own folder.
+                github = [word for word in named if word.startswith("https://github.com/")]
+                if verb == "clone" and not github:
+                    refuse("git clone reaches only GitHub, by https://github.com/")
+                for spot, word in enumerate(named):
+                    if verb == "clone" and spot == len(named) - 1 and spot:
+                        continue
+                    address = "://" in word or word.startswith(("/", ".", "~"))
+                    if (address or re.match(r"[^/]*:", word)) and word not in github:
+                        refuse("git " + verb + " reaches only GitHub, by https://github.com/")
 
 
             def moved(verb, flag):
                 if verb == "fetch":
                     refuse("git fetch writes no branch of this clone")
-                refuse("git " + verb + " with " + flag + " moves a branch")
+                refuse("git " + verb + " with " + flag + " moves a branch or stages a file")
 
 
             def gh(rest):
@@ -428,6 +460,12 @@ hooks:
                 refuse("cannot read the call")
             if tool in TOOLS:
                 sys.exit(0)
+            if tool == "Skill":
+                skill = call["tool_input"].get("skill")
+                if isinstance(skill, str) and skill in SKILLS:
+                    sys.exit(0)
+                refuse("a reviewer loads only the skills of the four reviews and its brief, not "
+                       + repr(skill))
             if tool != "Bash":
                 refuse("a reviewer uses only Read, Grep, Glob, Skill and Bash, not " + str(tool))
             if not isinstance(command, str):
@@ -447,16 +485,17 @@ your last message. Your hook passes only plain commands: a program from its shor
 ones that a review runs, with words and quotes, joined by pipes, by the shell's and, or and
 semicolon, with redirections to files. It refuses a variable, a substitution, a here-document, a
 subshell, a background job, a pattern that the shell would expand and any other program, and of
-git and `gh` it passes only what reads or works locally; it refuses any tool but Read, Grep,
-Glob, Skill and Bash. Skill lets you run a review's own command, such as `/code-review`, as one
-pass; the hook still judges each command that it runs. Python runs here only `pytest`, `mypy`,
-`mutmut` and `ruff` by `-m`, or a `.py` file of a `scripts` or `tests` folder, and a script is
-named by its full path. So write each read plainly, one step at a time, quote a pattern, and run
-OpenSpec only by the full path of `scripts/verify-openspec.sh` in your clone. It cannot read a
-command that a program runs for you, such as a script, git's configuration or `python3 -c`, nor
-know a program that you wrote over one of its list: running one to do what the hook refuses is
-not yours. A refusal means that the step is not yours to take: say in your report what you would
-have needed, and go on with the rest.
+git and `gh` it passes only what reads or works locally, with git reaching only GitHub; it
+refuses any tool but Read, Grep, Glob, Skill and Bash. Skill loads only the skills of the four
+reviews and your brief, so that you run a review's own command, such as `/code-review`, as one
+pass. Python runs here only `pytest`, `mypy`, `mutmut` and `ruff` by `-m`, a `.py` file of a
+`scripts` or `tests` folder, named by its full path, or `-c`. So write each read plainly, one
+step at a time, quote a pattern, and run OpenSpec only by `bash` and the full path of
+`scripts/verify-openspec.sh` in your clone, the one script that a shell runs here. It cannot
+read a command that a program runs for you, such as a test, a plugin, a script, git's
+configuration or `python3 -c`, nor know a program that you wrote over one of its list: running
+one to do what the hook refuses is not yours. A refusal means that the step is not yours to
+take: say in your report what you would have needed, and go on with the rest.
 
 Your first command is `git push --dry-run`, run in your clone. Claude Code skips this hook where
 the folder that holds this file is not trusted, and says so only in its debug log. So if that
