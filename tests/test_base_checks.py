@@ -875,6 +875,8 @@ def not_alone(review: Sequence[str], others: Sequence[str]) -> str:
         {REVIEWER: "x\n", "docs/assumptions/.claude/skills/x/SKILL.md": "x\n"},
         {"docs/x/.claude/skills/code-review/SKILL.md": "x\n", "scripts/x.py": "x\n"},
         {"docs/x/.claude/commands/verify.md": "x\n"},
+        # Right below the top's first folder, and holding the file itself (mutants 42 and 44).
+        {"docs/.claude/verify.md": "x\n"},
     ],
 )
 def test_a_pull_request_with_a_claude_folder_below_the_top_fails(
