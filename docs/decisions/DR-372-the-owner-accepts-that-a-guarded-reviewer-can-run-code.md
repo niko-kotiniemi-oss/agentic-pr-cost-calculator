@@ -12,11 +12,11 @@
 
 ## Context
 
-The reviewer's hook reads only the command that it is given (DR-368). The fourth full review of the change found three single commands that it still passed, each through a program that its list gives and that runs code by design: `pytest`, which loads a plugin, a warning filter or a test file, a shell, which runs a script, and Python, which runs `-c` or a file. A reviewer needs `pytest` and the repository's scripts to check a change, so a hook that reads words cannot close this kind. The owner chose on 2026-12-30, on a card that asked how to go on, to accept it in a record and to close the rest of what that review found.
+The reviewer's hook reads only the command that it is given (DR-368). The fourth full review of the change found three single commands that it still passed, each through a program that its list gives and that runs code by design: `pytest`, which loads a plugin, a warning filter or a test file, a shell, which runs a script, and Python, which runs `-c` or a file. A reviewer needs `pytest` and the repository's scripts to check a change, so a hook that reads words cannot close this kind. The owner chose on 2026-12-30, on a card that asked how to go on, to accept it in a record and to close the rest of what that review found. The narrow review that followed found that `mypy` can run code through a settings file in its folder too, and the owner chose on 2026-12-30, on a card that asked, to accept that as well, so that reviewers keep running `mypy` themselves.
 
 ## Decision
 
-The owner accepts T393's high risk that a reviewer run under the hook can run code through a program that runs code: a test, a plugin or a settings file that `pytest` reads, a script that a shell or Python runs, or `python3 -c`, where the branch or the reviewer wrote it. The hook still narrows what such a program takes, in the forms that its test lists, and after each review the builder checks the branch's head, its push address, `git status` and its upstream before posting or pushing.
+The owner accepts T393's high risk that a reviewer run under the hook can run code through a program that runs code: a test, a plugin or a settings file that `pytest` reads, a settings file that `mypy` reads, with which it can install packages or load a plugin, a script that a shell or Python runs, or `python3 -c`, where the branch or the reviewer wrote it. The hook still narrows what such a program takes, in the forms that its test lists, and after each review the builder checks the branch's head, its push address, `git status` and its upstream before posting or pushing.
 
 T393 cites this record in its Acceptance and its Held by.
 
