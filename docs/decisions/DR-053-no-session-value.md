@@ -8,7 +8,7 @@
 - **Requirements:** R2, R4
 - **Threats:** T4
 - **Replaces:** none
-- **Closed by:** DR-384
+- **Closed by:** DR-385
 
 ## Context
 

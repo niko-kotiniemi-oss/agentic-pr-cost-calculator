@@ -1,4 +1,4 @@
-# DR-384: An entry records no session value, and its counts still tell one session's calls from another's
+# DR-385: An entry records no session value, and its counts still tell one session's calls from another's
 
 - **Type:** security and privacy
 - **Boundary:** outgoing
@@ -6,7 +6,7 @@
 - **Status:** accepted
 - **Decided by:** the change `add-pr-cost-calculator`
 - **Requirements:** R2, R4, R159
-- **Threats:** T4, T412
+- **Threats:** T4, T413
 - **Replaces:** DR-053
 - **Closed by:** none
 
@@ -37,4 +37,4 @@ This covers whether an entry keeps a session value, and what is said of the coun
 
 ## What reversing it would change
 
-How hard it is to reverse: reversible with work. R2 in `usage-capture`, whose list of what an entry holds has no session value, and R4 in `ledger`, which names the session identifier among what an entry never holds, would change, and so would the ledger format, T4's and T412's answers, the design's decision 1, `docs/how-it-works.md`, the `ledger` and `usage-capture` feature pages, and `SECURITY.md`, which says that the tool never records any session identifier. The ledger format is part of the public surface, so the change would be a breaking one for adopters (DR-096).
+How hard it is to reverse: reversible with work. R2 in `usage-capture`, whose list of what an entry holds has no session value, and R4 in `ledger`, which names the session identifier among what an entry never holds, would change, and so would the ledger format, T4's and T413's answers, the design's decision 1, `docs/how-it-works.md`, the `ledger` and `usage-capture` feature pages, and `SECURITY.md`, which says that the tool never records any session identifier. The ledger format is part of the public surface, so the change would be a breaking one for adopters (DR-096).

@@ -319,7 +319,7 @@ The figures and the names are made up, and the lines are broken for a reader.
 
 ## The schema
 
-[`docs/schemas/comment-block-1.json`](schemas/comment-block-1.json) judges a block, by JSON Schema 2020-12, and keeps to the keywords and patterns that validators read alike, by what the tests and the trials behind A74 tried (DR-378). A program chooses the schema by `form`, and reads no block of a form that it does not know. The block has no `$schema` field, so that no program is led to fetch one from an address that a comment gives. The schema of a form that a release wrote does not change (R285).
+[`docs/schemas/comment-block-1.json`](schemas/comment-block-1.json) judges a block, by JSON Schema 2020-12, and keeps to the keywords and patterns that validators read alike, by what the tests and the trials behind A74 tried (DR-379). A program chooses the schema by `form`, and reads no block of a form that it does not know. The block has no `$schema` field, so that no program is led to fetch one from an address that a comment gives. The schema of a form that a release wrote does not change (R285).
 
 ### What the schema does not hold
 
@@ -328,7 +328,7 @@ The figures and the names are made up, and the lines are broken for a reader.
 - **How a whole number is written.** JSON Schema takes `5.0` for a whole number, and the report writes digits alone.
 - **Whether the figures agree.** The report writes each from the same value as the comment's text (R285), and the schema does not add them up, nor compare a `low` with its `high` or a `first_day` with its `last_day`.
 - **Whether a row stands twice.** The schema takes two rows of one model and provider, and the report writes one, or two that `provider_from_table` tells apart.
-- **Which names there are.** The schema holds a name to its form, not to the price table's rows. A later release can add an activity type to version 1 of the ledger format, so a program takes one that it does not know (DR-377).
+- **Which names there are.** The schema holds a name to its form, not to the price table's rows. A later release can add an activity type to version 1 of the ledger format, so a program takes one that it does not know (DR-378).
 - **Which unit goes with an item.** A request is priced by `request`, and a token by `million-tokens`.
 - **Which optional fields go with a reason.** The table of calls left out of the cost says it.
 - **A day that the calendar does not have.** The pattern takes `2026-02-30`.

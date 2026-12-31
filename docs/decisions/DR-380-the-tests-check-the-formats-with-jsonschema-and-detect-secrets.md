@@ -1,4 +1,4 @@
-# DR-379: The tests check the formats with jsonschema and detect-secrets, in their own process
+# DR-380: The tests check the formats with jsonschema and detect-secrets, in their own process
 
 - **Type:** technical
 - **Boundary:** incoming
@@ -33,7 +33,7 @@ The owner chose on 2026-11-02 to check the ledger's schema in CI with a standard
 
 ## Scope
 
-This covers which tools check the formats. How the lock is written is DR-328 (The development lock is written for every supported Python and every system), and how the schemas are written is DR-378.
+This covers which tools check the formats. How the lock is written is DR-328 (The development lock is written for every supported Python and every system), and how the schemas are written is DR-379.
 
 ## What reversing it would change
 

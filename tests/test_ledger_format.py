@@ -1,5 +1,5 @@
 """The ledger file's format, as `docs/ledger-format.md` gives it and its two schemas hold it
-(R156, R35, DR-375 to DR-379).
+(R156, R35, DR-376 to DR-380).
 
 The page is where every value of the format is given, so that a person, a schema and the tests
 of capture and of the report take it from one place (task 1.2). Its tables name each field, and
@@ -32,7 +32,7 @@ PAGE = ROOT / "docs/ledger-format.md"
 SCHEMAS = ROOT / "docs/schemas"
 FIRST, ENTRY = "ledger-1-first-line.json", "ledger-1-entry.json"
 
-# The values that DR-375, DR-380 and R150 give, by their names on the page.
+# The values that DR-376, DR-381 and R150 give, by their names on the page.
 VALUES = {
     "The count ceiling": 1_000_000_000,
     "A ledger file's size bound": 33_554_432,
@@ -731,7 +731,7 @@ def test_the_counts_of_the_largest_file_add_up_to_a_number_that_every_program_ke
     assert f"`{KEPT_EXACTLY}`" in page_text()
 
 
-# What a secret scanner in an adopter's git hooks sees (T10, T43, DR-136, DR-379).
+# What a secret scanner in an adopter's git hooks sees (T10, T43, DR-136, DR-380).
 
 
 def found_secrets(file: Path, lines: Sequence[str]) -> list[tuple[str, int]]:
@@ -760,7 +760,7 @@ def test_the_scanner_finds_a_hash_in_a_field_whose_name_does_not_end_in_id(tmp_p
     assert found == [("Hex High Entropy String", 2)]
 
 
-# The configuration, whose form its own reader holds (tasks 2.1 and 4.1, DR-380).
+# The configuration, whose form its own reader holds (tasks 2.1 and 4.1, DR-381).
 
 
 def test_the_page_names_each_key_of_the_configuration_with_the_requirement_that_gives_it() -> None:

@@ -1,4 +1,4 @@
-# DR-375: The ledger format's first version fixes its fields, its names and its limits
+# DR-376: The ledger format's first version fixes its fields, its names and its limits
 
 - **Type:** technical
 - **Boundary:** outgoing
@@ -6,7 +6,7 @@
 - **Status:** accepted
 - **Decided by:** the change `add-pr-cost-calculator`
 - **Requirements:** R2, R5, R10, R23, R35, R45, R66, R67, R156, R191, R193, R290
-- **Threats:** T18, T405, T406, T410, T411
+- **Threats:** T18, T406, T407, T411, T412
 - **Replaces:** none
 - **Closed by:** none
 
@@ -23,19 +23,19 @@ Format 1 is as `docs/ledger-format.md` gives it. A ledger file has a path of one
 - No bound on a count or a ceiling at the largest whole number that JavaScript keeps exactly: the sum of a file's counts could then pass it, and a program that adds them would be wrong with no sign of it. With this ceiling, no file within the size bound can hold counts that add up to more.
 - A name of any text, escaped where it is shown: a schema could then say nothing of it, and a name could carry a sentence.
 - `5.0` read as `5`, as a JSON Schema validator reads it: Python reads `4.0000000000000001` as 4, so a line could say one thing to a person and another to a program.
-- Any file in the ledger folder read as a ledger file: GitHub folds some files in a diff for their name alone, such as `package-lock.json`, so a file of made-up entries could be counted that its reviewer never opened (T410).
+- Any file in the ledger folder read as a ledger file: GitHub folds some files in a diff for their name alone, such as `package-lock.json`, so a file of made-up entries could be counted that its reviewer never opened (T411).
 - A bound on the number of files that a pull request may add: a file that is read with all the others through one git process costs next to nothing, and the bound would refuse a pull request's real usage.
 
 ## Consequences
 
 - A model whose identifier is longer than 64 characters or holds a slash, as some gateways name one, is recorded as `unknown`, and a price row for it is refused (R289). A provider that needs such a name needs a new version of the format.
 - The form of a name does not make it safe to show: it can hold an at sign with an account's name after it. The report shows only names that it knows, as code (R21, R98).
-- A file of a UTF-16 editor or one that begins with a byte order mark is refused whole, since its first line breaks the format (R158, T406).
+- A file of a UTF-16 editor or one that begins with a byte order mark is refused whole, since its first line breaks the format (R158, T407).
 - The bound holds about 60000 calls of a typical length, by a count made on 2026-12-31 from the format's own fields.
 
 ## Scope
 
-This covers the first version's form. That a file states its version and has a published schema is DR-181 (Each ledger file states its format's version, and each version has a published schema), what an entry may say of a person is DR-045 (Ledger entries hold counts, never content), and how the schemas are written is DR-378.
+This covers the first version's form. That a file states its version and has a published schema is DR-181 (Each ledger file states its format's version, and each version has a published schema), what an entry may say of a person is DR-045 (Ledger entries hold counts, never content), and how the schemas are written is DR-379.
 
 ## What reversing it would change
 

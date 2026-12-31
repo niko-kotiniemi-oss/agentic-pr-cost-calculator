@@ -1109,7 +1109,7 @@ def import_problems(files: Mapping[str, str]) -> list[str]:
 
 def test_the_tests_alone_import_a_tool_of_the_lock() -> None:
     """Python that runs outside the tests, as each script and the skeleton do, needs no install
-    (DR-025, DR-379)."""
+    (DR-025, DR-380)."""
     apart = ("tests/", "vendor/", ".claude/")
     python = [path for path in tracked_files() if path.endswith(".py")]
     others = {

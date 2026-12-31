@@ -1,4 +1,4 @@
-# DR-377: A ledger entry names its agent and its provider, a price row its provider, and a name that the report does not know costs only its own line
+# DR-378: A ledger entry names its agent and its provider, a price row its provider, and a name that the report does not know costs only its own line
 
 - **Type:** architecture
 - **Boundary:** outgoing

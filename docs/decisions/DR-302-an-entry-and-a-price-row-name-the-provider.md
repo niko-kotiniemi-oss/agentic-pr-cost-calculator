@@ -8,7 +8,7 @@
 - **Requirements:** R2, R4, R77, R98, R289, R290
 - **Threats:** T1, T31, T293, T294, T295, T296
 - **Replaces:** none
-- **Closed by:** DR-377
+- **Closed by:** DR-378
 
 ## Context
 

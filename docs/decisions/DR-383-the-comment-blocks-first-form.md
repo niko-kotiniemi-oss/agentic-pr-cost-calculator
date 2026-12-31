@@ -1,4 +1,4 @@
-# DR-382: The comment block's first form holds the comment's warnings, and rates with their unit
+# DR-383: The comment block's first form holds the comment's warnings, and rates with their unit
 
 - **Type:** technical
 - **Boundary:** outgoing
@@ -6,7 +6,7 @@
 - **Status:** accepted
 - **Decided by:** the change `add-pr-cost-calculator`
 - **Requirements:** R14, R122, R283, R285
-- **Threats:** T291, T299, T304, T305, T407, T411
+- **Threats:** T291, T299, T304, T305, T408, T412
 - **Replaces:** none
 - **Closed by:** none
 

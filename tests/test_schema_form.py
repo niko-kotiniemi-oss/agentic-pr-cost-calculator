@@ -1,9 +1,9 @@
 """The small language that each published JSON Schema keeps to, which `scripts/schema_form.py`
-reads (R156, DR-378).
+reads (R156, DR-379).
 
 Someone who checks a file with a published schema runs a validator of their own, not the one
 that these tests run, and a keyword that no test reads can loosen a schema while every test
-passes (T118, T408). So `problems` names each departure from the language with its place, and
+passes (T118, T409). So `problems` names each departure from the language with its place, and
 the tests below plant one of each kind. `tests/test_schemas.py` holds this repository's own
 schemas to it.
 """

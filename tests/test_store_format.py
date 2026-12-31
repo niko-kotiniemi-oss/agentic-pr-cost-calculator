@@ -1,5 +1,5 @@
 """The store's format, version 1, as `docs/ledger-format.md` gives it field by field and
-`docs/schemas/store-1.json` holds it (R149, R192, DR-381).
+`docs/schemas/store-1.json` holds it (R149, R192, DR-382).
 
 The store lies on the person's own machine, so what it may hold is a promise to them: the
 hashes of ids and paths, but for the few plain values that a take-back needs, and no field that

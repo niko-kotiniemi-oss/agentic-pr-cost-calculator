@@ -1,10 +1,10 @@
 """The block of figures that the report's comment carries for programs, form 1, as
 `docs/comment-block.md` gives it and `docs/schemas/comment-block-1.json` holds it (R285,
-DR-382).
+DR-383).
 
 A program that reads the block takes its figures for the comment's. So the block leaves out no
 figure, count or warning that the comment shows (T291), writes no figure that a program could
-read as another (T407), and says how the report's own comment is told from a copy (T305).
+read as another (T408), and says how the report's own comment is told from a copy (T305).
 `SAID` gives each thing that a requirement has the comment say, with the fields that hold it, or
 `ASIDE` says why the block has none.
 """

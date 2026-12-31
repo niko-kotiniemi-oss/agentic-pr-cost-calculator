@@ -1,4 +1,4 @@
-# DR-378: Each published schema keeps to keywords and patterns that every validator reads alike
+# DR-379: Each published schema keeps to keywords and patterns that every validator reads alike
 
 - **Type:** technical
 - **Boundary:** outgoing
@@ -6,7 +6,7 @@
 - **Status:** accepted
 - **Decided by:** the change `add-pr-cost-calculator`
 - **Requirements:** R156, R285
-- **Threats:** T118, T408
+- **Threats:** T118, T409
 - **Replaces:** none
 - **Closed by:** none
 
@@ -32,7 +32,7 @@ A schema uses only the keywords that `scripts/schema_form.py` lists, holds every
 
 ## Scope
 
-This covers how a schema is written. That the ledger's versions have schemas is DR-181 (Each ledger file states its format's version, and each version has a published schema), that the block has one is DR-296 (The comment holds its figures in a block that a program can read), and what the tests check them with is DR-379.
+This covers how a schema is written. That the ledger's versions have schemas is DR-181 (Each ledger file states its format's version, and each version has a published schema), that the block has one is DR-296 (The comment holds its figures in a block that a program can read), and what the tests check them with is DR-380.
 
 ## What reversing it would change
 

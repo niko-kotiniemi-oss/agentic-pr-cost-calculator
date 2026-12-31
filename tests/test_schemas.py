@@ -1,7 +1,7 @@
-"""Every published schema of `docs/schemas/`, whichever format it is of (R156, DR-378).
+"""Every published schema of `docs/schemas/`, whichever format it is of (R156, DR-379).
 
 A person who checks a file with a schema trusts each rule of it, and a rule that was loosened
-by mistake looks as one that was not (T118, T408). So each file of the folder is of a format
+by mistake looks as one that was not (T118, T409). So each file of the folder is of a format
 whose page links it and whose test reads it, keeps to the language that `scripts/schema_form.py`
 describes, and gives each rule on one value in the words below, the same in each schema that
 gives it. `tests/test_ledger_format.py`, `tests/test_store_format.py` and

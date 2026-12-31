@@ -1,4 +1,4 @@
-# DR-376: A ledger file can hold its first line alone, to say that calls were left out or refused
+# DR-377: A ledger file can hold its first line alone, to say that calls were left out or refused
 
 - **Type:** technical
 - **Boundary:** outgoing
@@ -6,7 +6,7 @@
 - **Status:** accepted
 - **Decided by:** the owner, 2026-12-31
 - **Requirements:** R81, R155, R157, R158, R305
-- **Threats:** T31, T106, T115, T128, T403
+- **Threats:** T31, T106, T115, T128, T404
 - **Replaces:** none
 - **Closed by:** none
 

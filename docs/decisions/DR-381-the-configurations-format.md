@@ -1,4 +1,4 @@
-# DR-380: The configuration's format has three keys, and one rule reads its bytes
+# DR-381: The configuration's format has three keys, and one rule reads its bytes
 
 - **Type:** technical
 - **Boundary:** outgoing
@@ -6,7 +6,7 @@
 - **Status:** accepted
 - **Decided by:** the change `add-pr-cost-calculator`
 - **Requirements:** R171, R296, R320
-- **Threats:** T123, T406
+- **Threats:** T123, T407
 - **Replaces:** none
 - **Closed by:** none
 
