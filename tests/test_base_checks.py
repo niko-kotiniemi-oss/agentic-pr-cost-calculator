@@ -19,11 +19,13 @@ import re
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from itertools import product
 from pathlib import Path
 from types import ModuleType
 
 import base_checks
 import pytest
+import yaml
 from coverage_copies import measured
 from test_repository import tracked_files
 from test_vendor_sync import git, isolated
@@ -1132,6 +1134,90 @@ def test_a_skill_in_a_folder_of_openspecs_under_another_name_counts_as_a_reviewe
     done = run_the_job(pull(tmp_path, {path: text, "package.json": "x\n"}, base_extra=base))
     assert (done.returncode, said(done)) == (1, [])
     assert done.stderr == not_alone([path], ["package.json"])
+
+
+# Parts of a front matter. The plain ones stand in some that the check passes. Each of the others
+# spells another name in a way that YAML takes, or puts one, or hides OpenSpec's own, where a
+# reader by lines does not look.
+PLAIN_PARTS = ("name: openspec", "description: x", "description:", "description: >-", " x")
+OTHER_PARTS = (
+    "name: code-review",
+    "name:\n code-review",
+    "name : code-review",
+    '"name": code-review',
+    "'name': code-review",
+    '"\\x6eame": code-review',
+    "? name\n: code-review",
+    "&k name: code-review",
+    "!!str name: code-review",
+    "description: &k name\n*k : code-review",
+    ' name: code-review\n description: "x',
+    ' x"',
+    'description: x\n x"',
+    "description: x\rname: code-review",
+    "description: x\x85name: code-review",
+    "description: x\u2028name: code-review",
+    "description: x\u2029name: code-review",
+    # Dashes that do not end a front matter: with more on their line, and after a space.
+    "---x: y\nname: code-review",
+    "description: >-\n ---\nname: code-review",
+)
+
+
+def names_in(front: str) -> list[str] | None:
+    """What a reader of YAML finds under each key `name` of a front matter, or None where YAML
+    does not let it be read. PyYAML's `compose` keeps a key given twice, which `safe_load`
+    does not."""
+    try:
+        node = yaml.compose(front, Loader=yaml.SafeLoader)
+    except yaml.YAMLError:
+        return None
+    if not isinstance(node, yaml.MappingNode):
+        return []
+    return [str(value.value) for key, value in node.value if key.value == "name"]
+
+
+def test_a_front_matter_that_passes_for_openspecs_gives_a_yaml_reader_its_name_alone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """R345's check reads a front matter by a pattern, so PyYAML says what it must not pass
+    over: of every one to three of the parts above, in any order, that passes and that PyYAML can
+    read, it finds the folder's name and no other. One that PyYAML cannot read is set aside: the
+    check passes some, such as one with another name on a line below a plain value. Three reviews
+    of #142 in turn found by hand a name that a reader of YAML finds and the check of that day did
+    not (#147)."""
+    skill = f"{OPENSPEC}/SKILL.md"
+    printed = {"ls-tree": f"{skill}\0"}
+
+    def git_prints(*options: str, names: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(options, 0, printed[options[0]], "")
+
+    monkeypatch.setattr(base_checks, "git", git_prints)
+    found = {
+        parts: names_in("\n".join(parts))
+        for count in (1, 2, 3)
+        for parts in product((*PLAIN_PARTS, *OTHER_PARTS), repeat=count)
+    }
+    another = {parts for parts, names in found.items() if set(names or ()) - {"openspec"}}
+    wrong, passed, needed = [], set(), set()
+    for parts, names in found.items():
+        front = "\n".join(parts)
+        printed["show"] = f"---\n{front}\n---\n"
+        if names is not None and base_checks.generated("merge", skill):
+            passed |= set(parts)
+            if names != ["openspec"]:
+                wrong.append((front, names))
+        if parts in another and "name: openspec" in parts:
+            needed |= {
+                part
+                for at, part in enumerate(parts)
+                if another.isdisjoint((*parts[:at], x, *parts[at + 1 :]) for x in PLAIN_PARTS)
+            }
+    assert wrong == []
+    assert passed >= set(PLAIN_PARTS)
+    # Each other part gives another name in a text that holds the plain name too, where no plain
+    # part in its place does.
+    assert needed >= set(OTHER_PARTS)
 
 
 @pytest.mark.parametrize(
