@@ -4,8 +4,8 @@ Someone who checks a file with a schema of `docs/schemas/` runs a validator of t
 language of their own. So a schema uses only the keywords and the patterns that every validator
 reads alike, wherever in it they stand, lets no field in that it does not name, holds every
 text and every whole number at both ends, and names no address to fetch (R156, DR-378, T118,
-T408). `tests/test_schema_form.py` describes the language and holds it, and the test of each
-format holds that format's schemas to it, and lists the few texts that a format leaves free.
+T408). `tests/test_schema_form.py` describes the language and holds it, and
+`tests/test_schemas.py` holds every published schema to it, and lists the texts left free.
 Like the tool, this runs on Python 3.11 and later with the standard library alone.
 """
 
@@ -19,6 +19,11 @@ from typing import Any
 
 DRAFT = "https://json-schema.org/draft/2020-12/schema"
 DEFINITION = "#/$defs/"
+# A name that a reference can give in one way alone: another could be written with escapes.
+DEFINED = re.compile("[a-z_]+")
+# The largest whole number up to which a program that reads JSON's numbers as binary floating
+# point, as JavaScript does, keeps each one.
+KEPT_EXACTLY = 2**53 - 1
 # What stands beside each pattern, and refuses a text that holds anything but printable ASCII.
 # Go and JavaScript let `$` match only at a text's end, Python before a last line feed too, Java
 # before a carriage return and three other characters as well, and Ruby at the end of any line.
@@ -44,11 +49,14 @@ KEYWORDS = ROOT | WORDS | frozenset(KINDS) | frozenset[str]().union(*TYPES.value
 
 # A pattern, between `^` and `$`: characters, classes in brackets and groups, each of them
 # taken once, or repeated by `?`, `{m}` or `{m,n}`. It holds no backslash, no `.` outside a
-# class and no class of what it leaves out, whose alphabets differ, and no repeat above 1000,
-# those inside it counted with it, which Go refuses.
-REPEATS = "(?:0|[1-9][0-9]{0,2}|1000)"
+# class and no class of what it leaves out, whose alphabets differ. It holds no class that
+# begins and ends with a colon or with a dot either, which PCRE takes for one of POSIX's and
+# refuses, and no repeat above 100, those inside it counted with it: Go and PCRE refuse one that
+# grows too large, and no format needs one so long.
+REPEATS = "(?:0|[1-9][0-9]?|100)"
 REPEATED = rf"(?:\?|\{{{REPEATS}(?:,{REPEATS})?\}})?"
-CLASS = r"\[(?:[0-9]-[0-9]|[A-Z]-[A-Z]|[a-z]-[a-z]|[A-Za-z0-9._:@/])+-?\]"
+OF_POSIX = r"(?!:[^\]]*:\]|[.][^\]]*[.]\])"
+CLASS = rf"\[{OF_POSIX}(?:[0-9]-[0-9]|[A-Z]-[A-Z]|[a-z]-[a-z]|[A-Za-z0-9._:@/])+-?\]"
 PIECE = rf"(?:[A-Za-z0-9_:/-]|{CLASS}){REPEATED}"
 # A group that holds no other, with nothing after it that would repeat it again.
 GROUP = re.compile(rf"\(((?:{PIECE}|\|)+)\)({REPEATED})(?![?*+{{])")
@@ -73,8 +81,35 @@ def departures(schema: object) -> Iterator[tuple[tuple[str, ...], str]]:
         yield ("type",), "is not `object` at the root"
     rest = {keyword: value for keyword, value in schema.items() if keyword not in ROOT}
     yield from departures_of(rest, (), frozenset(defined))
+    endless = that_lead_back(defined)
     for name, definition in defined.items():
+        if not DEFINED.fullmatch(name):
+            yield ("$defs", name), "has a name with something else than `a` to `z` and `_`"
+        if name in endless:
+            yield ("$defs", name), "leads back to itself"
         yield from departures_of(definition, ("$defs", name), frozenset(defined))
+
+
+def that_lead_back(defined: dict[str, object]) -> frozenset[str]:
+    """The definitions that refer to themselves, or to one that does, through any number of
+    others. Validators bound such a schema apart, and no format here needs one."""
+    left = {name: set(references(definition)) for name, definition in defined.items()}
+    while ended := [name for name, others in left.items() if not others & left.keys()]:
+        for name in ended:
+            del left[name]
+    return frozenset(left)
+
+
+def references(schema: object) -> Iterator[str]:
+    """The name of each definition that a schema refers to, wherever in it."""
+    if isinstance(schema, dict):
+        address = schema.get("$ref")
+        if isinstance(address, str):
+            yield address.removeprefix(DEFINITION)
+        schema = list(schema.values())
+    if isinstance(schema, list):
+        for part in schema:
+            yield from references(part)
 
 
 def departures_of(
@@ -112,10 +147,13 @@ def departures_of(
         yield from departures_of(schema.get("items"), (*place, "items"), defined)
     if kind == "string":
         yield from departures_of_a_text(schema, place)
-    if kind == "integer" and "const" not in schema:
-        ends = [schema.get("minimum"), schema.get("maximum")]
-        if not all(type(end) is int for end in ends):
-            yield place, "gives neither one value nor two whole numbers as its ends"
+    if kind == "integer":
+        names = ("const",) if "const" in schema else ("minimum", "maximum")
+        ends = [schema.get(name) for name in names]
+        if not all(type(end) is int and abs(end) <= KEPT_EXACTLY for end in ends):
+            yield place, "gives neither one value nor two ends that every program keeps"
+    if kind == "boolean" and type(schema.get("const", True)) is not bool:
+        yield (*place, "const"), "is neither `true` nor `false`"
 
 
 def departures_of_a_text(
@@ -126,8 +164,16 @@ def departures_of_a_text(
         yield place, "holds its text by no pattern, list or value"
     elif schema.keys() & {"pattern", "not"} and schema.get("not") != PRINTABLE_ALONE:
         yield (*place, "not"), 'is not {"pattern": "[^ -~]"}, which refuses a line\'s end'
+    texts = schema.get("enum", [schema.get("const", "")])
+    if not (isinstance(texts, list) and texts and all(is_printable(text) for text in texts)):
+        yield place, "lists no text, or one that is not printable ASCII alone"
     if "pattern" in schema and not is_read_alike(schema["pattern"]):
         yield (*place, "pattern"), "is not a pattern that every validator reads alike"
+
+
+def is_printable(text: object) -> bool:
+    """Whether a value is a text of printable ASCII alone."""
+    return isinstance(text, str) and text.isascii() and text.isprintable()
 
 
 def is_read_alike(pattern: object) -> bool:
@@ -153,8 +199,8 @@ def flattened(group: re.Match[str]) -> str:
 
 
 def most(text: str) -> int:
-    """The most times that one repeat in the text takes its piece."""
-    return max((int(count) for count in MOST.findall(text)), default=1)
+    """The most times that one repeat in the text takes its piece, and never less than once."""
+    return max([1, *map(int, MOST.findall(text))])
 
 
 def read(path: Path) -> object:

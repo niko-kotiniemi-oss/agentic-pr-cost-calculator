@@ -4,8 +4,8 @@ reads (R156, DR-378).
 Someone who checks a file with a published schema runs a validator of their own, not the one
 that these tests run, and a keyword that no test reads can loosen a schema while every test
 passes (T118, T408). So `problems` names each departure from the language with its place, and
-the tests below plant one of each kind. `tests/test_ledger_format.py` holds this repository's
-own schemas to it.
+the tests below plant one of each kind. `tests/test_schemas.py` holds this repository's own
+schemas to it.
 """
 
 from __future__ import annotations
@@ -217,11 +217,79 @@ def test_a_text_that_nothing_holds_is_named(beside: dict[str, Any]) -> None:
         {"maximum": 5},
         {"minimum": 0, "maximum": 5.5},
         {"minimum": False, "maximum": 5},
+        {"minimum": 0, "maximum": 2**53},
+        {"minimum": -(2**53), "maximum": 0},
+        {"const": True},
+        {"const": "1"},
+        {"const": 1.5},
+        {"const": 2**53},
     ],
 )
-def test_a_whole_number_without_its_two_ends_is_named(given: dict[str, Any]) -> None:
-    expected = "properties/field: gives neither one value nor two whole numbers as its ends"
+def test_a_whole_number_without_ends_that_every_program_keeps_is_named(
+    given: dict[str, Any],
+) -> None:
+    expected = "properties/field: gives neither one value nor two ends that every program keeps"
     assert problems(schema(field={"type": "integer"} | given)) == [expected]
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        {"const": 2**53 - 1},
+        {"const": 1 - 2**53},
+        {"minimum": 1 - 2**53, "maximum": 2**53 - 1},
+    ],
+)
+def test_the_largest_whole_numbers_that_every_program_keeps_pass(given: dict[str, Any]) -> None:
+    assert problems(schema(field={"type": "integer"} | given)) == []
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        {"enum": []},
+        {"enum": "ab"},
+        {"enum": ["a", 1]},
+        {"enum": ["a", "caf" + chr(0xE9)]},
+        {"enum": ["a\n"]},
+        {"const": 7},
+        {"const": None},
+        {"const": "a\tb"},
+        {"enum": [], **{name: held for name, held in DAY.items() if name != "type"}},
+    ],
+)
+def test_a_list_of_what_is_no_printable_text_is_named(given: dict[str, Any]) -> None:
+    expected = "properties/field: lists no text, or one that is not printable ASCII alone"
+    assert problems(schema(field={"type": "string"} | given)) == [expected]
+
+
+@pytest.mark.parametrize("given", [0, "false", None, []])
+def test_a_flag_held_to_what_is_no_flag_is_named(given: object) -> None:
+    expected = "properties/field/const: is neither `true` nor `false`"
+    assert problems(schema(field={"type": "boolean", "const": given})) == [expected]
+
+
+@pytest.mark.parametrize("name", ["a/b", "a~b", "a%62", "", "Day", "d-ay", "day2", "day\n"])
+def test_a_definition_that_a_reference_could_name_in_more_than_one_way_is_named(name: str) -> None:
+    planted = schema(field={"$ref": f"#/$defs/{name}"}) | {"$defs": {name: DAY}}
+    expected = f"$defs/{name}: has a name with something else than `a` to `z` and `_`"
+    assert problems(planted) == [expected]
+
+
+@pytest.mark.parametrize(
+    ("definitions", "named"),
+    [
+        ({"a": {"$ref": "#/$defs/a"}}, ["a"]),
+        ({"a": {"$ref": "#/$defs/b"}, "b": {"$ref": "#/$defs/a"}, "day": DAY}, ["a", "b"]),
+        ({"a": {"anyOf": [DAY, {"type": "array", "items": {"$ref": "#/$defs/a"}}]}}, ["a"]),
+        ({"day": DAY, "a": {"$ref": "#/$defs/b"}, "b": {"$ref": "#/$defs/day"}}, []),
+    ],
+)
+def test_a_definition_that_leads_back_to_itself_is_named(
+    definitions: dict[str, Any], named: list[str]
+) -> None:
+    planted = schema(field={"$ref": "#/$defs/a"}) | {"$defs": definitions}
+    assert problems(planted) == [f"$defs/{name}: leads back to itself" for name in named]
 
 
 @pytest.mark.parametrize(
@@ -246,10 +314,16 @@ ALIKE = [
     "^[.]pr-cost/ledger/[0-9]{4}-(0[1-9]|1[0-2])/[0-9a-f]{32}[.]jsonl$",
     "^ab?c$",
     "^(a|b)?$",
-    "^((a|b)c){1000}$",
-    "^(a{10}){100}$",
+    "^((a|b)c){100}$",
+    "^(a{10}){10}$",
+    "^(a{0,10}b?){0,10}$",
     "^a{0}$",
     "^a:b_c$",
+    "^[.]$",
+    "^[:]$",
+    "^[:a.]$",
+    "^[a:]$",
+    "^[:a:-]$",
 ]
 APART = [
     # Not held at both ends, or held on one side of an alternative alone.
@@ -283,10 +357,21 @@ APART = [
     "^(a){2}?$",
     "^(a)*$",
     "^(a)+$",
-    "^a{1001}$",
-    "^(a{10}){101}$",
-    "^((a{10}){10}b){11}$",
+    "^a{101}$",
+    "^a{1000}$",
+    "^(a{10}){11}$",
+    "^((a{10}){10}b){2}$",
+    "^((a{0}b){100}c){2}$",
+    "^(a{0,10}){11}$",
     "^a{02}$",
+    # A class that some engines take for one of POSIX's, such as `[:digit:]`.
+    "^[:digit:]$",
+    "^[:a:]$",
+    "^[::]$",
+    "^[..]$",
+    "^[.a.]$",
+    "^[.0-9.]$",
+    "^a[:b:]$",
     # What no engine compiles.
     "^[z-a]$",
     "^[a-Z]$",
