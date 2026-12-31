@@ -50,6 +50,8 @@ Each line links the decision record that leaves it out. A later version may add 
 
 - [How it works](docs/how-it-works.md): the tool as a whole, opening with a diagram of it, with its flows, how a cost is computed, and every credential, permission and outside connection it uses.
 - [Features](docs/features/README.md): one page per feature, with its expected behaviour, its requirements and how it is validated.
+- [The ledger format, the configuration, the opt-in and the store](docs/ledger-format.md): the form of each file that the tool writes or reads, field by field, with JSON Schemas to check the ledger files with.
+- [The comment's block of figures](docs/comment-block.md): the form of the JSON that the report's comment carries for programs, and how a program finds it.
 - [Requirements](docs/requirements.md): every functional, behavioural and non-functional requirement, indexed to the specs that hold them.
 - [Threat model](docs/threat-model.md): what could go wrong, each threat rated for impact and likelihood, and what answers it.
 - [Risk register](docs/risk-register.md): each threat rated as if its answer were not built and with its answer in place, in bands, with each high risk's further answer or the owner's acceptance of it; a script writes it from the threat model.

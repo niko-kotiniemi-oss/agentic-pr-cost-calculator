@@ -45,7 +45,7 @@ The entries are read again at each assessment and before each release, and were 
 - **Anti-patterns:** Vendor lock-in, recognised by a format that only one provider's terms can fill; name the agent and the provider in each entry and row. A format changed in place, recognised by a reader that reads only the newest version; add a version instead.
 - **Held by:** DR-040, DR-181, DR-187, DR-234, `add-pr-cost-calculator` task 1.2 and `add-pr-cost-calculator` task 6.4.
 - **Rests on:** R122, R142, R156, R289, R290, DR-040, DR-181, DR-234, DR-377
-- **Where we stand:** Designed. The ledger entry and the price table name an agent and a provider, as the owner chose on 2026-11-14 (R289, R290, DR-234, DR-377), and tasks 1.2 and 3.1 build them.
+- **Where we stand:** Designed. The ledger entry and the price table name an agent and a provider, as the owner chose on 2026-11-14 (R289, R290, DR-234, DR-377); `docs/ledger-format.md` gives the first versions of the ledger and the store, with their schemas, and task 3.1 builds the price table.
 
 ### Facts about other tools are written down and checked
 

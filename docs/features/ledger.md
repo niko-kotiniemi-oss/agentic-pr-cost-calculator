@@ -37,10 +37,10 @@ flowchart LR
 In detail:
 
 - **One file per commit,** named `.pr-cost/ledger/<YYYY-MM>/<random>.jsonl`, one line per call after a first line that states the file's format, and written once, as R10 gives it.
-- **The first line.** It states the version and the release that R156 gives, so that the report can say when a file of any version comes from a later release than its own (DR-208), the number of calls that capture refused, and one flag for each reason that capture left calls out: for consent, for their age, or because their repository could not be told, as R155 gives them. Each entry after it marks the calls that R42 and R43 count.
+- **The first line.** It states the version and the release that R156 gives, so that the report can say when a file of any version comes from a later release than its own (DR-208), the number of calls that capture refused, and one flag for each reason that capture left calls out: for consent, for their age, or because their repository could not be told, as R155 gives them. Each entry after it marks the calls that R42 and R43 count. A file can hold its first line alone, where calls were left out or refused and none was recorded, so that the comment still says so (R81, DR-376).
 - **Day, agent and provider.** Each entry names its UTC day, its agent and its provider, so that a later agent or provider needs no new format (R290, R77). No field records how a call was paid (DR-377).
 - **Counts, never content.** A line holds no prompt, response, code, file contents, tool name, tool input or output, path, working directory, branch name, user name, session identifier, transcript path, `tool_use_id` or time of day, nor a hash of any of them. The model's name, the price attributes and the provider are the only text taken from a transcript, and each is recorded only when the price table lists it, or else as `unknown` (R4, R77, R290).
-- **A published format.** Each version of the format is published in `docs/ledger-format.md` with a JSON Schema for each kind of line, as R156 gives it, so that anyone can check a ledger file without the tool, and what no schema can hold, such as a field given twice, is listed beside it, where the report's rules decide. R163 gives the one id by which every version names a call.
+- **A published format.** Each version of the format is published in [`docs/ledger-format.md`](../ledger-format.md) with a JSON Schema for each kind of line, as R156 gives it, so that anyone can check a ledger file without the tool, and what no schema can hold, such as a field given twice, is listed beside it, where the report's rules decide. R163 gives the one id by which every version names a call.
 - **The record.** The ledger stays in the repository after the merge, and the report writes nothing to the repository (R22).
 - **Counted once.** R58, R59 and R119 give which ledger files and entries the report counts, and which it flags or counts as restored.
 - **Visible in review.** A pull request's ledger files are in its diff like any other file. Removing a ledger file before the merge removes its calls from the cost.
@@ -51,8 +51,8 @@ In detail:
 
 This feature is validated first by its spec's scenarios: each gets an acceptance test before its code, seen to fail for the expected reason (task 1.4). Then come the checks that DR-084 to DR-093 and DR-109 apply to all the tool's code. Beyond those, this feature has its own:
 
-- The format is written down first, and the tests read its values from that document (task 1.2).
-- Each version's schema checked with a standard JSON Schema validator and its default options, refusing each line that the report refuses, but for what no schema can hold, and accepting each line that it counts, with a property-based test that finds no line that the schema and the report's reader judge apart (task 1.2), and the surface manifest holding each released version's schema by its hash, so that a change to one fails the checks (task 6.1).
+- The format is written down first, and the tests read its values and its fields from that page (task 1.2, `tests/test_ledger_format.py`).
+- Each version's schema checked with a standard JSON Schema validator and its default options, refusing each line that the report refuses, but for what no schema can hold, and accepting each line that it counts, and written in the keywords and patterns that every validator reads alike (task 1.2, `scripts/schema_form.py`); a property-based test that finds no line that the schemas and a reader judge apart, capture's (task 2.1) or the report's (task 4.2); and the surface manifest holding each released version's schema by its hash, so that a change to one fails the checks (task 6.1).
 - Property tests that no planted string reaches a ledger file's contents or its path (task 2.1), and a check that a ledger file raises no finding from a common secret scanner (task 1.2).
 - Unit tests at every boundary of the format on the report's side (task 4.2), and one fixture for each released format (task 6.4).
 
@@ -69,4 +69,4 @@ The [roadmap](../roadmap.md) gives what is planned next and later, and the limit
 ## See also
 
 - `ledger` in `openspec/`, and design decisions 3 and 16 of `add-pr-cost-calculator`.
-- `docs/ledger-format.md`, which task 1.2 writes, for the exact format.
+- [`docs/ledger-format.md`](../ledger-format.md) for the exact format, and [`docs/schemas/`](../schemas/) for its schemas.

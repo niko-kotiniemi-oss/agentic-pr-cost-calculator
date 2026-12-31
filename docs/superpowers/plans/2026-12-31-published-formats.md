@@ -98,7 +98,7 @@
 
 ### Task 8: The pages and the gates
 
-**Files:** Modify `docs/features/ledger.md`, `docs/features/report-comment.md`, `docs/features/switch-and-opt-in.md`, `docs/how-it-works.md`, `docs/patterns.md` ("Where we stand" of the entry on formats), `docs/requirements.md`, `docs/glossary.md` where a word of the tool's is new, `README.md` (the store on a drive that keeps no modes), `CHANGELOG.md` and `tasks.md`.
+**Files:** Modify `docs/features/ledger.md`, `docs/features/report-comment.md`, `docs/features/switch-and-opt-in.md`, `docs/how-it-works.md`, `docs/patterns.md` ("Where we stand" of the entry on formats), `docs/requirements.md`, `docs/glossary.md` where a word of the tool's is new, `README.md` (its list of pages; the store on a drive that keeps no modes comes with task 4.4's README), `CHANGELOG.md` and `tasks.md`.
 
 - [ ] Write the pages; tick task 1.2.
 - [ ] Run every check of `CLAUDE.md`, once, and read each exit code; commit.
