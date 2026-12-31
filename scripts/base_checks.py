@@ -8,11 +8,14 @@ from git's objects: it checks nothing out, runs nothing from that tree, and give
 name to git after `--end-of-options`.
 
 It fetches the merge commit that GitHub tests, fails where it cannot or where that commit
-merges another head than the event's, and runs the base's own vendor check over the
-commit's tree where the pull request changes `vendor/`, and the base's own pin check over
-its workflows where it changes `.github/workflows/` (R34, DR-359). The base holds no
-marketplace check until task 6.9 adds them, which the log says where the root marketplace
-file changes. Either way, the log says what was compared, or that nothing in scope changed.
+merges another head than the event's, and runs the base's own vendor check over the commit's
+tree where the pull request changes `vendor/`, and the base's own pin check over its workflows
+where it changes `.github/workflows/` (R34, DR-359). It fails a pull request that changes a
+file of the reviewer's definitions, or a command or a skill that OpenSpec does not write, the
+brief among them, or the program that judges a reviewer's calls, together with any other path
+than their tests and records, or a `.claude` folder below the top (R345). The base holds no
+marketplace check until task 6.9 adds them, which the log says where the root marketplace file
+changes. Either way, the log says what was compared, or that nothing in scope changed.
 
 The event's values reach it only through the environment: `PR_NUMBER`, `HEAD_SHA`, and
 GitHub's own `GITHUB_SERVER_URL` and `GITHUB_REPOSITORY`.
@@ -45,6 +48,51 @@ VENDOR = "vendor"
 COPY = "vendor/superpowers"
 MARKETPLACE = ".claude-plugin/marketplace.json"
 WORKFLOWS = ".github/workflows"
+# The files that steer how a change is reviewed, by their folders or alone, which a pull
+# request changes with nothing but their tests and records, so that every other pull request is
+# reviewed by the copies that the base holds, and a fix of them can come with its test (R345).
+REVIEW = (
+    ".claude/agents",
+    # Each skill, since one may name itself as a review's in more ways than one (M01), but
+    # those that OpenSpec writes, by `generated`.
+    ".claude/skills",
+    # The brief's and the four reviews', of which a guarded reviewer loads all but the last by
+    # name (J11), each here so that a folder that only its case tells from one of them fails.
+    ".claude/skills/review-brief",
+    ".claude/skills/simplify",
+    ".claude/skills/security-review",
+    ".claude/skills/code-review",
+    ".claude/skills/verify",
+    # Claude Code makes a skill of a command too, by its name (K04).
+    ".claude/commands",
+    # What the hook of `.claude/settings.json` hands a reviewer's calls (DR-368).
+    "scripts/reviewer_guard.py",
+)
+ITS_OWN = (
+    "tests/test_reviewer_definition.py",
+    "tests/test_reviewer_guard.py",
+    "tests/test_reviews.py",
+    "tests/test_context_files.py",
+    "docs/decisions/",
+    "docs/threat-model.md",
+    "docs/risk-register.md",
+    "docs/assumptions/",
+    "docs/requirements.md",
+    "docs/features/project-standards.md",
+    "docs/how-it-works.md",
+    "docs/roadmap.md",
+    "docs/backlog/",
+    "CONTRIBUTING.md",
+    "CHANGELOG.md",
+)
+# And of OpenSpec, a change's proposal, design, tasks and metadata, active or archived, and
+# `project-standards`' specs, where R342 to R346 stand, so that no other capability's
+# requirement comes with such a change.
+SPECS_OWN = re.compile(
+    r"openspec/(?:changes/(?:archive/)?[^/]+/"
+    r"(?:proposal\.md|design\.md|tasks\.md|\.openspec\.yaml|specs/project-standards/spec\.md)"
+    r"|specs/project-standards/spec\.md)"
+)
 # What lets Windows or macOS write a path as another, none of which a tracked path here holds
 # (R268, R277): a character beyond printable ASCII, of which macOS leaves some out, a space,
 # which Windows drops at the end of a name and, by a page of Microsoft's, at its start, a `\`,
@@ -67,17 +115,67 @@ def git(*options: str, names: Sequence[str]) -> subprocess.CompletedProcess[str]
     )
 
 
+# The name of a page in a folder of a change's own: no folder below it, and no file that
+# steers, such as `.mcp.json` or a `CLAUDE.md` of its own, which a name of this form is not (H28).
+PAGE = re.compile(r"(?!(?:CLAUDE|AGENTS|GEMINI)\.md$)[A-Za-z0-9-]+\.md")
+
+
+def owned(path: str, own: str) -> bool:
+    """Whether a path is this file of a change's own, or a page in this folder, which ends in
+    `/`, so that no path below a file's name, or beside a folder's, is taken for one (F29)."""
+    if own.endswith("/"):
+        return path.startswith(own) and bool(PAGE.fullmatch(path[len(own) :]))
+    return path == own
+
+
+def plain(merge: str, path: str) -> bool:
+    """Whether the merge commit holds this path as a file, or not at all: not as a link or a
+    submodule."""
+    # Only the mode is read, which leads each line however git quotes the path after it.
+    listed = git("ls-tree", merge, names=(path,))
+    return listed.returncode == 0 and listed.stdout[:6] not in ("120000", "160000")
+
+
 def meets(path: str, checked: str) -> bool:
     """Whether a path is this checked one, falls under it or leads to it."""
     return all(map(eq, path.split("/"), checked.split("/")))
+
+
+# A file of a skill that OpenSpec writes, by its folder's name.
+GENERATED = re.compile(r"\.claude/skills/(openspec(?:-[^/]+)?)/")
+# The front matter of such a skill: its name first, and no second one, then each key plain and at
+# the left, with what belongs to it on lines below it that start with a space, so that no reader of
+# YAML finds another name there (N03, P01).
+FRONT = re.compile(r"---\nname: (\S+)(?:\n(?!name:)[a-z-]+:(?: .*)?(?:\n .*)*)*")
+
+
+def generated(merge: str, path: str) -> bool:
+    """Whether a path lies in the folder of a skill that OpenSpec writes, which the merge
+    either no longer holds or holds under the folder's own name, as the one skill there, so
+    that no skill there takes the name of one that a reviewer loads (M01)."""
+    found = GENERATED.match(path)
+    if not found:
+        return False
+    held = git("ls-tree", "-r", "-z", "--name-only", merge, names=(found[0],)).stdout
+    if not held:
+        return True
+    # A computer that ignores case reads a `skill.md` as the folder's own file, and a folder below
+    # may hold a skill too (Q02).
+    skill = f"{found[0]}SKILL.md"
+    if [name for name in held.split("\0") if name.lower().endswith("/skill.md")] != [skill]:
+        return False
+    front = git("show", names=(f"{merge}:{skill}",)).stdout.partition("\n---\n")[0]
+    # A line ends where any reader ends one, as at a next line or a line separator.
+    named = FRONT.fullmatch("\n".join(front.splitlines()))
+    return named is not None and named[1] == found[1]
 
 
 def misspelt(path: str) -> bool:
     """Whether a path holds what lets Windows or macOS write it as another, or is a checked
     one, falls under one or leads to it only in lower case."""
     return bool(ANOTHER.search(path)) or any(
-        meets(path.lower(), checked) and not meets(path, checked)
-        for checked in (VENDOR, COPY, MARKETPLACE)
+        meets(path.lower(), checked.lower()) and not meets(path, checked)
+        for checked in (VENDOR, COPY, MARKETPLACE, *REVIEW)
     )
 
 
@@ -194,6 +292,47 @@ def checks(
         )
     if wrong:
         return 1
+    for path in changed:
+        if ".claude" in path.lower().split("/")[1:]:
+            print(
+                f"base checks: the pull request changes {path}, in a `.claude` folder below the"
+                " top, where Claude Code finds the skills that a reviewer loads (R345)",
+                file=sys.stderr,
+            )
+            return 1
+    review = [
+        path
+        for path in changed
+        if any(meets(path, steers) for steers in REVIEW) and not generated(merge, path)
+    ]
+    others = [
+        path
+        for path in changed
+        if path not in review
+        and not any(owned(path, own) for own in ITS_OWN)
+        and not SPECS_OWN.fullmatch(path)
+    ]
+    for path in review:
+        if not plain(merge, path):
+            print(
+                f"base checks: the pull request makes {path} other than a plain file, and it"
+                " steers how a change is reviewed (R345)",
+                file=sys.stderr,
+            )
+            return 1
+    if review and others:
+        print(
+            f"base checks: the pull request changes {', '.join(review)}, which steer how a change"
+            f" is reviewed, together with {', '.join(others)}: a change to them comes alone, or"
+            " with their tests and records (R345)",
+            file=sys.stderr,
+        )
+        return 1
+    if review:
+        print(
+            f"base checks: the pull request changes {', '.join(review)}, which steer how a change"
+            " is reviewed, and nothing else but their tests and records, as R345 asks"
+        )
     # The base's own copy of each check whose folder the pull request changes.
     scripts = ROOT / "scripts"
     wanted = []
@@ -209,7 +348,9 @@ def checks(
             " task 6.9 adds them"
         )
     elif not wanted:
-        print(f"base checks: nothing in scope changed, so nothing was compared at {merge}")
+        # After R345's line, the other checks found nothing of theirs (H30).
+        some = "nothing else" if review else "nothing"
+        print(f"base checks: {some} in scope changed, so nothing was compared at {merge}")
     statuses = []
     for what, command in wanted:
         sys.stdout.flush()

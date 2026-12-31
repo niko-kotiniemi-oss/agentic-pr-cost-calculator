@@ -1,19 +1,20 @@
 """The context files, which Claude Code loads as instructions for work on this repository.
 
-They are the root `CLAUDE.md`, which names the others, and the folder files
-`docs/CLAUDE.md` and `tests/CLAUDE.md`; git tracks no other instruction file, `vendor/`
-included, no `.mcp.json`, no symbolic link, no submodule and nothing in a folder named
-`.agents`, and nothing under `.claude/` but its settings file, its hooks and the generated
-skills, `openspec` and each `openspec-*` (R252). Each keeps to its lengths, wrapped at 100
-characters, the root within its ceiling and with what does harm before a review in its first
-60 lines (R253); each names the tool on its first line, and a folder file opens by saying
-that its rules add to the root's, that the root wins and that the root is read first (R254);
-and none holds text that GitHub hides, a link, an address or an import (R255), each read as git
-will stage it, so that a carriage return that no line feed follows still shows (R276). Git
-ignores a personal instruction file in every folder and the folders where worktrees are made
-(R257), and the README and `CONTRIBUTING.md` say where a session starts (R258). Design decision
-21 gives the reasons; `tests/test_repository.py` holds Claude Code's settings here and the
-marketplace that they name (R256), and Renovate's rules (R259 to R262).
+They are the root `CLAUDE.md`, which names the others, and the folder files `docs/CLAUDE.md`
+and `tests/CLAUDE.md`; git tracks no other instruction file, `vendor/` included, no
+`.mcp.json`, no symbolic link, no submodule and nothing in a folder named `.agents`, and
+nothing under `.claude/` but its settings file, its hooks, the generated skills, `openspec`
+and each `openspec-*`, and the reviewer's brief and definition (R252). Each keeps to its
+lengths, wrapped at 100 characters, the root within its ceiling and with what does harm
+before a review in its first 60 lines (R253); each names the tool on its first line, and a
+folder file opens by saying that its rules add to the root's, that the root wins and that
+the root is read first (R254); and none holds text that GitHub hides, a link, an address or
+an import (R255), each read as git will stage it, so that a carriage return that no line
+feed follows still shows (R276). Git ignores a personal instruction file in every folder and
+the folders where worktrees are made (R257), and the README and `CONTRIBUTING.md` say where
+a session starts (R258). Design decision 21 gives the reasons; `tests/test_repository.py`
+holds Claude Code's settings here and the marketplace that they name (R256), and Renovate's
+rules (R259 to R262).
 """
 
 from __future__ import annotations
@@ -47,14 +48,19 @@ FOLDER_FILES = CONTEXT_FILES[1:]
 # reads; and the file in which Claude Code finds servers that a session can start.
 INSTRUCTION_NAMES = frozenset({"claude.md", "claude.local.md", "agents.md", "gemini.md"})
 SERVERS_NAME = ".mcp.json"
-# What may lie under `.claude/`: its settings file, its hooks, and the skills that the pinned
-# OpenSpec generates, which `scripts/verify-openspec.sh` compares with what it writes.
+# What may lie under `.claude/`: its settings file, its hooks, the skills that the pinned
+# OpenSpec generates, which `scripts/verify-openspec.sh` compares with what it writes, and the
+# two files below.
 CLAUDE_SETTINGS = ".claude/settings.json"
 CLAUDE_HOOKS = ".claude/hooks/"
 CLAUDE_SKILLS = ".claude/skills/"
+# The two files written here that steer a review: the reviewer's standing brief and the
+# reviewer's definition, each by its one path alone (R343, R344).
+REVIEW_BRIEF = ".claude/skills/review-brief/SKILL.md"
+REVIEWER = ".claude/agents/reviewer.md"
 CLAUDE_PARTS = (
-    f"{CLAUDE_SETTINGS}, {CLAUDE_HOOKS} and the generated .claude/skills/openspec/ and"
-    " .claude/skills/openspec-*/"
+    f"{CLAUDE_SETTINGS}, {CLAUDE_HOOKS}, the generated .claude/skills/openspec/ and"
+    f" .claude/skills/openspec-*/, {REVIEW_BRIEF} and {REVIEWER}"
 )
 # The folder in which OpenSpec 2 and other agents' tools keep skills, which nothing here reads:
 # the check copies OpenSpec's skills into `.claude/skills/` as plain files.
@@ -147,9 +153,10 @@ def lines_of(text: str) -> list[str]:
 
 def instruction_file_problems(paths: Iterable[str], root_text: str) -> list[str]:
     """Each tracked instruction file that is not a context file, each tracked `.mcp.json`,
-    each tracked file under `.claude/` outside its settings, its hooks and the generated
-    skills, each in a folder named `.agents`, each context file that git does not track, and
-    each folder file that the root does not name by its path in inline code."""
+    each tracked file under `.claude/` outside its settings, its hooks, the generated skills,
+    the standing brief and the reviewer's definition, each in a folder named `.agents`, each
+    context file that git does not track, and each folder file that the root does not name by
+    its path in inline code."""
     tracked = set(paths)
     problems = []
     for path in sorted(tracked):
@@ -161,7 +168,7 @@ def instruction_file_problems(paths: Iterable[str], root_text: str) -> list[str]
             problems.append(f"{path} names servers that a session here could start")
         folders = [part.casefold() for part in parts[:-1]]
         if ".claude" in folders and not (
-            path == CLAUDE_SETTINGS
+            path in (CLAUDE_SETTINGS, REVIEW_BRIEF, REVIEWER)
             or path.startswith(CLAUDE_HOOKS)
             or written_by_others(path).startswith(CLAUDE_SKILLS)
         ):
@@ -246,8 +253,17 @@ def test_a_file_of_servers_is_reported(path: str) -> None:
         ".claude/CLAUDE.md",
         ".claude/rules/testing.md",
         ".claude/settings.local.json",
-        ".claude/agents/reviewer.md",
         ".claude/commands/build.md",
+        ".claude/skills/review-brief/notes.md",
+        ".claude/skills/review-brief/sub/SKILL.md",
+        ".claude/skills/Review-Brief/SKILL.md",
+        ".claude/skills/review-brief-x/SKILL.md",
+        ".claude/skills/review-brief/skill.md",
+        ".claude/agents/Reviewer.md",
+        ".claude/agents/other.md",
+        ".claude/agents/reviewer/reviewer.md",
+        "docs/.claude/agents/reviewer.md",
+        "docs/.claude/skills/review-brief/SKILL.md",
         ".claude/skills/helper/SKILL.md",
         ".claude/skills/openspec-x.md",
         ".claude/skills/openspec",
@@ -263,9 +279,22 @@ def test_a_file_of_servers_is_reported(path: str) -> None:
 def test_a_file_in_a_claude_folder_outside_its_named_parts_is_reported(path: str) -> None:
     found = instruction_file_problems([*THE_THREE, *SETTINGS_HOOKS_SKILLS, path], ROOT_NAMING)
     assert [problem for problem in found if not problem.endswith("does not name")] == [
-        f"{path} lies in a .claude folder outside .claude/settings.json, .claude/hooks/ and"
-        " the generated .claude/skills/openspec/ and .claude/skills/openspec-*/"
+        f"{path} lies in a .claude folder outside .claude/settings.json, .claude/hooks/, the"
+        " generated .claude/skills/openspec/ and .claude/skills/openspec-*/,"
+        " .claude/skills/review-brief/SKILL.md and .claude/agents/reviewer.md"
     ]
+
+
+def test_the_reviewers_brief_and_definition_pass_by_their_one_path_alone() -> None:
+    found = instruction_file_problems(
+        [*THE_THREE, *SETTINGS_HOOKS_SKILLS, REVIEW_BRIEF, REVIEWER], ROOT_NAMING
+    )
+    assert found == []
+
+
+@pytest.mark.parametrize("path", [REVIEW_BRIEF, REVIEWER])
+def test_the_reviewers_brief_and_definition_keep_every_check_of_characters(path: str) -> None:
+    assert written_by_others(path) == ""
 
 
 @pytest.mark.parametrize(

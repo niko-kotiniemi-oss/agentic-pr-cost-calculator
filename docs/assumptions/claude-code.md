@@ -141,7 +141,7 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
 
 ## A5. What a session loads comes from its settings and the branch it starts on, and a project's settings cannot set the variables that name a person's home folder or the `XDG_*` variables.
 
-- **Rests on it:** R1, R37, R93, R103, R104, R160, R169, R194, R334, R336, T3, T33, T34, T35, T36, T41, T60, T66, T119, T134, T156, T223, T225, T226, T230, T232, T233, T234, T235, T236, T237, T360, T361, T362, DR-022, DR-041, DR-050, DR-071, DR-081, DR-093, DR-126, DR-142, DR-143, DR-145, DR-183, DR-186, DR-188, DR-201, DR-202, DR-244, DR-258, DR-259, DR-343, DR-346, DR-347
+- **Rests on it:** R1, R37, R93, R103, R104, R160, R169, R194, R334, R336, T3, T33, T34, T35, T36, T41, T60, T66, T119, T134, T156, T223, T225, T226, T230, T232, T233, T234, T235, T236, T237, T360, T361, T362, T386, T394, T401, DR-022, DR-041, DR-050, DR-071, DR-081, DR-093, DR-126, DR-142, DR-143, DR-145, DR-183, DR-186, DR-188, DR-201, DR-202, DR-244, DR-370, DR-259, DR-343, DR-346, DR-347, DR-373
 - **If it is wrong:** If a person's own pick of an environment took precedence over a repository's, the README's advice to keep it with the clone's local settings would be more than needed, and if the local settings did not, a person could not keep a repository's choice of environment from opting them in (T156). If a project's settings could set `HOME`, the `XDG_*` variables, or on Windows `HOMEDRIVE`, `HOMEPATH` or `USERPROFILE`, a repository could point both the step's reading of the opt-in and git's at configuration files of its own, to opt every contributor in or to hide an opt-out, so their usage would be published without their consent (T3, T119), as a hook that its settings register already could by changing the person's own configuration (A62). On Windows, such a folder could lie on a network path, which the step's check that the folder exists would reach. If a session loaded more from its branch than the rules expect, the rules that keep sessions off untrusted branches would not be enough (T34, T35, T66), and if the vendored skills did not load, agents would build without them unless they read their files (T35). If a settings file's `env` could not replace the session's `GIT_CONFIG_` variables, the README would warn of an undoing that cannot happen, and nothing else would change (R194, T134). If a folder's `CLAUDE.md` loaded at other moments than these facts say, or a later release changed when, an agent could take a folder's rules as in front of it when they are not, which the root's rule to read a folder's file unless its text is in front of the agent answers (T223, T235, DR-259), and if a project's cloud thread loaded none, as the documentation of projects says, the folder files would reach the owner's sessions only when the agent reads them, and another repository's would not load beside these (T232). If a file that these facts leave out loaded as instructions, or a context file could hide text in a way that they do not name, it would steer without the review that the root's list of what steers asks for (T225, T226). If a setting, a variable or an agent's definition kept the context files from loading in more ways than these, more sessions and agents would work without the rules than the threat model names (T230, T233, T234), and if a memory or a project's instructions loaded at other moments, a moved rule's old wording would reach other sessions (T236). If a thread could not add a repository partway through its task, or listed fewer skills than these facts say, another repository's rules and skills would reach work here by fewer routes than T232 names, and if Claude could start Claude Code's own `/verify`, a review lane could run it without the person (T232). If Claude Code read a project's servers from more files than `.mcp.json`, or started them without asking in more kinds of session than these facts say, a server that a pull request adds could run with fewer checks than T237 names (T237).
 - **Fact:** Environment variables that a repository's `.claude/settings.json` sets reach every process Claude Code starts, hooks included.
   - **Relied on:** R37, R160, R169, T3, T36, T119, DR-071, DR-183, DR-188
@@ -165,7 +165,7 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
   - **Relied on:** T34, T35, DR-081, DR-142
   - **Checked:** not yet: none will, since no test may reach Claude Code
 - **Fact:** A session loads `CLAUDE.md`, skills, settings and hooks from the branch it starts on, and its start-up hooks run with the session's credentials, in a cloud session installing the development tools with the owner's account.
-  - **Relied on:** T34, T35, T66, DR-081, DR-126, DR-145, DR-244
+  - **Relied on:** T34, T35, T66, T386, T394, DR-081, DR-126, DR-145, DR-244
   - **Checked:** not yet: none will, since no test may reach Claude Code
 - **Fact:** Claude Code loads at a session's start the `CLAUDE.md` and `CLAUDE.local.md` of the folder where the session starts and of each folder above it, and those of a folder below it once Claude reads, writes or edits a file in that folder, a read including a view of one such file by `cat`, `nl`, `bat`, `batcat`, `head`, `tail`, `sed -n`, `grep`, `egrep`, `fgrep` or `rg` with no pipe or redirect; after a compaction it loads the file at the project's root again, and a lower folder's only once a file there is opened again.
   - **Relied on:** T223, T233, T235, DR-259
@@ -180,7 +180,7 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
   - **Relied on:** T232, T233
   - **Checked:** documented: <https://code.claude.com/docs/en/claude-projects>, read 2026-11-19
 - **Fact:** A project's cloud thread loads none of a repository's skills, `.mcp.json` servers or `.claude/settings.json`, the plugins that the settings enable and their `claudeMdExcludes` among it, as the documentation of projects says.
-  - **Relied on:** T232, T237, DR-258
+  - **Relied on:** T232, T237, DR-370
   - **Checked:** documented: <https://code.claude.com/docs/en/claude-projects>, read 2026-11-19
 - **Fact:** In a project's cloud thread, the skills that Claude can run include those under `.claude/skills/` of each of the project's repositories, and a skill of another repository's can share its name with a command that the root `CLAUDE.md` names.
   - **Relied on:** T232
@@ -210,7 +210,7 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
   - **Relied on:** T236
   - **Checked:** documented: <https://code.claude.com/docs/en/memory>, <https://code.claude.com/docs/en/claude-projects>, read 2026-11-19
 - **Fact:** `.claude/settings.json` makes Claude Code load the vendored Superpowers skills into a session that starts in the clone's folder and reads the repository's settings, and a session started outside the repository does not have them.
-  - **Relied on:** T33, T35, DR-142, DR-143, DR-258
+  - **Relied on:** T33, T35, DR-142, DR-143, DR-370
   - **Checked:** not yet: none will, since no test may reach Claude Code
 - **Fact:** A Claude Code plugin does not install itself in a fresh session, and a repository's own session-start hook can install one for everyone.
   - **Relied on:** DR-022, DR-041
@@ -219,7 +219,7 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
   - **Relied on:** DR-093
   - **Checked:** not yet: `add-pr-cost-calculator` task 5.1 checks it, by running them
 - **Fact:** Claude Code's own `/verify` is a skill that Claude cannot start on its own, so that a person starts it.
-  - **Relied on:** DR-093, T232
+  - **Relied on:** DR-093, DR-373, T232, T401
   - **Checked:** documented: <https://code.claude.com/docs/en/sub-agents>, read 2026-11-19
 - **Fact:** Claude Code reads the MCP servers of a project from a `.mcp.json` at its root, a server that runs as a local command among them, asks before it uses them in an interactive session, and loads them without asking in a `claude -p` run, an Agent SDK session or a cloud session outside a project's threads.
   - **Relied on:** T237
@@ -236,10 +236,10 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
 
 ## A6. The agent runs git in forms that capture recognises, and acts on GitHub as the owner's own account.
 
-- **Rests on it:** R7, R26, R33, R48, R52, R56, R79, R80, R82, R87, R112, T8, T10, T19, T32, T62, T64, T65, T189, T233, DR-007, DR-316, DR-013, DR-014, DR-030, DR-034, DR-035, DR-055, DR-070, DR-111, DR-128, DR-140, DR-141, DR-144
+- **Rests on it:** R7, R26, R33, R48, R52, R56, R79, R80, R82, R87, R112, T8, T10, T19, T32, T62, T64, T65, T189, T233, T393, DR-007, DR-316, DR-013, DR-014, DR-030, DR-034, DR-035, DR-055, DR-070, DR-111, DR-128, DR-140, DR-141, DR-144
 - **If it is wrong:** Commits made in other forms, through a wrapper, an alias, another tool or a person, would get no ledger file, so their calls would wait for a later commit or reach none (T8), and a change of branch made that way would send calls to the next branch (T19). If an agent could not read back and remove a link that a tool adds, private references would reach the public repository (T32, T65), as they would from a session that works here without the root, which says to remove one (T233), and if agent sessions had an identity of their own, rulesets could hold what only `CLAUDE.md` holds today (T64).
 - **Fact:** Claude Code applies the aliases and functions of the person's shell start-up file to every Bash command, so git run through one of them does not match the hook's condition.
-  - **Relied on:** R7, R82, T8, T19, T189, DR-030
+  - **Relied on:** R7, R82, T8, T19, T189, T393, DR-030
   - **Checked:** not yet: none will, since no test may reach Claude Code
 - **Fact:** The agent's Bash command runs in a shell that reads it as a POSIX shell does: quoting, here-documents, substitutions, `&&`, `;`, `||`, pipes, `&`, subshells and groups.
   - **Relied on:** R48, R79, R82, R112, T8, T10, DR-034, DR-128
@@ -294,6 +294,41 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
 - **Fact:** A plugin's hooks get `CLAUDE_PLUGIN_ROOT`, the folder that Claude Code loaded the plugin from, and `CLAUDE_PROJECT_DIR`, so that the plugin's command can name the step's file in the plugin's own folder.
   - **Relied on:** R179, DR-197
   - **Checked:** documented: <https://code.claude.com/docs/en/plugins/components>, read 2026-11-09
+
+## A73. Claude Code runs a hook of a repository's `.claude/settings.json` before a subagent's tool calls too, with the subagent's type in the hook's input, and skips the hooks of a definition in `.claude/agents/` until a person has trusted the folder.
+
+- **Rests on it:** T393, T397, T398, T399, T400, T401, T402, DR-368, DR-371
+- **If it is wrong:** If the settings' hook did not run before a reviewer's calls, or did not get the reviewer's type, a reviewer in a session opened on this repository would have no guard but its rules, and T393's further answer would hold nothing; the reviewer's first command shows it (T397, DR-368). If a hook's exit 2 did not refuse the call, a refused push would run. If the tool by which a subagent gives its report could reach anyone but the session that started it, a reviewer could send text elsewhere by a call that the hook passes (T398). If a project's cloud thread ran the hook, reviews there would be guarded, and the index would say less than holds (DR-371). If `/security-review` compared with another ref, what the brief has a session run before it would not make it load (T401).
+- **Fact:** A project subagent is a Markdown file in `.claude/agents/` whose front matter can name its tools and give hooks of its own, which run only once a person has accepted the trust dialog for the folder that holds the file, where trusting a folder above it is not enough and a session started with `-p` does not count, and which are otherwise skipped with only an error in the debug log.
+  - **Relied on:** T397, DR-368
+  - **Checked:** documented: <https://code.claude.com/docs/en/sub-agents>, <https://code.claude.com/docs/en/permissions>, read 2026-12-30
+- **Fact:** A hook that a repository's settings register fires for a tool call inside a subagent as for one of the main conversation, the input then gives the subagent's type as `agent_type`, and a `PreToolUse` hook that exits 2 refuses the call.
+  - **Relied on:** T393, T397, T398, T401, T402, DR-368
+  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2026-12-30
+- **Fact:** A hook's matcher `*` matches every tool, a connector's among them; a command hook's `shell` of `bash` runs it in Git Bash on Windows and in `sh` elsewhere, where without it Windows without Git Bash runs it in PowerShell; and with `onFailure` of `block`, from Claude Code 2.1.295, a hook that fails or times out blocks the call, where without it only exit status 2 does.
+  - **Relied on:** T398, T399, T402, DR-368
+  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2026-12-29
+- **Fact:** Claude Code can have a subagent give its report to the session that started it by a tool named `SubagentHandback`, which a definition's `tools` need not name and which takes the report's text alone, names no recipient and reaches only that session, and runs a `PreToolUse` hook of the settings before that call as before any other, so a hook that refuses it keeps the report from arriving.
+  - **Relied on:** T398, T400, DR-368
+  - **Checked:** not yet: none will, since no test may reach Claude Code; in the owner's second cloud session on this change's branch, on 2026-12-30, on Claude Code 2.1.358, the hook refused that call of a reviewer in the foreground and of one in the background, and neither report arrived, while a report arrived from each of the two ways once the hook passed the call; that the tool names no recipient and reaches only that session is what its own description there said
+- **Fact:** Claude Code reads a settings file again when it changes, and applies most edits, its hooks among them, to a session that is running.
+  - **Relied on:** T393
+  - **Checked:** documented: <https://code.claude.com/docs/en/settings>, read 2026-12-30
+- **Fact:** A project's cloud thread loads the definitions in each repository's `.claude/agents/`, and runs none of the hooks of its `.claude/settings.json`.
+  - **Relied on:** T393, T397, DR-368, DR-371
+  - **Checked:** documented: <https://code.claude.com/docs/en/claude-projects>, read 2026-12-30
+- **Fact:** A project's cloud thread reads the definitions as its clone holds them when its session starts, so a new thread, whose clone starts from the default branch, lists a reviewer's definition only once that branch holds it.
+  - **Relied on:** DR-371
+  - **Checked:** not yet: none will, since a review there counts as unguarded whether or not the definition loads; a thread on 2026-12-29 did not find a definition written into this clone during the session, a thread on 2026-12-30 found no agent type `reviewer` while this change's branch held its definition, and this change's own thread, which had not listed the type, listed it that day, as the branch gives it, once its session had started again with the branch checked out
+- **Fact:** Claude Code runs the hook that `.claude/settings.json` registers here in a session opened on this repository alone, on every tool of the reviewer, including where it runs in the background, and refuses the calls that the hook refuses.
+  - **Relied on:** T393, T397, T398, T399, DR-368
+  - **Checked:** not yet: none will, since no test may reach Claude Code; the owner's first cloud session on this change's branch, on 2026-12-30, on Claude Code 2.1.358, listed the type `reviewer`, gave it the tools of its definition and named no other, ran its Bash calls in bash, ran the settings' hooks for a session's start, and did not run the hook that the definition's front matter then gave, in the foreground or the background; the owner's second one, that day, on the same release, was brought while it ran to the commit that moved the hook to the settings, and there the hook refused a reviewer's push, alone and after another command, its `curl`, its shell variable, its clone from an address but GitHub's and a skill that it is not given, and passed its reads by git, by `gh`, by `grep` and of a file, refused a push, `curl` and a variable of a reviewer in the background, and left the session's own call and those of a `general-purpose` agent alone, while no connector's tool was tried; a session that starts with the hook in its settings has not been tried, and a reviewer's first command shows there whether it runs; no session on a Mac or on Windows has been tried, where zsh reads some forms otherwise and a person's aliases may apply
+- **Fact:** Claude Code's own `/security-review` runs git commands as it loads, which compare the clone in which the session started with `origin/HEAD`, and does not load where that clone has no such ref, as a cloud session's has not.
+  - **Relied on:** T401
+  - **Checked:** not yet: none will, since no test may reach Claude Code; in the owner's second cloud session on this change's branch, on 2026-12-30, a reviewer's start of it ended with git's error that `origin/HEAD` is unknown; whether the hook judges such a command could not be told, since it passes the one that failed as a read, and the command has not been tried after what the brief has the session run before it
+- **Fact:** A session that starts a helper through the Agent tool can name its type, so the full form's session can start each of its reviewers, checkers and last look as `reviewer`, while the helpers that `/code-review max` starts by itself take the type that the skill names.
+  - **Relied on:** T393, DR-368
+  - **Checked:** not yet: none will, since the root has the full form's session name each helper's type itself (DR-368); the owner's session on 2026-12-30 could name one, and did not show which type the helpers of `/code-review max` take
 
 ## A72. A person adds the plugin on claude.ai by uploading a zip or by adding a GitHub repository as a marketplace, whose plugins then update from its default branch when the person checks for updates or turns on syncing, with nothing to accept.
 
@@ -413,13 +448,13 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
 
 ## A61. A session that starts in a repository's folder runs the hooks that the repository's settings register, once the folder is trusted, unless it is a cloud thread of a project or a cloud session with several repositories.
 
-- **Rests on it:** R7, R298, R322, T8, T65, T66, T319, T333, T334, T361, T362, DR-126, DR-172, DR-315, DR-330, DR-346, DR-347
+- **Rests on it:** R7, R298, R322, T8, T65, T66, T319, T333, T334, T361, T362, T393, T394, T395, T397, DR-126, DR-172, DR-315, DR-330, DR-346, DR-347, DR-368, DR-371
 - **If it is wrong:** The calls of a session that starts in the repository's trusted folder and runs none of its hooks are never recorded, and the comment shows less than was used, with nothing to say why (T8). If a project's cloud thread ran the repository's hooks, the further answer to T65, a hook, would hold there too (T65).
 - **Fact:** A cloud session with one repository, outside a project's threads, reads that repository's `.claude/settings.json`, since the file is part of the clone and the session starts inside it.
   - **Relied on:** R7, T8, DR-172
   - **Checked:** documented: <https://code.claude.com/docs/en/settings>, read 2026-11-01
 - **Fact:** In a cloud thread of a project, none of a repository's `.claude/settings.json` hooks, permission rules or `env` apply, and a cloud session with several repositories reads only the `enabledPlugins` and `extraKnownMarketplaces` keys of each repository's file.
-  - **Relied on:** R7, R298, R322, T8, T65, T66, T319, T333, T334, T361, T362, DR-126, DR-172, DR-315, DR-330, DR-346, DR-347, `add-pr-cost-calculator` task 7.1
+  - **Relied on:** R7, R298, R322, T8, T65, T66, T319, T333, T334, T361, T362, T393, T394, T395, T397, DR-126, DR-172, DR-315, DR-330, DR-346, DR-347, DR-368, DR-371, `add-pr-cost-calculator` task 7.1
   - **Checked:** documented: <https://code.claude.com/docs/en/settings>, read 2026-11-01
 - **Fact:** An interactive session holds back the hooks of every settings file until the person accepts the folder's workspace trust dialog, while a `-p` or SDK session treats the folder as trusted.
   - **Relied on:** R7, T8, DR-172

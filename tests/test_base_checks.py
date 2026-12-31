@@ -97,6 +97,7 @@ def pull(
     changes: Mapping[str, str | None],
     merge_ref: bool = True,
     earlier: Sequence[dict[str, str]] = (),
+    base_extra: Mapping[str, str] | None = None,
 ) -> Pull:
     """A remote that holds the base and the merge commit that GitHub would test for a pull
     request with these changes, made after any earlier ones, each in a commit, and the base's
@@ -113,6 +114,7 @@ def pull(
         WORKFLOW: "on: push\n",
         "vendor/superpowers/LICENSE": "as released\n",
         "README.md": "a readme\n",
+        **(base_extra or {}),
     }
     base = commit_files(work, base_files, "base")
     git("checkout", "-q", "-b", "topic", cwd=work)
@@ -824,3 +826,418 @@ def test_a_value_that_the_event_does_not_give_is_named(variable: str) -> None:
 )
 def test_a_value_of_another_form_is_named(variable: str, value: str) -> None:
     assert base_checks.given({**EVENT, variable: value}) == WRONG[variable]
+
+
+# R345: a change to how a change is reviewed comes alone, or with its tests and records.
+
+BRIEF = ".claude/skills/review-brief/SKILL.md"
+REVIEWER = ".claude/agents/reviewer.md"
+GUARD = "scripts/reviewer_guard.py"
+OPENSPEC = ".claude/skills/openspec"
+# As OpenSpec writes one: each key plain at the left, and the metadata's own below it, a `name`
+# among them that names no skill.
+GENERATED = "---\nname: openspec\ndescription: x\nmetadata:\n  name: x\n---\n"
+ITS_OWN = {
+    "tests/test_reviewer_definition.py": "x\n",
+    "tests/test_reviewer_guard.py": "x\n",
+    "tests/test_reviews.py": "x\n",
+    "tests/test_context_files.py": "x\n",
+    "docs/decisions/DR-999-x.md": "x\n",
+    "docs/threat-model.md": "x\n",
+    "docs/assumptions/claude-code.md": "x\n",
+    "docs/risk-register.md": "x\n",
+    "docs/requirements.md": "x\n",
+    "docs/features/project-standards.md": "x\n",
+    "openspec/changes/a/tasks.md": "x\n",
+    "openspec/changes/a/design.md": "x\n",
+    "openspec/changes/a/proposal.md": "x\n",
+    "openspec/changes/a/specs/project-standards/spec.md": "x\n",
+    "openspec/specs/project-standards/spec.md": "x\n",
+    "openspec/changes/a/.openspec.yaml": "x\n",
+    "openspec/changes/archive/2026-12-30-a/proposal.md": "x\n",
+    "openspec/changes/archive/2026-12-30-a/design.md": "x\n",
+    "openspec/changes/archive/2026-12-30-a/tasks.md": "x\n",
+    "openspec/changes/archive/2026-12-30-a/.openspec.yaml": "x\n",
+    "openspec/changes/archive/2026-12-30-a/specs/project-standards/spec.md": "x\n",
+    "docs/how-it-works.md": "x\n",
+    "docs/roadmap.md": "x\n",
+    "docs/backlog/B-999-x.md": "x\n",
+    "CONTRIBUTING.md": "x\n",
+    "CHANGELOG.md": "x\n",
+}
+
+
+def not_alone(review: Sequence[str], others: Sequence[str]) -> str:
+    return (
+        f"base checks: the pull request changes {', '.join(review)}, which steer how a change is"
+        f" reviewed, together with {', '.join(others)}: a change to them comes alone, or with their"
+        " tests and records (R345)\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {REVIEWER: "x\n", "docs/assumptions/.claude/skills/x/SKILL.md": "x\n"},
+        {"docs/x/.claude/skills/code-review/SKILL.md": "x\n", "scripts/x.py": "x\n"},
+        {"docs/x/.claude/commands/verify.md": "x\n"},
+        # Right below the top's first folder, and holding the file itself (mutants 42 and 44).
+        {"docs/.claude/verify.md": "x\n"},
+        # A last part so named, and one that only its case keeps apart (L04).
+        {"docs/.claude": "x\n", "scripts/x.py": "x\n"},
+        {"docs/.Claude/verify.md": "x\n"},
+    ],
+)
+def test_a_pull_request_with_a_claude_folder_below_the_top_fails(
+    tmp_path: Path, run_the_job: RunJob, changes: dict[str, str | None]
+) -> None:
+    # K04: Claude Code finds skills in a `.claude` folder below the top, which R345 holds.
+    case = pull(tmp_path, changes, base_extra={BRIEF: "as on main\n"})
+    done = run_the_job(case)
+    nested = next(path for path in changes if ".claude" in path.lower().split("/")[1:])
+    assert (done.returncode, said(done)) == (1, [])
+    assert done.stderr == (
+        f"base checks: the pull request changes {nested}, in a `.claude` folder below the top,"
+        " where Claude Code finds the skills that a reviewer loads (R345)\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("changes", "review", "others"),
+    [
+        ({BRIEF: "weakened\n", "README.md": "changed\n"}, [BRIEF], ["README.md"]),
+        ({REVIEWER: "weakened\n", "scripts/x.py": "x\n"}, [REVIEWER], ["scripts/x.py"]),
+        # The program that judges a reviewer's calls steers a review as its definition does.
+        ({GUARD: "weakened\n", "scripts/x.py": "x\n"}, [GUARD], ["scripts/x.py"]),
+        ({BRIEF: "a\n", REVIEWER: "b\n", "docs/a.md": "c\n"}, [REVIEWER, BRIEF], ["docs/a.md"]),
+        ({BRIEF: None, "README.md": "changed\n"}, [BRIEF], ["README.md"]),
+        (
+            {".claude/agents/helper.md": "name: reviewer\n", "scripts/x.py": "x\n"},
+            [".claude/agents/helper.md"],
+            ["scripts/x.py"],
+        ),
+        (
+            {".claude/skills/review-brief/notes.md": "x\n", "README.md": "x\n"},
+            [".claude/skills/review-brief/notes.md"],
+            ["README.md"],
+        ),
+        (
+            {REVIEWER: "x\n", "tests/test_other.py": "x\n", "CLAUDE.md": "x\n"},
+            [REVIEWER],
+            ["CLAUDE.md", "tests/test_other.py"],
+        ),
+        ({BRIEF: "x\n", "docs/patterns.md": "x\n"}, [BRIEF], ["docs/patterns.md"]),
+        (
+            {REVIEWER: "x\n", "openspec/specs/ledger/spec.md": "x\n"},
+            [REVIEWER],
+            ["openspec/specs/ledger/spec.md"],
+        ),
+        (
+            {REVIEWER: "x\n", "openspec/changes/a/specs/ledger/spec.md": "x\n"},
+            [REVIEWER],
+            ["openspec/changes/a/specs/ledger/spec.md"],
+        ),
+        (
+            {REVIEWER: "x\n", "openspec/changes/a/notes.md": "x\n"},
+            [REVIEWER],
+            ["openspec/changes/a/notes.md"],
+        ),
+        # A path below one of a file's name is no file of the list (F29).
+        ({REVIEWER: "x\n", "CHANGELOG.md/run.py": "x\n"}, [REVIEWER], ["CHANGELOG.md/run.py"]),
+        (
+            {REVIEWER: "x\n", "tests/test_reviews.py/conftest.py": "x\n"},
+            [REVIEWER],
+            ["tests/test_reviews.py/conftest.py"],
+        ),
+        # Nor is a path that only leads to a folder of the list, or begins with its name.
+        ({REVIEWER: "x\n", "docs/decisionsX.md": "x\n"}, [REVIEWER], ["docs/decisionsX.md"]),
+        (
+            {REVIEWER: "x\n", "openspec/changes/archive/a/specs/ledger/spec.md": "x\n"},
+            [REVIEWER],
+            ["openspec/changes/archive/a/specs/ledger/spec.md"],
+        ),
+        (
+            {REVIEWER: "x\n", "openspec/changes/a/b/proposal.md": "x\n"},
+            [REVIEWER],
+            ["openspec/changes/a/b/proposal.md"],
+        ),
+        # A folder of the list admits only a page in it, and a spec folder only its spec,
+        # so that a file that steers cannot come in under one (H28).
+        (
+            {REVIEWER: "x\n", "docs/assumptions/.mcp.json": "x\n"},
+            [REVIEWER],
+            ["docs/assumptions/.mcp.json"],
+        ),
+        ({REVIEWER: "x\n", "docs/decisions/a/x.md": "x\n"}, [REVIEWER], ["docs/decisions/a/x.md"]),
+        ({REVIEWER: "x\n", "docs/backlog/.x.md": "x\n"}, [REVIEWER], ["docs/backlog/.x.md"]),
+        # A page named as a context file is no page of the list (J12).
+        (
+            {REVIEWER: "x\n", "docs/assumptions/CLAUDE.md": "x\n"},
+            [REVIEWER],
+            ["docs/assumptions/CLAUDE.md"],
+        ),
+        (
+            {REVIEWER: "x\n", "docs/backlog/AGENTS.md": "x\n"},
+            [REVIEWER],
+            ["docs/backlog/AGENTS.md"],
+        ),
+        (
+            {REVIEWER: "x\n", "docs/decisions/GEMINI.md": "x\n"},
+            [REVIEWER],
+            ["docs/decisions/GEMINI.md"],
+        ),
+        # A skill may name itself as a review's in more ways than one, in a file spelt otherwise
+        # and with files of its own, so each file of a skill counts, whatever it holds (L05, M01).
+        (
+            {".claude/skills/other/SKILL.md": "---\nname: other\n---\n", "scripts/x.py": "x\n"},
+            [".claude/skills/other/SKILL.md"],
+            ["scripts/x.py"],
+        ),
+        (
+            {".claude/skills/other/run.sh": "x\n", "scripts/x.py": "x\n"},
+            [".claude/skills/other/run.sh"],
+            ["scripts/x.py"],
+        ),
+        (
+            {".claude/skills/OpenSpec/SKILL.md": GENERATED, "scripts/x.py": "x\n"},
+            [".claude/skills/OpenSpec/SKILL.md"],
+            ["scripts/x.py"],
+        ),
+        # A command of the same name, or a skill in a folder below, is a skill too (K04).
+        (
+            {".claude/commands/code-review.md": "x\n", "scripts/x.py": "x\n"},
+            [".claude/commands/code-review.md"],
+            ["scripts/x.py"],
+        ),
+        # The skills that a guarded reviewer loads steer it as the brief does (J11).
+        (
+            {".claude/skills/code-review/SKILL.md": "x\n", "scripts/x.py": "x\n"},
+            [".claude/skills/code-review/SKILL.md"],
+            ["scripts/x.py"],
+        ),
+        (
+            {".claude/skills/verify/SKILL.md": "x\n", "scripts/x.py": "x\n"},
+            [".claude/skills/verify/SKILL.md"],
+            ["scripts/x.py"],
+        ),
+        (
+            {".claude/skills/simplify/SKILL.md": "x\n", "scripts/x.py": "x\n"},
+            [".claude/skills/simplify/SKILL.md"],
+            ["scripts/x.py"],
+        ),
+        (
+            {".claude/skills/security-review/SKILL.md": "x\n", "scripts/x.py": "x\n"},
+            [".claude/skills/security-review/SKILL.md"],
+            ["scripts/x.py"],
+        ),
+        (
+            {REVIEWER: "x\n", "openspec/specs/project-standards/CLAUDE.md": "x\n"},
+            [REVIEWER],
+            ["openspec/specs/project-standards/CLAUDE.md"],
+        ),
+        (
+            {REVIEWER: "x\n", "openspec/changes/a/specs/project-standards/x/spec.md": "x\n"},
+            [REVIEWER],
+            ["openspec/changes/a/specs/project-standards/x/spec.md"],
+        ),
+    ],
+)
+def test_a_pull_request_that_changes_the_brief_or_the_definition_with_anything_else_fails(
+    tmp_path: Path,
+    run_the_job: RunJob,
+    changes: dict[str, str | None],
+    review: list[str],
+    others: list[str],
+) -> None:
+    case = pull(tmp_path, changes, base_extra={BRIEF: "as on main\n"})
+    done = run_the_job(case)
+    assert (done.returncode, said(done)) == (1, [])
+    assert done.stderr == not_alone(review, others)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {f"{OPENSPEC}/SKILL.md": GENERATED + "refreshed\n"},
+        {f"{OPENSPEC}/references/answers.md": "refreshed\n"},
+        # What the body says is no front matter.
+        {f"{OPENSPEC}/SKILL.md": GENERATED + "\nname: code-review\n\n---\n"},
+        # A new version of OpenSpec may write a skill more, or one fewer.
+        {".claude/skills/openspec-new/SKILL.md": "---\nname: openspec-new\n---\n"},
+        {f"{OPENSPEC}/SKILL.md": None, f"{OPENSPEC}/references/answers.md": None},
+    ],
+)
+def test_a_pull_request_that_refreshes_the_skills_that_openspec_writes_passes(
+    tmp_path: Path, run_the_job: RunJob, changes: dict[str, str | None]
+) -> None:
+    base = {f"{OPENSPEC}/SKILL.md": GENERATED, f"{OPENSPEC}/references/answers.md": "x\n"}
+    case = pull(tmp_path, {**changes, "package.json": "x\n"}, base_extra=base)
+    done = run_the_job(case)
+    assert (done.returncode, done.stderr) == (0, "")
+    assert said(done) == [
+        f"base checks: nothing in scope changed, so nothing was compared at {case.merge}"
+    ]
+
+
+def test_a_pull_request_that_changes_every_skill_of_openspecs_here_passes(
+    tmp_path: Path, run_the_job: RunJob
+) -> None:
+    # Q03: the form of the front matter is held by the skills that OpenSpec did write.
+    changes = {
+        path.relative_to(ROOT).as_posix(): path.read_text(encoding="utf-8")
+        for path in ROOT.glob(".claude/skills/openspec*/SKILL.md")
+    }
+    assert f"{OPENSPEC}/SKILL.md" in changes
+    done = run_the_job(pull(tmp_path, {**changes, "package.json": "x\n"}))
+    assert (done.returncode, done.stderr) == (0, "")
+
+
+@pytest.mark.parametrize(
+    ("path", "text"),
+    [
+        (f"{OPENSPEC}/SKILL.md", "---\nname: code-review\n---\n"),
+        (f"{OPENSPEC}/SKILL.md", '---\nname: "openspec"\n---\n'),
+        (f"{OPENSPEC}/SKILL.md", "---\nname: openspec-x\n---\n"),
+        (f"{OPENSPEC}/SKILL.md", "---\nname: openspec\nname: code-review\n---\n"),
+        (f"{OPENSPEC}/SKILL.md", "---\nname: openspec\nname : code-review\n---\n"),
+        # A second name in a spelling that is no plain key, after the first and before it (N03).
+        (f"{OPENSPEC}/SKILL.md", '---\nname: openspec\n"name": code-review\n---\n'),
+        (f"{OPENSPEC}/SKILL.md", '---\n"name": code-review\nname: openspec\n---\n'),
+        (f"{OPENSPEC}/SKILL.md", "---\nname: openspec\n? name\n: code-review\n---\n"),
+        # A name that only a reader of YAML finds: keys below a space, with OpenSpec's name in a
+        # quoted value, and one after a line's end that is no line feed (P01).
+        (f"{OPENSPEC}/SKILL.md", '---\n name: code-review\n x: "\nname: openspec\n y"\n---\n'),
+        (f"{OPENSPEC}/SKILL.md", "---\nname: openspec\nx: y\u2028name: code-review\n---\n"),
+        (f"{OPENSPEC}/SKILL.md", "---\nname: openspec\nx: y\x85name: code-review\n---\n"),
+        # A name that is not the first key, or that goes on below its line.
+        (f"{OPENSPEC}/SKILL.md", "---\ndescription: x\nname: openspec\n---\n"),
+        (f"{OPENSPEC}/SKILL.md", "---\nname: openspec\n code-review\n---\n"),
+        # A line that is no key at all, since no space follows its colon.
+        (f"{OPENSPEC}/SKILL.md", "---\nname: openspec\nx:y\n---\n"),
+        (f"{OPENSPEC}/SKILL.md", "no front matter\n"),
+        (f"{OPENSPEC}/SKILL.md", "no front matter\nname: openspec\n"),
+        # A second skill's file beside the folder's own, or in a folder below it (Q02).
+        (f"{OPENSPEC}/skill.md", "---\nname: code-review\n---\n"),
+        (f"{OPENSPEC}/code-review/SKILL.md", "---\nname: code-review\n---\n"),
+        # The file that names the skill is gone, and another of its files stays.
+        (f"{OPENSPEC}/SKILL.md", None),
+        # A folder that OpenSpec may write, with no `SKILL.md`, or one spelt otherwise.
+        (".claude/skills/openspec-x/skill.md", "---\nname: openspec-x\n---\n"),
+    ],
+)
+def test_a_skill_in_a_folder_of_openspecs_under_another_name_counts_as_a_reviewers(
+    tmp_path: Path, run_the_job: RunJob, path: str, text: str | None
+) -> None:
+    base = {f"{OPENSPEC}/SKILL.md": GENERATED, f"{OPENSPEC}/references/answers.md": "x\n"}
+    done = run_the_job(pull(tmp_path, {path: text, "package.json": "x\n"}, base_extra=base))
+    assert (done.returncode, said(done)) == (1, [])
+    assert done.stderr == not_alone([path], ["package.json"])
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {BRIEF: "changed\n"},
+        {REVIEWER: "changed\n"},
+        {GUARD: "changed\n"},
+        {BRIEF: "a\n", REVIEWER: "b\n", GUARD: "c\n"},
+    ],
+)
+def test_a_pull_request_that_changes_only_the_brief_and_the_definition_passes(
+    tmp_path: Path, run_the_job: RunJob, changes: dict[str, str]
+) -> None:
+    case = pull(tmp_path, changes)
+    done = run_the_job(case)
+    assert (done.returncode, done.stderr) == (0, "")
+    assert said(done) == [
+        f"base checks: the pull request changes {', '.join(sorted(changes))}, which steer how a"
+        " change is reviewed, and nothing else but their tests and records, as R345 asks",
+        f"base checks: nothing else in scope changed, so nothing was compared at {case.merge}",
+    ]
+
+
+@pytest.mark.parametrize("mode", [LINK, SUBMODULE])
+@pytest.mark.parametrize(
+    "path",
+    # The brief, the definition, a skill's file and folder, and one where OpenSpec's stand.
+    [REVIEWER, BRIEF, GUARD, ".claude/skills/other", f"{OPENSPEC}/SKILL.md", OPENSPEC],
+)
+def test_a_pull_request_that_makes_the_brief_or_the_definition_a_link_fails(
+    tmp_path: Path, run_the_job: RunJob, path: str, mode: str
+) -> None:
+    # H29: R345 read names alone, so a link in place of the file, with a loosened link test,
+    # would let later pull requests change what it points at unseen.
+    case = with_entry(pull(tmp_path, {path: "x\n"}), mode, path)
+    done = run_the_job(case)
+    assert (done.returncode, said(done)) == (1, [])
+    assert done.stderr == (
+        f"base checks: the pull request makes {path} other than a plain file, and it steers how"
+        " a change is reviewed (R345)\n"
+    )
+
+
+def test_the_lists_of_r345_hold_cases() -> None:
+    # A test over an empty list is skipped, and the run still exits 0 (F18).
+    assert ITS_OWN
+    assert base_checks.ITS_OWN
+
+
+def test_r345_admits_only_the_paths_that_dr_366_gives() -> None:
+    # A path added to the script's list passes every other test here unseen (G37); DR-366
+    # lists the same paths (H31).
+    assert base_checks.ITS_OWN == (
+        "tests/test_reviewer_definition.py",
+        "tests/test_reviewer_guard.py",
+        "tests/test_reviews.py",
+        "tests/test_context_files.py",
+        "docs/decisions/",
+        "docs/threat-model.md",
+        "docs/risk-register.md",
+        "docs/assumptions/",
+        "docs/requirements.md",
+        "docs/features/project-standards.md",
+        "docs/how-it-works.md",
+        "docs/roadmap.md",
+        "docs/backlog/",
+        "CONTRIBUTING.md",
+        "CHANGELOG.md",
+    )
+    record = (SCRIPT.parents[1] / "docs/decisions").glob("DR-366-*.md")
+    (text,) = [path.read_text(encoding="utf-8") for path in record]
+    assert [own for own in base_checks.ITS_OWN if f"`{own}`" not in text] == []
+
+
+@pytest.mark.parametrize("own", sorted(ITS_OWN))
+def test_the_brief_or_the_definition_with_its_own_tests_and_records_passes(
+    tmp_path: Path, run_the_job: RunJob, own: str
+) -> None:
+    case = pull(tmp_path, {REVIEWER: "fixed\n", own: ITS_OWN[own]})
+    done = run_the_job(case)
+    assert (done.returncode, done.stderr) == (0, "")
+    assert said(done)[0] == (
+        f"base checks: the pull request changes {REVIEWER}, which steer how a change is"
+        " reviewed, and nothing else but their tests and records, as R345 asks"
+    )
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".claude/Agents/reviewer.md",
+        "scripts/Reviewer_Guard.py",
+        ".Claude/skills/review-brief/SKILL.md",
+        ".claude/skills/Review-Brief/SKILL.md",
+        ".claude/skills/Simplify/SKILL.md",
+        ".claude/skills/Security-Review/SKILL.md",
+        ".claude/skills/Code-Review/SKILL.md",
+        ".claude/skills/Verify/SKILL.md",
+        ".claude/Commands/verify.md",
+        ".Claude/skills/other/SKILL.md",
+    ],
+)
+def test_a_path_that_differs_from_the_brief_or_the_definition_by_case_fails(
+    tmp_path: Path, run_the_job: RunJob, path: str
+) -> None:
+    done = run_the_job(pull(tmp_path, {path: "planted\n"}))
+    assert (done.returncode, said(done)) == (1, [])
+    assert done.stderr == misspelt(path)

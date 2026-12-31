@@ -75,6 +75,20 @@
           }
         ]
       }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "onFailure": "block",
+            "timeout": 30,
+            "command": "input=$(cat) || exit 2; case $input in *'\"agent_type\"'*'\"reviewer\"'*) printf '%s' \"$input\" | python3 -I \"$CLAUDE_PROJECT_DIR\"/scripts/reviewer_guard.py || exit 2 ;; esac"
+          }
+        ]
+      }
     ]
   }
 }
