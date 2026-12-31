@@ -284,7 +284,9 @@ MARKUP = [
     "::error::x",
 ]
 BOM = b"\xef\xbb\xbf"
-DEEP = "[" * 100_000 + "]" * 100_000
+# Python 3.15 reads 100,000 levels, and a process's stack holds no reader's calls for this many.
+TOO_DEEP = "[" * 1_000_000 + "]" * 1_000_000
+DEEP = "[" * 100 + "]" * 100
 DIGITS_BY_THE_THOUSAND = "9" * 5000
 POINTER = b"version https://git-lfs.github.com/spec/v1\n"
 HIDES = "how GitHub shows a pull request's diff, whatever a line says"
@@ -353,7 +355,8 @@ PLACED: dict[str, list[Placement]] = {
     ],
     "A ledger line nested too deeply is refused": [
         Refused(ENTRY, [entry(model=["x"]), entry(model={"name": "x"}), entry(input_tokens=[1])]),
-        Beyond(UNREAD, ENTRY, [with_text(entry(), model=DEEP)]),
+        Refused(ENTRY, [with_text(entry(), model=DEEP)]),
+        Beyond(UNREAD, ENTRY, [with_text(entry(), model=TOO_DEEP)]),
     ],
     "A ledger day that is not a date is refused": [
         Beyond(CALENDAR, ENTRY, [entry(utc_day="2026-02-30"), entry(utc_day="0000-01-01")]),
