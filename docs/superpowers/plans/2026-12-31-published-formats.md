@@ -60,9 +60,9 @@
 
 **Interfaces, in `scripts/schema_form.py`:** `KEYWORDS: frozenset[str]`, the keywords of part 2 of the design; `problems(schema: object) -> list[str]`, one line for each departure, with the place of each as a path such as `properties/model/pattern`, and an empty list where there is none; `read(path: Path) -> object`, the schema in a file, which refuses a key given twice.
 
-- [ ] Write the failing tests. Each of these is named with its place: a keyword that is not in `KEYWORDS`, at the root, in a property, in `$defs`, in `items`, in `anyOf` and in `not`; a root that is no object or whose `type` is not `object`; an object with no `additionalProperties` or with another value than `false` or a schema; a `$ref` that is not to this schema's own `$defs`, or names none that is there; a `$schema` other than 2020-12's; a text value held by neither `enum`, `const` nor a pattern; a pattern that does not begin with `^` and end with `$`, stands without its `not`, holds `\d`, `\w`, `\s`, `.` outside a class, a look-ahead, `*`, `+` or `{m,}`, or a character that is not ASCII. A schema that uses every keyword has no problem, and a property that is itself named `pattern` or `type` is a property.
-- [ ] Run them: each fails since the module is not there. Write the code; run them again.
-- [ ] Run the mutation gate over the script with `--tests tests/test_schema_form.py`; commit.
+- [x] Write the failing tests. Each of these is named with its place: a keyword that is not in `KEYWORDS`, at the root, in a property, in `$defs`, in `items`, in `anyOf` and in `not`; a root that is no object or whose `type` is not `object`; an object with no `additionalProperties` or with another value than `false` or a schema; a `$ref` that is not to this schema's own `$defs`, or names none that is there; a `$schema` other than 2020-12's; a text value held by neither `enum`, `const` nor a pattern; a pattern that does not begin with `^` and end with `$`, stands without its `not`, holds `\d`, `\w`, `\s`, `.` outside a class, a look-ahead, `*`, `+` or `{m,}`, or a character that is not ASCII. A schema that uses every keyword has no problem, and a property that is itself named `pattern` or `type` is a property.
+- [x] Run them: each fails since the module is not there. Write the code; run them again.
+- [x] Run the mutation gate over the script with `--tests tests/test_schema_form.py`; commit.
 
 ### Task 5: The ledger's format
 

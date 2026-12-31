@@ -1,0 +1,340 @@
+"""The small language that each published JSON Schema keeps to, which `scripts/schema_form.py`
+reads (R156, DR-378).
+
+Someone who checks a file with a published schema runs a validator of their own, not the one
+that these tests run, and a keyword that no test reads can loosen a schema while every test
+passes (T118, T408). So `problems` names each departure from the language with its place, and
+the tests below plant one of each kind. `tests/test_ledger_format.py` holds this repository's
+own schemas to it.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+from jsonschema import Draft202012Validator
+from schema_form import DRAFT, KEYWORDS, problems, read
+
+NO_LINE_FEED = {"pattern": "\n"}
+DAY = {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$", "not": NO_LINE_FEED}
+MISPLACED = "is not a keyword that the language has here"
+OPEN = "takes every value or none, since it is no object"
+OTHER_FIELDS = "lets other fields in"
+NOT_ALIKE = "is not a pattern that every validator reads alike"
+
+
+def schema(**properties: Any) -> dict[str, Any]:
+    """A schema that keeps to the language, with the properties given."""
+    return {
+        "$schema": DRAFT,
+        "type": "object",
+        "properties": properties,
+        "additionalProperties": False,
+    }
+
+
+def every_keyword() -> dict[str, Any]:
+    """A schema that uses each keyword of the language, and properties that bear their names."""
+    return {
+        "$schema": DRAFT,
+        "title": "A title",
+        "description": "What it holds",
+        "type": "object",
+        "properties": {
+            "pattern": DAY,
+            "type": {"type": "string", "enum": ["a", "b"]},
+            "not": {"type": "string", "const": "a"},
+            "form": {"type": "integer", "const": 1},
+            "count": {"type": "integer", "minimum": 0, "maximum": 5},
+            "nothing": {"type": "null"},
+            "days": {"type": "array", "items": {"$ref": "#/$defs/day", "description": "A day"}},
+            "by_name": {"type": "object", "additionalProperties": {"$ref": "#/$defs/day"}},
+            "day_or_none": {
+                "anyOf": [{"$ref": "#/$defs/day"}, {"type": "boolean", "const": False}],
+                "title": "Either",
+            },
+        },
+        "required": ["form"],
+        "additionalProperties": False,
+        "$defs": {"day": DAY, "days": {"type": "array", "items": {"$ref": "#/$defs/day"}}},
+    }
+
+
+def test_a_schema_that_uses_every_keyword_of_the_language_passes() -> None:
+    whole = every_keyword()
+    assert problems(whole) == []
+    Draft202012Validator.check_schema(whole)
+    used = set(whole) | {"items", "enum", "const", "minimum", "maximum", "pattern", "not", "anyOf"}
+    assert used | {"$ref"} == KEYWORDS
+
+
+@pytest.mark.parametrize("keyword", ["patternProperties", "default", "format", "maxLength", "$id"])
+@pytest.mark.parametrize(
+    ("place", "planted"),
+    [
+        ("", lambda odd: schema() | odd),
+        ("properties/day/", lambda odd: schema(day=DAY | odd)),
+        ("$defs/day/", lambda odd: schema() | {"$defs": {"day": DAY | odd}}),
+        ("properties/days/items/", lambda odd: schema(days={"type": "array", "items": DAY | odd})),
+        ("properties/day/anyOf/1/", lambda odd: schema(day={"anyOf": [DAY, DAY | odd]})),
+        (
+            "properties/days/additionalProperties/",
+            lambda odd: schema(days={"type": "object", "additionalProperties": DAY | odd}),
+        ),
+    ],
+)
+def test_a_keyword_that_the_language_lacks_is_named_wherever_it_stands(
+    keyword: str, place: str, planted: Any
+) -> None:
+    assert problems(planted({keyword: "x"})) == [f"{place}{keyword}: {MISPLACED}"]
+
+
+@pytest.mark.parametrize(
+    ("value", "keyword"),
+    [
+        ({"type": "integer", "minimum": 0, "maximum": 1, "pattern": "^a$"}, "pattern"),
+        ({"type": "boolean", "enum": [True]}, "enum"),
+        ({"type": "null", "const": None}, "const"),
+        (DAY | {"minimum": 0}, "minimum"),
+        ({"type": "array", "items": DAY, "required": []}, "required"),
+        ({"type": "object", "additionalProperties": False, "items": DAY}, "items"),
+        ({"anyOf": [DAY], "const": "a"}, "const"),
+        (DAY | {"$schema": DRAFT}, "$schema"),
+        (DAY | {"$defs": {}}, "$defs"),
+    ],
+)
+def test_a_keyword_that_judges_no_value_of_the_type_beside_it_is_named(
+    value: dict[str, Any], keyword: str
+) -> None:
+    assert problems(schema(field=value)) == [f"properties/field/{keyword}: {MISPLACED}"]
+
+
+@pytest.mark.parametrize("root", [True, [], "x", None])
+def test_a_root_that_is_no_object_is_named(root: object) -> None:
+    assert problems(root) == [f"the root: {OPEN}"]
+
+
+@pytest.mark.parametrize(
+    "root",
+    [
+        {"$schema": DRAFT, "type": "array", "items": DAY},
+        {"$schema": DRAFT, "anyOf": [DAY]},
+        {"$schema": DRAFT, "$ref": "#/$defs/day", "$defs": {"day": DAY}},
+    ],
+)
+def test_a_root_that_takes_what_is_no_object_is_named(root: dict[str, Any]) -> None:
+    assert problems(root) == ["type: is not `object` at the root"]
+
+
+@pytest.mark.parametrize("draft", ["http://json-schema.org/draft-07/schema#", None])
+def test_a_schema_of_another_draft_is_named(draft: str | None) -> None:
+    planted = schema() | {"$schema": draft}
+    if draft is None:
+        del planted["$schema"]
+    assert problems(planted) == [f"$schema: is not `{DRAFT}`"]
+
+
+@pytest.mark.parametrize(
+    "value", [{}, {"description": "Anything"}, {"type": "null", "$ref": "#/$defs/day"}]
+)
+def test_a_schema_that_gives_not_one_kind_of_value_is_named(value: dict[str, Any]) -> None:
+    planted = schema(field=value) | {"$defs": {"day": DAY}}
+    expected = "properties/field: does not give exactly one of `type`, `$ref` and `anyOf`"
+    assert problems(planted) == [expected]
+
+
+@pytest.mark.parametrize("kind", ["number", ["string", "null"], "text"])
+def test_a_type_that_the_language_lacks_is_named(kind: object) -> None:
+    expected = "properties/field/type: is not a type that the language has"
+    assert problems(schema(field={"type": kind})) == [expected]
+
+
+@pytest.mark.parametrize("value", [True, False, [DAY], "x"])
+@pytest.mark.parametrize(
+    ("place", "planted"),
+    [
+        ("properties/field", lambda value: schema(field=value)),
+        ("properties/field/items", lambda value: schema(field={"type": "array", "items": value})),
+        ("properties/field/anyOf/0", lambda value: schema(field={"anyOf": [value]})),
+        ("$defs/field", lambda value: schema() | {"$defs": {"field": value}}),
+    ],
+)
+def test_a_schema_that_is_no_object_is_named(value: object, place: str, planted: Any) -> None:
+    assert problems(planted(value)) == [f"{place}: {OPEN}"]
+
+
+def test_an_array_that_does_not_say_what_it_holds_is_named() -> None:
+    assert problems(schema(field={"type": "array"})) == [f"properties/field/items: {OPEN}"]
+
+
+@pytest.mark.parametrize("given", [{}, {"additionalProperties": True}, {"additionalProperties": 0}])
+def test_an_object_that_lets_other_fields_in_is_named(given: dict[str, Any]) -> None:
+    root = schema()
+    del root["additionalProperties"]
+    assert problems(root | given) == [f"additionalProperties: {OTHER_FIELDS}"]
+    nested = schema(field={"type": "object"} | given)
+    assert problems(nested) == [f"properties/field/additionalProperties: {OTHER_FIELDS}"]
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "#/$defs/month",
+        "#/$defs/",
+        "#",
+        "day",
+        "#/properties/field",
+        "other.json#/$defs/day",
+        "https://example.com/#/$defs/day",
+        7,
+    ],
+)
+def test_a_reference_to_what_the_schema_does_not_define_is_named(address: object) -> None:
+    planted = schema(field={"$ref": address}) | {"$defs": {"day": DAY}}
+    assert problems(planted) == ["properties/field/$ref: names none of the schema's own `$defs`"]
+
+
+def test_a_reference_in_a_schema_with_no_definitions_is_named() -> None:
+    planted = schema(field={"$ref": "#/$defs/day"})
+    assert problems(planted) == ["properties/field/$ref: names none of the schema's own `$defs`"]
+
+
+@pytest.mark.parametrize("beside", [{}, {"not": NO_LINE_FEED}])
+def test_a_text_that_nothing_holds_is_named(beside: dict[str, Any]) -> None:
+    expected = "properties/field: holds its text by no pattern, list or value"
+    assert problems(schema(field={"type": "string"} | beside)) == [expected]
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        {},
+        {"minimum": 0},
+        {"maximum": 5},
+        {"minimum": 0, "maximum": 5.5},
+        {"minimum": False, "maximum": 5},
+    ],
+)
+def test_a_whole_number_without_its_two_ends_is_named(given: dict[str, Any]) -> None:
+    expected = "properties/field: gives neither one value nor two whole numbers as its ends"
+    assert problems(schema(field={"type": "integer"} | given)) == [expected]
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        {"type": "string", "pattern": "^a$"},
+        {"type": "string", "pattern": "^a$", "not": {"pattern": "b"}},
+        {"type": "string", "pattern": "^a$", "not": NO_LINE_FEED | {"enum": ["a"]}},
+        {"type": "string", "enum": ["a"], "not": {"const": "a"}},
+    ],
+)
+def test_a_pattern_without_the_rule_against_a_line_feed_is_named(value: dict[str, Any]) -> None:
+    expected = 'properties/field/not: is not {"pattern": "\\n"}, which refuses a last line feed'
+    assert problems(schema(field=value)) == [expected]
+
+
+ALIKE = [
+    "^a$",
+    "^[0-9]{4}-[0-9]{2}$",
+    "^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$",
+    "^(0|[1-9][0-9]{0,8})([.](0|[1-9][0-9]{0,8})){2}$",
+    "^[.]pr-cost/ledger/[0-9]{4}-(0[1-9]|1[0-2])/[0-9a-f]{32}[.]jsonl$",
+    "^ab?c$",
+    "^(a|b)?$",
+    "^((a|b)c){1000}$",
+    "^(a{10}){100}$",
+    "^a{0}$",
+    "^a:b_c$",
+]
+APART = [
+    # Not held at both ends, or held on one side of an alternative alone.
+    "a$",
+    "^a",
+    "^a|b$",
+    "^a$\n",
+    "^$",
+    # What one engine lacks, or reads by another alphabet.
+    r"^\d$",
+    r"^\w$",
+    r"^\s$",
+    r"^\.$",
+    "^.$",
+    "^(?=a)a$",
+    "^(?:a)$",
+    "^[^a]$",
+    "^[[a]$",
+    "^[a&&b]$",
+    r"^[\d]$",
+    "^\u0660$",
+    "^[\u0660-\u0669]$",
+    # A repeat with no end, one that takes as few as it can, two on one place, or too many.
+    "^a*$",
+    "^a+$",
+    "^a{1,}$",
+    "^a??$",
+    "^a{2}?$",
+    "^a{2}{2}$",
+    "^(a){2}{2}$",
+    "^(a){2}?$",
+    "^(a)*$",
+    "^(a)+$",
+    "^a{1001}$",
+    "^(a{10}){101}$",
+    "^((a{10}){10}b){11}$",
+    "^a{02}$",
+    # What no engine compiles.
+    "^[z-a]$",
+    "^[a-Z]$",
+    "^a{3,2}$",
+    "^(a$",
+    "^a)$",
+    "^()$",
+    "^[]$",
+    "^?$",
+    "^{2}$",
+]
+
+
+@pytest.mark.parametrize("pattern", ALIKE)
+def test_a_pattern_that_every_validator_reads_alike_passes(pattern: str) -> None:
+    held = {"type": "string", "pattern": pattern, "not": NO_LINE_FEED}
+    assert problems(schema(field=held)) == []
+    re.compile(pattern)
+
+
+@pytest.mark.parametrize("pattern", [*APART, 7])
+def test_a_pattern_that_validators_could_read_apart_is_named(pattern: object) -> None:
+    held = {"type": "string", "pattern": pattern, "not": NO_LINE_FEED}
+    assert problems(schema(field=held)) == [f"properties/field/pattern: {NOT_ALIKE}"]
+
+
+def test_every_problem_of_a_schema_is_named_in_the_order_of_the_schema() -> None:
+    planted = schema(first={"type": "string"}, second={"type": "number"}) | {"$defs": {"x": True}}
+    planted["default"] = {}
+    assert problems(planted) == [
+        f"default: {MISPLACED}",
+        "properties/first: holds its text by no pattern, list or value",
+        "properties/second/type: is not a type that the language has",
+        f"$defs/x: {OPEN}",
+    ]
+
+
+def test_a_schema_is_read_from_its_file(tmp_path: Path) -> None:
+    file = tmp_path / "schema.json"
+    file.write_text(json.dumps(every_keyword()), encoding="utf-8")
+    assert read(file) == every_keyword()
+
+
+@pytest.mark.parametrize(
+    "text", ['{"type": "object", "type": "null"}', '{"properties": {"type": 1, "type": 2}}']
+)
+def test_a_schema_that_gives_a_key_twice_is_refused(tmp_path: Path, text: str) -> None:
+    file = tmp_path / "schema.json"
+    file.write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match=r"^schema\.json gives `type` twice in one object$"):
+        read(file)

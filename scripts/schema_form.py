@@ -1,0 +1,171 @@
+"""The small language that each published JSON Schema keeps to, and where one departs from it.
+
+Someone who checks a file with a schema of `docs/schemas/` runs a validator of their own, in a
+language of their own. So a schema uses only the keywords and the patterns that every validator
+reads alike, wherever in it they stand, lets no field in that it does not name, holds every
+text and every whole number at both ends, and names no address to fetch (R156, DR-378, T118,
+T408). `tests/test_schema_form.py` describes the language and holds it, and the test of each
+format holds that format's schemas to it. Like the tool, this runs on Python 3.11 and later
+with the standard library alone.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+DRAFT = "https://json-schema.org/draft/2020-12/schema"
+DEFINITION = "#/$defs/"
+# What stands beside each pattern: Python lets `$` match before a last line feed, where Go and
+# JavaScript do not, so this refuses a text that holds one.
+NO_LINE_FEED = {"pattern": "\n"}
+NO_OBJECT = "takes every value or none, since it is no object"
+
+ROOT = frozenset({"$schema", "$defs"})
+WORDS = frozenset({"title", "description"})
+# What a schema gives exactly one of: the type of its value, or where another gives it.
+KINDS = ("type", "$ref", "anyOf")
+# The types, each with the keywords that judge its values. `number` is none of them, since
+# languages read a fraction apart, and a keyword beside another type judges nothing, so that a
+# reader would take it for a rule that holds.
+TYPES = {
+    "object": frozenset({"properties", "required", "additionalProperties"}),
+    "array": frozenset({"items"}),
+    "string": frozenset({"enum", "const", "pattern", "not"}),
+    "integer": frozenset({"const", "minimum", "maximum"}),
+    "boolean": frozenset({"const"}),
+    "null": frozenset[str](),
+}
+KEYWORDS = ROOT | WORDS | frozenset(KINDS) | frozenset[str]().union(*TYPES.values())
+
+# A pattern, between `^` and `$`: characters, classes in brackets and groups, each of them
+# taken once, or repeated by `?`, `{m}` or `{m,n}`. It holds no backslash, no `.` outside a
+# class and no class of what it leaves out, whose alphabets differ, and no repeat above 1000,
+# those inside it counted with it, which Go refuses.
+REPEATS = "(?:0|[1-9][0-9]{0,2}|1000)"
+REPEATED = rf"(?:\?|\{{{REPEATS}(?:,{REPEATS})?\}})?"
+CLASS = r"\[(?:[0-9]-[0-9]|[A-Z]-[A-Z]|[a-z]-[a-z]|[A-Za-z0-9._:@/])+-?\]"
+PIECE = rf"(?:[A-Za-z0-9_:/-]|{CLASS}){REPEATED}"
+# A group that holds no other, with nothing after it that would repeat it again.
+GROUP = re.compile(rf"\(((?:{PIECE}|\|)+)\)({REPEATED})(?![?*+{{])")
+WHOLE = re.compile(rf"\^(?:{PIECE})+\$")
+MOST = re.compile(r"([0-9]+)\}")
+
+
+def problems(schema: object) -> list[str]:
+    """Each place where the schema departs from the language, with what is wrong there."""
+    return [f"{'/'.join(place) or 'the root'}: {text}" for place, text in departures(schema)]
+
+
+def departures(schema: object) -> Iterator[tuple[tuple[str, ...], str]]:
+    """Each departure of a whole schema, whose root alone names its draft and its definitions."""
+    if not isinstance(schema, dict):
+        yield (), NO_OBJECT
+        return
+    defined = schema.get("$defs", {})
+    if schema.get("$schema") != DRAFT:
+        yield ("$schema",), f"is not `{DRAFT}`"
+    if schema.get("type") != "object":
+        yield ("type",), "is not `object` at the root"
+    rest = {keyword: value for keyword, value in schema.items() if keyword not in ROOT}
+    yield from departures_of(rest, (), frozenset(defined))
+    for name, definition in defined.items():
+        yield from departures_of(definition, ("$defs", name), frozenset(defined))
+
+
+def departures_of(
+    schema: object, place: tuple[str, ...], defined: frozenset[str]
+) -> Iterator[tuple[tuple[str, ...], str]]:
+    """Each departure of a schema at a place inside the whole one, and of those inside it."""
+    if not isinstance(schema, dict):
+        yield place, NO_OBJECT
+        return
+    kinds = [kind for kind in KINDS if kind in schema]
+    if len(kinds) != 1:
+        yield place, "does not give exactly one of `type`, `$ref` and `anyOf`"
+        return
+    kind = schema.get("type")
+    if "type" in schema and not (isinstance(kind, str) and kind in TYPES):
+        yield (*place, "type"), "is not a type that the language has"
+        return
+    here = WORDS | {*kinds} | (TYPES[kind] if kind else frozenset())
+    for keyword in schema:
+        if keyword not in here:
+            yield (*place, keyword), "is not a keyword that the language has here"
+    if "$ref" in schema and schema["$ref"] not in {DEFINITION + name for name in defined}:
+        yield (*place, "$ref"), "names none of the schema's own `$defs`"
+    for number, option in enumerate(schema.get("anyOf", [])):
+        yield from departures_of(option, (*place, "anyOf", str(number)), defined)
+    for name, value in schema.get("properties", {}).items():
+        yield from departures_of(value, (*place, "properties", name), defined)
+    if kind == "object":
+        others = schema.get("additionalProperties")
+        if isinstance(others, dict):
+            yield from departures_of(others, (*place, "additionalProperties"), defined)
+        elif others is not False:
+            yield (*place, "additionalProperties"), "lets other fields in"
+    if kind == "array":
+        yield from departures_of(schema.get("items"), (*place, "items"), defined)
+    if kind == "string":
+        yield from departures_of_a_text(schema, place)
+    if kind == "integer" and "const" not in schema:
+        ends = [schema.get("minimum"), schema.get("maximum")]
+        if not all(type(end) is int for end in ends):
+            yield place, "gives neither one value nor two whole numbers as its ends"
+
+
+def departures_of_a_text(
+    schema: dict[str, Any], place: tuple[str, ...]
+) -> Iterator[tuple[tuple[str, ...], str]]:
+    """Each departure of a schema whose type is `string`."""
+    if not schema.keys() & {"enum", "const", "pattern"}:
+        yield place, "holds its text by no pattern, list or value"
+    elif schema.keys() & {"pattern", "not"} and schema.get("not") != NO_LINE_FEED:
+        yield (*place, "not"), 'is not {"pattern": "\\n"}, which refuses a last line feed'
+    if "pattern" in schema and not is_read_alike(schema["pattern"]):
+        yield (*place, "pattern"), "is not a pattern that every validator reads alike"
+
+
+def is_read_alike(pattern: object) -> bool:
+    """Whether every validator reads the pattern alike: it is of the form above and compiles."""
+    if not isinstance(pattern, str):
+        return False
+    rest = pattern
+    while GROUP.search(rest):
+        rest = GROUP.sub(flattened, rest)
+    if not WHOLE.fullmatch(rest):
+        return False
+    try:
+        re.compile(pattern)
+    except re.error:
+        return False
+    return True
+
+
+def flattened(group: re.Match[str]) -> str:
+    """A character that stands for a group, repeated as often as the group and what it holds
+    are together."""
+    return f"x{{{most(group[1]) * most(group[2])}}}"
+
+
+def most(text: str) -> int:
+    """The most times that one repeat in the text takes its piece."""
+    return max((int(count) for count in MOST.findall(text)), default=1)
+
+
+def read(path: Path) -> object:
+    """The schema in a file. One that gives a key twice is refused, since validators differ on
+    which of the two they take."""
+
+    def once(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        given: dict[str, object] = {}
+        for key, value in pairs:
+            if key in given:
+                raise ValueError(f"{path.name} gives `{key}` twice in one object")
+            given[key] = value
+        return given
+
+    return json.loads(path.read_bytes().decode(), object_pairs_hook=once)
