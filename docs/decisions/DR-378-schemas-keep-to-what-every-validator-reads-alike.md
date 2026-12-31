@@ -1,0 +1,39 @@
+# DR-378: Each published schema keeps to keywords and patterns that every validator reads alike
+
+- **Type:** technical
+- **Boundary:** outgoing
+- **Reversibility:** reversible
+- **Status:** accepted
+- **Decided by:** the change `add-pr-cost-calculator`
+- **Requirements:** R156, R285
+- **Threats:** T118, T408
+- **Replaces:** none
+- **Closed by:** none
+
+## Context
+
+The schemas of the ledger, the store and the comment's block are published so that anyone can check a file without the tool (DR-181, DR-296), with a validator of their own choice. Validators differ. Trials on 2026-12-31 showed that Go's regular expressions refuse a look-ahead, with which a pattern can hold a value to its last character, that Python lets a pattern's end stand before a last line feed, and that `patternProperties` lets fields in beside a rule that allows no others, while a test that reads only the usual keywords passes. By default the validator that the tests use would also fetch a schema that another one refers to.
+
+## Decision
+
+A schema uses only the keywords that `scripts/schema_form.py` lists, holds every object to the fields that it names, refers to no other address, and holds each text by a value, a list of values or a pattern. A pattern uses ASCII characters, classes in brackets, groups and counted repeats between its first and last anchor, and beside each pattern stands a rule that the text holds no line feed. A test fails on anything else and names its place. Each version of the ledger has a schema for each kind of its lines, and the store and the block one for each version, all in `docs/schemas/`.
+
+## Alternatives
+
+- A look-ahead at a pattern's end, which Python and JavaScript read and Go does not.
+- The keyword `format`, which a validator only notes by default.
+- A review of each schema by eye, with no list: a keyword that loosens a schema looks as harmless as one that does not.
+
+## Consequences
+
+- Trials on 2026-12-31 with Python's, Go's and JavaScript's regular expressions gave the same answer for the patterns so written.
+- A schema says less than it could, and what it leaves out is on each format's page, in the list of what no schema can hold.
+- The list of keywords grows only by a change to a script that the coverage and mutation gates hold.
+
+## Scope
+
+This covers how a schema is written. That the ledger's versions have schemas is DR-181 (Each ledger file states its format's version, and each version has a published schema), that the block has one is DR-296 (The comment holds its figures in a block that a program can read), and what the tests check them with is DR-379.
+
+## What reversing it would change
+
+How hard it is to reverse: reversible. The script, its tests and the schemas that no release has written would change. A schema of a released version stays as it is.

@@ -509,6 +509,11 @@ A configuration file SHALL count as not valid (see "A missing or unreadable conf
 - **WHEN** the repository's configuration file in the working tree is `{}`, or sets `enabled` to `1` or to `"true"`, and the person running the session has turned capture on
 - **THEN** nothing is recorded, and no ledger file is created
 
+#### Scenario: A byte order mark does not keep the tool off, and UTF-16 does
+
+- **WHEN** the repository's configuration file is valid but for one UTF-8 byte order mark at its start, as some programs on Windows write, and in another repository it is the same text in UTF-16
+- **THEN** capture and the report read the first as valid, and take the second as not valid
+
 ### Requirement: The report says when the configuration after the merge does not turn the tool on
 
 When the configuration before the merge turns the tool on and the configuration after it does not, the comment SHALL say, in the report's own words, that the tool is off after the merge, and whether the file there is missing, disables the tool, cannot be read as a valid configuration or names another repository. When neither turns the tool on, the report's job summary SHALL say the same of the file after the merge.
@@ -564,7 +569,7 @@ When a pull request changes the configuration file, the hook file at the path th
 
 ### Requirement: The tool stays off in a repository that its configuration does not name
 
-A configuration file that enables the tool SHALL name the repository that it turns the tool on in under the key `repository`, as `owner/name`: an owner of 1 to 39 ASCII letters, digits or `-`, and a name of 1 to 100 ASCII letters, digits, `.`, `_` or `-` that does not end in `.git`. A file that enables the tool with that key missing, or with a value outside that form, SHALL NOT be valid. Two names SHALL be compared with the case of ASCII letters folded, and of no other character.
+A configuration file that enables the tool SHALL name the repository that it turns the tool on in under the key `repository`, as `owner/name`: an owner of 1 to 39 ASCII letters, digits, `-` or `_`, and a name of 1 to 100 ASCII letters, digits, `.`, `_` or `-` that is not `.` or `..` and does not end in `.git`. A file that enables the tool without that key, or any file that gives it outside that form, SHALL NOT be valid. Two names SHALL be compared with the case of ASCII letters folded alone.
 
 #### Scenario: A fork's owner turns the tool on by naming the fork
 
@@ -573,13 +578,23 @@ A configuration file that enables the tool SHALL name the repository that it tur
 
 #### Scenario: A repository name that is missing, or outside GitHub's form, makes the configuration not valid
 
-- **WHEN** a configuration file sets `enabled` to `true` and holds no `repository`, or gives it as `owner/name.git`, `https://github.com/owner/name`, ` owner/name`, `owner/name/`, `owner`, an owner of 40 characters or a name with a character other than those that the form allows
+- **WHEN** a configuration file sets `enabled` to `true` and holds no `repository`, or gives it as `owner/name.git`, `https://github.com/owner/name`, ` owner/name`, `owner/name/`, `owner`, `owner/.`, `owner/..`, an owner of 40 characters or a name with a character other than those that the form allows
 - **THEN** the configuration is not valid, capture records nothing, and the report's job summary says that the configuration file cannot be read as a valid configuration
 
 #### Scenario: A disabled configuration needs no repository
 
 - **WHEN** a configuration file sets `enabled` to `false` and holds no `repository`
 - **THEN** the configuration is valid, and the tool is off
+
+#### Scenario: A repository name outside GitHub's form makes a disabled configuration not valid
+
+- **WHEN** a configuration file sets `enabled` to `false` and gives `repository` as `owner`
+- **THEN** the configuration is not valid, and the tool is off
+
+#### Scenario: A managed account's repository is named with its underscore
+
+- **WHEN** the configuration names `octocat_acme/name`, as GitHub names the account of a company's managed user, and the clone's `origin` remote gives the same
+- **THEN** the configuration is valid, and capture records the person's calls there
 
 #### Scenario: Names are compared with ASCII case folded alone
 

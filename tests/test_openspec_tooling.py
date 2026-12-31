@@ -487,7 +487,7 @@ class Reason(NamedTuple):
     asked: str
 
 
-# tar 7.5.24, the newest that `skills` 1.9.1 asks for, has the advisories that DR-344 gives.
+# tar 7.5.24, the newest that `skills` 1.9.1 asks for, has known vulnerabilities (DR-383).
 OVERRIDDEN = {"tar": Reason("skills", "^7.5.22")}
 EXACT = re.compile(r"\d+\.\d+\.\d+")
 DEPENDENCIES = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies")

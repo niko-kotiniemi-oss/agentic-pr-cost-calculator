@@ -49,6 +49,11 @@ Each ledger file SHALL state on its first line, in a place and form that every v
 - **WHEN** each ledger line that a scenario of "Each ledger line is held to the ledger format" in `report-comment` refuses is checked against the published schema of its version, by a standard validator with its default options, and so is each line that the report counts as an entry
 - **THEN** the schema refuses each line that the report refuses, apart from what the ledger format lists as beyond any schema, such as a field given twice, and accepts each line that the report counts
 
+#### Scenario: A schema that validators could read apart fails a test
+
+- **WHEN** a published schema of the ledger format, of the store or of the comment's block uses a keyword or a form of pattern that is not among those that every validator reads alike, or refers to another address
+- **THEN** a test fails, and names the schema and the place in it
+
 #### Scenario: A released version's schema does not change
 
 - **WHEN** a change alters the published schema of a version of the ledger format that a release wrote
@@ -62,6 +67,11 @@ Every version of the ledger format SHALL name a call by the same id, the SHA-256
 
 - **WHEN** a pull request adds an entry, in one version of the ledger format, for a call that a ledger file of another version, which the default branch held before the merge, already holds
 - **THEN** that entry is not counted
+
+#### Scenario: A secret scanner takes no ledger file for a secret
+
+- **WHEN** a ledger file whose every field is as long as the ledger format allows is read by a common secret scanner with its default settings
+- **THEN** the scanner reports nothing in it
 
 ### Requirement: Each entry names its UTC day, its agent and its provider
 
@@ -184,6 +194,11 @@ The report SHALL count each call at most once: an added entry for a call that a 
 
 - **WHEN** a pull request adds two identical entries for one call, in one ledger file or in two
 - **THEN** that call is counted once
+
+#### Scenario: Entries that differ only in how they are written are identical
+
+- **WHEN** a pull request adds two entries for one call that give the same fields the same values, in another order and with other spacing
+- **THEN** that call is counted once, and neither entry is refused
 
 #### Scenario: Entries of one call that disagree are refused
 

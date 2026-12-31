@@ -109,7 +109,7 @@ The capability names the spec that holds the requirement. Each capability is one
 | R95 | functional | `report-comment` | The comment counts refused calls and calls that may leave the token cost low |
 | R96 | functional | `report-comment` | A report run again updates only its own comment |
 | R97 | behavioural | `report-comment` | No text from the pull request or the jobs API is quoted |
-| R98 | behavioural | `report-comment` | A ledger line naming a model, provider, attribute value or agent that the price table or its format does not list is refused |
+| R98 | behavioural | `report-comment` | A ledger line naming a model, provider, attribute value, agent or activity type that the report does not know is refused |
 | R99 | non-functional | `releases-and-compatibility` | Every copy of the oldest supported Python agrees with its one source |
 | R100 | non-functional | `project-standards` | The register matches the specs, and every requirement is on a feature page |
 | R101 | non-functional | `project-standards` | Workflows are checked against the documented permissions, actions and images |

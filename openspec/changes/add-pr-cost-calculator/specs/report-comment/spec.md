@@ -75,6 +75,11 @@ The comment SHALL open with a brief summary giving, for each model and provider,
 - **WHEN** a pull request's ledger files hold calls of one model with input, output, cache-write and cache-read tokens
 - **THEN** the collapsed section gives, for each of those token types, its tokens, its rate, the price table's currency and its cost
 
+#### Scenario: A token type at several rates shows the lowest and the highest
+
+- **WHEN** a pull request's ledger files hold calls of one model whose input tokens were priced at three rates, as before and after a price change and at a fast speed
+- **THEN** the collapsed section gives those tokens on one line, with their count, the lowest and the highest of the rates and their cost together
+
 #### Scenario: The summary says what the collapsed section counts as missing
 
 - **WHEN**, in turn, the comment's collapsed section counts refused lines, refused files, files over the size bound, calls that capture refused, calls read without a stop reason, calls with a usage field that capture does not know, calls of a model that capture recorded as unknown, calls whose provider and model no row names, calls before their model's first price, calls with an unpriced attribute or combination, calls of a model listed with no price, minutes on runners that the price table does not list, or a CI listing that was not complete, or flags calls left out
@@ -131,22 +136,32 @@ Each cost SHALL be shown in the price table's currency, as its code, to two deci
 
 ### Requirement: The comment holds its figures in a block that a program can read
 
-The collapsed section SHALL end with a fenced JSON block holding its form's version, its pull request and merge commit, the currency in a field of its own and each figure and count the comment shows, from the same values as its text: each cost as its four-decimal figure, one under the smallest amount as zero with a flag, a range as its two ends. Its form SHALL be published with a JSON Schema, and SHALL say how a program finds the report's own comment.
+The collapsed section SHALL end with a fenced JSON block holding its form's version, its pull request and merge commit, the currency in a field of its own and each figure, count and warning the comment shows, from the same values as its text: each cost as its four-decimal figure, one under the smallest amount as zero with a flag, a range as its two ends. Its form SHALL be published with a JSON Schema, and SHALL say how a program finds the report's own comment.
 
 #### Scenario: The block holds what the comment shows
 
 - **WHEN** the report posts its comment
-- **THEN** each figure and count in the block is the one that the collapsed section shows for it, written from the same value, and the block holds none that the comment does not show, but for its form's version, its currency and the keys that name what each figure belongs to
+- **THEN** each figure, count and warning in the block is the one that the comment shows for it, written from the same value, the block leaves out none that the comment shows, and it holds none that the comment does not show, but for its form's version, its currency, its pull request and merge commit and the keys that name what each figure belongs to
 
 #### Scenario: The block gives a cost below the smallest amount as a flag, and a range as its two ends
 
 - **WHEN** the comment shows one cost as under `USD 0.0001` and another as a range
 - **THEN** the block gives the first as `0.0000` with a flag that it is under the smallest amount, and the second as its two ends in two fields
 
+#### Scenario: The block gives a rate with its unit
+
+- **WHEN** the comment shows a rate that a modifier changed, and a token type priced at several rates
+- **THEN** the block gives each rate as exact decimal text after every modifier, beside the unit that it prices, and the several rates as the lowest and the highest
+
 #### Scenario: The block's form names how a program finds the report's comment
 
 - **WHEN** the published form of the block is read
-- **THEN** it says that a program reads the block only from the comment that carries the report's marker (see "A report run again updates only its own comment") and that the identity the report's workflow posts as posted, and only when the block's pull request number and merge commit are those of the pull request it reads, and that a block in any other comment is not the report's
+- **THEN** it says that a program reads the block only from a comment whose first line is the report's marker (see "A report run again updates only its own comment") and that the identity the report's workflow posts as posted, and only when the block's pull request number and merge commit are those of the pull request it reads, that a block in any other comment is not the report's, and that a program that finds two comments that fit reads neither
+
+#### Scenario: The report's comment begins with its marker
+
+- **WHEN** the report posts its comment, or updates it
+- **THEN** the comment's first line is the report's marker, and no other line holds it
 
 #### Scenario: A released block form's schema does not change
 
@@ -229,6 +244,11 @@ When a pull request's ledger files say that calls were left out, for consent, fo
 - **WHEN** a ledger file that a pull request adds says that calls were left out for their age
 - **THEN** the comment says that the pull request's ledger files say that some calls waited too long for a commit to be recorded, gives no count of them, and says that the token cost, its parts and the total are lower bounds
 
+#### Scenario: A pull request whose every call was left out says so
+
+- **WHEN** each ledger file that a pull request adds holds only a first line that says that calls whose repository could not be told were left out
+- **THEN** the comment says so, says that the token cost and the total are lower bounds, and does not say that no agent usage was recorded
+
 #### Scenario: A comment with no flag still says what it does not count
 
 - **WHEN** no ledger file that a pull request adds says that calls were left out
@@ -290,6 +310,11 @@ When a ledger file that the merge adds names, on its first line, a later release
 - **WHEN** a pull request adds a ledger file whose first line states a version of the ledger format that the report does not read and names a later release than the report's
 - **THEN** the comment counts it as a refused file, says that some ledger files come from a later release than the report, and quotes nothing from it
 
+#### Scenario: A release that is not in the format's form names no release
+
+- **WHEN** a ledger file's first line gives its release as `9.9`, as `v9.9.9`, as `09.9.9`, as `9.9.9-rc.1`, with a part of ten digits, as a number, or twice
+- **THEN** the comment counts it as a refused file, does not say that it comes from a later release, and quotes nothing from it
+
 ### Requirement: The comment shows only what the report computed
 
 The comment, the report's job summary and what the report writes to its log SHALL hold only numbers, the report's own fixed text, and the model, provider, attribute, runner and agent names, the activity types and the currency code that the price table or the ledger format lists, shown as code in the comment and the job summary.
@@ -308,9 +333,9 @@ The comment, the report's job summary and what the report writes to its log SHAL
 - **WHEN** some ledger lines that the pull request adds are not valid entries
 - **THEN** the comment says how many were refused, and none of them is quoted in the comment, the job summary or the log
 
-### Requirement: A ledger line naming a model, provider, attribute value or agent that the price table or its format does not list is refused
+### Requirement: A ledger line naming a model, provider, attribute value, agent or activity type that the report does not know is refused
 
-A ledger line that names a model, a provider or an attribute value that the price table does not list, other than `unknown`, or an agent or an activity type that its ledger format's version does not name, SHALL be refused.
+A ledger line that names a model, a provider or an attribute value that the price table does not list, other than `unknown`, or an agent or an activity type that the report's release does not know, SHALL be refused, and only that line, so that a later agent or activity type needs no new version of the ledger format.
 
 #### Scenario: A name with markup is not shown as written
 
@@ -322,19 +347,24 @@ A ledger line that names a model, a provider or an attribute value that the pric
 - **WHEN** a ledger line names a provider with a link, an image, an @-mention or a workflow command in it
 - **THEN** the line is refused and counted as refused, and none of that text is in the comment, the job summary or the log
 
-#### Scenario: An activity type that the line's format does not name is refused
+#### Scenario: An activity type that the report does not know is refused
 
-- **WHEN** a ledger line that a pull request adds gives an activity type that its format's version does not name, holding markup
+- **WHEN** a ledger line that a pull request adds gives an activity type that the report's release does not know, with markup in it or none
 - **THEN** the line is refused and counted as refused, and none of its text is in the comment, the job summary or the log
 
-#### Scenario: An agent that the line's format does not name is refused
+#### Scenario: An agent that the report does not know is refused
 
-- **WHEN** a ledger line names an agent that its ledger format's version does not name, `unknown` among them
+- **WHEN** a ledger line names an agent that the report's release does not know, `unknown` among them
 - **THEN** the line is refused and counted as refused, and the agent's value is not in the comment, the job summary or the log
+
+#### Scenario: A later release's agent costs an earlier report only its own lines
+
+- **WHEN** a pull request adds a ledger file, of a version of the ledger format that the report reads, whose lines name two agents, one of which only a later release than the report's records
+- **THEN** the report counts the lines of the agent that it knows, and counts the others as refused lines
 
 ### Requirement: The report reads the ledger from git, within bounds
 
-The report SHALL read ledger files only as blobs from git, never through the working tree. It SHALL refuse an added path (see "Only the ledger files that the merge adds are counted" in `ledger`) in the ledger folder that is not a regular file, such as a symbolic link or a submodule, and SHALL learn each blob's size before reading it. It SHALL fetch what it reads: the default branch's history up to the push's commit, and the pull request's head, as `refs/pull/<number>/head`.
+The report SHALL read ledger files only as blobs from git, through one git process, never through the working tree. It SHALL refuse an added path (see "Only the ledger files that the merge adds are counted" in `ledger`) in the ledger folder that is not a regular file, such as a link or a submodule, and SHALL learn each blob's size before reading it. It SHALL fetch what it reads: the default branch's history up to the push's commit, and the pull request's head, as `refs/pull/<number>/head`.
 
 #### Scenario: A ledger file that is a link is refused
 
@@ -345,6 +375,11 @@ The report SHALL read ledger files only as blobs from git, never through the wor
 
 - **WHEN** the report runs where a working tree holds, at the path of a ledger file that the merge adds, a file whose contents differ from that file's blob
 - **THEN** the report counts the blob's entries and none of that file's
+
+#### Scenario: The report reads many ledger files through one git process
+
+- **WHEN** a pull request adds a thousand ledger files, empty ones among them
+- **THEN** the report starts as many git processes to read them as for a pull request that adds one
 
 #### Scenario: The report fetches what it reads
 
@@ -503,6 +538,21 @@ The report SHALL read each line of the ledger files that the merge adds (see "On
 - **WHEN** a ledger line that the pull request adds gives a count as `1e999`, which Python's JSON reader reads as infinity, or as a whole number thousands of digits long, which it refuses to read
 - **THEN** that line is refused, counted as refused, and not counted as an entry, and the report goes on
 
+#### Scenario: A whole number that is not written as digits alone is refused
+
+- **WHEN** a ledger line that the pull request adds gives a count as `5.0`, as `5e0`, as `-0` or as `4.0000000000000001`, which Python's JSON reader reads as 4
+- **THEN** that line is refused, counted as refused, and not counted as an entry
+
+#### Scenario: A ledger flag that is not `true` or `false` is refused
+
+- **WHEN** a ledger line that the pull request adds gives one of its flags as `1`, which Python takes as equal to `true`, as `0`, as the text `true` or as `null`
+- **THEN** that line is refused, counted as refused, and not counted as an entry
+
+#### Scenario: A ledger field given as `null` is refused
+
+- **WHEN** a ledger line that the pull request adds gives as `null` a field that the format lets a line leave out
+- **THEN** that line is refused, counted as refused, and not counted as an entry
+
 #### Scenario: A ledger line that gives a field twice is refused
 
 - **WHEN** a ledger line that the pull request adds gives one field twice, which Python's JSON reader would read as the last of the two values
@@ -542,6 +592,16 @@ The report SHALL read each ledger file that the merge adds by the rules of the v
 - **WHEN** a ledger file that the pull request adds states, on its first line, a version that the report reads, but gives a flag twice, a count above the ceiling, a field that the version does not have, or a value of another kind than the version allows
 - **THEN** none of its entries, counts or flags is used, and the comment counts it as a refused file
 
+#### Scenario: A ledger file that is not plain UTF-8 is refused
+
+- **WHEN** a ledger file that the pull request adds begins with a UTF-8 byte order mark, or is written in UTF-16
+- **THEN** none of its entries, counts or flags is used, and the comment counts it as a refused file
+
+#### Scenario: A ledger file that holds only its first line is read
+
+- **WHEN** a ledger file that the pull request adds holds a valid first line and no entry
+- **THEN** the comment counts it as no refused file, and counts its refused calls and its flags
+
 #### Scenario: A first line anywhere but first is refused
 
 - **WHEN** a line shaped as a ledger file's first line comes after that file's first line
@@ -560,6 +620,11 @@ A refused ledger line SHALL NOT be counted as an entry, it SHALL be counted as r
 
 - **WHEN** a ledger file that the pull request adds holds, among valid lines, a line that is not JSON or is not valid UTF-8
 - **THEN** that line is counted as refused, the valid lines are counted, and the comment is posted
+
+#### Scenario: A byte order mark inside a ledger file is refused with its line
+
+- **WHEN** a line after the first of a ledger file that the pull request adds begins with a UTF-8 byte order mark
+- **THEN** that line is counted as refused, and the file's other lines are counted
 
 ### Requirement: The comment says when the ledger files may be hidden in the pull request's diff
 

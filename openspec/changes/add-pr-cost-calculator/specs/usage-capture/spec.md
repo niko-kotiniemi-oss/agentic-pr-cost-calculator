@@ -125,6 +125,11 @@ The step SHALL read only the transcript lines that end in a line break, leaving 
 - **WHEN** the step runs as the plugin and works on two repositories, and a run cannot finish reading a transcript line within its time budget
 - **THEN** the next run skips that line, and the next ledger file in each of the two repositories counts it as one refused call
 
+#### Scenario: Two lines too long for a run are each counted once
+
+- **WHEN** a transcript holds two lines that no run can read within its time budget, and later runs read again lines that stand before them
+- **THEN** the ledger counts two refused calls for them in all, one for each
+
 ### Requirement: A call is placed by the line it answers, whichever run read that line
 
 A run SHALL read again, from the earliest line that a call not yet recorded may answer, the lines that earlier runs read, so that a call is placed by the line it answers even when an earlier run read that line. A call whose answered line comes before that point, or was skipped as too long, SHALL NOT be recorded, and the next ledger file staged for its worktree and branch SHALL say that calls were left out for consent.
@@ -146,7 +151,7 @@ A run SHALL read again, from the earliest line that a call not yet recorded may 
 
 ### Requirement: Capture reads the branch's ledger files only from git
 
-To learn which calls the branch's ledger files already hold, the step SHALL read those files only as blobs from git, never through the working tree, skipping any path in the ledger folder that is not a regular file, and SHALL learn each file's size before reading it, skipping any file larger than the size bound that the ledger format documents, and any file whose blob the clone does not hold, as a partial clone may not.
+To learn which calls the branch's ledger files already hold, the step SHALL read those files only as blobs from git, through one git process for them all, never through the working tree, skipping any path in the ledger folder that is not a regular file, and SHALL learn each file's size before reading it, skipping any file larger than the size bound that the ledger format documents, and any file whose blob the clone does not hold, as a partial clone may not.
 
 #### Scenario: Capture reads no ledger file through a link
 
@@ -162,6 +167,11 @@ To learn which calls the branch's ledger files already hold, the step SHALL read
 
 - **WHEN** the branch holds a ledger file whose blob the clone does not hold
 - **THEN** capture reads nothing of that file, and still records the session's calls
+
+#### Scenario: Capture reads many ledger files through one git process
+
+- **WHEN** the branch holds a thousand ledger files, empty ones among them
+- **THEN** the run starts as many git processes to read them as for a branch that holds one
 
 ### Requirement: Capture reads each ledger file by the version that it states
 
@@ -345,6 +355,11 @@ Every token count and request count SHALL be a whole number from zero up to a ce
 - **WHEN** a call's output tokens are given as `false`, or as `NaN`, `Infinity` or `1e999`, which Python's JSON reader reads as not-a-number or as infinity
 - **THEN** no entry is recorded for that call, and the ledger counts one refused call
 
+#### Scenario: A refused call that is read again is counted once
+
+- **WHEN** a commit has taken a ledger file that counts a call as refused, and a later run reads that call's lines again, as from another transcript that holds them
+- **THEN** no later ledger file counts that call as refused
+
 ### Requirement: Usage reaches the pull request with the agent's commits
 
 Capture SHALL run when a session starts, when Claude finishes responding, when a subagent finishes, when a turn ends in an API error, when the session ends, and before and after each of the agent's Bash commands that the hook's condition `Bash(git *)` matches. Every run but a start run (see "A start run reads no transcript") SHALL record the calls that the transcript holds as over, up to its time budget, and the run before such a command SHALL do so before that command can change the branch.
@@ -469,17 +484,22 @@ The capture step SHALL treat a `git commit` as a dry run when any of `--dry-run`
 
 ### Requirement: A ledger file holds the new calls of its commit's worktree and branch
 
-The calls that the capture step stages for a commit SHALL be those recorded in the worktree where the commit runs, while the branch now checked out there was checked out, that no ledger file on that branch holds, that the step has not noted as taken (see "A ledger file that a commit takes stays taken") and that no opt-out came after (see "An opt-out ends every session's interval and empties the store"), and the step SHALL stage nothing when there is no such call to stage.
+The calls that the step stages for a commit SHALL be those recorded in the commit's worktree, while the branch now checked out there was, that no ledger file on that branch holds, that the step has not noted as taken (see "A ledger file that a commit takes stays taken") and that no opt-out came after (see "An opt-out ends every session's interval and empties the store"). With no such call, it SHALL stage a file of a first line alone where a flag or a refused call is due, and otherwise nothing.
 
 #### Scenario: A commit with nothing new to record takes no ledger file
 
-- **WHEN** the agent commits, and a ledger file already holds every call recorded in that worktree on that branch
+- **WHEN** the agent commits, a ledger file already holds every call recorded in that worktree on that branch, and neither a flag nor a refused call is due there
 - **THEN** no ledger file is staged
 
 #### Scenario: A commit carries the calls that another session recorded on its branch
 
 - **WHEN** a run of the step for one session has recorded calls in a worktree while a branch was checked out there, no commit has taken them, and another session then commits there, with no change of branch there in between
 - **THEN** that commit carries those calls
+
+#### Scenario: A commit with only a flag or a refused call due takes a file of its first line alone
+
+- **WHEN** a run has left out for consent every call made in a worktree on a branch, or has counted the only call made there as refused, and the agent then commits there
+- **THEN** the commit's ledger file holds its first line alone, which says that calls were left out for consent, or counts one refused call
 
 ### Requirement: Only a top-level commit in the foreground, after nothing but listed commands, takes a ledger file
 
@@ -1075,7 +1095,7 @@ The store SHALL carry the version of its format from the first release on, in a 
 
 ### Requirement: The store keeps only what attribution, deduplication and take-backs need
 
-The store SHALL hold only its format's version and the last fingerprint's hash; for each session, hashes of its id and transcripts' paths, where runs read each, its intervals, its flag for calls whose repository could not be told, its last run's time, the latest time it saw and the latest release run in it; each waiting call's entry and each flag due with its day, with hashes of its session, worktree and branch; each taken call's hash and day; and the notes that take-backs and put-backs need.
+The store SHALL hold only its format's version and the last fingerprint's hash; for each session, hashes of its id and transcripts' paths, where runs read each, its intervals, its flag for calls of unknown repository, its last run's time and the latest time and release it saw; each waiting call's entry, and each flag and refused call due with its day, with hashes of its session, worktree and branch; each taken or refused call's hash and day; and the notes that take-backs and put-backs need.
 
 #### Scenario: The store holds ids and paths only as hashes while no file is staged
 
@@ -1084,12 +1104,12 @@ The store SHALL hold only its format's version and the last fingerprint's hash; 
 
 #### Scenario: The store holds only the fields that its format documents
 
-- **WHEN** runs of the step record calls, flag calls left out, stage a ledger file, take it back and stage it again
+- **WHEN** runs of the step record calls, flag calls left out, count a refused call, stage a ledger file, take it back and stage it again, and make a commit of their own before a push
 - **THEN** after each run every field of the store is one that the store's format documents
 
 ### Requirement: A ledger file's note keeps only what a take-back needs
 
-The store's note of a ledger file that a run staged SHALL hold only the file's path, its worktree's name, hashes of its branch, its session and its command's `tool_use_id`, its transcript's path, its flags and its calls, until a run finds a commit holding the file or takes it back, and the note of a take-back only the file's path, its worktree's name, the commit found and what it removed, until a run puts the file back or forgets it.
+The store's note of a staged ledger file SHALL hold only the file's path, its worktree's name, hashes of its branch, session and command's `tool_use_id`, its transcript's path, its flags, refused calls and calls, and the step's own commit of it, until a run takes it back or finds a commit holding it, for the step's own once its push is over, and the note of a take-back only the file's path, its worktree's name, the commit found and what it removed, until a run puts the file back or forgets it.
 
 #### Scenario: A staged file's note keeps its paths only until it is resolved
 
@@ -1137,11 +1157,11 @@ The step SHALL record no call whose day is more than the store's retention windo
 
 ### Requirement: A store that holds nothing is removed
 
-A run that leaves the store holding no session's notes, no call, no flag and no note of a ledger file SHALL remove the store's file and its folder, so that the git common directory keeps nothing of the tool's once nothing waits.
+A run that leaves the store holding no session's notes, no call, no flag, no refused call and no note of a ledger file SHALL remove the store's file and its folder, so that the git common directory keeps nothing of the tool's once nothing waits.
 
 #### Scenario: An empty store is removed
 
-- **WHEN** a run leaves the store holding no session's notes, no call, no flag and no note of a ledger file
+- **WHEN** a run leaves the store holding no session's notes, no call, no flag, no refused call and no note of a ledger file
 - **THEN** after that run the git common directory holds no file or folder of the store
 
 #### Scenario: A store that holds only a flag is kept
@@ -1149,9 +1169,14 @@ A run that leaves the store holding no session's notes, no call, no flag and no 
 - **WHEN** a run leaves the store holding only a flag due, whose day is within the retention window
 - **THEN** the store is still there after that run, and holds that flag
 
+#### Scenario: A run that waited for the lock of a removed store starts again
+
+- **WHEN** a run waits for the store's lock while the run that holds it removes the store, and a third run then makes a new store
+- **THEN** the run that waited takes the lock of the new store before it reads or writes one, and no two runs hold the store at once
+
 ### Requirement: The store is readable and writable by its owner alone
 
-On each write, the capture step SHALL leave the store's folder and file readable and writable by their owner alone, except on Windows, never through a link; SHALL keep each user's store in its own folder of the git common directory where the system numbers users; SHALL leave alone a store whose file or folder is a link or a reparse point, is not a regular file or folder, or is not its user's; and SHALL act on a note only for a ledger file of its own form, in a worktree of this repository.
+On each write, the step SHALL leave the store's folder and file readable and writable by their owner alone, except where the file system keeps no modes, as on Windows, never through a link; SHALL keep each user's store in its own folder of the git common directory where the system numbers users; SHALL leave alone a store whose file or folder is a link or reparse point, not regular or not its user's; and SHALL act on a note only for a ledger file of its own form, in a worktree of this repository.
 
 #### Scenario: The store is created for its owner alone
 
@@ -1176,7 +1201,7 @@ On each write, the capture step SHALL leave the store's folder and file readable
 #### Scenario: Each write keeps the store its owner's alone
 
 - **WHEN** on Linux or macOS the store's folder has mode 0755 and its file mode 0644, the umask lets every user read new files, and a symbolic link stands at the name that a run writes its new store under
-- **THEN** after the run's write the folder has mode 0700 and the file 0600, nothing was written through the link, and the folder holds no other file that a run wrote
+- **THEN** after the run's write the folder has mode 0700 and the file and the store's lock 0600, nothing was written through the link, and the folder holds no other file that a run wrote
 
 #### Scenario: Each user has a store of their own
 
@@ -1197,6 +1222,11 @@ On each write, the capture step SHALL leave the store's folder and file readable
 
 - **WHEN** on Linux or macOS, after a run has checked its store's folder and before it writes the store, the folder is moved away and a symbolic link to another folder is put in its place
 - **THEN** the run creates, renames and removes no file in the folder that the link names
+
+#### Scenario: A file system that keeps no modes does not stop capture
+
+- **WHEN** on Linux the git common directory lies on a file system that keeps no modes, as a Windows drive under the Windows Subsystem for Linux can be
+- **THEN** the run writes the store and records the session's calls as it does on Windows
 
 ### Requirement: A removed store lets no earlier call be recorded
 
@@ -1317,6 +1347,10 @@ Before a push that "Only a push of the checked-out branch gets the step's commit
 - **WHEN** the agent runs `git push` while the index holds a staged change
 - **THEN** no commit is made, and the calls wait for the next commit on that branch
 
+#### Scenario: A flag or a refused call alone makes no commit before a push
+
+- **WHEN** the agent runs `git push` on a branch where a flag and a refused call are due and no recorded call waits
+- **THEN** no commit is made, and the agent's next commit there carries the flag and the count of the refused call
 
 ### Requirement: Only a push of the checked-out branch gets the step's commit
 
@@ -1402,6 +1436,11 @@ Where the step committed before a push, and its next run finds the push's comman
 #### Scenario: A push refused at a permission prompt leaves no commit of the step's
 
 - **WHEN** the step commits before a `git push` that is then refused at a permission prompt, and the session's next git command runs
+- **THEN** the branch is back at the agent's last commit, the index and the working tree hold no ledger file of the step's, and the calls wait for the next commit
+
+#### Scenario: Another session takes back a commit of the step's whose push did not run
+
+- **WHEN** the step commits before a `git push` that is then refused at a permission prompt, the session ends with no further run, and a run of another session in that worktree finds the push's command over
 - **THEN** the branch is back at the agent's last commit, the index and the working tree hold no ledger file of the step's, and the calls wait for the next commit
 
 #### Scenario: A commit of the step's that the agent built on stays

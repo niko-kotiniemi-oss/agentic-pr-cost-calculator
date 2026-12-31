@@ -16,7 +16,7 @@ The price table SHALL give each price, and each statement of how modifiers combi
 #### Scenario: Usage before any known price is named, not priced
 
 - **WHEN** an entry's day falls before the earliest effective date for its model
-- **THEN** that entry is left out of the cost, and the report names its model and its day
+- **THEN** that entry is left out of the cost, and the report names its model, with the earliest and the latest day of the model's entries left out so
 
 #### Scenario: An entry from the future is refused
 
@@ -165,6 +165,11 @@ Each price row SHALL name its provider, such as Anthropic's API, Amazon Bedrock 
 
 - **WHEN** a price table prices one model under two providers from a day on which no dated statement names its default
 - **THEN** the checks fail, naming the model and the day
+
+#### Scenario: A name that the ledger cannot hold fails the checks
+
+- **WHEN** a price row names a provider, a model or an attribute value that is longer than the ledger format's names, or holds a character that they do not
+- **THEN** the checks fail, naming the row
 
 #### Scenario: A second provider's rows change no earlier call's price
 

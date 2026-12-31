@@ -117,7 +117,7 @@ The version SHALL raise its major number for a change that existing adopters mus
 
 ### Requirement: The public surface is kept in a manifest
 
-The public surface SHALL be the hook file's path and registration, the plugin's name and hooks, each by its events, matchers and command's form, not its checksum; the marketplace's name, the opt-in key, the agents it records, the ledger path and format, the comment block's form and schema, the store's format and fingerprint, the configuration file, its documented keys and values, the reusable workflow's path, inputs and permissions, and the Python and git floors, in the repository's manifest.
+The public surface SHALL be the hook file's path and registration, the plugin's name and hooks, each by its events, matchers and command's form, not its checksum; the marketplace's name, the opt-in's key, files, values and agents, the ledger's path, the ledger, store and comment block formats, schemas and limits, the store's fingerprint, the configuration file, keys and values, the reusable workflow's path, inputs and permissions, and the Python and git floors, in the repository's manifest.
 
 #### Scenario: The surface manifest names the whole public surface
 
@@ -148,6 +148,16 @@ The public surface SHALL be the hook file's path and registration, the plugin's 
 
 - **WHEN** the surface manifest in the repository is read
 - **THEN** it names each agent whose calls the release records under the opt-in, so that a release that adds one changes the public surface
+
+#### Scenario: The surface manifest names what turns the opt-in on
+
+- **WHEN** the surface manifest in the repository is read
+- **THEN** it names the opt-in's key, each git configuration file that the release reads it from and each value that turns capture on, and a test fails when the release reads another
+
+#### Scenario: The surface manifest names each format's schemas and limits
+
+- **WHEN** the surface manifest in the repository is read
+- **THEN** it names, for each version of the ledger's, the store's and the comment block's formats, the hash of each schema and each limit that no schema holds, such as the size bound and the retention window, and a test fails when one differs from what the format's page gives
 
 ### Requirement: The release workflow compares the surface manifest with the previous release's
 
