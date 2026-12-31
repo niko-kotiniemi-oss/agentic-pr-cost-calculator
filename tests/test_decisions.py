@@ -16,7 +16,8 @@ These tests hold what a machine can check:
   reversibility (`reversible`, `reversible with work` or `one-way door`), right
   after its type, take a form from their lists; a record from DR-268 on opens
   its last section with "How hard it is to reverse: " and its reversibility,
-  which may become `[removed]` once it is closed; a date that it gives is a real one,
+  which may become `[removed]` once it is closed; a record from DR-374 on that names the
+  owner alone does not say that a part of it is the change's; a date that it gives is a real one,
   no later than today and no earlier than 2026-10-17, the owner's first brief;
   its file name and heading carry its number, in ASCII
   digits padded to three; and it holds plain text: printable ASCII and line
@@ -128,6 +129,9 @@ BOUNDARIES = ("inside", "incoming", "outgoing")
 REVERSIBILITIES = ("reversible", "reversible with work", "one-way door")
 # The first record that opens its last section with the value of its Reversibility.
 STATED_FROM = 268
+# The first record that names the change where it gives the change a part (DR-374). The default
+# branch holds each one before it, so none of those can change.
+PARTED_FROM = 374
 # The fields that one change may add to every record that the default branch holds (R265).
 ADDED_FIELDS = (("Boundary", BOUNDARIES), ("Reversibility", REVERSIBILITIES))
 INDEX_CELLS = (
@@ -171,6 +175,8 @@ DECIDER = re.compile(
     rf"the owner, (?P<owner>{DATES})"
     rf"|the change `(?P<change>[a-z0-9-]+)`(?:, as the owner asked on (?P<asked>{DATES}))?"
 )
+# A record says that a part of it is the change's, where the owner did not choose that part.
+PART_OF_THE_CHANGE = re.compile(r"\b(?:is|are|was|were)\s+the\s+change's\b", re.I)
 LISTS = {
     "Requirements": re.compile(r"R\d+(?:, R\d+)*"),
     "Threats": re.compile(r"T\d+(?:, T\d+)*"),
@@ -417,6 +423,16 @@ def decider_problems(record: Record, changes: set[str]) -> list[str]:
     if change and change not in changes:
         problems.append(
             f"{record.ident} is decided by `{change}`, which is not a change in this repository"
+        )
+    if (
+        match.group("owner")
+        and number(record.ident) >= PARTED_FROM
+        and PART_OF_THE_CHANGE.search(record.text)
+    ):
+        problems.append(
+            f"{record.ident} names the owner as its decider and says that a part of it is the"
+            " change's: name the change, as the owner asked, with the dates, and keep the sentence,"
+            " or give that part a record of its own (DR-151, DR-374)"
         )
     return problems
 
@@ -1835,6 +1851,61 @@ def test_a_gap_and_a_repeated_number_are_reported(tmp_path: Path) -> None:
     problems, _ = problems_in(folder, tmp_path)
     assert "the records are not numbered from DR-001 without a gap: DR-002 missing" in problems
     assert "DR-003 is the number of more than one record" in problems
+
+
+def parted_problems(root: Path, ident: int, decider: str, sentence: str) -> list[str]:
+    """What is wrong with a set of records whose last one, of this number, has this decider and
+    says this in its Decision."""
+    title = "How hard it is to reverse: reversible with work.\n\nThe thing would change back."
+    text = record(ident, decider=decider).replace("The thing would change back.", title)
+    text = text.replace("The thing is done one way.", f"The thing is done one way. {sentence}")
+    (root / "openspec" / "changes" / "demo").mkdir(parents=True)
+    path = root / f"DR-{ident:03d}-a-choice.md"
+    path.write_text(text, encoding="utf-8")
+    held, problems = read(path)
+    assert held is not None
+    return problems + decider_problems(held, {"demo"})
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "The list is the change's.",
+        "How it is built and what it refuses are the change's, and the rest is not.",
+        "That it goes this far was the change's own reading.",
+        "The words were the change's.",
+        "Its bound IS THE CHANGE'S.",
+        "Its bound is the\nchange's.",
+    ],
+)
+def test_a_record_that_names_the_owner_and_says_that_a_part_is_the_change_s_is_reported(
+    tmp_path: Path, sentence: str
+) -> None:
+    assert parted_problems(tmp_path, 374, "the owner, 2026-12-30", sentence) == [
+        "DR-374 names the owner as its decider and says that a part of it is the change's: name"
+        " the change, as the owner asked, with the dates, and keep the sentence, or give that part"
+        " a record of its own (DR-151, DR-374)"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("ident", "decider", "sentence"),
+    [
+        # The form that DR-151 gives such a record.
+        (374, "the change `demo`, as the owner asked on 2026-12-30", "The list is the change's."),
+        (374, "the change `demo`", "The list is the change's."),
+        # The change's, of a thing that the owner decided nothing about.
+        (374, "the owner, 2026-12-30", "A review of the change's later commits found it."),
+        (374, "the owner, 2026-12-30", "The list is the owner's."),
+        (374, "the owner, 2026-12-30", "This is the changelog's."),
+        # A record from before the rule, which the default branch holds as it is.
+        (373, "the owner, 2026-12-30", "The list is the change's."),
+    ],
+)
+def test_a_record_that_names_who_decided_each_part_is_not_reported(
+    tmp_path: Path, ident: int, decider: str, sentence: str
+) -> None:
+    assert parted_problems(tmp_path, ident, decider, sentence) == []
 
 
 @pytest.mark.parametrize(

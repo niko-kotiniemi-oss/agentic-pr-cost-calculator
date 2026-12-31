@@ -447,6 +447,11 @@ Each decision about what the tool is, how it works or how it is built SHALL have
 - **WHEN** a record's "Decided by" gives anything but the owner with the dates of the decision, the change that made it, or that change with the dates on which the owner asked for what it decided
 - **THEN** a test fails and names the record
 
+#### Scenario: A record that names the owner and gives a part to the change fails CI
+
+- **WHEN** the "Decided by" of a record numbered DR-374 or higher names the owner alone, and the record's text says that something is, are, was or were "the change's"
+- **THEN** a test fails, names the record, and says to name the change, as the owner asked, or to give that part a record of its own
+
 #### Scenario: A link, a quotation or an identifier in the decider fails CI
 
 - **WHEN** a record's "Decided by" gives one of its three forms with a link, a quotation or an identifier added to it
