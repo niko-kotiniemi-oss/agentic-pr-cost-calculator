@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The first line of a ledger file, version 1 of the ledger format",
+  "description": "docs/ledger-format.md gives each field, and what no schema can hold.",
+  "type": "object",
+  "properties": {
+    "ledger_format": {
+      "description": "The version of the ledger format",
+      "type": "integer",
+      "const": 1
+    },
+    "release": {
+      "description": "The release of the capture step that wrote the file",
+      "$ref": "#/$defs/release"
+    },
+    "refused_calls": {
+      "description": "How many calls that capture refused this file counts",
+      "$ref": "#/$defs/count"
+    },
+    "left_out_consent": {
+      "description": "Whether calls were left out for consent",
+      "type": "boolean"
+    },
+    "left_out_age": {
+      "description": "Whether calls were left out for their age",
+      "type": "boolean"
+    },
+    "left_out_unknown_repository": {
+      "description": "Whether calls whose repository could not be told were left out",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "ledger_format",
+    "release",
+    "refused_calls",
+    "left_out_consent",
+    "left_out_age",
+    "left_out_unknown_repository"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "count": {
+      "description": "A whole number from 0 up to the count ceiling",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000000
+    },
+    "release": {
+      "description": "Three whole numbers joined by dots",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,8})([.](0|[1-9][0-9]{0,8})){2}$",
+      "not": {
+        "pattern": "\n"
+      }
+    }
+  }
+}

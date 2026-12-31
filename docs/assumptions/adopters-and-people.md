@@ -11,7 +11,7 @@ The assumptions about the teams that adopt the tool, the people who opt in, and 
   - **Checked:** not yet: none will, since no test may reach what adopters and people do
 - **Fact:** Secret scanners in adopters' git hooks behave like detect-secrets with its default plugins and filters, which read a hash in a field whose name ends in `_id` as an identifier, not a secret.
   - **Relied on:** T10, T43, DR-136
-  - **Checked:** not yet: none will, since no test may reach the scanners that adopters run; `add-pr-cost-calculator` task 1.2 checks detect-secrets alone
+  - **Checked:** not yet: none will, since no test may reach the scanners that adopters run; `tests/test_ledger_format.py` checks detect-secrets alone
 - **Fact:** Agents in adopting repositories stop at a failing git hook instead of retrying with `--no-verify` or changing the git hook's configuration.
   - **Relied on:** T10, T43, DR-136
   - **Checked:** not yet: none will, since no test may reach what adopters and people do

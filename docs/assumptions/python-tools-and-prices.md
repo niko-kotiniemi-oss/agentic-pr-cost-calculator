@@ -156,11 +156,11 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A22. The test tools can do what the testing decision records ask of them.
 
-- **Rests on it:** R330, R331, R339, T4, T10, T43, T52, T331, T340, T341, T342, T343, T344, T347, T348, T349, T365, T370, T371, T374, DR-024, DR-084, DR-088, DR-092, DR-098, DR-136, DR-326, DR-334, DR-335, DR-336, DR-337, DR-338, DR-342, DR-354, DR-355
+- **Rests on it:** R330, R331, R339, T4, T10, T43, T52, T331, T340, T341, T342, T343, T344, T347, T348, T349, T365, T370, T371, T374, DR-024, DR-084, DR-088, DR-092, DR-098, DR-136, DR-326, DR-334, DR-335, DR-336, DR-337, DR-338, DR-342, DR-354, DR-355, DR-379
 - **If it is wrong:** A secret scanner that refuses a ledger file would fail the agent's commit and push it toward `--no-verify` (T10, T43). Expected failures, coverage, mutation or property tests that cannot do what the decision records ask would leave CI green without meaning it, and weaken the answers to T4 and T52.
 - **Fact:** detect-secrets, with its default plugins and filters, raises no finding on a hexadecimal hash whose key ends in `_id`, though it flags such a hash elsewhere.
-  - **Relied on:** T10, T43, DR-136
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.2 checks it
+  - **Relied on:** T10, T43, DR-136, DR-379
+  - **Checked:** tested: `tests/test_ledger_format.py::test_a_secret_scanner_finds_nothing_in_a_ledger_file_of_the_largest_lines`, `tests/test_ledger_format.py::test_the_scanner_finds_a_hash_in_a_field_whose_name_does_not_end_in_id`
 - **Fact:** pytest's `xfail` with `strict=True` and the expected error passes a test that fails with that error, and fails a test that passes early or fails for another reason.
   - **Relied on:** DR-084
   - **Checked:** not yet: `add-pr-cost-calculator` task 1.4 checks it

@@ -72,7 +72,7 @@
 - in `tests/ledger_lines.py`, for this task and for tasks 2.1 and 4.2 of the change: `first_line(**changes: object) -> dict[str, object]` and `entry(**changes: object) -> dict[str, object]`, a valid line with the changes given, where the value `ABSENT` leaves a field out; `written(line: Mapping[str, object]) -> str`, the line as capture writes it, with its line feed;
 - in `tests/test_ledger_format.py`: `table(page: str, heading: str) -> list[dict[str, str]]`, the rows of the first table under a heading; `PLACED: dict[str, Placed]`, by a scenario's name, either its lines and the schema that judges each, or the words of the page's list of what no schema can hold, or why the scenario judges no line.
 
-- [ ] Write the failing tests:
+- [x] Write the failing tests:
   - each value of the page's table (the ceiling, both size bounds, the depth, the window) is the one that the schemas or the design's constraints above give, and a page or schema with another value is named;
   - the fields of the page's two tables are those of the schemas, with the same ones required, and the activity types and the agents of the page are those of R6 and R290;
   - each schema is valid by the metaschema, and `schema_form.problems` finds nothing;
@@ -80,7 +80,7 @@
   - each line that a placed scenario refuses is refused by its schema; each valid line, and each line at a boundary (counts 0 and the ceiling, names of 1 and 64 characters, each optional field present and absent, each release part `0` and nine digits), is accepted; the ceiling plus one, 65 characters, an empty name, a name and a hash with a last line feed, an Arabic digit, a full-width letter, `1` and `"true"` and `null` as a flag, `null` as an optional field, and `[]`, `7`, `"x"`, `true`, `false` and `null` as a line are refused;
   - a typical entry, the largest entry and the largest first line have the sizes that the page gives, and the sum of the counts that the size bound can hold stays below 9007199254740991;
   - detect-secrets, run in this process with its default settings, finds nothing in a file of the largest form with 200 entries, and finds the hash where its field's name does not end in `_id`.
-- [ ] Run them: each fails since the page or schema is not there. Write the page and the schemas; run them again; commit.
+- [x] Run them: each fails since the page or schema is not there. Write the page and the schemas; run them again; commit.
 
 ### Task 6: The configuration's and the store's formats
 

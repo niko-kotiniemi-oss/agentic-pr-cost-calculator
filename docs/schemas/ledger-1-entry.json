@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "An entry of a ledger file, version 1 of the ledger format",
+  "description": "docs/ledger-format.md gives each field, and what no schema can hold.",
+  "type": "object",
+  "properties": {
+    "call_id": {
+      "description": "The hash of the call's message id",
+      "$ref": "#/$defs/hash"
+    },
+    "utc_day": {
+      "description": "The call's day in UTC",
+      "$ref": "#/$defs/day"
+    },
+    "agent": {
+      "description": "The agent that made the call",
+      "$ref": "#/$defs/name"
+    },
+    "provider": {
+      "description": "The provider, or unknown",
+      "$ref": "#/$defs/name"
+    },
+    "model": {
+      "description": "The model, or unknown",
+      "$ref": "#/$defs/name"
+    },
+    "subagent": {
+      "description": "Whether a subagent made the call",
+      "type": "boolean"
+    },
+    "activity_type": {
+      "description": "The type of the first tool that the call invoked",
+      "$ref": "#/$defs/name"
+    },
+    "input_tokens": {
+      "description": "Input tokens",
+      "$ref": "#/$defs/count"
+    },
+    "output_tokens": {
+      "description": "Output tokens",
+      "$ref": "#/$defs/count"
+    },
+    "cache_read_tokens": {
+      "description": "Cache-read tokens",
+      "$ref": "#/$defs/count"
+    },
+    "cache_write_5m_tokens": {
+      "description": "Cache writes with a lifetime of five minutes",
+      "$ref": "#/$defs/count"
+    },
+    "cache_write_1h_tokens": {
+      "description": "Cache writes with a lifetime of one hour",
+      "$ref": "#/$defs/count"
+    },
+    "cache_write_unknown_lifetime_tokens": {
+      "description": "Cache writes whose lifetime the source did not give",
+      "$ref": "#/$defs/count"
+    },
+    "service_tier": {
+      "description": "The service tier, or unknown",
+      "$ref": "#/$defs/name"
+    },
+    "speed": {
+      "description": "The speed, or unknown",
+      "$ref": "#/$defs/name"
+    },
+    "inference_region": {
+      "description": "The inference region, or unknown",
+      "$ref": "#/$defs/name"
+    },
+    "web_search_requests": {
+      "description": "Web searches that the provider ran",
+      "$ref": "#/$defs/count"
+    },
+    "web_fetch_requests": {
+      "description": "Web fetches that the provider ran",
+      "$ref": "#/$defs/count"
+    },
+    "read_without_stop_reason": {
+      "description": "Whether the call was read from its last line, which gave no stop reason",
+      "type": "boolean"
+    },
+    "unknown_usage_field": {
+      "description": "Whether the call's usage held a field that capture does not know",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "call_id",
+    "utc_day",
+    "agent",
+    "provider",
+    "model",
+    "subagent",
+    "activity_type",
+    "input_tokens",
+    "output_tokens",
+    "cache_read_tokens",
+    "cache_write_5m_tokens",
+    "cache_write_1h_tokens",
+    "cache_write_unknown_lifetime_tokens",
+    "read_without_stop_reason",
+    "unknown_usage_field"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "count": {
+      "description": "A whole number from 0 up to the count ceiling",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000000
+    },
+    "day": {
+      "description": "A date, YYYY-MM-DD",
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+      "not": {
+        "pattern": "\n"
+      }
+    },
+    "hash": {
+      "description": "A SHA-256 hash in lowercase hexadecimal digits",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "not": {
+        "pattern": "\n"
+      }
+    },
+    "name": {
+      "description": "1 to 64 characters, the first a letter or a digit",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$",
+      "not": {
+        "pattern": "\n"
+      }
+    }
+  }
+}
