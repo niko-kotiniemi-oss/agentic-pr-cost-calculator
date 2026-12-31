@@ -252,15 +252,19 @@ def test_the_largest_whole_numbers_that_every_program_keeps_pass(given: dict[str
         {"enum": ["a", 1]},
         {"enum": ["a", "caf" + chr(0xE9)]},
         {"enum": ["a\n"]},
+        {"enum": [], **{name: held for name, held in DAY.items() if name != "type"}},
+        {"enum": [7], "const": "a"},
         {"const": 7},
         {"const": None},
         {"const": "a\tb"},
-        {"enum": [], **{name: held for name, held in DAY.items() if name != "type"}},
+        {"const": 7, "enum": ["a"]},
     ],
 )
-def test_a_list_of_what_is_no_printable_text_is_named(given: dict[str, Any]) -> None:
-    expected = "properties/field: lists no text, or one that is not printable ASCII alone"
-    assert problems(schema(field={"type": "string"} | given)) == [expected]
+def test_a_list_or_a_value_that_is_no_printable_text_is_named(given: dict[str, Any]) -> None:
+    keyword = next(iter(given))
+    said = "gives no text, or one that is not printable ASCII alone"
+    found = problems(schema(field={"type": "string"} | given))
+    assert found == [f"properties/field/{keyword}: {said}"]
 
 
 @pytest.mark.parametrize("given", [0, "false", None, []])

@@ -152,7 +152,7 @@ def departures_of(
         ends = [schema.get(name) for name in names]
         if not all(type(end) is int and abs(end) <= KEPT_EXACTLY for end in ends):
             yield place, "gives neither one value nor two ends that every program keeps"
-    if kind == "boolean" and type(schema.get("const", True)) is not bool:
+    if kind == "boolean" and "const" in schema and type(schema["const"]) is not bool:
         yield (*place, "const"), "is neither `true` nor `false`"
 
 
@@ -164,9 +164,10 @@ def departures_of_a_text(
         yield place, "holds its text by no pattern, list or value"
     elif schema.keys() & {"pattern", "not"} and schema.get("not") != PRINTABLE_ALONE:
         yield (*place, "not"), 'is not {"pattern": "[^ -~]"}, which refuses a line\'s end'
-    texts = schema.get("enum", [schema.get("const", "")])
-    if not (isinstance(texts, list) and texts and all(is_printable(text) for text in texts)):
-        yield place, "lists no text, or one that is not printable ASCII alone"
+    for keyword in [name for name in ("enum", "const") if name in schema]:
+        texts = schema[keyword] if keyword == "enum" else [schema[keyword]]
+        if not (isinstance(texts, list) and texts and all(is_printable(text) for text in texts)):
+            yield (*place, keyword), "gives no text, or one that is not printable ASCII alone"
     if "pattern" in schema and not is_read_alike(schema["pattern"]):
         yield (*place, "pattern"), "is not a pattern that every validator reads alike"
 
