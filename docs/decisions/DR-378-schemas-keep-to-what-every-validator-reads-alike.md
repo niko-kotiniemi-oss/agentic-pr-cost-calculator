@@ -16,7 +16,7 @@ The schemas of the ledger, the store and the comment's block are published so th
 
 ## Decision
 
-A schema uses only the keywords that `scripts/schema_form.py` lists, holds every object to the fields that it names, refers to no other address, and holds each text by a value, a list of values or a pattern, but for those that a person's machine or GitHub gives in any form, such as a transcript's path in the store, which the format's page and its test both list. A pattern uses ASCII characters, classes in brackets, groups and counted repeats between its first and last anchor, and beside each pattern stands a rule that the text holds nothing but printable ASCII, so that no kind of line's end passes. A test fails on anything else and names its place. Each version of the ledger has a schema for each kind of its lines, and the store and the block one for each version, all in `docs/schemas/`.
+A schema uses only the keywords that `scripts/schema_form.py` lists, holds every object to the fields that it names, refers to no other address, and holds each text by a value, a list of values or a pattern, but for those that a person's machine or GitHub gives in any form, such as a transcript's path in the store, which the format's page and its test both list. A pattern uses ASCII characters, classes in brackets, none of which looks like one of POSIX's, groups and repeats of at most 100 between its first and last anchor, and beside each pattern stands a rule that the text holds nothing but printable ASCII, so that no kind of line's end passes. A whole number stays within what a program that reads numbers as binary floating point keeps, a definition has a name that a reference gives in one way alone, and none leads back to itself. A test fails on anything else and names its place, over every file in `docs/schemas/`, and another gives each rule on a value in words of its own, the same for each schema that has the rule. Each version of the ledger has a schema for each kind of its lines, and the store and the block one for each version, all in `docs/schemas/`.
 
 ## Alternatives
 
@@ -26,7 +26,7 @@ A schema uses only the keywords that `scripts/schema_form.py` lists, holds every
 
 ## Consequences
 
-- Trials on 2026-12-31 with the regular expressions of Python, Go, JavaScript, Ruby, PHP and Java gave the same answer for every pattern so written (A74).
+- Trials on 2026-12-31 with the regular expressions of Python, Go, JavaScript, Ruby, PHP and Java gave the same answer for every pattern of the four schemas (A74). They tried no other pattern of the form that the script allows. Reviews that day found patterns of the form as it first stood that PHP or Go refuses, such as a class that begins and ends with a colon, and the form no longer allows those.
 - A schema says less than it could, and what it leaves out is on each format's page, in the list of what no schema can hold.
 - The list of keywords grows only by a change to a script that the coverage and mutation gates hold.
 

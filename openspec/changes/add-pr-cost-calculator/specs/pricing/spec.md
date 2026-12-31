@@ -168,7 +168,7 @@ Each price row SHALL name its provider, such as Anthropic's API, Amazon Bedrock 
 
 #### Scenario: A name that the ledger cannot hold fails the checks
 
-- **WHEN** a price row names a provider, a model or an attribute value that is longer than the ledger format's names, or holds a character that they do not
+- **WHEN** a price row names a provider, a model, a runner type or an attribute value that is longer than the ledger format's names, or holds a character that they do not
 - **THEN** the checks fail, naming the row
 
 #### Scenario: A second provider's rows change no earlier call's price

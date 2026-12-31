@@ -60,6 +60,11 @@ The comment SHALL open with a brief summary giving, for each model and provider,
 - **WHEN** a pull request's ledger files hold calls whose provider is `unknown`, priced at their model's default provider's rates
 - **THEN** the brief summary's line for them names that provider and says that it was taken from the price table, not from the calls
 
+#### Scenario: Calls whose provider the table gave have a line of their own
+
+- **WHEN** a pull request's ledger files hold calls of one model that name its default provider, and calls of that model whose provider is `unknown`
+- **THEN** the brief summary and the collapsed section give the two apart, each with its own tokens and cost, and mark only the second as taken from the price table
+
 #### Scenario: The brief summary says that the figure is not a bill
 
 - **WHEN** the report posts its comment
@@ -74,6 +79,11 @@ The comment SHALL open with a brief summary giving, for each model and provider,
 
 - **WHEN** a pull request's ledger files hold calls of one model with input, output, cache-write and cache-read tokens
 - **THEN** the collapsed section gives, for each of those token types, its tokens, its rate, the price table's currency and its cost
+
+#### Scenario: The detail gives each runner type's minutes, rate and cost
+
+- **WHEN** a pull request's runs have jobs on two runner types that the price table lists at different rates
+- **THEN** the collapsed section gives, for each of the two, its minutes, its rate and its cost
 
 #### Scenario: A token type at several rates shows the lowest and the highest
 
@@ -156,7 +166,7 @@ The collapsed section SHALL end with a fenced JSON block holding its form's vers
 #### Scenario: The block's form names how a program finds the report's comment
 
 - **WHEN** the published form of the block is read
-- **THEN** it says that a program reads the block only from a comment whose first line is the report's marker (see "A report run again updates only its own comment") and that the identity the report's workflow posts as posted, and only when the block's pull request number and merge commit are those of the pull request it reads, that a block in any other comment is not the report's, and that a program that finds two comments that fit reads neither
+- **THEN** it says that a program reads the block only from the one comment whose first line is the report's marker (see "A report run again updates only its own comment") and that the identity the report's workflow posts as posted, and only when the block's pull request number and merge commit are those of the pull request it reads, that a block in any other comment is not the report's, and that a program that finds two comments with that first line from that identity reads neither, whatever their blocks hold
 
 #### Scenario: The report's comment begins with its marker
 
@@ -184,7 +194,7 @@ The comment and the report's job summary SHALL hold no dollar sign and no tilde 
 
 #### Scenario: A dollar sign in the block for programs passes
 
-- **WHEN** the block for programs holds the key `$schema`
+- **WHEN** a string of the block for programs holds a dollar sign
 - **THEN** the check passes it
 
 ### Requirement: The comment stays under a size bound below the length that GitHub refuses
@@ -193,7 +203,7 @@ The largest comment that the price table allows, with every model, provider, tok
 
 #### Scenario: The largest comment fits the bound
 
-- **WHEN** the report writes the comment for a pull request with calls of every model through every provider that the price table lists, with every token type, attribute, runner and activity type, every count and every flag
+- **WHEN** the report writes the comment for a pull request with calls of every model through every provider that the price table lists, with every token type, runner and activity type, every value of every attribute, priced or not, every count and every flag
 - **THEN** the comment is shorter than the bound, and a test that the price table's checks run fails otherwise
 
 ### Requirement: The comment counts refused calls and calls that may leave the token cost low
@@ -310,6 +320,11 @@ When a ledger file that the merge adds names, on its first line, a later release
 - **WHEN** a pull request adds a ledger file whose first line states a version of the ledger format that the report does not read and names a later release than the report's
 - **THEN** the comment counts it as a refused file, says that some ledger files come from a later release than the report, and quotes nothing from it
 
+#### Scenario: A later release is told by its numbers
+
+- **WHEN** a pull request adds a ledger file whose first line names the release `1.10.0`, and the report's own is `1.9.0`, and in turn the other way round
+- **THEN** the comment says that some ledger files come from a later release than the report for the first alone
+
 #### Scenario: A release that is not in the format's form names no release
 
 - **WHEN** a ledger file's first line gives its release as `9.9`, as `v9.9.9`, as `09.9.9`, as `9.9.9-rc.1`, with a part of ten digits, as a number, or twice
@@ -364,12 +379,17 @@ A ledger line that names a model, a provider or an attribute value that the pric
 
 ### Requirement: The report reads the ledger from git, within bounds
 
-The report SHALL read ledger files only as blobs from git, through one git process, never through the working tree. It SHALL refuse an added path (see "Only the ledger files that the merge adds are counted" in `ledger`) in the ledger folder that is not a regular file, such as a link or a submodule, and SHALL learn each blob's size before reading it. It SHALL fetch what it reads: the default branch's history up to the push's commit, and the pull request's head, as `refs/pull/<number>/head`.
+The report SHALL read ledger files only as blobs from git, through one git process, never through the working tree. It SHALL refuse an added path (see "Only the ledger files that the merge adds are counted" in `ledger`) in the ledger folder that is not a regular file or not named as the ledger format has it, and SHALL learn each blob's size before reading it. It SHALL fetch the default branch's history up to the push's commit, and the pull request's head, as `refs/pull/<number>/head`.
 
 #### Scenario: A ledger file that is a link is refused
 
 - **WHEN** a pull request adds a symbolic link in the ledger folder
 - **THEN** the report reads nothing through it, and the comment counts it as a refused file
+
+#### Scenario: A file that is not named as a ledger file is refused
+
+- **WHEN** a pull request adds, in the ledger folder, regular files of valid lines at paths that the ledger format does not give, such as `package-lock.json` in a month's folder and a file in a folder `node_modules`
+- **THEN** the comment counts each as a refused file, and none of their entries is counted
 
 #### Scenario: The report reads the ledger from git, not from a working tree
 
@@ -397,7 +417,7 @@ The report SHALL refuse a pull request's ledger files (see "Only the ledger file
 
 ### Requirement: Ledger files that the default branch already holds are read by capture's rules
 
-The report SHALL read the ledger files that the default branch's first-parent history held before the merge by the rules that capture applies to those it reads: it SHALL skip a path in the ledger folder that is not a regular file and a file larger than the size bound (see "A pull request's ledger files larger in total than the size bound are refused"), and SHALL skip a line that does not match the ledger format, counting it neither as an entry nor as a refused line of the pull request.
+The report SHALL read the ledger files that the default branch's first-parent history held before the merge by the rules that capture applies to those it reads: it SHALL skip a path in the ledger folder that is not a regular file or not named as the ledger format has it, and a file larger than the size bound that the format documents, and SHALL skip a line that does not match the ledger format, counting it neither as an entry nor as a refused line of the pull request.
 
 #### Scenario: An oversized ledger file that the default branch holds does not stop the report
 
@@ -409,6 +429,11 @@ The report SHALL read the ledger files that the default branch's first-parent hi
 - **WHEN** the default branch's first-parent history held, before the merge, a submodule or a symbolic link in the ledger folder
 - **THEN** the report reads nothing through it, and posts its comment
 
+#### Scenario: An earlier file that is not named as a ledger file holds no call
+
+- **WHEN** the default branch held before the merge, in the ledger folder, a regular file of valid entries at a path that the ledger format does not give, and the pull request adds an entry for one of their calls
+- **THEN** the report counts that entry
+
 #### Scenario: An unreadable line in an earlier ledger file does not stop the report
 
 - **WHEN** a ledger file that the default branch held before the merge holds a line that does not match the ledger format
@@ -418,6 +443,11 @@ The report SHALL read the ledger files that the default branch's first-parent hi
 
 - **WHEN** a ledger file that the default branch held before the merge holds a line that does not match the ledger format beside valid entries, and the pull request adds an entry for one of their calls
 - **THEN** the report does not count that entry
+
+#### Scenario: An earlier line that names what the report does not know keeps its call
+
+- **WHEN** a ledger file that the default branch held before the merge holds an entry of the ledger format whose model or agent the report does not know, and the pull request adds another entry for that call, which names ones that it knows
+- **THEN** the report does not count the added entry
 
 ### Requirement: Ledger files that the default branch already holds are read by the version they state
 
@@ -513,6 +543,11 @@ The report SHALL make no more calls to GitHub's API than the call budget that th
 
 - **WHEN** a push to the default branch adds more commits to its first-parent history than the report's call budget lets it look up
 - **THEN** no comment is posted, and the job summary says that the report could not tell which pull request the push merged
+
+#### Scenario: Ledger files of blank lines do not keep the report from its comment
+
+- **WHEN** a pull request adds a ledger file at the size bound whose every line after the first is blank, and the default branch held ten more like it before the merge
+- **THEN** the report posts its comment within its time limit, and counts each of the added file's blank lines as a refused line
 
 ### Requirement: Each ledger line is held to the ledger format
 

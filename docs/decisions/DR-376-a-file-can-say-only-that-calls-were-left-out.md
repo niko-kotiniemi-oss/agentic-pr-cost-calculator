@@ -6,7 +6,7 @@
 - **Status:** accepted
 - **Decided by:** the owner, 2026-12-31
 - **Requirements:** R81, R155, R157, R158, R305
-- **Threats:** T128, T403
+- **Threats:** T31, T106, T115, T128, T403
 - **Replaces:** none
 - **Closed by:** none
 
@@ -25,7 +25,7 @@ Where a commit would get a ledger file but no call waits for it, and a flag or a
 
 ## Consequences
 
-- Some commits gain a file of about 140 bytes. In a public repository it shows that a person who opted in used Claude Code there, with no count, time or other fact about the calls left out.
+- Some commits gain a file of about 140 bytes. In a public repository it shows that a person who opted in used Claude Code there, with no count, time or other fact about the calls left out. That holds for calls that were made while the person's own capture was off, too: where they turn it on again and commit, the commit publishes that calls were left out there (T106).
 - A copy of such a file under another name counts its refused calls again, since it holds no entry by which the report could tell the copy. The count then says too many, never too few.
 - DR-200 holds as it stands: a flag still goes to the next ledger file of its worktree and branch. DR-257's reason for accepting T128 now holds in every case that a commit reaches.
 

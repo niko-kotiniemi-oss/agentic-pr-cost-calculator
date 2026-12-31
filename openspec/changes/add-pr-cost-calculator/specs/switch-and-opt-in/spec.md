@@ -350,7 +350,7 @@ A run that finds its clock earlier than the latest time that its session's runs 
 
 ### Requirement: An opt-out ends every session's interval and empties the store
 
-A run that finds the person's own capture off, in their global configuration, in the repository's own or as git reads it there, and a store whose version it knows, SHALL end every session's interval and remove every waiting call, flag due, note of a taken call and session's notes, but those that a take-back or a put-back still needs (see "Ledger files are taken back and put back whatever the switches say"), and the step SHALL never stage, after that run, a call made or a flag noted before it.
+A run that finds the person's own capture off, in their global configuration, in the repository's own or as git reads it there, and a store whose version it knows, SHALL end every session's interval and remove each waiting call, flag and refused call due, taken call's note and session's notes, but what a take-back or put-back still needs (see "Ledger files are taken back and put back whatever the switches say"), and no later run SHALL stage a call, flag or refused call from before it.
 
 #### Scenario: Calls recorded before an opt-out are not staged
 
@@ -364,17 +364,17 @@ A run that finds the person's own capture off, in their global configuration, in
 
 #### Scenario: An opt-out empties the store
 
-- **WHEN** the store notes sessions, calls waiting to be staged and flags due, no ledger file is due to be taken back or put back, and a run then finds the person's capture off
+- **WHEN** the store notes sessions, calls waiting to be staged, flags and refused calls due, no ledger file is due to be taken back or put back, and a run then finds the person's capture off
 - **THEN** after that run no store is left in the git common directory
 
 #### Scenario: An opt-out keeps only what a take-back needs
 
 - **WHEN** the step has staged a ledger file for a `git commit` that is then refused at a permission prompt, and a run of the step then finds the person's capture off before any run finds that command over
-- **THEN** after that run the store holds no waiting call, no flag due, no note of a taken call and no session's notes, only the note of that file, and once a run has taken the file back, no store is left
+- **THEN** after that run the store holds no waiting call, no flag or refused call due, no note of a taken call and no session's notes, only the note of that file, and once a run has taken the file back, no store is left
 
 #### Scenario: An opt-out that the session's environment gives empties the store
 
-- **WHEN** the store notes sessions, calls waiting to be staged and flags due, no ledger file is due to be taken back or put back, and a run then comes in a session whose environment sets `GIT_CONFIG_COUNT=1`, `GIT_CONFIG_KEY_0=pr-cost.capture` and `GIT_CONFIG_VALUE_0=false`
+- **WHEN** the store notes sessions, calls waiting to be staged, flags and refused calls due, no ledger file is due to be taken back or put back, and a run then comes in a session whose environment sets `GIT_CONFIG_COUNT=1`, `GIT_CONFIG_KEY_0=pr-cost.capture` and `GIT_CONFIG_VALUE_0=false`
 - **THEN** after that run no store is left in the git common directory
 
 #### Scenario: Turning capture on again after an opt-out records no earlier call

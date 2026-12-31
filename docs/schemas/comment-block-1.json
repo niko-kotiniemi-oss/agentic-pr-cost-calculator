@@ -426,6 +426,10 @@
           "description": "Ledger files refused",
           "$ref": "#/$defs/number"
         },
+        "files_too_large": {
+          "description": "Ledger files not counted, since they were together too large to read",
+          "$ref": "#/$defs/number"
+        },
         "restored_files": {
           "description": "Ledger files restored",
           "$ref": "#/$defs/number"
@@ -453,6 +457,7 @@
         "already_counted_entries",
         "refused_lines",
         "refused_files",
+        "files_too_large",
         "restored_files",
         "removed_or_changed_files",
         "refused_calls",
@@ -467,6 +472,10 @@
       "properties": {
         "no_usage_recorded": {
           "description": "No agent usage was recorded",
+          "type": "boolean"
+        },
+        "something_not_counted": {
+          "description": "Something was not counted",
           "type": "boolean"
         },
         "token_cost_may_be_low": {
@@ -554,6 +563,7 @@
       },
       "required": [
         "no_usage_recorded",
+        "something_not_counted",
         "token_cost_may_be_low",
         "prices_may_have_changed",
         "ledger_files_too_large",

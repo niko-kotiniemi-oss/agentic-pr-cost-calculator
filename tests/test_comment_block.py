@@ -4,9 +4,9 @@ DR-382).
 
 A program that reads the block takes its figures for the comment's. So the block leaves out no
 figure, count or warning that the comment shows (T291), writes no figure that a program could
-read as another (T407), and says how the report's own comment is told from a copy (T305). Each
-requirement that has the comment say something is cited on the page beside the field that holds
-it, or `ASIDE` says why the block has none.
+read as another (T407), and says how the report's own comment is told from a copy (T305).
+`SAID` gives each thing that a requirement has the comment say, with the fields that hold it, or
+`ASIDE` says why the block has none.
 """
 
 from __future__ import annotations
@@ -14,17 +14,16 @@ from __future__ import annotations
 import copy
 import json
 import re
+from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import pytest
-from jsonschema import Draft202012Validator
 from ledger_lines import ABSENT
-from schema_form import problems
-from spec_form import read_all
+from spec_form import Requirement, read_all
 from test_documentation import register_rows
-from test_ledger_format import COUNTS, accepts, code, field_problems, schema, table
+from test_ledger_format import COUNTS, accepts, code, field_problems, items, schema, table
 from test_store_format import places
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -91,6 +90,157 @@ TYPES: dict[str, dict[str, Any]] = {
     "attribute's name": one_of("service_tier", "speed", "inference_region"),
     "`false` or a reason": {"anyOf": [{"type": "boolean", "const": False}, one_of(*REASONS)]},
 }
+# Each thing that a requirement has the comment say or show, in words that the requirement or one
+# of its scenarios gives, with the fields that hold it, each by its table's name and its own.
+SAID: dict[str, dict[str, str]] = {
+    "R14": {
+        "left out of the cost and named": "left_out.reason",
+        "the earliest and the latest day": "left_out.first_day left_out.last_day",
+        "dated after the day the report runs SHALL be refused": "counts.refused_lines",
+    },
+    "R17": {
+        "name the model, or say that it is unknown": "model.model",
+        "say that its cost is missing": "left_out.reason",
+    },
+    "R20": {
+        "the total cost": "block.total",
+        "the token cost": "block.token_cost",
+        "by token type": "token_type.item token_type.cost",
+        "by activity type": "activity_type.activity_type activity_type.cost",
+        "the CI minutes and their cost": "ci.minutes block.ci_cost",
+        "runners that the price table does not list": "ci.unlisted_runner_minutes",
+        "how many ledger entries it counted": "counts.entries",
+        "how many entries and files it did not count": "counts.repeated_entries left_out.calls",
+        "no agent usage was recorded": "warnings.no_usage_recorded",
+    },
+    "R23": {"refuse an added path": "counts.refused_files"},
+    "R58": {"count only the entries of ledger files that the merge adds": "counts.entries"},
+    "R59": {
+        "before the merge SHALL NOT be counted": "counts.already_counted_entries",
+        "counted once when they are identical": "counts.repeated_entries",
+        "refused when they differ": "counts.refused_lines",
+    },
+    "R61": {
+        "counted in tokens": "left_out.input_tokens left_out.output_tokens left_out.cached_tokens",
+        "left out of the cost and named": "left_out.reason",
+        "attribute whose value": "attribute.name attribute.value",
+    },
+    "R63": {"how many minutes ran on runners it could not price": "ci.unlisted_runner_minutes"},
+    "R64": {
+        "marked incomplete": "ci.complete",
+        "SHALL NOT be presented as the total": "block.total_is_lower_bound",
+    },
+    "R65": {
+        "does not come from the report's commit": "warnings.hook_not_from_the_reports_commit",
+    },
+    "R66": {
+        "larger in total than the size bound": "counts.files_too_large",
+        "too large to read": "warnings.ledger_files_too_large",
+    },
+    "R93": {
+        "changes the configuration file": "warnings.configuration_changed",
+        "the hook file": "warnings.hook_file_changed",
+        "project settings files": "warnings.settings_changed",
+        "any workflow file": "warnings.workflow_changed",
+    },
+    "R94": {
+        "the price table's date": "block.price_table_day",
+        "the tool's version": "block.tool_version",
+    },
+    "R95": {
+        "calls that capture refused": "counts.refused_calls",
+        "without a stop reason": "counts.calls_without_stop_reason",
+        "that the token cost is a lower bound": "block.token_cost_is_lower_bound",
+        "a field that capture does not know": "counts.calls_with_unknown_usage_field",
+        "that the token cost may be low": "warnings.token_cost_may_be_low",
+    },
+    "R102": {"SHALL be counted as refused": "counts.refused_lines"},
+    "R119": {
+        "counted as restored": "counts.restored_files",
+        "removed or changed": "counts.removed_or_changed_files",
+    },
+    "R157": {
+        "for consent": "warnings.left_out_consent",
+        "for their age": "warnings.left_out_age",
+        "their repository could not be told": "warnings.left_out_unknown_repository",
+        "the token cost, each of its parts": "block.token_cost_is_lower_bound",
+        "the total are then lower bounds": "block.total_is_lower_bound",
+    },
+    "R158": {"count as a refused file": "counts.refused_files"},
+    "R172": {
+        "missing, disables the tool, cannot be read as a valid configuration or names another": (
+            "warnings.tool_off_after_the_merge"
+        ),
+    },
+    "R193": {"come from a later release than the report": "warnings.later_release"},
+    "R202": {
+        "does not run the repository's hook file": (
+            "warnings.registration_does_not_run_the_hook_file"
+        ),
+    },
+    "R283": {
+        "for each model and provider": "model.model model.provider",
+        "marked where taken from the table": "model.provider_from_table",
+        "its input, output and cached tokens": (
+            "model.input_tokens model.output_tokens model.cached_tokens"
+        ),
+        "cost, or that it has none": "model.cost",
+        "whenever a figure is a lower bound": (
+            "block.token_cost_is_lower_bound block.total_is_lower_bound"
+        ),
+        "anything was not counted": "warnings.something_not_counted",
+        "token type's tokens, rate and cost": (
+            "price.item price.count price.rate price.cost token_type.count"
+        ),
+        "its minutes, its rate and its cost": (
+            "runner.runner runner.minutes runner.rate runner.cost"
+        ),
+    },
+    "R284": {"the price table's currency, as its code": "block.currency"},
+    "R285": {
+        "its form's version": "block.form",
+        "its pull request and merge commit": "block.pull_request block.merge_commit",
+        "the currency in a field of its own": "block.currency",
+        "beside the unit that it prices": "price.per runner.per",
+    },
+    "R287": {"says that it has no price": "left_out.reason"},
+    "R289": {
+        "say was taken from the table": "model.provider_from_table",
+        "left out of the cost and named": "left_out.reason",
+    },
+    "R294": {
+        "give as the price table's date": "block.price_table_day",
+        "prices may have changed since then": "warnings.prices_may_have_changed",
+    },
+    "R302": {
+        "may hide the ledger files": "warnings.diff_may_hide_ledger_files",
+        "show a pointer in their place": "warnings.diff_may_show_pointers",
+    },
+    "R309": {"as after a rename or a transfer": "warnings.repository_was_renamed"},
+}
+# What the brief summary calls missing, as R283's scenario lists it, with the field that holds
+# it, and a reason for no cost where that is what the field says.
+MISSING = "The summary says what the collapsed section counts as missing"
+HELD_AS = {
+    "refused lines": "counts.refused_lines",
+    "refused files": "counts.refused_files",
+    "files over the size bound": "counts.files_too_large",
+    "calls that capture refused": "counts.refused_calls",
+    "calls read without a stop reason": "counts.calls_without_stop_reason",
+    "calls with a usage field that capture does not know": "counts.calls_with_unknown_usage_field",
+    "calls of a model that capture recorded as unknown": "left_out.reason unknown-model",
+    "calls whose provider and model no row names": "left_out.reason no-row",
+    "calls before their model's first price": "left_out.reason before-first-price",
+    "calls with an unpriced attribute or combination": (
+        "left_out.reason unpriced-attribute unpriced-combination"
+    ),
+    "calls of a model listed with no price": "left_out.reason no-price",
+    "minutes on runners that the price table does not list": "ci.unlisted_runner_minutes",
+    "a CI listing that was not complete": "ci.complete",
+    "calls left out": (
+        "warnings.left_out_consent warnings.left_out_age warnings.left_out_unknown_repository"
+    ),
+}
 # The requirements that speak of the comment, or have the report say, name or count something,
 # whose words are the same in every comment or show no figure, count or warning in it.
 ASIDE = {
@@ -98,11 +248,14 @@ ASIDE = {
     "R24": "with what rights the report runs",
     "R35": "what makes a line refused, which R102 counts",
     "R38": "how a person's opt-in is read",
+    "R45": "which files capture reads",
     "R60": "the job summary of a push that gets no comment",
     "R62": "one sentence that every comment holds, on commits that the head no longer holds",
+    "R67": "which earlier files the report reads",
     "R68": "when the report runs",
     "R69": "when a push gets no comment",
     "R70": "when a push gets no comment",
+    "R96": "which comment a later run updates",
     "R97": "what the comment never quotes",
     "R122": "which forms are part of the public surface",
     "R282": "one sentence that every comment holds, on subscriptions",
@@ -131,6 +284,7 @@ def a_range(low: object, high: object) -> dict[str, object]:
 COST, UNDER = figure("12.3450"), figure("0.0000", under=True)
 WARNINGS = {
     "no_usage_recorded": False,
+    "something_not_counted": False,
     "token_cost_may_be_low": False,
     "prices_may_have_changed": False,
     "ledger_files_too_large": False,
@@ -240,6 +394,7 @@ def full() -> dict[str, Any]:
             "already_counted_entries": 1,
             "refused_lines": 1,
             "refused_files": 1,
+            "files_too_large": 1,
             "restored_files": 1,
             "removed_or_changed_files": 1,
             "refused_calls": 1,
@@ -282,11 +437,6 @@ def held_at(place: tuple[str, ...]) -> Any:
     return held
 
 
-def test_the_schema_is_valid_and_keeps_to_what_every_validator_reads_alike() -> None:
-    Draft202012Validator.check_schema(schema(BLOCK))
-    assert problems(schema(BLOCK)) == []
-
-
 @pytest.mark.parametrize("heading", TABLES)
 def test_the_page_names_each_field_of_the_block(heading: str) -> None:
     assert field_problems(page_text(), heading, held_at(TABLES[heading]), TYPES) == []
@@ -304,22 +454,84 @@ def test_the_items_are_the_ledger_s_counts() -> None:
     assert schema(BLOCK)["$defs"]["item"]["enum"] == COUNTS
 
 
-def test_each_thing_that_the_comment_says_has_its_field_or_a_reason_for_none() -> None:
+def rules() -> dict[str, Requirement]:
+    """Each requirement of the tool's own specs, by its id."""
     register = register_rows((ROOT / "docs/requirements.md").read_text(encoding="utf-8"))
     idents = {(row.capability, row.name): row.ident for row in register}
-    says = {
-        idents[(spec, rule.name)]
-        for (_, spec), rules in read_all(ROOT)[0].specs.items()
-        for rule in rules
-        if spec != NOT_THE_TOOL and SAYS.search(rule.text.replace("\n", " "))
+    return {
+        idents[(spec, rule.name)]: rule
+        for (_, spec), listed in read_all(ROOT)[0].specs.items()
+        for rule in listed
+        if spec != NOT_THE_TOOL
     }
+
+
+def leaves(held: Any, name: str = "block") -> set[str]:
+    """Each field that the block's schema reaches and that holds a value itself, not an object
+    or a list that has a table of its own, by its table's name and its own."""
+    part = held if name == "block" else held["$defs"][name]
+    found = set()
+    for field, given in part["properties"].items():
+        inner = given.get("items", given).get("$ref", "").rpartition("/")[2]
+        tabled = ("$defs", inner) in TABLES.values()
+        found |= leaves(held, inner) if tabled else {f"{name}.{field}"}
+    return found
+
+
+def field_departures(said: Mapping[str, Mapping[str, str]], held: Any) -> list[str]:
+    """Each field that holds what no requirement has the comment say, and each thing said whose
+    field the schema does not have."""
+    said_in = " ".join(fields for things in said.values() for fields in things.values())
+    named = set(said_in.split())
+    given = leaves(held)
+    return [
+        *(f"{field}: no requirement has the comment say it" for field in sorted(given - named)),
+        *(f"{field}: the block has no such field" for field in sorted(named - given)),
+    ]
+
+
+def test_every_requirement_by_which_the_comment_says_something_is_read() -> None:
+    says = {ident for ident, rule in rules().items() if SAYS.search(rule.text.replace("\n", " "))}
     assert says, "no requirement speaks of the comment"
-    rows = [row for heading in TABLES for row in table(page_text(), heading)]
-    cited = {ident for row in rows for ident in re.findall(r"R\d+", row["Where it is decided"])}
-    cited |= set(re.findall(r"R\d+", page_text().split("\n## The block\n")[0]))
-    assert sorted(says - cited - ASIDE.keys()) == []
+    assert sorted(says - SAID.keys() - ASIDE.keys()) == []
     assert sorted(ASIDE.keys() - says) == []
-    assert sorted(ASIDE.keys() & cited) == []
+    assert not ASIDE.keys() & SAID.keys()
+
+
+@pytest.mark.parametrize("ident", SAID)
+def test_a_thing_that_the_comment_says_is_in_its_requirement_s_words(ident: str) -> None:
+    rule = rules()[ident]
+    words = " ".join([rule.text, *(scenario.text for scenario in rule.scenarios)]).split()
+    assert [thing for thing in SAID[ident] if thing not in " ".join(words)] == []
+
+
+def test_each_thing_that_the_comment_says_has_its_field_and_each_field_its_thing() -> None:
+    assert field_departures(SAID, schema(BLOCK)) == []
+
+
+def test_a_field_that_is_taken_out_and_one_that_nothing_asks_for_are_named() -> None:
+    held = schema(BLOCK)
+    del held["$defs"]["warnings"]["properties"]["something_not_counted"]
+    del held["$defs"]["left_out"]["properties"]["attributes"]
+    held["$defs"]["runner"]["properties"]["label"] = {"$ref": "#/$defs/name"}
+    assert field_departures(SAID, held) == [
+        "runner.label: no requirement has the comment say it",
+        "attribute.name: the block has no such field",
+        "attribute.value: the block has no such field",
+        "warnings.something_not_counted: the block has no such field",
+    ]
+
+
+def test_each_thing_that_the_summary_calls_missing_has_its_field() -> None:
+    [scenario] = [held for held in rules()["R283"].scenarios if held.name == MISSING]
+    text = " ".join(scenario.text.split())
+    listed = re.fullmatch(r".*? section counts (.+?), or flags (.+?) - \*\*THEN\*\* .*", text)
+    assert listed, text
+    parts = [part.removeprefix("or ") for part in listed[1].split(", ")]
+    assert [*parts, listed[2]] == list(HELD_AS)
+    words = [word for held in HELD_AS.values() for word in held.split()]
+    assert {word for word in words if "." in word} <= leaves(schema(BLOCK))
+    assert sorted(word for word in words if "." not in word) == sorted(TYPES["reason"]["enum"])
 
 
 def test_a_block_with_every_field_and_one_with_no_usage_are_of_the_form() -> None:
@@ -448,10 +660,164 @@ def test_the_page_s_example_is_of_the_form_and_its_costs_follow_from_its_rates()
     assert given == [*sums, sum(sums)]
 
 
+# How a program finds the report's own comment.
+
+FINDING = "How a program finds the block"
+
+
+class Comment(NamedTuple):
+    """A comment of a pull request, as GitHub's REST API gives it."""
+
+    login: str
+    body: str
+
+
+def block_in(comments: Sequence[Comment], pull_request: int, merge_commit: str) -> Any:
+    """What a program that follows the page's steps reads from a pull request's comments, or the
+    bold name of the step at which it stops."""
+    told = {row["What"]: code(row["Value"]) for row in table(page_text(), FINDING)}
+    steps = re.findall(r"^\d\. \*\*([^*]+)\.\*\* \S", page_text(), re.M)
+    assert steps == [
+        "Take the report's comments",
+        "Go on with one comment alone",
+        "Take its block",
+        "Check the block",
+    ]
+    marked = [
+        comment.body
+        for comment in comments
+        if comment.body.splitlines()[:1] == [told["The comment's first line"]]
+        and comment.login == told["Who posts the comment"]
+    ]
+    if len(marked) != 1:
+        return steps[1]
+    fence = "```" + told["The language of the block's fence"]
+    blocks = re.findall(rf"^{fence}\r?\n(.*?)^```\r?$", marked[0], re.M | re.S)
+    if len(blocks) != 1:
+        return steps[2]
+    block = json.loads(blocks[0])
+    own = {"pull_request": pull_request, "merge_commit": merge_commit}
+    if not (accepts(BLOCK, block) and own.items() <= block.items()):
+        return steps[3]
+    return block
+
+
+BOT, MARKER = "github-actions[bot]", "<!-- agentic-pr-cost-calculator report -->"
+
+
+def posted(block: object, login: str = BOT, first: str = MARKER, end: str = "\n") -> Comment:
+    """A comment as the report writes it, with the block given."""
+    lines = [first, "The summary", "", "```json", json.dumps(block), "```", "</details>"]
+    return Comment(login, end.join(lines))
+
+
 def test_the_page_says_how_a_program_finds_the_report_s_comment() -> None:
-    rows = table(page_text(), "How a program finds the block")
+    rows = table(page_text(), FINDING)
     assert {row["What"]: code(row["Value"]) for row in rows} == {
-        "The comment's first line": "<!-- agentic-pr-cost-calculator report -->",
-        "Who posts the comment": "github-actions[bot]",
+        "The comment's first line": MARKER,
+        "Who posts the comment": BOT,
         "The language of the block's fence": "json",
     }
+
+
+def test_a_program_that_follows_the_page_s_steps_reads_the_report_s_block_alone() -> None:
+    own, merge = full(), full()["merge_commit"]
+    copy_of_it = own | {"total": figure("9999.0000")}
+    talk = [Comment("someone", "Looks good"), Comment(BOT, ""), Comment(BOT, "Built.")]
+    elsewhere = [
+        posted(copy_of_it, login="someone"),
+        posted(copy_of_it, first="> " + MARKER),
+        posted(copy_of_it, first=""),
+    ]
+    assert block_in([*talk, *elsewhere, posted(own)], 7, merge) == own
+    assert block_in([posted(own, end="\r\n")], 7, merge) == own
+    assert block_in([*talk, *elsewhere], 7, merge) == "Go on with one comment alone"
+
+
+@pytest.mark.parametrize(
+    "report",
+    [
+        full(),
+        full() | {"form": 2},
+        full() | {"total": figure("0.0001")},
+        full() | {"pull_request": 8},
+        "no block of any form",
+    ],
+)
+def test_a_copy_beside_the_report_s_comment_is_never_read(report: object) -> None:
+    """Whatever the report's own block holds, as when a later release wrote it in a later form,
+    or when someone edited it, since a copy would otherwise be the only one that fits (T305)."""
+    forged = posted(full() | {"total": figure("9999.0000")})
+    for comments in ([posted(report), forged], [forged, posted(report)]):
+        assert block_in(comments, 7, full()["merge_commit"]) == "Go on with one comment alone"
+
+
+@pytest.mark.parametrize(
+    ("comment", "step"),
+    [
+        (Comment(BOT, MARKER), "Take its block"),
+        (Comment(BOT, 2 * (posted(full()).body + "\n")), "Take its block"),
+        (posted(full() | {"form": 2}), "Check the block"),
+        (posted(full() | {"pull_request": 8}), "Check the block"),
+        (posted(full() | {"merge_commit": "a" * 40}), "Check the block"),
+        (posted(full() | {"more": 1}), "Check the block"),
+        (posted([]), "Check the block"),
+    ],
+)
+def test_a_comment_whose_block_is_not_the_pull_request_s_is_not_read(
+    comment: Comment, step: str
+) -> None:
+    assert block_in([comment], 7, full()["merge_commit"]) == step
+
+
+# What the schema does not hold, as the page lists it: blocks that the report never writes and
+# that the schema takes.
+
+MODEL, LEFT_OUT = ("models", 0), ("models", 0, "left_out")
+NOT_HELD: dict[str, list[dict[str, Any] | str]] = {
+    "A field given twice": [json.dumps(full())[:-1] + ', "form": 1}'],
+    "How a whole number is written": [json.dumps(full()).replace('"form": 1', '"form": 1.0')],
+    "Whether the figures agree": [
+        planted(("total",), figure("0.0001")),
+        planted(("token_cost",), a_range(figure("2.0000"), figure("1.0000"))),
+        planted((*MODEL, "prices", 1, "rate"), a_range("30", "18.75")),
+        planted((*LEFT_OUT, 1, "last_day"), "2026-11-30"),
+    ],
+    "Whether a row stands twice": [planted(("models",), full()["models"] * 2)],
+    "Which names there are": [
+        planted((*MODEL, "model"), "no-such-model"),
+        planted(("activity_types", 0, "activity_type"), "planning"),
+    ],
+    "Which unit goes with an item": [planted((*MODEL, "prices", 0, "per"), "request")],
+    "Which optional fields go with a reason": [
+        planted((*LEFT_OUT, 0, "attributes"), ABSENT),
+        planted((*LEFT_OUT, 1, "first_day"), ABSENT),
+        planted((*LEFT_OUT, 1, "attributes"), [{"name": "speed", "value": "fast"}]),
+    ],
+    "A day that the calendar does not have": [
+        planted(("price_table_day",), "2026-02-30"),
+        planted((*LEFT_OUT, 1, "first_day"), "0000-01-01"),
+    ],
+}
+
+
+def test_the_page_lists_what_the_schema_takes_and_the_report_never_writes() -> None:
+    whose, *listed = items(page_text(), "What the schema does not hold")
+    assert whose == "Whose comment it is"
+    assert listed == list(NOT_HELD)
+    for item, blocks in NOT_HELD.items():
+        for block in blocks:
+            assert accepts(BLOCK, json.loads(block) if isinstance(block, str) else block), item
+
+
+def test_the_page_gives_the_most_digits_of_a_cost_and_of_a_rate() -> None:
+    assert "one to 12 digits before the point and four after it" in page_text()
+    assert "up to nine digits before the point and up to 12 after it" in page_text()
+    for cost, fits in (("9" * 12, True), ("1" + "0" * 12, False)):
+        assert accepts(BLOCK, planted(("total",), figure(f"{cost}.9999"))) is fits
+    for rate, fits in (
+        ("9" * 9 + "." + "9" * 12, True),
+        ("1" + "0" * 9, False),
+        ("0." + "0" * 12 + "1", False),
+    ):
+        assert accepts(BLOCK, planted((*MODEL, "prices", 0, "rate"), rate)) is fits

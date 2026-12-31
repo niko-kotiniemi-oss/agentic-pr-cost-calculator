@@ -622,7 +622,7 @@
       "description": "Whole milliseconds since the start of 1970 in UTC",
       "type": "integer",
       "minimum": 0,
-      "maximum": 9007199254740991
+      "maximum": 253402300799999
     },
     "byte": {
       "description": "A place in a file, counted from 0",

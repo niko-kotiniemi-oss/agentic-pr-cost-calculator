@@ -12,7 +12,7 @@
 
 ## Context
 
-OpenSpec 2.4.1 brings the package `skills` 1.9.1, which asks for tar at `^7.5.22`, a range in which every version had known vulnerabilities on 2026-12-25, and each release that fixes them is of a later major version, which the range leaves out. An override in `package.json` makes npm install another version all the same. DR-344 made that override and named the version that it held on that day. Two updates moved it on 2026-12-31, and the record and design decision 29 went on naming the first version. The owner asked the same day that the two pages be brought up to date, or point to a source that is kept up to date, whichever makes the most sense.
+OpenSpec 2.4.1 brings the package `skills` 1.9.1, which asks for tar at `^7.5.22`, a range in which every version had known vulnerabilities on 2026-12-25, and each release that fixes them is of a later major version, which the range leaves out. An override in `package.json` makes npm install another version all the same. DR-344 made that override and named the version that it held on that day. Updates moved it once on 2026-12-28 and twice on 2026-12-31, and the record and design decision 29 went on naming the first version. The owner asked the same day that the two pages be brought up to date, or point to a source that is kept up to date, whichever makes the most sense.
 
 ## Decision
 
@@ -20,7 +20,7 @@ OpenSpec 2.4.1 brings the package `skills` 1.9.1, which asks for tar at `^7.5.22
 
 ## Alternatives
 
-- The new version written into the two pages: the next update would leave them behind again, as the first two did.
+- The new version written into the two pages: the next update would leave them behind again, as the first three did.
 - A software bill of materials as the source: the release's own is not built yet (task 6.2), and it would say what a release shipped, not what the default branch uses.
 - Waiting for an OpenSpec release that brings a fixed tar: none did by 2026-12-25, and the move to version 2 closes advisories of its own.
 - The package `skills` taken out of the lock: OpenSpec's `init`, which writes the skills that the check compares, does not run without tar.

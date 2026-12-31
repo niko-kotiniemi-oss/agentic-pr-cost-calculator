@@ -23,7 +23,7 @@ from detect_secrets.core.secrets_collection import SecretsCollection
 from detect_secrets.settings import default_settings
 from jsonschema import Draft202012Validator
 from ledger_lines import ABSENT, call_id, entry, first_line, with_text, written
-from schema_form import problems, read
+from schema_form import KEPT_EXACTLY, read
 from spec_form import read_all
 from test_documentation import register_rows
 
@@ -31,11 +31,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "docs/ledger-format.md"
 SCHEMAS = ROOT / "docs/schemas"
 FIRST, ENTRY = "ledger-1-first-line.json", "ledger-1-entry.json"
-# The largest whole number up to which a program that reads JSON's numbers as binary floating
-# point, as JavaScript does, keeps each whole number.
-KEPT_EXACTLY = 2**53 - 1
 
-# The values that the owner approved with the design, by their names on the page.
+# The values that DR-375, DR-380 and R150 give, by their names on the page.
 VALUES = {
     "The count ceiling": 1_000_000_000,
     "A ledger file's size bound": 33_554_432,
@@ -113,7 +110,7 @@ def accepts(name: str, line: object) -> bool:
 # The page and the schemas.
 
 
-def test_the_page_gives_each_value_that_the_owner_approved() -> None:
+def test_the_page_gives_each_value_that_the_records_and_the_specs_do() -> None:
     given = {row["Value"]: int(code(row["Number"])) for row in table(page_text(), "Values")}
     assert given == VALUES
 
@@ -160,12 +157,6 @@ def test_a_field_that_the_page_and_the_schema_give_apart_is_named() -> None:
         "refused_calls is no count in the schema",
         "left_out_age is no `true` or `false` in the schema",
     ]
-
-
-@pytest.mark.parametrize("name", [FIRST, ENTRY])
-def test_a_schema_is_valid_and_keeps_to_what_every_validator_reads_alike(name: str) -> None:
-    Draft202012Validator.check_schema(schema(name))
-    assert problems(schema(name)) == []
 
 
 def requirement(ident: str) -> str:
@@ -246,9 +237,21 @@ DEEP = "[" * 100_000 + "]" * 100_000
 DIGITS_BY_THE_THOUSAND = "9" * 5000
 POINTER = b"version https://git-lfs.github.com/spec/v1\n"
 HIDES = "how GitHub shows a pull request's diff, whatever a line says"
+PRICES = "how the price table prices a day, whatever a line says"
+TEN_DIGITS = "9" * 10
 
 Placement = Refused | Beyond | Accepted | Aside
 PLACED: dict[str, list[Placement]] = {
+    # R14
+    "A price change applies from its date": [Aside(PRICES)],
+    "Usage before any known price is named, not priced": [
+        Accepted(ENTRY, [entry(utc_day="2020-01-01")]),
+    ],
+    "An entry from the future is refused": [
+        Beyond(CALENDAR, ENTRY, [entry(utc_day="2999-12-31")]),
+    ],
+    "A changed combination reprices nothing earlier": [Aside(PRICES)],
+    "Every price in the table has an effective date": [Aside(PRICES)],
     # R35
     "A ledger count that is not a whole number within the ceiling is refused": [
         Refused(
@@ -320,6 +323,18 @@ PLACED: dict[str, list[Placement]] = {
             ],
         ),
     ],
+    # R59
+    "A copied entry is counted once": [Accepted(ENTRY, [entry()])],
+    "One call added twice is counted once": [Accepted(ENTRY, [entry(), entry()])],
+    "Entries that differ only in how they are written are identical": [
+        Accepted(ENTRY, [entry(), dict(reversed(entry().items()))]),
+    ],
+    "Entries of one call that disagree are refused": [
+        Beyond(DIFFER, ENTRY, [entry(), entry(output_tokens=1)]),
+    ],
+    "A ledger file that a revert brings back is not counted again": [
+        Aside("which of the files that a merge adds the report counts"),
+    ],
     # R98
     "A name with markup is not shown as written": [
         Refused(ENTRY, [entry(model=text) for text in MARKUP]),
@@ -390,6 +405,29 @@ PLACED: dict[str, list[Placement]] = {
         Beyond(DIGITS, FIRST, [with_text(first_line(), ledger_format="1.0")]),
         Beyond(UNREAD, FIRST, [with_text(first_line(), ledger_format=DIGITS_BY_THE_THOUSAND)]),
     ],
+    # R193
+    "Ledger files of a later release are named, not quoted": [
+        Accepted(FIRST, [first_line(release="9.9.9")]),
+    ],
+    "A ledger file of a later format is named too": [
+        Refused(FIRST, [first_line(ledger_format=2, release="9.9.9")]),
+    ],
+    "A later release is told by its numbers": [
+        Accepted(FIRST, [first_line(release="1.10.0"), first_line(release="1.9.0")]),
+    ],
+    "A release that is not in the format's form names no release": [
+        Refused(
+            FIRST,
+            [
+                first_line(release=bad)
+                for bad in (
+                    *("9.9", "v9.9.9", "09.9.9", "9.9.9-rc.1", 9),
+                    *(f"{TEN_DIGITS}.9.9", f"9.{TEN_DIGITS}.9", f"9.9.{TEN_DIGITS}"),
+                )
+            ],
+        ),
+        Beyond(TWICE, FIRST, [with_text(first_line(), release='"1.0.0","release":"9.9.9"')]),
+    ],
     # R302
     "A ledger marked as generated is named": [Aside(HIDES)],
     "A ledger with no such attribute is not named": [Aside(HIDES)],
@@ -425,21 +463,19 @@ PLACED: dict[str, list[Placement]] = {
     ],
     "The README gives every adopter the attribute line": [Aside("what the README says")],
 }
-# The requirements whose scenarios `PLACED` holds, and, for each item of the page's list that
-# none of theirs reaches, the scenario of another that decides it.
-JUDGING = ("R35", "R98", "R102", "R158", "R302", "R306")
-ELSEWHERE = {DIFFER: "Entries of one call that disagree are refused"}
+# The requirements whose scenarios `PLACED` holds.
+JUDGING = ("R14", "R35", "R59", "R98", "R102", "R158", "R193", "R302", "R306")
 
 
-def scenarios(root: Path, idents: Sequence[str] = ()) -> set[str]:
-    """The name of each scenario of the requirements given, or of every one."""
+def scenarios(root: Path, idents: Sequence[str]) -> set[str]:
+    """The name of each scenario of the requirements given."""
     register = (root / "docs/requirements.md").read_text(encoding="utf-8")
     titles = {(row.capability, row.name) for row in register_rows(register) if row.ident in idents}
     return {
         scenario.name
         for (_, spec), rules in read_all(root)[0].specs.items()
         for rule in rules
-        if not idents or (spec, rule.name) in titles
+        if (spec, rule.name) in titles
         for scenario in rule.scenarios
     }
 
@@ -517,9 +553,7 @@ def test_each_item_that_no_schema_can_hold_is_what_a_scenario_decides() -> None:
         for placement in placements
         if isinstance(placement, Beyond)
     }
-    assert sorted(items(page_text(), BEYOND)) == sorted(reached | ELSEWHERE.keys())
-    assert set(ELSEWHERE.values()) <= scenarios(ROOT)
-    assert not reached & ELSEWHERE.keys()
+    assert sorted(items(page_text(), BEYOND)) == sorted(reached)
 
 
 # Every boundary of a line.
@@ -577,7 +611,8 @@ ARABIC_DIGIT, FULL_WIDTH_LETTER = chr(0x661), chr(0xFF41)
 def test_each_schema_refuses_a_line_past_every_boundary() -> None:
     digest = call_id("msg_made_up")
     hashes = ["", digest[:-1], digest + "0", digest.upper(), digest + "\n", "g" + digest[1:]]
-    names = ["", longest() + "a", "a\n", ".a", "-a", "a b", "a/b", "a" + FULL_WIDTH_LETTER]
+    firsts_of_a_name = [sign + "a" for sign in "._:@-"]
+    names = ["", longest() + "a", "a\n", *firsts_of_a_name, "a b", "a/b", "a" + FULL_WIDTH_LETTER]
     days = ["", "2026-12-31\n", "2026-12-3" + ARABIC_DIGIT, " 2026-12-31", "2026-12-311"]
     releases = [
         *("", "1", "1.0", "1.0.0.0", "1.0.0\n", "01.0.0", "1.0.00", "1.0.0rc1", "v1.0.0"),
@@ -626,8 +661,11 @@ def test_the_page_gives_the_size_of_a_line_and_how_many_the_size_bound_holds() -
 
 def test_the_counts_of_the_largest_file_add_up_to_a_number_that_every_program_keeps() -> None:
     counts = dict.fromkeys(COUNTS, value("The count ceiling"))
-    smallest = len(written(entry(**(counts | dict.fromkeys(NAMES, "a")))))
-    most = value("A ledger file's size bound") // smallest
+    needed = {name: "a" for name in NAMES if name in schema(ENTRY)["required"]}
+    without = dict.fromkeys(set(NAMES) - needed.keys(), ABSENT)
+    smallest = entry(**counts, **needed, **without, **dict.fromkeys(MARKS, True))
+    assert accepts(ENTRY, smallest)
+    most = value("A ledger file's size bound") // len(written(smallest))
     total = most * len(COUNTS) * value("The count ceiling")
     assert total <= KEPT_EXACTLY
     assert f"`{KEPT_EXACTLY}`" in page_text()

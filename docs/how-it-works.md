@@ -325,7 +325,7 @@ flowchart TD
 - 2) Only a push that sends the checked-out branch to a branch of its own name, with calls recorded on that branch that no commit carries, gets the step's commit (R305, R311).
 - 3) Any other push, or one that the next answer stops, gets no commit, and its calls wait (R305).
 - 4) The index must be free and hold nothing staged, no rebase, merge, cherry-pick or bisect may be in progress, and the configuration file must not turn the commit off (R305, R320).
-- 5) The step writes the calls into a ledger file and commits only that file, running no hook and no program that git's configuration names but the person's own signer, guessing no identity, and signing with the person's global or system signer where git asks for signatures (R312, R320).
+- 5) The step writes the calls into a ledger file, notes its commit before the branch moves to it, so that a run that is killed leaves nothing that a later one cannot take back (R170, DR-381), and commits only that file, running no hook and no program that git's configuration names but the person's own signer, guessing no identity, and signing with the person's global or system signer where git asks for signatures (R312, R320).
 - 6) The push sends that commit with the agent's own (R305).
 - 7) Whether the push ran (R313).
 - 8) Where it did not and the branch's tip is still that commit, the next run takes the commit back, leaving HEAD, the index and the working tree as they were where it cannot (R313).

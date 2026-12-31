@@ -10,19 +10,20 @@ holds every field.
 from __future__ import annotations
 
 import copy
+import json
 import re
 from collections.abc import Iterator
 from typing import Any
 
 import pytest
-from jsonschema import Draft202012Validator
 from ledger_lines import ABSENT, call_id, entry
-from schema_form import PRINTABLE_ALONE, problems
+from schema_form import KEPT_EXACTLY
 from test_ledger_format import (
     ENTRY,
     accepts,
     code,
     field_problems,
+    items,
     page_text,
     requirement,
     schema,
@@ -45,6 +46,33 @@ TABLES = {
     "A take-back": ("$defs", "taken_back"),
 }
 ALREADY = ("The store", "A session")
+# The fields that hold a plain text of the person's machine, and no other does (DR-174).
+PLAIN = {"staged.worktree_name", "staged.transcript", "taken_back.worktree_name"}
+# What R170 lets the notes of a staged file and of a take-back hold, in its words, by field.
+NOTED = {
+    "staged": {
+        "path": "the file's path",
+        "worktree_name": "its worktree's name",
+        "branch": "hashes of its branch, session and command's `tool_use_id`",
+        "session": "hashes of its branch, session and command's `tool_use_id`",
+        "tool_use_id": "hashes of its branch, session and command's `tool_use_id`",
+        "transcript": "its transcript's path",
+        "flags": "its flags, refused calls and calls",
+        "unknown_repository": "its flags, refused calls and calls",
+        "refused": "its flags, refused calls and calls",
+        "calls": "its flags, refused calls and calls",
+        "noted": "SHALL hold only its time",
+        "commit": "the step's own commit of it",
+    },
+    "taken_back": {
+        "path": "that path and name",
+        "worktree_name": "that path and name",
+        "commit": "the commit found",
+        "removed_from_index": "what it removed",
+        "removed_from_working_tree": "what it removed",
+        "noted": "a take-back's note only its time",
+    },
+}
 
 
 def ref(name: str) -> dict[str, Any]:
@@ -79,14 +107,13 @@ TYPES: dict[str, dict[str, Any]] = {
     "take-backs": {"type": "array", "items": ref("taken_back")},
     "entries": {"type": "array", "items": ref("entry")},
 }
-# The texts that a person's machine gives in any form, which the schema cannot hold and the
-# page lists: a transcript's path and a worktree's name.
-FREE = ["$defs/plain: holds its text by no pattern, list or value"]
 
 SESSION, WORKTREE, BRANCH = (call_id(f"made up {kind}") for kind in ("session", "tree", "branch"))
 TOOL_USE, CALL = call_id("made up tool use"), call_id("msg_made_up")
 PATH = ".pr-cost/ledger/2026-12/" + "0123456789abcdef" * 2 + ".jsonl"
 NOON = 1_798_718_400_000
+# The last millisecond that a calendar of four-digit years gives, as Python's does.
+END_OF_9999 = 253_402_300_799_999
 PLACE = {"session": SESSION, "worktree": WORKTREE, "branch": BRANCH}
 
 
@@ -190,11 +217,6 @@ def held_at(place: tuple[str, ...]) -> Any:
     return held
 
 
-def test_the_schema_is_valid_and_leaves_only_what_a_machine_names_free() -> None:
-    Draft202012Validator.check_schema(schema(STORE))
-    assert problems(schema(STORE)) == FREE
-
-
 @pytest.mark.parametrize("heading", TABLES)
 def test_the_page_names_each_field_of_the_store_with_why_it_is_kept(heading: str) -> None:
     assert field_problems(page_text(), heading, held_at(TABLES[heading]), TYPES) == []
@@ -204,9 +226,7 @@ def test_the_page_names_each_field_of_the_store_with_why_it_is_kept(heading: str
 
 
 def test_every_object_of_the_store_has_its_table() -> None:
-    held = schema(STORE)
-    objects = {name for name, part in held["$defs"].items() if part["type"] == "object"}
-    assert objects == {place[1] for place in TABLES.values() if place} | {"entry"}
+    assert objects().keys() == {place[1] for place in TABLES.values() if place} | {"store", "entry"}
 
 
 def test_a_waiting_call_is_an_entry_of_the_ledger_s_format() -> None:
@@ -224,6 +244,38 @@ def test_a_store_that_holds_every_field_and_one_that_holds_none_are_of_the_forma
     assert set(empty()) == set(full())
 
 
+def objects() -> dict[str, Any]:
+    """Each object of the store's schema, by its name."""
+    held = schema(STORE)
+    parts = {name: part for name, part in held["$defs"].items() if part["type"] == "object"}
+    return {"store": held} | parts
+
+
+def test_only_the_fields_that_a_take_back_needs_hold_a_plain_text() -> None:
+    plain = {
+        f"{name}.{field}"
+        for name, part in objects().items()
+        for field, given in part["properties"].items()
+        if json.dumps(ref("plain"))[1:-1] in json.dumps(given)
+    }
+    assert plain == PLAIN
+
+
+@pytest.mark.parametrize("note", NOTED)
+def test_the_note_of_a_file_holds_only_what_its_requirement_lists(note: str) -> None:
+    assert list(schema(STORE)["$defs"][note]["properties"]) == list(NOTED[note])
+    words = requirement("R170")
+    assert [thing for thing in NOTED[note].values() if thing not in words] == []
+
+
+def test_the_full_store_holds_each_object_with_every_field() -> None:
+    """So that a field which joins the format is read by each test that plants a fault in it."""
+    given = [full(), *(part for _, part in places(full()) if isinstance(part, dict))]
+    fields = [set(part) for part in given]
+    lacking = [name for name, part in objects().items() if set(part["properties"]) not in fields]
+    assert lacking == []
+
+
 def test_a_store_leaves_out_only_what_the_page_says_that_it_may() -> None:
     parts = [place for place, _ in places(full()) if isinstance(place[-1], str)]
     by_hash = [place for place in parts if place[-1] in (SESSION, CALL, call_id("made up path"))]
@@ -239,10 +291,10 @@ def test_a_store_leaves_out_only_what_the_page_says_that_it_may() -> None:
 def test_no_place_of_the_store_takes_null_or_a_field_that_the_page_does_not_name() -> None:
     whole = list(places(full()))
     assert [place for place, _ in whole if accepts(STORE, planted(place, None))] == []
-    objects = [place for place, part in whole if isinstance(part, dict)]
+    places_of_objects = [place for place, part in whole if isinstance(part, dict)]
     maps = [("sessions",), ("sessions", SESSION, "transcripts"), ("taken",)]
-    named = [place for place in objects if place not in maps]
-    assert len(objects) - len(named) == len(maps)
+    named = [place for place in places_of_objects if place not in maps]
+    assert len(places_of_objects) - len(named) == len(maps)
     assert [place for place in named if accepts(STORE, planted((*place, "text"), "x"))] == []
     assert not accepts(STORE, full() | {"text": "x"})
 
@@ -299,14 +351,53 @@ def test_a_commit_is_named_by_its_whole_id(commit: str) -> None:
 
 
 def test_a_time_and_a_byte_are_whole_numbers_that_every_program_keeps() -> None:
-    for place in (
-        ("staged", 0, "noted"),
-        ("sessions", SESSION, "last_run"),
-        ("sessions", SESSION, "transcripts", call_id("made up path"), "read_to"),
+    in_a_transcript = ("sessions", SESSION, "transcripts", call_id("made up path"), "read_to")
+    for place, most in (
+        (("staged", 0, "noted"), END_OF_9999),
+        (("sessions", SESSION, "last_run"), END_OF_9999),
+        (in_a_transcript, KEPT_EXACTLY),
     ):
         assert accepts(STORE, planted(place, 0))
-        for given in (-1, 0.5, "0", True, 2**53):
+        assert accepts(STORE, planted(place, most))
+        for given in (-1, 0.5, "0", True, most + 1):
             assert not accepts(STORE, planted(place, given)), place
+
+
+# What the store's schema cannot hold, as the page lists it.
+
+TRANSCRIPT = ("sessions", SESSION, "transcripts", call_id("made up path"))
+NOT_HELD: dict[str, list[dict[str, Any] | str]] = {
+    "The keys of an object by hashes": [planted(("taken", "feature/x"), "2026-12-31")],
+    "A worktree without its branch": [
+        planted(("refused", 0, "branch"), ABSENT),
+        planted(("refused", 0, "worktree"), ABSENT),
+    ],
+    "A day that the calendar does not have": [
+        planted(("flags", 0, "day"), "2026-02-30"),
+        planted(("taken", CALL), "0000-01-01"),
+    ],
+    "Values that contradict each other": [
+        planted(("sessions", SESSION, "intervals", 0, "last_run"), NOON - 1),
+        planted((*TRANSCRIPT, "open_from"), 4096),
+        planted((*TRANSCRIPT, "long_lines", 0), {"begins": 1024, "ends": 0}),
+        planted(("waiting",), full()["waiting"] * 2),
+    ],
+    "A field given twice, and how a whole number is written": [
+        json.dumps(full()).replace('"version": 1', '"version": 2, "version": 1'),
+        json.dumps(full()).replace('"version": 1', '"version": 1.0'),
+    ],
+    "A transcript's path and a worktree's name": [
+        planted(("staged", 0, "transcript"), chr(0xE9) + "\n"),
+        planted(("taken_back", 0, "worktree_name"), ""),
+    ],
+}
+
+
+def test_the_page_lists_what_the_schema_takes_and_the_step_never_writes() -> None:
+    assert items(page_text(), "What the store's schema cannot hold") == list(NOT_HELD)
+    for item, stores in NOT_HELD.items():
+        for store in stores:
+            assert accepts(STORE, json.loads(store) if isinstance(store, str) else store), item
 
 
 def test_the_page_gives_the_store_s_folder_its_lock_and_its_modes() -> None:
@@ -324,8 +415,3 @@ def test_the_page_gives_the_store_s_folder_its_lock_and_its_modes() -> None:
 def test_the_retention_window_is_the_one_that_the_specs_give() -> None:
     [days] = re.findall(r"retention window of ([0-9]+) days", requirement("R150"))
     assert int(days) == value("The retention window")
-
-
-def test_a_text_that_the_schema_holds_by_a_pattern_is_printable() -> None:
-    texts = [part for part in schema(STORE)["$defs"].values() if "pattern" in part]
-    assert texts and all(part["not"] == PRINTABLE_ALONE for part in texts)

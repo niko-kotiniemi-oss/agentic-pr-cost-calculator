@@ -149,6 +149,11 @@ The public surface SHALL be the hook file's path and registration, the plugin's 
 - **WHEN** the surface manifest in the repository is read
 - **THEN** it names each agent whose calls the release records under the opt-in, so that a release that adds one changes the public surface
 
+#### Scenario: The surface manifest names each activity type
+
+- **WHEN** the surface manifest in the repository is read
+- **THEN** it names each activity type that the release gives a call, so that a release that adds one, whose lines an earlier report refuses, changes the public surface
+
 #### Scenario: The surface manifest names what turns the opt-in on
 
 - **WHEN** the surface manifest in the repository is read
@@ -158,6 +163,11 @@ The public surface SHALL be the hook file's path and registration, the plugin's 
 
 - **WHEN** the surface manifest in the repository is read
 - **THEN** it names, for each version of the ledger's, the store's and the comment block's formats, the hash of each schema and each limit that no schema holds, such as the size bound and the retention window, and a test fails when one differs from what the format's page gives
+
+#### Scenario: The surface manifest names how a program finds the report's block
+
+- **WHEN** the surface manifest in the repository is read
+- **THEN** it names the report's marker, the identity that the report's workflow posts as and the language of the block's fence, and a test fails when one differs from what the block's page gives or from what the report writes
 
 ### Requirement: The release workflow compares the surface manifest with the previous release's
 

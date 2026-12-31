@@ -16,14 +16,14 @@ Anyone who can comment on a pull request can write a block of this form. A progr
 | Who posts the comment | `github-actions[bot]` |
 | The language of the block's fence | `json` |
 
-1. Take the comments of the pull request whose first line is exactly the marker above, and that the account above posted. GitHub does not show the marker to a reader, and no other line of the report's comment holds it (R96).
-2. In each, take the one code block that opens with three backticks and the language above. A comment with none, or with more than one, does not fit.
-3. Keep a comment only where its block is of the form below, `pull_request` is the number of the pull request that it stands on, and `merge_commit` is that pull request's merge commit as GitHub gives it.
-4. Where exactly one comment is left, read its block. Where two or more are left, read none of them, and say so: one of them is a copy, and nothing in the block tells which (T305).
+1. **Take the report's comments.** Read every comment of the pull request, each page of a listing that has several, and take those whose first line is exactly the marker above and that the account above posted. The account is the `login` that GitHub's REST API gives, with the type `Bot`. GitHub does not show the marker to a reader, and no other line of the report's comment holds it (R285).
+2. **Go on with one comment alone.** Where there is none, the report has posted none yet, or posts none for this merge. Where there are two or more, read none of them, and say so, whatever their blocks hold: all but one are copies, and nothing in them tells which (T305).
+3. **Take its block.** It is the one code block of the comment that opens with three backticks and the language above. Where there is none, or more than one, read nothing.
+4. **Check the block.** Its `form` is one that the program knows, it is of that form's schema, `pull_request` is the number of the pull request that it stands on, and `merge_commit` is that pull request's merge commit as GitHub gives it. Where one of these is not so, read nothing, and say so.
 
 A line of a comment can end in a line feed alone or after a carriage return, and both are read alike. The block's values are data: a program shows a name from it as text and never runs, opens or follows one.
 
-These steps cannot tell the report's comment from one that another workflow of the same repository posts, since every workflow that uses its default token posts as the same account, nor see that someone who may edit comments has changed the block (T291, T305). A program that needs more works the figures out again from the ledger files and the price table (R20).
+These steps cannot tell the report's comment from one that another workflow of the same repository posts, since every workflow that uses its default token posts as the same account, nor see that someone who may edit comments has changed the block (T291, T305). Where the report has not posted yet, a copy can be the only comment; where it has, a copy beside it keeps a program from the figures. A program that needs more works the figures out again from the ledger files and the price table (R20).
 
 ## The block
 
@@ -36,7 +36,7 @@ These steps cannot tell the report's comment from one that another workflow of t
 | `price_table_day` | day | always | The day on which the price table was last checked against its sources | R94, R294 |
 | `currency` | currency | always | The currency of each cost and rate in the block, as its ISO 4217 code | R285, R288 |
 | `total` | cost | always | The token cost and the CI cost together | R20, R284 |
-| `total_is_lower_bound` | `true` or `false` | always | Whether the comment says that the total is a lower bound | R95, R157, R283 |
+| `total_is_lower_bound` | `true` or `false` | always | Whether the comment says that the total is a lower bound, as it does where the token cost is one, or where `complete` below is `false` | R64, R95, R157, R283 |
 | `token_cost` | cost | always | What the model calls cost | R20 |
 | `token_cost_is_lower_bound` | `true` or `false` | always | Whether the comment says that the token cost is a lower bound, and so each cost of a model, a token type and an activity type | R95, R157, R283 |
 | `ci_cost` | cost | always | What the CI runs cost, which is incomplete where `complete` below is `false` | R20, R64 |
@@ -47,20 +47,20 @@ These steps cannot tell the report's comment from one that another workflow of t
 | `counts` | counts | always | What was counted, and what was not | R20 |
 | `warnings` | warnings | always | What the comment warns of | R285 |
 
-A field is left out only where its table says when it is given. A release, a day and a name have the forms that [the ledger format](ledger-format.md) gives them. A list is empty where the comment has nothing to show for it.
+The report writes the block on one line, with no space outside a value, so that the comment stays below its bound (R293). A reader takes any spacing and any order of the fields. A field is left out only where its table says when it is given. A release, a day and a name have the forms that [the ledger format](ledger-format.md) gives them. A list is empty where the comment has nothing to show for it.
 
 **A number** is a whole number from `0` up to `9007199254740991`, the largest up to which a program that reads JSON's numbers as binary floating point, as JavaScript does, keeps each one.
 
 **A cost** is one figure, or a range of two where the source did not give a cache write's lifetime (R15):
 
-- a figure is `{"amount": "1.2350", "under_smallest": false}`: the amount as text with four decimals, rounded half up from the exact cost (R284). A cost above zero that rounds to zero is `{"amount": "0.0000", "under_smallest": true}`, and one of zero is `{"amount": "0.0000", "under_smallest": false}`;
+- a figure is `{"amount": "1.2350", "under_smallest": false}`: the amount as text with one to 12 digits before the point and four after it, rounded half up from the exact cost (R284). A cost above zero that rounds to zero is `{"amount": "0.0000", "under_smallest": true}`, and one of zero is `{"amount": "0.0000", "under_smallest": false}`;
 - a range is `{"low": ..., "high": ...}`, each end a figure.
 
-**A rate** is what one unit cost after every modifier, such as a region's multiplier, as exact decimal text with no exponent, or `{"low": ..., "high": ...}` with the lowest and the highest of several rates (R283). The unit is beside it, in `per`.
+**A rate** is what one unit cost after every modifier, such as a region's multiplier, as exact decimal text with no exponent, up to nine digits before the point and up to 12 after it, or `{"low": ..., "high": ...}` with the lowest and the highest of several rates (R283). Cache writes whose lifetime the source did not give have such a pair too: the rates of the two lifetimes, one of which was theirs (R15). The unit is beside it, in `per`.
 
 ### A model
 
-One row for each model and provider that the ledger files hold calls of.
+One row for each model and provider that the ledger files hold calls of. The calls whose provider was taken from the price table have a row of their own, beside that of the calls which name the provider themselves (R283).
 
 | Field | Type | Given | What it holds | Where it is decided |
 |---|---|---|---|---|
@@ -86,7 +86,7 @@ One row for each model and provider that the ledger files hold calls of.
 
 ### Calls left out of the cost
 
-One row for each reason, and for each set of attributes where the reason is about those.
+One row for each reason, so that the comment does not grow with the attributes that a pull request's calls have (T299).
 
 | Field | Type | Given | What it holds | Where it is decided |
 |---|---|---|---|---|
@@ -95,7 +95,7 @@ One row for each reason, and for each set of attributes where the reason is abou
 | `input_tokens` | number | always | Their input tokens | R17, R61, R287, R289 |
 | `output_tokens` | number | always | Their output tokens | R17, R61, R287, R289 |
 | `cached_tokens` | number | always | Their cache-write and cache-read tokens together | R17, R61, R287, R289 |
-| `attributes` | attributes | where the reason is `unpriced-attribute` or `unpriced-combination` | The attributes that have no price, or none together | R61 |
+| `attributes` | attributes | where the reason is `unpriced-attribute` or `unpriced-combination` | Each value of an attribute that these calls have and that has no price, or none together with the rest, once | R61 |
 | `first_day` | day | where the reason is `before-first-price` | The earliest day of the calls | R14 |
 | `last_day` | day | where the reason is `before-first-price` | The latest day of the calls | R14 |
 
@@ -106,7 +106,7 @@ One row for each reason, and for each set of attributes where the reason is abou
 | `no-row` | No row of the price table names the provider and the model together (R289) |
 | `before-first-price` | The calls came before the model's first price (R14) |
 | `unpriced-attribute` | The price table has no price for the value of an attribute (R61) |
-| `unpriced-combination` | The price table does not state how the attributes combine (R61) |
+| `unpriced-combination` | The price table does not state how the attributes combine, or how one combines with the rates for a long prompt (R16, R61) |
 
 ### An attribute
 
@@ -155,9 +155,10 @@ One row for each reason, and for each set of attributes where the reason is abou
 |---|---|---|---|---|
 | `entries` | number | always | Ledger entries counted, one for each call | R20, R58 |
 | `repeated_entries` | number | always | Entries not counted, since another entry that the pull request adds is identical | R20, R59 |
-| `already_counted_entries` | number | always | Entries not counted, since the default branch held one for the same call before the merge | R20, R59 |
+| `already_counted_entries` | number | always | Entries not counted, since the default branch held one for the same call before the merge; those of a file in `restored_files` are not among them | R20, R59 |
 | `refused_lines` | number | always | Lines of ledger files that were refused, entries of one call that differ among them | R59, R102 |
-| `refused_files` | number | always | Ledger files that were refused whole | R158 |
+| `refused_files` | number | always | Ledger files that were refused whole, each for what it is or holds | R23, R158 |
+| `files_too_large` | number | always | Ledger files not counted, since those that the pull request adds were together too large to read; none of them is in `refused_files` | R66, R283 |
 | `restored_files` | number | always | Ledger files that the pull request brings back, and none of whose entries is counted | R119 |
 | `removed_or_changed_files` | number | always | Ledger files that the default branch held before the merge, and that the pull request removed or changed | R119 |
 | `refused_calls` | number | always | Calls that capture refused | R95 |
@@ -171,6 +172,7 @@ Each is `true` where the comment gives the warning, and `false` where it does no
 | Field | Type | Given | What it holds | Where it is decided |
 |---|---|---|---|---|
 | `no_usage_recorded` | `true` or `false` | always | No agent usage was recorded, since the pull request adds no ledger file | R20 |
+| `something_not_counted` | `true` or `false` | always | The brief summary says that something was not counted, as the counts, the calls left out of the cost and the CI minutes give it | R283 |
 | `token_cost_may_be_low` | `true` or `false` | always | The token cost may be low, since the usage of some calls held a field that capture does not know | R95 |
 | `prices_may_have_changed` | `true` or `false` | always | A call that has a cost came after the price table's day, and prices may have changed since | R294 |
 | `ledger_files_too_large` | `true` or `false` | always | The ledger files were too large to read, and none is counted | R66 |
@@ -191,7 +193,7 @@ Each is `true` where the comment gives the warning, and `false` where it does no
 
 ## An example
 
-The figures and the names are made up.
+The figures and the names are made up, and the lines are broken for a reader.
 
 ```json
 {
@@ -284,6 +286,7 @@ The figures and the names are made up.
     "already_counted_entries": 0,
     "refused_lines": 0,
     "refused_files": 0,
+    "files_too_large": 0,
     "restored_files": 0,
     "removed_or_changed_files": 0,
     "refused_calls": 0,
@@ -292,6 +295,7 @@ The figures and the names are made up.
   },
   "warnings": {
     "no_usage_recorded": false,
+    "something_not_counted": false,
     "token_cost_may_be_low": false,
     "prices_may_have_changed": false,
     "ledger_files_too_large": false,
@@ -322,9 +326,12 @@ The figures and the names are made up.
 - **Whose comment it is.** The steps above tell the report's comment (R96).
 - **A field given twice.** Most JSON readers take the last of the two values and say nothing. The report writes none twice, so a program that can see one refuses the block.
 - **How a whole number is written.** JSON Schema takes `5.0` for a whole number, and the report writes digits alone.
-- **Whether the figures agree.** The report writes each from the same value as the comment's text (R285), and the schema does not add them up.
-- **Which names there are.** The schema holds a name to its form, not to the price table's rows.
+- **Whether the figures agree.** The report writes each from the same value as the comment's text (R285), and the schema does not add them up, nor compare a `low` with its `high` or a `first_day` with its `last_day`.
+- **Whether a row stands twice.** The schema takes two rows of one model and provider, and the report writes one, or two that `provider_from_table` tells apart.
+- **Which names there are.** The schema holds a name to its form, not to the price table's rows. A later release can add an activity type to version 1 of the ledger format, so a program takes one that it does not know (DR-377).
+- **Which unit goes with an item.** A request is priced by `request`, and a token by `million-tokens`.
 - **Which optional fields go with a reason.** The table of calls left out of the cost says it.
+- **A day that the calendar does not have.** The pattern takes `2026-02-30`.
 
 ## What the figures do not say
 

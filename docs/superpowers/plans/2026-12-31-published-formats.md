@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.11 standard library for the script; pytest, `jsonschema` 4.26.0, `types-jsonschema` and `detect-secrets` 1.5.0 for the tests alone.
 
-**Spec:** the design as the owner approved it; R5, R44, R45, R81, R149, R151, R152, R170, R192, R313 and R320 in `usage-capture`; R14 and R289 in `pricing`; R23, R35, R98, R102, R158, R193, R283, R285 and R302 in `report-comment`; R59, R156, R290 and R306 in `ledger`; R6 in `activity-types`; R171 and R296 in `switch-and-opt-in`; R122 and R123 in `releases-and-compatibility`.
+**Spec:** the design as the owner approved it, kept in the change's design decisions 15, 16, 25 and 29 and in the records DR-375 to DR-383; R5, R44, R45, R81, R149, R151, R152, R170, R192, R313 and R320 in `usage-capture`; R14 and R289 in `pricing`; R23, R35, R98, R102, R158, R193, R283, R285 and R302 in `report-comment`; R59, R156, R290 and R306 in `ledger`; R6 in `activity-types`; R171 and R296 in `switch-and-opt-in`; R122 and R123 in `releases-and-compatibility`.
 
 ## Global Constraints
 
@@ -17,7 +17,7 @@
 - The count ceiling is 1000000000; the ledger's size bound 33554432 bytes; the configuration's 4096 bytes; the retention window 30 days; a name has 1 to 64 characters.
 - A tool joins the lock at an exact version, with hashes, wheels only, files at least 14 days old and no new exemption, written by the header's own command with the lock's own `uv`.
 - Each check is seen to fail for the expected reason before the code or page that passes it. Each commit stages each file by its path and leaves the suite passing.
-- Nothing is pushed before #138, #139, #144 and #145 are merged. The lock is then written again from `main`.
+- Nothing is pushed before #138, #139, #144 and #145, and the pull request for issue 154, are merged. The lock is then written again from `main`.
 
 ## Review Focus
 
@@ -26,6 +26,7 @@
 - A schema that gains a keyword that no test reads: the check names it, wherever it lies in the schema.
 - A scenario that a later change adds to a requirement that judges lines: a test fails until the scenario is placed.
 - A page whose table changes and whose schema does not, or the reverse: a test names the value.
+- A schema that nobody lists, or a rule on a value that two schemas give in different words: `tests/test_schemas.py` reads every file of the folder.
 
 ## Tasks
 
@@ -33,9 +34,9 @@
 
 **Files:** Modify the change's `specs/` for `usage-capture`, `report-comment`, `ledger`, `switch-and-opt-in`, `pricing` and `releases-and-compatibility`, its `design.md` (decisions 15, 16, 25 and 29) and `tasks.md` (1.2, 2.1, 3.1, 4.1, 4.2, 4.4, 4.6 and 6.1), `docs/requirements.md`, `docs/threat-model.md`, `docs/risk-register.md` (written by its script), `docs/assumptions/` (A13, A22, A53), `docs/decisions/README.md` and `CHANGELOG.md`. Create the records of the formats, from DR-375: seven, and an eighth that closes the record on what an entry names, whose rule on agents the design changes.
 
-- [x] Write each requirement and scenario that part 8 of the design lists, and check each text's length with `tests/test_spec_form.py`.
+- [x] Write each requirement and scenario that the design lists, and check each text's length with `tests/test_spec_form.py`.
 - [x] Write the seven records: the ledger's first format; a file that holds only its first line; how the formats are published and held; the validator and the scanner in the lock; the configuration's format; the store's first format and lock; the block's first form. The owner is named only for the choice on the card.
-- [x] Write the threats and ratings of part 9, new ones from T403; run `python3 -I scripts/risk_register.py`.
+- [x] Write the design's threats and ratings, new ones from T403; run `python3 -I scripts/risk_register.py`.
 - [x] Run `test_spec_form`, `test_decisions`, `test_threat_model`, `test_documentation`, `test_glossary`, `test_assumptions` and `scripts/verify-openspec.sh`; commit.
 
 ### Task 2: The two pages that name `tar`
@@ -58,7 +59,7 @@
 
 **Files:** Create `scripts/schema_form.py` and `tests/test_schema_form.py`.
 
-**Interfaces, in `scripts/schema_form.py`:** `KEYWORDS: frozenset[str]`, the keywords of part 2 of the design; `problems(schema: object) -> list[str]`, one line for each departure, with the place of each as a path such as `properties/model/pattern`, and an empty list where there is none; `read(path: Path) -> object`, the schema in a file, which refuses a key given twice.
+**Interfaces, in `scripts/schema_form.py`:** `KEYWORDS: frozenset[str]`, the keywords that DR-378 names; `problems(schema: object) -> list[str]`, one line for each departure, with the place of each as a path such as `properties/model/pattern`, and an empty list where there is none; `read(path: Path) -> object`, the schema in a file, which refuses a key given twice.
 
 - [x] Write the failing tests. Each of these is named with its place: a keyword that is not in `KEYWORDS`, at the root, in a property, in `$defs`, in `items`, in `anyOf` and in `not`; a root that is no object or whose `type` is not `object`; an object with no `additionalProperties` or with another value than `false` or a schema; a `$ref` that is not to this schema's own `$defs`, or names none that is there; a `$schema` other than 2020-12's; a text value held by neither `enum`, `const` nor a pattern; a pattern that does not begin with `^` and end with `$`, stands without its `not`, holds `\d`, `\w`, `\s`, `.` outside a class, a look-ahead, `*`, `+` or `{m,}`, or a character that is not ASCII. A schema that uses every keyword has no problem, and a property that is itself named `pattern` or `type` is a property.
 - [x] Run them: each fails since the module is not there. Write the code; run them again.
@@ -66,7 +67,7 @@
 
 ### Task 5: The ledger's format
 
-**Files:** Create `docs/ledger-format.md` (parts 1, 3 and 4 of the design), `docs/schemas/ledger-1-first-line.json`, `docs/schemas/ledger-1-entry.json`, `tests/ledger_lines.py` and `tests/test_ledger_format.py`.
+**Files:** Create `docs/ledger-format.md` (DR-375 to DR-377), `docs/schemas/ledger-1-first-line.json`, `docs/schemas/ledger-1-entry.json`, `tests/ledger_lines.py` and `tests/test_ledger_format.py`.
 
 **Interfaces:**
 - in `tests/ledger_lines.py`, for this task and for tasks 2.1 and 4.2 of the change: `first_line(**changes: object) -> dict[str, object]` and `entry(**changes: object) -> dict[str, object]`, a valid line with the changes given, where the value `ABSENT` leaves a field out; `written(line: Mapping[str, object]) -> str`, the line as capture writes it, with its line feed;
@@ -84,14 +85,14 @@
 
 ### Task 6: The configuration's and the store's formats
 
-**Files:** Modify `docs/ledger-format.md` (parts 3 and 5) and `tests/test_ledger_format.py`. Create `docs/schemas/store-1.json` and `tests/test_store_format.py`.
+**Files:** Modify `docs/ledger-format.md` (DR-380 and DR-381) and `tests/test_ledger_format.py`. Create `docs/schemas/store-1.json` and `tests/test_store_format.py`.
 
 - [x] Write the failing tests: the page's table of the configuration names the three keys that R171, R296 and R320 give, with their values; the store's table names each field of the schema, and each has its purpose and how long it is kept; a store with every field at its fullest and one with none of its optional fields are accepted; a field that the table does not name, at each level, is refused; a waiting call's entry is accepted by the ledger's own schema; a path of another form than the step writes, one with a last line feed among them, is refused; `null` is refused where the page gives `false`.
 - [x] Run them, write the page and the schema, and run them again; commit.
 
 ### Task 7: The block's form
 
-**Files:** Create `docs/comment-block.md` (part 6 of the design), `docs/schemas/comment-block-1.json` and `tests/test_comment_block.py`.
+**Files:** Create `docs/comment-block.md` (DR-382), `docs/schemas/comment-block-1.json` and `tests/test_comment_block.py`.
 
 - [x] Write the failing tests: the page's table names each field of the schema; the page gives the marker, the identity that posts the comment, the fence, and what a program does where two comments fit; a block with every field, one with a range for each cost and rate, one of a pull request with no agent usage and one with every warning are accepted; a cost with three or five decimals, a figure as a number, a rate with an exponent, a range with one end, an unknown warning and a block with `$schema` are refused; each warning of R285's text and each count of R20, R95 and R158 has its field.
 - [x] Run them, write the page and the schema, and run them again; commit.
@@ -100,13 +101,13 @@
 
 **Files:** Modify `docs/features/ledger.md`, `docs/features/report-comment.md`, `docs/features/switch-and-opt-in.md`, `docs/how-it-works.md`, `docs/patterns.md` ("Where we stand" of the entry on formats), `docs/requirements.md`, `docs/glossary.md` where a word of the tool's is new, `README.md` (its list of pages; the store on a drive that keeps no modes comes with task 4.4's README), `CHANGELOG.md` and `tasks.md`.
 
-- [ ] Write the pages; tick task 1.2.
-- [ ] Run every check of `CLAUDE.md`, once, and read each exit code; commit.
+- [x] Write the pages; tick task 1.2.
+- [x] Run every check of `CLAUDE.md`, once, and read each exit code; commit.
 
 ### Task 9: The pull request
 
-- [ ] Once the four dependency updates are merged: merge `main`, write the lock again from it with the lock's own `uv`, run every check again, run `pytest tests/test_repository.py -k commit`, and push.
+- [x] Have the threats looked for again, against what was built, one reviewer for each of boundaries 2, 3, 5, 6 and 7, in contexts apart from this one; answer what they find, tests first.
+- [ ] Once the four dependency updates and the pull request for issue 154 are merged: merge `main`, write the lock again from it with the lock's own `uv`, run every check again, run `pytest tests/test_repository.py -k commit`, and push.
 - [ ] Open the pull request as a draft, read it back, and follow CI.
-- [ ] Have the threats looked for again, against what was built, one reviewer for each of boundaries 2, 3, 5, 6 and 7, in contexts apart from this one; answer what they find, tests first.
 - [ ] Have the four reviews run, `/code-review max` in full from a session of its own; post the findings, then the resolutions, then the index.
 - [ ] Hand it to the owner.

@@ -5,8 +5,8 @@
 - **Reversibility:** reversible with work
 - **Status:** accepted
 - **Decided by:** the change `add-pr-cost-calculator`
-- **Requirements:** R2, R5, R10, R35, R45, R66, R67, R156, R193, R290
-- **Threats:** T18, T405, T406
+- **Requirements:** R2, R5, R10, R23, R35, R45, R66, R67, R156, R191, R193, R290
+- **Threats:** T18, T405, T406, T410, T411
 - **Replaces:** none
 - **Closed by:** none
 
@@ -16,13 +16,14 @@ The specs say what a ledger file holds and leave its exact form to the page of t
 
 ## Decision
 
-Format 1 is as `docs/ledger-format.md` gives it. A file is UTF-8 with no byte order mark, and every character of it is ASCII. Its first line gives `ledger_format`, `release`, `refused_calls` and the three flags, and each later line is one call's entry, a flat object whose values are text, whole numbers and `true` or `false`. A field that the source gives only sometimes is left out where it does not, and never written as `null`. A name has 1 to 64 ASCII letters, digits, `.`, `_`, `:`, `-` or at signs, and begins with a letter or a digit. A whole number is written as digits alone. A count goes up to 1000000000, and the size bound is 33554432 bytes. A release is three whole numbers joined by dots, each `0` or one to nine digits that do not start with `0`. What every later version keeps, so that a report of any release reads the version and the release from it, is the folder and the form of a file's name, the encoding, the line feeds, a first line that is one JSON object, and those two fields. A version is fixed from the first file of it that reaches a default branch where the report runs.
+Format 1 is as `docs/ledger-format.md` gives it. A ledger file has a path of one form, a month's folder and a name of 32 lowercase hexadecimal digits, and the report counts anything else that a pull request adds in the ledger folder as a refused file. A file is UTF-8 with no byte order mark, and every character of it is ASCII. Its first line gives `ledger_format`, `release`, `refused_calls` and the three flags, and each later line is one call's entry, a flat object whose values are text, whole numbers and `true` or `false`. A field that the source gives only sometimes is left out where it does not, and never written as `null`. A name has 1 to 64 ASCII letters, digits, `.`, `_`, `:`, `-` or at signs, and begins with a letter or a digit. A whole number is written as digits alone. A count goes up to 1000000000, and the size bound is 33554432 bytes. A release is three whole numbers joined by dots, each `0` or one to nine digits that do not start with `0`, and the later of two is told by the first of them that differs, as a number. What every later version keeps, so that a report of any release reads the version and the release from it, is the folder and the form of a file's name, the encoding, the line feeds, a first line that is one JSON object, and those two fields. A version is fixed from the first release that writes it, or from the first file of it that reaches a default branch where the report runs, whichever comes first: a published schema of a released version does not change (R156), and a repository that runs the report from its own commits, as this one will, holds files before any release.
 
 ## Alternatives
 
 - No bound on a count or a ceiling at the largest whole number that JavaScript keeps exactly: the sum of a file's counts could then pass it, and a program that adds them would be wrong with no sign of it. With this ceiling, no file within the size bound can hold counts that add up to more.
 - A name of any text, escaped where it is shown: a schema could then say nothing of it, and a name could carry a sentence.
 - `5.0` read as `5`, as a JSON Schema validator reads it: Python reads `4.0000000000000001` as 4, so a line could say one thing to a person and another to a program.
+- Any file in the ledger folder read as a ledger file: GitHub folds some files in a diff for their name alone, such as `package-lock.json`, so a file of made-up entries could be counted that its reviewer never opened (T410).
 - A bound on the number of files that a pull request may add: a file that is read with all the others through one git process costs next to nothing, and the bound would refuse a pull request's real usage.
 
 ## Consequences

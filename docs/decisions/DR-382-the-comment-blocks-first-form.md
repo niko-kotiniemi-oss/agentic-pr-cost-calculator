@@ -5,8 +5,8 @@
 - **Reversibility:** reversible with work
 - **Status:** accepted
 - **Decided by:** the change `add-pr-cost-calculator`
-- **Requirements:** R14, R283, R285
-- **Threats:** T291, T299, T305, T407
+- **Requirements:** R14, R122, R283, R285
+- **Threats:** T291, T299, T304, T305, T407, T411
 - **Replaces:** none
 - **Closed by:** none
 
@@ -16,14 +16,16 @@ The comment ends with a block that a program can read, published with a schema (
 
 ## Decision
 
-Form 1 is as `docs/comment-block.md` gives it, with its schema in `docs/schemas/comment-block-1.json`. The block holds each figure, count and warning that the comment shows. A cost is a decimal text with four decimals and a flag for one under the smallest amount, or a range of two. A rate is the exact price of one unit after every modifier, beside the unit. A token type whose tokens were priced at several rates shows its lowest and its highest rate, in the comment and in the block, and calls from before their model's first price are named with their earliest and latest day. The comment's first line is the report's marker, and a program that finds two comments that fit reads neither.
+Form 1 is as `docs/comment-block.md` gives it, with its schema in `docs/schemas/comment-block-1.json`. The block holds each figure, count and warning that the comment shows. A cost is a decimal text with four decimals and a flag for one under the smallest amount, or a range of two. A rate is the exact price of one unit after every modifier, beside the unit. A token type whose tokens were priced at several rates shows its lowest and its highest rate, in the comment and in the block, and calls from before their model's first price are named with their earliest and latest day. The calls that the cost leaves out have one row for each reason, with each unpriced value of an attribute once, and the calls whose provider the price table gave have a row of their own beside those that name it. The report writes the block on one line. The comment's first line is the report's marker, and a program that finds two comments with that line from the report's account reads neither, whatever their blocks hold.
 
 ## Alternatives
 
 - One line for each rate: exact, but with no bound on the comment's length that the price table alone gives (R293).
 - An average rate: a figure that no price table holds.
 - The warnings as the comment's own sentences: a program would have to read English, and each change of wording would change the block.
-- The newest of two comments that fit: a copy that another workflow posts would be the newest (T305).
+- The one comment of two whose block fits its form and the pull request: once a later release writes the block in another form, or someone edits the report's own, a copy is the only one that fits.
+- A row for each set of attributes that has no price: the author of a pull request chooses how many sets its calls have, so the comment would grow with them (R293).
+- The newest of two such comments: a copy that another workflow posts would be the newest (T305).
 
 ## Consequences
 

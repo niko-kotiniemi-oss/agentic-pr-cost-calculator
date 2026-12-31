@@ -151,12 +151,17 @@ A run SHALL read again, from the earliest line that a call not yet recorded may 
 
 ### Requirement: Capture reads the branch's ledger files only from git
 
-To learn which calls the branch's ledger files already hold, the step SHALL read those files only as blobs from git, through one git process for them all, never through the working tree, skipping any path in the ledger folder that is not a regular file, and SHALL learn each file's size before reading it, skipping any file larger than the size bound that the ledger format documents, and any file whose blob the clone does not hold, as a partial clone may not.
+To learn which calls the branch's ledger files already hold, the step SHALL read those files only as blobs from git, through one git process for them all, never through the working tree, skipping any path in the ledger folder that is not a regular file or not named as the ledger format has it, and SHALL learn each file's size before reading it, skipping any larger than the size bound that the format documents, and any whose blob the clone does not hold, as a partial clone may not.
 
 #### Scenario: Capture reads no ledger file through a link
 
 - **WHEN** the branch holds a symbolic link in the ledger folder
 - **THEN** capture reads nothing through it, and still records the session's calls
+
+#### Scenario: Capture reads no file that is not named as a ledger file
+
+- **WHEN** the branch holds, in the ledger folder, a regular file at a path that the ledger format does not give, with a valid entry for a call that the session's runs recorded
+- **THEN** capture reads nothing of that file, and the session's next commit there carries that call
 
 #### Scenario: Capture does not read an oversized ledger file
 
@@ -328,7 +333,7 @@ A plugin run SHALL start a git command that can start a program that a repositor
 
 ### Requirement: Counts are whole numbers
 
-Every token count and request count SHALL be a whole number from zero up to a ceiling that the ledger format documents. A value that is text, a fraction, negative, not a number, infinite, `true` or `false`, or above the ceiling SHALL be refused: no entry is recorded for the call, and the ledger counts it as refused, once, with nothing else about it.
+Every token count and request count SHALL be a whole number from zero up to a ceiling that the ledger format documents. A value that is text, a fraction, negative, not a number, infinite, `true` or `false`, or above the ceiling SHALL be refused: no entry is recorded for the call, and the next ledger file staged for its worktree and branch, or, where its lines do not tell them, the session's next one here, counts it as refused, once, with nothing else about it.
 
 #### Scenario: A count that is not a whole number is refused
 
@@ -359,6 +364,16 @@ Every token count and request count SHALL be a whole number from zero up to a ce
 
 - **WHEN** a commit has taken a ledger file that counts a call as refused, and a later run reads that call's lines again, as from another transcript that holds them
 - **THEN** no later ledger file counts that call as refused
+
+#### Scenario: A refused call is counted only on its own branch
+
+- **WHEN** a run refuses a call made in one worktree on one branch, and the session's next commit here is made on another branch
+- **THEN** that commit's ledger file counts no refused call, and the next ledger file staged for the first branch in that worktree counts one
+
+#### Scenario: A refused call goes back with a ledger file that is taken back
+
+- **WHEN** a ledger file that counts a refused call is staged for a `git commit` that is then refused at a permission prompt, and a later run takes it back
+- **THEN** the next ledger file staged for that worktree and branch counts that call as refused, once
 
 ### Requirement: Usage reaches the pull request with the agent's commits
 
@@ -840,6 +855,11 @@ Each run that finds both switches on SHALL note in the store, for its session, t
 - **WHEN** the plugin is of a later release than the hook file, both write the same store version, the configuration file holds a key that only the later release documents, the two copies' runs come in parallel at each event, and the agent makes calls and then commits
 - **THEN** the commit adds one ledger file, written by the later release, which holds each of those calls once, and no run of the earlier release ends the session's interval
 
+#### Scenario: The later of two releases is told by its numbers
+
+- **WHEN** copies of the releases `1.9.0` and `1.10.0` run in one session, each at every event, and the agent makes calls and then commits
+- **THEN** the commit adds one ledger file, written by `1.10.0`, which holds each of those calls once
+
 #### Scenario: An earlier copy acts on an opt-out that the later copy no longer sees
 
 - **WHEN** the plugin is of a later release than the hook file, both write the same store version and have run in a session, the step has staged a ledger file for a `git commit` that was then refused at a permission prompt, no run of the plugin comes in that session after that, and the person turns capture off before the hook file's next run, which finds that command over while no other git command holds the index
@@ -857,6 +877,11 @@ Every release whose capture step writes a version of the store SHALL keep it at 
 #### Scenario: A released store version's recorded fingerprint does not change
 
 - **WHEN** a change alters the hash that the surface manifest records for the fingerprint of a version of the store that a published release wrote, whether or not it raises the major number
+- **THEN** the checks fail, naming that version
+
+#### Scenario: A released store version's schema does not change
+
+- **WHEN** a change alters the published schema of a version of the store that a published release wrote
 - **THEN** the checks fail, naming that version
 
 ### Requirement: The capture step is one self-contained file
@@ -1059,6 +1084,11 @@ The capture step SHALL finish within a time budget, leaving what it has not read
 - **WHEN** reading the transcript would take longer than the time budget
 - **THEN** the step stops at the budget and exits with success, and a later run records the rest
 
+#### Scenario: A ledger file of blank lines does not stop capture
+
+- **WHEN** the branch holds a ledger file at the size bound whose every line after the first is blank, and the agent makes calls and then commits
+- **THEN** the runs exit with success within the time budget, and the commit's ledger file holds those calls
+
 #### Scenario: The plugin's run at a session's end takes back first
 
 - **WHEN** the step runs as the plugin when a session ends, finds a ledger file staged for a command of its session that is over, and reading the transcript would take longer than the budget that Claude Code gives a plugin's `SessionEnd` hooks
@@ -1076,7 +1106,7 @@ The capture step SHALL finish within a time budget, leaving what it has not read
 
 ### Requirement: The store is versioned: an earlier version is upgraded, an unknown one left alone
 
-The store SHALL carry the version of its format from the first release on, in a field that every release reads in the same way. A run that finds a store of an earlier version SHALL rewrite it in its own, keeping its waiting calls and its notes of taken calls and of staged and taken-back ledger files, and beginning every session's interval anew, and one that finds a version that it does not know SHALL record, stage, take back and put back nothing, leave the store as it was, and exit with success.
+The store SHALL carry the version of its format from the first release on, in a field that every release reads alike. A run that finds a store of an earlier version SHALL rewrite it in its own, keeping its waiting calls, its flags and refused calls due and its notes of taken calls and of ledger files, and beginning each session's interval anew, and one that finds a version that it does not know SHALL record, stage, take back and put back nothing, leave the store as it was, and exit with success.
 
 #### Scenario: A store of a format the step does not know is left alone
 
@@ -1085,8 +1115,8 @@ The store SHALL carry the version of its format from the first release on, in a 
 
 #### Scenario: A store that an earlier release wrote is upgraded
 
-- **WHEN** a run of the step finds a store that an earlier release wrote, which notes a staged ledger file and an open interval
-- **THEN** it rewrites the store in its own version, keeps the staged file's note, and records no call that answers a line written before that run
+- **WHEN** a run of the step finds a store that an earlier release wrote, which notes a staged ledger file, a flag and a refused call due and an open interval
+- **THEN** it rewrites the store in its own version, keeps the staged file's note, the flag and the refused call, and records no call that answers a line written before that run
 
 #### Scenario: A store that a later release wrote is left alone by a run with a switch off
 
@@ -1109,7 +1139,7 @@ The store SHALL hold only its format's version and the last fingerprint's hash; 
 
 ### Requirement: A ledger file's note keeps only what a take-back needs
 
-The store's note of a staged ledger file SHALL hold only the file's path, its worktree's name, hashes of its branch, session and command's `tool_use_id`, its transcript's path, its flags, refused calls and calls, and the step's own commit of it, until a run takes it back or finds a commit holding it, for the step's own once its push is over, and the note of a take-back only the file's path, its worktree's name, the commit found and what it removed, until a run puts the file back or forgets it.
+The store's note of a staged ledger file SHALL hold only its time, the file's path, its worktree's name, hashes of its branch, session and command's `tool_use_id`, its transcript's path, its flags, refused calls and calls, and the step's own commit of it, until a run takes it back or finds a commit holding it, for the step's own once its push is over, and a take-back's note only its time, that path and name, the commit found and what it removed, until a run puts the file back or forgets it.
 
 #### Scenario: A staged file's note keeps its paths only until it is resolved
 
@@ -1118,7 +1148,7 @@ The store's note of a staged ledger file SHALL hold only the file's path, its wo
 
 ### Requirement: The store keeps nothing past its retention window
 
-The step SHALL record no call whose day is more than the store's retention window of 30 days before the run's day. Each run that finds a store of a version that it knows, whatever the switches say, SHALL drop each waiting call, flag due and note of a taken call once its day is that old, and a session's notes once none of its runs came within the window; SHALL take back, as for a command that is over, a ledger file whose note is that old; and drop a take-back's note that old.
+The step SHALL record no call whose day is more than the store's retention window of 30 days before the run's day. Each run that finds a store of a version that it knows, whatever the switches say, SHALL drop each waiting call, flag and refused call due and note of a taken call once its day is that old, and a session's notes once none of its runs came within the window; SHALL take back, as for a command that is over, a ledger file whose note is that old; and drop a take-back's note that old.
 
 #### Scenario: A call older than the retention window is not recorded
 
@@ -1144,6 +1174,11 @@ The step SHALL record no call whose day is more than the store's retention windo
 
 - **WHEN** a flag for calls left out has been due, with no ledger file staged for its worktree and branch, until its day is more than the retention window before a run's day
 - **THEN** after that run the store no longer holds that flag
+
+#### Scenario: A refused call due is dropped at the end of the retention window
+
+- **WHEN** a refused call has been due, with no ledger file staged for its worktree and branch, until its day is more than the retention window before a run's day
+- **THEN** after that run the store no longer holds it, and no later ledger file counts it
 
 #### Scenario: A staged ledger file older than the retention window is taken back
 
@@ -1196,7 +1231,7 @@ On each write, the step SHALL leave the store's folder and file readable and wri
 #### Scenario: A note that names a file outside a ledger folder is not acted on
 
 - **WHEN** the store's note of a staged or taken-back ledger file names a path outside the ledger folder, or one of another form than the step writes, or a worktree whose git common directory is not this repository's
-- **THEN** the run removes, stages and puts back no file for that note, drops the note, and exits with success
+- **THEN** the run removes, stages and puts back no file for that note, drops it, keeps the store's other notes, and exits with success
 
 #### Scenario: Each write keeps the store its owner's alone
 
@@ -1230,7 +1265,7 @@ On each write, the step SHALL leave the store's folder and file readable and wri
 
 ### Requirement: A removed store lets no earlier call be recorded
 
-When the store is removed, by the person or otherwise, or does not parse, which it does only when a run cannot read a version from it, or reads one that it knows from a store that is not of that version's form, the capture step SHALL record no call that answers a line written before the next run that finds both switches on, which SHALL begin a new interval, and SHALL leave to git any ledger file that a run staged before the removal.
+When the store is removed, by the person or otherwise, or does not parse, which it does only when a run cannot read a version from it, or reads one that it knows from a store that is not of that version's form, but for a call's entry or a note's path, the capture step SHALL record no call that answers a line written before the next run that finds both switches on, which SHALL begin a new interval, and SHALL leave to git any ledger file that a run staged before the removal.
 
 #### Scenario: Calls made before the store was removed are not recorded
 
@@ -1244,7 +1279,7 @@ When the store is removed, by the person or otherwise, or does not parse, which 
 
 #### Scenario: A store that does not parse is treated as removed
 
-- **WHEN** the store's file does not parse, as after a power loss or a sync that cut it short, or as when it gives a version that the run knows and a field of another form than that version's, and a run finds both switches on
+- **WHEN** the store's file does not parse, as after a power loss or a sync that cut it short, or as when it gives a version that the run knows and, elsewhere than in a call's entry or a note's path, a field of another form than that version's, and a run finds both switches on
 - **THEN** the run records no call that answers a line written before it, leaves to git any ledger file staged before, and writes a new store in its place
 
 #### Scenario: A thread that continues from a fresh clone records from its first run there
@@ -1441,6 +1476,11 @@ Where the step committed before a push, and its next run finds the push's comman
 #### Scenario: Another session takes back a commit of the step's whose push did not run
 
 - **WHEN** the step commits before a `git push` that is then refused at a permission prompt, the session ends with no further run, and a run of another session in that worktree finds the push's command over
+- **THEN** the branch is back at the agent's last commit, the index and the working tree hold no ledger file of the step's, and the calls wait for the next commit
+
+#### Scenario: A run killed once its commit before a push is made leaves nothing that a later run cannot take back
+
+- **WHEN** a run of the step is killed after it has moved the branch to its own commit before a `git push`, that push is refused at a permission prompt, and the session's next git command runs
 - **THEN** the branch is back at the agent's last commit, the index and the working tree hold no ledger file of the step's, and the calls wait for the next commit
 
 #### Scenario: A commit of the step's that the agent built on stays

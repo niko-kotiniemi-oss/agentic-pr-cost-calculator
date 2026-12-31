@@ -61,7 +61,7 @@ In detail:
 - **How it reaches the pull request.** Just before the agent's `git commit`, the hook writes the waiting calls of that commit's worktree and branch into one new ledger file, with the flags due there, and stages it, so that the commit takes it. It does this only for a commit whose branch and contents it can tell from the command. Otherwise the calls wait for a later commit.
 - **When no commit takes the file.** If the commit fails, is refused at a permission prompt or by a permission rule, is cancelled or never runs, the hook takes the file back, and its calls and flags wait for a later commit (R9, R87).
 - **Removed calls stay removed.** Once a run has found a commit holding a ledger file, the hook never stages that file's calls again in that clone, so a ledger file removed after that takes its calls with it (R52).
-- **Counts are checked.** R5 gives the counts that capture refuses, and the ledger says how many calls were refused.
+- **Counts are checked.** R5 gives the counts that capture refuses, and the ledger says how many calls were refused, each in one ledger file alone.
 - **Two runs at once.** Runs at the same time, such as the main agent's and a subagent's, never split each other's notes or record one call twice (R11).
 - **It never gets in the way.** A failure in the hook never stops the session. The hook prints nothing that Claude reads, writes no transcript text anywhere, and stops at a time budget, leaving the rest for its next run (R13, R90, R154).
 

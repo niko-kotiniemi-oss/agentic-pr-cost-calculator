@@ -5,8 +5,8 @@
 - **Reversibility:** reversible with work
 - **Status:** accepted
 - **Decided by:** the change `add-pr-cost-calculator`
-- **Requirements:** R5, R11, R44, R149, R151, R152, R170, R192, R313
-- **Threats:** T13, T44, T109, T314, T404
+- **Requirements:** R5, R11, R44, R55, R109, R149, R150, R151, R152, R153, R170, R192, R313
+- **Threats:** T13, T44, T109, T110, T112, T114, T314, T404, T409
 - **Replaces:** none
 - **Closed by:** none
 
@@ -16,7 +16,7 @@ Two copies of the capture step, of different releases, can share one store (DR-2
 
 ## Decision
 
-Version 1 of the store is as `docs/ledger-format.md` gives it, field by field, with each field's purpose and how long it is kept, and its schema is `docs/schemas/store-1.json`. It gains `refused`, the refused calls due, with the hash of the call where a line gave one; the calls counted as refused in `taken`; and `commit` in the note of a staged file, for the step's own commit before a push. A field that would be empty says so with `false`, or is left out, and `null` stands nowhere. The lock is `store.lock` in the store's folder, held by `flock` for the whole file where the system has it, and by `msvcrt.locking` on the first byte on Windows. A run that waited for the lock checks that the file that it locked is still the one in the folder, and otherwise starts again, since a run that empties the store removes the folder with the lock. A file system that keeps no modes, such as a Windows drive under the Windows Subsystem for Linux, is treated as Windows is: the run writes the store, and does not refuse it for its mode.
+Version 1 of the store is as `docs/ledger-format.md` gives it, field by field, with each field's purpose and how long it is kept, and its schema is `docs/schemas/store-1.json`. It gains `refused`, the refused calls due, with the hash of the call where a line gave one; the calls counted as refused in `taken`; and `commit` in the note of a staged file, for the step's own commit before a push. The notes of a staged file and of a take-back give the time at which they were made, which the retention window counts from. The run notes the id of its own commit before it moves the branch to it. A waiting call's entry, or a note's path, that is of another form costs that call or note alone, and any other departure from the form costs the whole store, as if it had been removed. A field that would be empty says so with `false`, or is left out, and `null` stands nowhere. The lock is `store.lock` in the store's folder, held by `flock` for the whole file where the system has it, and by `msvcrt.locking` on the first byte on Windows. A run that waited for the lock checks that the file that it locked is still the one in the folder, and otherwise starts again, since a run that empties the store removes the folder with the lock. A file system that keeps no modes, such as a Windows drive under the Windows Subsystem for Linux, is treated as Windows is: the run writes the store, and does not refuse it for its mode.
 
 ## Alternatives
 
@@ -28,7 +28,8 @@ Version 1 of the store is as `docs/ledger-format.md` gives it, field by field, w
 
 - Beside the plain values that DR-174 gives, the store holds a commit's id in plain, in the note of a staged file as it did in the note of a take-back. It names no person and no work, and goes with its note.
 - DR-176 holds as it stands on a file system that keeps modes. On one that does not, the store is as open as the git common directory, as the README says.
-- DR-175's window drops a refused call that is due as it drops a flag.
+- DR-175's window drops a refused call that is due as it drops a flag, an opt-out empties the store of it as of the rest (R109), and an upgrade keeps it (R55).
+- On a file system that keeps no modes the check of the store's owner can say little too, since such a system can give every file one owner (T112).
 - A later field needs a new version of the store, which a release that does not know it leaves alone (DR-187).
 
 ## Scope
