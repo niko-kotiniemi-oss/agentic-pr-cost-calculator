@@ -19,8 +19,8 @@ import pytest
 from jsonschema import Draft202012Validator
 from schema_form import DRAFT, KEYWORDS, problems, read
 
-NO_LINE_FEED = {"pattern": "\n"}
-DAY = {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$", "not": NO_LINE_FEED}
+PRINTABLE_ALONE = {"pattern": "[^ -~]"}
+DAY = {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$", "not": PRINTABLE_ALONE}
 MISPLACED = "is not a keyword that the language has here"
 OPEN = "takes every value or none, since it is no object"
 OTHER_FIELDS = "lets other fields in"
@@ -203,7 +203,7 @@ def test_a_reference_in_a_schema_with_no_definitions_is_named() -> None:
     assert problems(planted) == ["properties/field/$ref: names none of the schema's own `$defs`"]
 
 
-@pytest.mark.parametrize("beside", [{}, {"not": NO_LINE_FEED}])
+@pytest.mark.parametrize("beside", [{}, {"not": PRINTABLE_ALONE}])
 def test_a_text_that_nothing_holds_is_named(beside: dict[str, Any]) -> None:
     expected = "properties/field: holds its text by no pattern, list or value"
     assert problems(schema(field={"type": "string"} | beside)) == [expected]
@@ -228,13 +228,13 @@ def test_a_whole_number_without_its_two_ends_is_named(given: dict[str, Any]) -> 
     "value",
     [
         {"type": "string", "pattern": "^a$"},
-        {"type": "string", "pattern": "^a$", "not": {"pattern": "b"}},
-        {"type": "string", "pattern": "^a$", "not": NO_LINE_FEED | {"enum": ["a"]}},
+        {"type": "string", "pattern": "^a$", "not": {"pattern": "\n"}},
+        {"type": "string", "pattern": "^a$", "not": PRINTABLE_ALONE | {"enum": ["a"]}},
         {"type": "string", "enum": ["a"], "not": {"const": "a"}},
     ],
 )
-def test_a_pattern_without_the_rule_against_a_line_feed_is_named(value: dict[str, Any]) -> None:
-    expected = 'properties/field/not: is not {"pattern": "\\n"}, which refuses a last line feed'
+def test_a_pattern_without_the_rule_of_printable_text_is_named(value: dict[str, Any]) -> None:
+    expected = 'properties/field/not: is not {"pattern": "[^ -~]"}, which refuses a line\'s end'
     assert problems(schema(field=value)) == [expected]
 
 
@@ -302,14 +302,14 @@ APART = [
 
 @pytest.mark.parametrize("pattern", ALIKE)
 def test_a_pattern_that_every_validator_reads_alike_passes(pattern: str) -> None:
-    held = {"type": "string", "pattern": pattern, "not": NO_LINE_FEED}
+    held = {"type": "string", "pattern": pattern, "not": PRINTABLE_ALONE}
     assert problems(schema(field=held)) == []
     re.compile(pattern)
 
 
 @pytest.mark.parametrize("pattern", [*APART, 7])
 def test_a_pattern_that_validators_could_read_apart_is_named(pattern: object) -> None:
-    held = {"type": "string", "pattern": pattern, "not": NO_LINE_FEED}
+    held = {"type": "string", "pattern": pattern, "not": PRINTABLE_ALONE}
     assert problems(schema(field=held)) == [f"properties/field/pattern: {NOT_ALIKE}"]
 
 

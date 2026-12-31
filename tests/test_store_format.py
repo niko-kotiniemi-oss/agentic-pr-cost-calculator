@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 from jsonschema import Draft202012Validator
 from ledger_lines import ABSENT, call_id, entry
-from schema_form import NO_LINE_FEED, problems
+from schema_form import PRINTABLE_ALONE, problems
 from test_ledger_format import (
     ENTRY,
     accepts,
@@ -326,6 +326,6 @@ def test_the_retention_window_is_the_one_that_the_specs_give() -> None:
     assert int(days) == value("The retention window")
 
 
-def test_a_text_that_the_schema_holds_ends_in_no_line_feed() -> None:
+def test_a_text_that_the_schema_holds_by_a_pattern_is_printable() -> None:
     texts = [part for part in schema(STORE)["$defs"].values() if "pattern" in part]
-    assert texts and all(part["not"] == NO_LINE_FEED for part in texts)
+    assert texts and all(part["not"] == PRINTABLE_ALONE for part in texts)

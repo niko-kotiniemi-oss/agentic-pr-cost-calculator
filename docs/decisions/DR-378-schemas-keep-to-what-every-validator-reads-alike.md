@@ -12,11 +12,11 @@
 
 ## Context
 
-The schemas of the ledger, the store and the comment's block are published so that anyone can check a file without the tool (DR-181, DR-296), with a validator of their own choice. Validators differ. Trials on 2026-12-31 showed that Go's regular expressions refuse a look-ahead, with which a pattern can hold a value to its last character, that Python lets a pattern's end stand before a last line feed, and that `patternProperties` lets fields in beside a rule that allows no others, while a test that reads only the usual keywords passes. By default the validator that the tests use would also fetch a schema that another one refers to.
+The schemas of the ledger, the store and the comment's block are published so that anyone can check a file without the tool (DR-181, DR-296), with a validator of their own choice. Validators differ. Trials on 2026-12-31 showed that Go's regular expressions refuse a look-ahead, with which a pattern can hold a value to its last character, that Python lets a pattern's end stand before a last line feed and Java before a carriage return too, and that `patternProperties` lets fields in beside a rule that allows no others, while a test that reads only the usual keywords passes. By default the validator that the tests use would also fetch a schema that another one refers to.
 
 ## Decision
 
-A schema uses only the keywords that `scripts/schema_form.py` lists, holds every object to the fields that it names, refers to no other address, and holds each text by a value, a list of values or a pattern, but for those that a person's machine or GitHub gives in any form, such as a transcript's path in the store, which the format's page and its test both list. A pattern uses ASCII characters, classes in brackets, groups and counted repeats between its first and last anchor, and beside each pattern stands a rule that the text holds no line feed. A test fails on anything else and names its place. Each version of the ledger has a schema for each kind of its lines, and the store and the block one for each version, all in `docs/schemas/`.
+A schema uses only the keywords that `scripts/schema_form.py` lists, holds every object to the fields that it names, refers to no other address, and holds each text by a value, a list of values or a pattern, but for those that a person's machine or GitHub gives in any form, such as a transcript's path in the store, which the format's page and its test both list. A pattern uses ASCII characters, classes in brackets, groups and counted repeats between its first and last anchor, and beside each pattern stands a rule that the text holds nothing but printable ASCII, so that no kind of line's end passes. A test fails on anything else and names its place. Each version of the ledger has a schema for each kind of its lines, and the store and the block one for each version, all in `docs/schemas/`.
 
 ## Alternatives
 
@@ -26,7 +26,7 @@ A schema uses only the keywords that `scripts/schema_form.py` lists, holds every
 
 ## Consequences
 
-- Trials on 2026-12-31 with Python's, Go's and JavaScript's regular expressions gave the same answer for the patterns so written.
+- Trials on 2026-12-31 with the regular expressions of Python, Go, JavaScript, Ruby, PHP and Java gave the same answer for every pattern so written (A74).
 - A schema says less than it could, and what it leaves out is on each format's page, in the list of what no schema can hold.
 - The list of keywords grows only by a change to a script that the coverage and mutation gates hold.
 

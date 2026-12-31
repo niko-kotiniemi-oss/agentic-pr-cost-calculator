@@ -624,7 +624,7 @@
           "type": "string",
           "pattern": "^(0|[1-9][0-9]{0,11})[.][0-9]{4}$",
           "not": {
-            "pattern": "\n"
+            "pattern": "[^ -~]"
           }
         },
         "under_smallest": {
@@ -695,7 +695,7 @@
       "type": "string",
       "pattern": "^(0|[1-9][0-9]{0,8})([.][0-9]{1,12})?$",
       "not": {
-        "pattern": "\n"
+        "pattern": "[^ -~]"
       }
     },
     "item": {
@@ -723,7 +723,7 @@
       "type": "string",
       "pattern": "^[A-Z]{3}$",
       "not": {
-        "pattern": "\n"
+        "pattern": "[^ -~]"
       }
     },
     "name": {
@@ -731,7 +731,7 @@
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$",
       "not": {
-        "pattern": "\n"
+        "pattern": "[^ -~]"
       }
     },
     "commit": {
@@ -739,7 +739,7 @@
       "type": "string",
       "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
       "not": {
-        "pattern": "\n"
+        "pattern": "[^ -~]"
       }
     },
     "release": {
@@ -747,7 +747,7 @@
       "type": "string",
       "pattern": "^(0|[1-9][0-9]{0,8})([.](0|[1-9][0-9]{0,8})){2}$",
       "not": {
-        "pattern": "\n"
+        "pattern": "[^ -~]"
       }
     },
     "day": {
@@ -755,7 +755,7 @@
       "type": "string",
       "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
       "not": {
-        "pattern": "\n"
+        "pattern": "[^ -~]"
       }
     }
   }

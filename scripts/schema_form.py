@@ -19,9 +19,10 @@ from typing import Any
 
 DRAFT = "https://json-schema.org/draft/2020-12/schema"
 DEFINITION = "#/$defs/"
-# What stands beside each pattern: Python lets `$` match before a last line feed, where Go and
-# JavaScript do not, so this refuses a text that holds one.
-NO_LINE_FEED = {"pattern": "\n"}
+# What stands beside each pattern, and refuses a text that holds anything but printable ASCII.
+# Go and JavaScript let `$` match only at a text's end, Python before a last line feed too, Java
+# before a carriage return and three other characters as well, and Ruby at the end of any line.
+PRINTABLE_ALONE = {"pattern": "[^ -~]"}
 NO_OBJECT = "takes every value or none, since it is no object"
 
 ROOT = frozenset({"$schema", "$defs"})
@@ -123,8 +124,8 @@ def departures_of_a_text(
     """Each departure of a schema whose type is `string`."""
     if not schema.keys() & {"enum", "const", "pattern"}:
         yield place, "holds its text by no pattern, list or value"
-    elif schema.keys() & {"pattern", "not"} and schema.get("not") != NO_LINE_FEED:
-        yield (*place, "not"), 'is not {"pattern": "\\n"}, which refuses a last line feed'
+    elif schema.keys() & {"pattern", "not"} and schema.get("not") != PRINTABLE_ALONE:
+        yield (*place, "not"), 'is not {"pattern": "[^ -~]"}, which refuses a line\'s end'
     if "pattern" in schema and not is_read_alike(schema["pattern"]):
         yield (*place, "pattern"), "is not a pattern that every validator reads alike"
 

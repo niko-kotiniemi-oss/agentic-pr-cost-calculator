@@ -591,7 +591,7 @@
       "type": "string",
       "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
       "not": {
-        "pattern": "\n"
+        "pattern": "[^ -~]"
       }
     },
     "hash": {
@@ -599,7 +599,7 @@
       "type": "string",
       "pattern": "^[0-9a-f]{64}$",
       "not": {
-        "pattern": "\n"
+        "pattern": "[^ -~]"
       }
     },
     "name": {
@@ -607,7 +607,7 @@
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$",
       "not": {
-        "pattern": "\n"
+        "pattern": "[^ -~]"
       }
     },
     "release": {
@@ -615,7 +615,7 @@
       "type": "string",
       "pattern": "^(0|[1-9][0-9]{0,8})([.](0|[1-9][0-9]{0,8})){2}$",
       "not": {
-        "pattern": "\n"
+        "pattern": "[^ -~]"
       }
     },
     "time": {
@@ -635,7 +635,7 @@
       "type": "string",
       "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
       "not": {
-        "pattern": "\n"
+        "pattern": "[^ -~]"
       }
     },
     "path": {
@@ -643,7 +643,7 @@
       "type": "string",
       "pattern": "^[.]pr-cost/ledger/[0-9]{4}-(0[1-9]|1[0-2])/[0-9a-f]{32}[.]jsonl$",
       "not": {
-        "pattern": "\n"
+        "pattern": "[^ -~]"
       }
     },
     "plain": {

@@ -6,7 +6,7 @@ The assumptions about the teams that adopt the tool, the people who opt in, and 
 
 - **Rests on it:** R50, R86, R306, T8, T10, T43, T316, T323, DR-034, DR-035, DR-037, DR-129, DR-136, DR-313
 - **If it is wrong:** A git hook that refuses the ledger file would fail the agent's whole commit, and push agents toward `--no-verify` (T43, T10). A filter, an encoding or the sparse index on the ledger path would keep calls from reaching a commit, or let git delete ledger files from the branch (T8, T10).
-- **Fact:** Adopters leave `.pr-cost/` out of their own git hooks, such as secret scanners, so that no git hook refuses a ledger file.
+- **Fact:** Adopters leave `.pr-cost/` out of their own git hooks, such as secret scanners and checks of a file's size, so that no git hook refuses a ledger file.
   - **Relied on:** T10, T43, DR-035, DR-136
   - **Checked:** not yet: none will, since no test may reach what adopters and people do
 - **Fact:** Secret scanners in adopters' git hooks behave like detect-secrets with its default plugins and filters, which read a hash in a field whose name ends in `_id` as an identifier, not a secret.
@@ -370,6 +370,17 @@ The assumptions about the teams that adopt the tool, the people who opt in, and 
 - **Fact:** Adopters' GitHub Actions policies let their workflows call a reusable workflow from this public repository.
   - **Relied on:** R122, DR-132, DR-157
   - **Checked:** not yet: none will, since no test may reach what adopters and people do
+
+## A74. Adopters' validators read the published schemas alike.
+
+- **Rests on it:** R156, R285, T118, T408, DR-378
+- **If it is wrong:** Someone who checks a ledger file or a comment's block with a validator of their own would get another answer than the report's, or none, and a keyword that loosens a schema for one validator alone would go unnoticed (T118, T408).
+- **Fact:** The regular expressions of each language in which adopters run a validator take the same texts for a pattern of the form that `scripts/schema_form.py` allows, beside the rule that the text holds nothing but printable ASCII.
+  - **Relied on:** R156, R285, T118, DR-378
+  - **Checked:** not yet: none will, since the tests run Python's alone; a trial of every pattern of the schemas on 2026-12-31, over 1196 texts, saw Python 3.13.18, Go 1.27.5, Node.js 22.24.0, Ruby 3.3.6, PHP 8.3.6 and Java 21.0.13 give the same answers
+- **Fact:** Every validator of JSON Schema 2020-12 judges by each keyword that `scripts/schema_form.py` lists, with its default options, as the draft says.
+  - **Relied on:** R156, R285, T118, T408, DR-378
+  - **Checked:** not yet: none will, since the tests run jsonschema alone, and no other validator is in the lock
 
 ## A68. Other agents and review apps will expose their usage later.
 

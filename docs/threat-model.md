@@ -1879,6 +1879,7 @@ The trust boundaries:
 - **Answer:** each schema is written with ASCII patterns rather than `format`, which a validator only notes by default, and `docs/ledger-format.md` lists what no schema can hold, the names that the report knows among them, where the report's rules decide. A schema keeps to the keywords and patterns that every validator reads alike, and holds no address to fetch (DR-378). The tests hold each schema to what the report refuses and counts, by a standard validator with its default options (R156), a property-based test compares each schema with each reader, capture's and the report's, in the task that builds it, and the surface manifest holds each released version's schema by its hash, so that a released schema cannot change unseen (R156).
 - **Residual:** a line that no test tries, and that the property-based test does not reach, can still be read one way by the schema and another by the report, and then the report's rules decide.
 - **Held by:** `ledger`: "The published schema refuses what the report refuses"; `ledger`: "A released version's schema does not change"; DR-181; `add-pr-cost-calculator` task 1.2; `ledger`: "A schema that validators could read apart fails a test"; `report-comment`: "A whole number that is not written as digits alone is refused"; `report-comment`: "A ledger flag that is not `true` or `false` is refused"; `report-comment`: "A ledger field given as `null` is refused"; DR-377; DR-378; `add-pr-cost-calculator` task 2.1; `add-pr-cost-calculator` task 4.2
+- **Assumptions:** A74
 
 ## Boundary 1, continued: found at the review of the consent and store revision after its approval
 
@@ -6372,6 +6373,7 @@ T371 (Boundary 9) also concerns this boundary: a contributor may run the tests o
 - **Answer:** `scripts/schema_form.py` holds each schema to a list of keywords and forms of pattern, wherever in the schema they stand, and a test fails on anything else, on an object that lets other fields in and on a text that nothing holds (R156, DR-378).
 - **Residual:** a change can still widen a value within the listed keywords, such as a larger ceiling, which the tests that compare each schema with its page name, unless the change moves both; once a release has written a version, its schema does not change at all (R156).
 - **Held by:** `ledger`: "A schema that validators could read apart fails a test"; `ledger`: "A released version's schema does not change"; DR-378; `add-pr-cost-calculator` task 1.2
+- **Assumptions:** A74
 
 ## Risk matrix
 
