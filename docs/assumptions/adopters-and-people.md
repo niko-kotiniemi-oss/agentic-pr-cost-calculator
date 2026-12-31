@@ -24,7 +24,7 @@ The assumptions about the teams that adopt the tool, the people who opt in, and 
 
 ## A14. People who opt in know what it publishes, and keep other work apart.
 
-- **Rests on it:** R1, R2, R3, R4, R37, R52, R108, R146, R155, R159, R164, R186, R194, R198, R199, T2, T3, T4, T5, T31, T38, T106, T111, T114, T116, T117, T129, T134, T145, T154, T155, T156, T171, T176, DR-045, DR-050, DR-052, DR-053, DR-055, DR-057, DR-136, DR-138, DR-168, DR-171, DR-182, DR-183, DR-200, DR-201, DR-202, DR-212, DR-213, DR-235
+- **Rests on it:** R1, R2, R3, R4, R37, R52, R108, R146, R155, R159, R164, R186, R194, R198, R199, T2, T3, T4, T5, T31, T38, T106, T111, T114, T116, T117, T129, T134, T145, T154, T155, T156, T171, T176, DR-045, DR-050, DR-052, DR-055, DR-057, DR-136, DR-138, DR-168, DR-171, DR-182, DR-183, DR-200, DR-201, DR-202, DR-212, DR-213, DR-235, DR-384
 - **If it is wrong:** Work on another repository, private ones included, would be published here (T2), the ledger would reveal more about a person than they expected (T31, T3, T4, T5), a person who opts in during a session would have its calls up to the next run left out, so that its count is too low (T38), and a person who keeps the store in their backups, or puts back a copy of it after an opt-out, would keep its notes there, or bring back calls to be staged (T117). A person whose opt-in is not where the step reads it, or does not outlive a cloud session, would have nothing recorded. A person who opts in from the README's short start alone would not know what only its folded detail says (T145). A person who stops would stay recorded in the running sessions where they did not run the opt-out (T154), a member's own computer would keep an organization's opt-in after the organization stopped (T155), and a clone whose settings choose another environment would run a person's cloud sessions where its setup script opts them in (T156), and a person, or an organization's member, who was not told that one opt-in records each agent that a later release adds would have that agent's calls published too (T171, T176).
 - **Fact:** People who opt in start each session in the repository, and keep work on other repositories, private ones above all, in sessions of their own.
   - **Relied on:** R3, T2, DR-057
@@ -33,7 +33,7 @@ The assumptions about the teams that adopt the tool, the people who opt in, and 
   - **Relied on:** R52, T2, DR-055
   - **Checked:** not yet: none will, since no test may reach what adopters and people do
 - **Fact:** People who opt in know what the ledger publishes about them, and accept that a public repository shows, for each call, its UTC day, model, counts, price attributes, activity type, whether the main agent or a subagent made it, and a hash of its message id.
-  - **Relied on:** R1, R4, T3, T4, T5, T31, DR-045, DR-052, DR-053, DR-136, DR-138, DR-202
+  - **Relied on:** R1, R4, T3, T4, T5, T31, DR-045, DR-052, DR-136, DR-138, DR-202, DR-384
   - **Checked:** not yet: none will, since no test may reach what adopters and people do
 - **Fact:** People opt in before they start a session.
   - **Relied on:** R108, T38, DR-168

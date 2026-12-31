@@ -45,6 +45,16 @@ TYPES = {
     "boolean": frozenset({"const"}),
     "null": frozenset[str](),
 }
+# The keywords whose value is a text of any form, or holds other schemas or names, each with its
+# kind. What stands in one of another kind is read by no rule below, an address among it.
+KINDS_OF_PART = {
+    "title": str,
+    "description": str,
+    "properties": dict,
+    "required": list,
+    "anyOf": list,
+}
+OTHER_KIND = "is not of the kind that the draft gives it"
 KEYWORDS = ROOT | WORDS | frozenset(KINDS) | frozenset[str]().union(*TYPES.values())
 
 # A pattern, between `^` and `$`: characters, classes in brackets and groups, each of them
@@ -75,6 +85,9 @@ def departures(schema: object) -> Iterator[tuple[tuple[str, ...], str]]:
         yield (), NO_OBJECT
         return
     defined = schema.get("$defs", {})
+    if not isinstance(defined, dict):
+        yield ("$defs",), OTHER_KIND
+        return
     if schema.get("$schema") != DRAFT:
         yield ("$schema",), f"is not `{DRAFT}`"
     if schema.get("type") != "object":
@@ -131,15 +144,22 @@ def departures_of(
     for keyword in schema:
         if keyword not in here:
             yield (*place, keyword), "is not a keyword that the language has here"
-    if "$ref" in schema and schema["$ref"] not in {DEFINITION + name for name in defined}:
+    parts = [part for part in KINDS_OF_PART if part in schema]
+    if odd := [part for part in parts if not isinstance(schema[part], KINDS_OF_PART[part])]:
+        yield from (((*place, part), OTHER_KIND) for part in odd)
+        return
+    if "$ref" in schema and schema["$ref"] not in [DEFINITION + name for name in defined]:
         yield (*place, "$ref"), "names none of the schema's own `$defs`"
     for number, option in enumerate(schema.get("anyOf", [])):
         yield from departures_of(option, (*place, "anyOf", str(number)), defined)
-    for name, value in schema.get("properties", {}).items():
+    fields = schema.get("properties", {})
+    for name, value in fields.items():
         yield from departures_of(value, (*place, "properties", name), defined)
+    if any(name not in [*fields] for name in schema.get("required", [])):
+        yield (*place, "required"), "names what is no field of the object"
     if kind == "object":
         others = schema.get("additionalProperties")
-        if isinstance(others, dict):
+        if isinstance(others, dict) and "properties" not in schema:
             yield from departures_of(others, (*place, "additionalProperties"), defined)
         elif others is not False:
             yield (*place, "additionalProperties"), "lets other fields in"
@@ -148,9 +168,11 @@ def departures_of(
     if kind == "string":
         yield from departures_of_a_text(schema, place)
     if kind == "integer":
-        names = ("const",) if "const" in schema else ("minimum", "maximum")
-        ends = [schema.get(name) for name in names]
-        if not all(type(end) is int and abs(end) <= KEPT_EXACTLY for end in ends):
+        given = [name for name in ("const", "minimum", "maximum") if name in schema]
+        kept = all(
+            type(schema[name]) is int and abs(schema[name]) <= KEPT_EXACTLY for name in given
+        )
+        if not kept or given in ([], ["minimum"], ["maximum"]):
             yield place, "gives neither one value nor two ends that every program keeps"
     if kind == "boolean" and "const" in schema and type(schema["const"]) is not bool:
         yield (*place, "const"), "is neither `true` nor `false`"

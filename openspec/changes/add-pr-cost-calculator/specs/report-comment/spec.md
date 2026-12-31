@@ -18,6 +18,11 @@ When a pull request merges with the tool on before or after its merge, the repor
 - **WHEN** a pull request's ledger files hold calls of more than one activity type
 - **THEN** the comment gives the token cost of each activity type that they hold
 
+#### Scenario: An activity type whose calls have no price is named with no cost
+
+- **WHEN** every call of one activity type is of a model that the price table lists with no price, and calls of another activity type have a price
+- **THEN** the comment and its block name the first activity type as one with no cost, and never give it a cost of zero
+
 #### Scenario: Every figure follows from the ledger, the price table and the jobs API
 
 - **WHEN** the figures of a pull request's comment are worked out again from the ledger as the default branch holds it before and after the merge, the price table at the report's own commit and the jobs API's responses for the pull request's runs, as of the day the report ran
@@ -544,10 +549,10 @@ The report SHALL make no more calls to GitHub's API than the call budget that th
 - **WHEN** a push to the default branch adds more commits to its first-parent history than the report's call budget lets it look up
 - **THEN** no comment is posted, and the job summary says that the report could not tell which pull request the push merged
 
-#### Scenario: Ledger files of blank lines do not keep the report from its comment
+#### Scenario: Ledger files of lines too short to be an entry do not keep the report from its comment
 
-- **WHEN** a pull request adds a ledger file at the size bound whose every line after the first is blank, and the default branch held ten more like it before the merge
-- **THEN** the report posts its comment within its time limit, and counts each of the added file's blank lines as a refused line
+- **WHEN** a pull request adds a ledger file at the size bound whose every line after the first is blank or, in turn, holds one character, such as `x`, `[` or `0`, and the default branch held ten more like it before the merge
+- **THEN** the report posts its comment within its time limit, and counts each of the added file's lines after the first as a refused line
 
 ### Requirement: Each ledger line is held to the ledger format
 

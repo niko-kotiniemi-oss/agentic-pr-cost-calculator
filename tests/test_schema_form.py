@@ -68,8 +68,14 @@ def test_a_schema_that_uses_every_keyword_of_the_language_passes() -> None:
     whole = every_keyword()
     assert problems(whole) == []
     Draft202012Validator.check_schema(whole)
-    used = set(whole) | {"items", "enum", "const", "minimum", "maximum", "pattern", "not", "anyOf"}
-    assert used | {"$ref"} == KEYWORDS
+    assert used_in(whole) == KEYWORDS
+
+
+def used_in(schema: Any) -> set[str]:
+    """Each keyword of a schema and of those inside it, where a property's name is none."""
+    inside = [*schema.get("$defs", {}).values(), *schema.get("properties", {}).values()]
+    inside += [*schema.get("anyOf", []), schema.get("items"), schema.get("additionalProperties")]
+    return set(schema).union(*(used_in(part) for part in inside if isinstance(part, dict)))
 
 
 @pytest.mark.parametrize("keyword", ["patternProperties", "default", "format", "maxLength", "$id"])
@@ -180,6 +186,49 @@ def test_an_object_that_lets_other_fields_in_is_named(given: dict[str, Any]) -> 
     assert problems(nested) == [f"properties/field/additionalProperties: {OTHER_FIELDS}"]
 
 
+def test_an_object_that_names_its_fields_and_takes_others_of_a_form_is_named() -> None:
+    root = schema(day=DAY) | {"additionalProperties": DAY}
+    assert problems(root) == [f"additionalProperties: {OTHER_FIELDS}"]
+    empty = schema() | {"additionalProperties": DAY}
+    assert problems(empty) == [f"additionalProperties: {OTHER_FIELDS}"]
+    assert problems(schema(field=root)) == [
+        f"properties/field/$schema: {MISPLACED}",
+        f"properties/field/additionalProperties: {OTHER_FIELDS}",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("keyword", "given"),
+    [
+        ("title", {"$ref": "https://example.com/x.json"}),
+        ("description", ["What it holds"]),
+        ("properties", [DAY]),
+        ("required", {"$ref": "https://example.com/x.json"}),
+        ("required", "day"),
+        ("anyOf", 5),
+        ("anyOf", {"day": DAY}),
+        ("$defs", [DAY]),
+    ],
+)
+def test_a_part_of_another_kind_than_the_draft_gives_it_is_named(
+    keyword: str, given: object
+) -> None:
+    kinds = {"anyOf": {"anyOf": given}}
+    field = kinds.get(keyword, {"type": "object", "additionalProperties": False, keyword: given})
+    said = "is not of the kind that the draft gives it"
+    if keyword == "$defs":
+        assert problems(schema() | {keyword: given}) == [f"{keyword}: {said}"]
+    else:
+        assert problems(schema(field=field)) == [f"properties/field/{keyword}: {said}"]
+
+
+@pytest.mark.parametrize("name", ["month", {"$ref": "https://example.com/x.json"}, 1])
+def test_a_field_that_is_required_and_that_the_object_does_not_have_is_named(name: object) -> None:
+    expected = "required: names what is no field of the object"
+    assert problems(schema(day=DAY) | {"required": ["day", name]}) == [expected]
+    assert problems(schema(day=DAY) | {"required": ["day"]}) == []
+
+
 @pytest.mark.parametrize(
     "address",
     [
@@ -191,6 +240,7 @@ def test_an_object_that_lets_other_fields_in_is_named(given: dict[str, Any]) -> 
         "other.json#/$defs/day",
         "https://example.com/#/$defs/day",
         7,
+        ["#/$defs/day"],
     ],
 )
 def test_a_reference_to_what_the_schema_does_not_define_is_named(address: object) -> None:
@@ -223,6 +273,8 @@ def test_a_text_that_nothing_holds_is_named(beside: dict[str, Any]) -> None:
         {"const": "1"},
         {"const": 1.5},
         {"const": 2**53},
+        {"const": 1, "maximum": 2**53},
+        {"const": 1, "minimum": "0"},
     ],
 )
 def test_a_whole_number_without_ends_that_every_program_keeps_is_named(
@@ -238,6 +290,7 @@ def test_a_whole_number_without_ends_that_every_program_keeps_is_named(
         {"const": 2**53 - 1},
         {"const": 1 - 2**53},
         {"minimum": 1 - 2**53, "maximum": 2**53 - 1},
+        {"const": 1, "maximum": 5},
     ],
 )
 def test_the_largest_whole_numbers_that_every_program_keeps_pass(given: dict[str, Any]) -> None:

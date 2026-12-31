@@ -1,6 +1,6 @@
 # The comment's block of figures for programs
 
-The report's comment ends with a block of JSON that holds its figures, so that a program can read them without reading prose (R285, DR-296). This page gives the block's form, version 1: each field below is in a table, which the tests read. What the comment says to a person is in [the report comment's page](features/report-comment.md), and the ledger's own files are in [`docs/ledger-format.md`](ledger-format.md).
+The report's comment ends with a block of JSON that holds its figures, so that a program can read them without reading prose (R285, DR-296). This page gives the block's form, version 1: the tests hold the tables, the patterns, the steps and the lists of values below to the schema and the specs, and a sentence beside them is held by review alone. What the comment says to a person is in [the report comment's page](features/report-comment.md), and the ledger's own files are in [`docs/ledger-format.md`](ledger-format.md).
 
 **Status:** designed, not built yet. No release has written a block of this form.
 
@@ -16,10 +16,10 @@ Anyone who can comment on a pull request can write a block of this form. A progr
 | Who posts the comment | `github-actions[bot]` |
 | The language of the block's fence | `json` |
 
-1. **Take the report's comments.** Read every comment of the pull request, each page of a listing that has several, and take those whose first line is exactly the marker above and that the account above posted. The account is the `login` that GitHub's REST API gives, with the type `Bot`. GitHub does not show the marker to a reader, and no other line of the report's comment holds it (R285).
+1. **Take the report's comments.** Read every comment of the pull request's conversation, which GitHub's REST API lists as those of the issue of the same number, each page of a listing that has several, and take those whose first line is exactly the marker above and that the account above posted. The account is the `login` that GitHub's REST API gives, with the type `Bot`. GitHub does not show the marker to a reader, and no other line of the report's comment holds it (R285).
 2. **Go on with one comment alone.** Where there is none, the report has posted none yet, or posts none for this merge. Where there are two or more, read none of them, and say so, whatever their blocks hold: all but one are copies, and nothing in them tells which (T305).
-3. **Take its block.** It is the one code block of the comment that opens with three backticks and the language above. Where there is none, or more than one, read nothing.
-4. **Check the block.** Its `form` is one that the program knows, it is of that form's schema, `pull_request` is the number of the pull request that it stands on, and `merge_commit` is that pull request's merge commit as GitHub gives it. Where one of these is not so, read nothing, and say so.
+3. **Take its block.** It is the one code block of the comment that opens with a line of three backticks and the language above, and it ends before the next line of three backticks alone. Where there is none, or more than one, read nothing, and say so.
+4. **Check the block.** It is JSON that gives no field twice. Its `form` is one that the program knows, it is of that form's schema, `pull_request` is the number of the pull request that it stands on, and `merge_commit` is that pull request's merge commit as GitHub gives it. Where one of these is not so, read nothing, and say so.
 
 A line of a comment can end in a line feed alone or after a carriage return, and both are read alike. The block's values are data: a program shows a name from it as text and never runs, opens or follows one.
 
@@ -34,7 +34,7 @@ These steps cannot tell the report's comment from one that another workflow of t
 | `merge_commit` | commit's id | always | The commit to which the merge moved the default branch, as its whole id | R285 |
 | `tool_version` | release | always | The release of the tool that wrote the comment | R94 |
 | `price_table_day` | day | always | The day on which the price table was last checked against its sources | R94, R294 |
-| `currency` | currency | always | The currency of each cost and rate in the block, as its ISO 4217 code | R285, R288 |
+| `currency` | currency | always | The currency of each cost and rate in the block, as its ISO 4217 code, `^[A-Z]{3}$` | R285, R288 |
 | `total` | cost | always | The token cost and the CI cost together | R20, R284 |
 | `total_is_lower_bound` | `true` or `false` | always | Whether the comment says that the total is a lower bound, as it does where the token cost is one, or where `complete` below is `false` | R64, R95, R157, R283 |
 | `token_cost` | cost | always | What the model calls cost | R20 |
@@ -53,10 +53,10 @@ The report writes the block on one line, with no space outside a value, so that 
 
 **A cost** is one figure, or a range of two where the source did not give a cache write's lifetime (R15):
 
-- a figure is `{"amount": "1.2350", "under_smallest": false}`: the amount as text with one to 12 digits before the point and four after it, rounded half up from the exact cost (R284). A cost above zero that rounds to zero is `{"amount": "0.0000", "under_smallest": true}`, and one of zero is `{"amount": "0.0000", "under_smallest": false}`;
+- a figure is `{"amount": "1.2350", "under_smallest": false}`: the amount as text with one to 15 digits before the point and four after it, `^(0|[1-9][0-9]{0,14})[.][0-9]{4}$`, rounded half up from the exact cost (R284). That is room for the counts of the largest ledger files that the report reads, each at a price of 1 for one unit. A cost above zero that rounds to `0.0000` is `{"amount": "0.0000", "under_smallest": true}`, and one of zero is `{"amount": "0.0000", "under_smallest": false}`;
 - a range is `{"low": ..., "high": ...}`, each end a figure.
 
-**A rate** is what one unit cost after every modifier, such as a region's multiplier, as exact decimal text with no exponent, up to nine digits before the point and up to 12 after it, or `{"low": ..., "high": ...}` with the lowest and the highest of several rates (R283). Cache writes whose lifetime the source did not give have such a pair too: the rates of the two lifetimes, one of which was theirs (R15). The unit is beside it, in `per`.
+**A rate** is what one unit cost after every modifier, such as a region's multiplier, as exact decimal text with no exponent, up to nine digits before the point and up to 12 after it, `^(0|[1-9][0-9]{0,8})([.][0-9]{1,12})?$`, where a zero at its end says nothing, or `{"low": ..., "high": ...}` with the lowest and the highest of several rates (R283). Cache writes whose lifetime the source did not give have such a pair too: the rates of the two lifetimes, one of which was theirs (R15). The unit is beside it, in `per`.
 
 ### A model
 
@@ -119,7 +119,7 @@ One row for each reason, so that the comment does not grow with the attributes t
 
 | Field | Type | Given | What it holds | Where it is decided |
 |---|---|---|---|---|
-| `item` | item | always | The token type or the kind of request, as in a price | R15, R20 |
+| `item` | item | always | The token type or the kind of request, as in a price, where a call that has a price used any of it | R15, R20 |
 | `count` | number | always | How many of them have a price, across the models | R20 |
 | `cost` | cost | always | What they cost together | R20 |
 
@@ -128,7 +128,7 @@ One row for each reason, so that the comment does not grow with the attributes t
 | Field | Type | Given | What it holds | Where it is decided |
 |---|---|---|---|---|
 | `activity_type` | name | always | The activity type, as the ledger format names it | R20 |
-| `cost` | cost | always | What its calls that have a cost cost together | R20 |
+| `cost` | cost or `null` | always | The cost of its calls that have one, or `null` where none has | R20 |
 
 ### The CI minutes
 
@@ -172,7 +172,7 @@ Each is `true` where the comment gives the warning, and `false` where it does no
 | Field | Type | Given | What it holds | Where it is decided |
 |---|---|---|---|---|
 | `no_usage_recorded` | `true` or `false` | always | No agent usage was recorded, since the pull request adds no ledger file | R20 |
-| `something_not_counted` | `true` or `false` | always | The brief summary says that something was not counted, as the counts, the calls left out of the cost and the CI minutes give it | R283 |
+| `something_not_counted` | `true` or `false` | always | The brief summary says that a figure is a lower bound or that something was not counted, for any of the reasons that R283's scenario "The summary says what the collapsed section counts as missing" lists | R283 |
 | `token_cost_may_be_low` | `true` or `false` | always | The token cost may be low, since the usage of some calls held a field that capture does not know | R95 |
 | `prices_may_have_changed` | `true` or `false` | always | A call that has a cost came after the price table's day, and prices may have changed since | R294 |
 | `ledger_files_too_large` | `true` or `false` | always | The ledger files were too large to read, and none is counted | R66 |
@@ -319,7 +319,7 @@ The figures and the names are made up, and the lines are broken for a reader.
 
 ## The schema
 
-[`docs/schemas/comment-block-1.json`](schemas/comment-block-1.json) judges a block, by JSON Schema 2020-12, and keeps to the keywords and patterns that every validator reads alike (DR-378). A program chooses the schema by `form`, and reads no block of a form that it does not know. The block has no `$schema` field, so that no program is led to fetch one from an address that a comment gives. The schema of a form that a release wrote does not change (R285).
+[`docs/schemas/comment-block-1.json`](schemas/comment-block-1.json) judges a block, by JSON Schema 2020-12, and keeps to the keywords and patterns that validators read alike, by what the tests and the trials behind A74 tried (DR-378). A program chooses the schema by `form`, and reads no block of a form that it does not know. The block has no `$schema` field, so that no program is led to fetch one from an address that a comment gives. The schema of a form that a release wrote does not change (R285).
 
 ### What the schema does not hold
 

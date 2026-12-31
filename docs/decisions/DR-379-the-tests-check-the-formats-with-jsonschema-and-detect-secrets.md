@@ -16,7 +16,7 @@ The owner chose on 2026-11-02 to check the ledger's schema in CI with a standard
 
 ## Decision
 
-`jsonschema` 4.26.0, `types-jsonschema`, which mypy needs beside it, and `detect-secrets` 1.5.0 join the development lock by its rules: an exact version, with hashes, as wheels, each file at least 14 days old, and with no exemption. Only the tests import them, which a test holds for every other Python file here. The scanner runs through its library with its default plugins and filters, in the tests' own process, not by its command line, which would also ask each provider over the network whether a key that it found still works, and leave out those that do not.
+`jsonschema` 4.26.0, `types-jsonschema`, which mypy needs beside it, and `detect-secrets` 1.5.0 join the development lock by its rules: an exact version, with hashes, as wheels, each file at least 14 days old, and with no exemption. Only the tests import them, which a test holds by the import statements of every other Python file here. The scanner runs through its library with its default plugins and filters, in the tests' own process, not by its command line, which would also ask each provider over the network whether a key that it found still works, and leave out those that do not.
 
 ## Alternatives
 

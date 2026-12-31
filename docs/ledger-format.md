@@ -1,6 +1,6 @@
 # The ledger format, the configuration, the opt-in and the store
 
-The form of each file that the tool writes or reads in a repository and on a person's machine, so that anyone can check one without the tool, and so that every release and every test takes the same values from one place (R156, DR-375). Each value and each field below is in a table, which the tests read. What a run or the report does with a file is in the specs, whose requirements the tables name.
+The form of each file that the tool writes or reads in a repository and on a person's machine, so that anyone can check one without the tool, and so that every release and every test takes the same values from one place (R156, DR-375). The tests hold the tables, the patterns, the lists of values and the examples below to the schemas and the specs, and a sentence beside them is held by review alone. What a run or the report does with a file is in the specs, whose requirements the tables name.
 
 **Status:** designed, not built yet. No release has written a file of any of these forms.
 
@@ -17,9 +17,20 @@ The block of figures that the report's comment carries for programs has a page o
 | The configuration's size bound | `4096` | The bytes of `.pr-cost.json` | R36, R92 |
 | The retention window | `30` | The days that the store keeps a call, a flag or a note | R150 |
 
+### The forms of a text
+
+A text of one of these forms matches its pattern, and holds nothing but printable ASCII:
+
+- **A release:** `^(0|[1-9][0-9]{0,8})([.](0|[1-9][0-9]{0,8})){2}$`, three whole numbers joined by dots, as `1.0.0` (R193)
+- **A name:** `^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$` (R77, R98)
+- **A day:** `^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$`, a day of the calendar (R35)
+- **A hash:** `^[0-9a-f]{64}$`, a SHA-256 hash (R2, R149)
+- **A ledger file's path:** `^[.]pr-cost/ledger/[0-9]{4}-(0[1-9]|1[0-2])/[0-9a-f]{32}[.]jsonl$`, from the repository's root (R10, R23)
+- **A commit's id:** `^([0-9a-f]{40}|[0-9a-f]{64})$`, the whole id (R170, R285)
+
 ## The ledger file
 
-A ledger file is `.pr-cost/ledger/<YYYY-MM>/<name>.jsonl`: the month in UTC, and a name of 32 lowercase hexadecimal digits, drawn at random, which say nothing of its calls or its session (R10). A file in the ledger folder under any other name is none: the report counts one that a pull request adds as a refused file, since GitHub can fold a name such as `package-lock.json` in a diff, and neither the report nor capture reads one that is there already (R23, R45, R67). A ledger file is UTF-8 with no byte order mark, and every value that the format allows is ASCII. Each line is one JSON object and ends in a line feed alone, the last line too (R306). The first line describes the file, and each line after it is the entry of one call.
+A ledger file is `.pr-cost/ledger/<YYYY-MM>/<name>.jsonl`: the month in UTC in which the run writes it, and a name of 32 lowercase hexadecimal digits, drawn at random, which say nothing of its calls or its session (R10). A file in the ledger folder under any other name is none (R23, R45, R67), since GitHub can fold a name such as `package-lock.json` in a pull request's diff, where a reviewer would not see what it holds (T410). A ledger file is UTF-8 with no byte order mark, and every value that the format allows is ASCII, also where a line writes it with one of JSON's escapes. Each line is one JSON object and ends in a line feed alone, the last line too (R306). The first line describes the file, and each line after it is the entry of one call.
 
 Capture writes the fields in the order of the tables below, with no space outside a value. A reader takes any order and any spacing that JSON allows, so two entries that differ in those alone are identical (R59).
 
@@ -34,9 +45,9 @@ Capture writes the fields in the order of the tables below, with no space outsid
 | `left_out_age` | `true` or `false` | always | Whether calls were left out for their age | R155, R157 |
 | `left_out_unknown_repository` | `true` or `false` | always | Whether calls whose repository could not be told were left out | R155, R157 |
 
-A release is three whole numbers joined by dots, each `0` or one to nine digits that do not start with `0`, as `1.0.0`. The later of two is told by the first number in which they differ, as a number and not as text, so `1.10.0` is later than `1.9.0` (R191, R193).
+Of a release's three numbers, each is `0` or one to nine digits that do not start with `0`. The later of two is told by the first number in which they differ, as a number and not as text, so `1.10.0` is later than `1.9.0` (R191, R193).
 
-A file can hold its first line alone, where calls were left out or refused and none was recorded (R81, DR-376). Such a file publishes that the person whose commit adds it used the agent there, on a day up to the commit's, also where the calls left out were made while their own capture was off (T106). A copy of such a file under another name counts its refused calls again, since it holds no entry by which the report could tell the copy.
+A file can hold its first line alone, where calls were left out or refused and none was recorded (R81, DR-376). Such a file publishes that the person whose commit adds it used the agent there, on a day up to the commit's, also where the calls left out were made while their own capture was off (T106).
 
 ### What every later version keeps
 
@@ -69,7 +80,9 @@ A version is fixed, and with it its schemas, from the first release that writes 
 | `read_without_stop_reason` | `true` or `false` | always | The mark for a call read from its last line, which gave no stop reason | R42, R95 |
 | `unknown_usage_field` | `true` or `false` | always | The mark for a call whose usage held a field that capture does not know | R43, R95 |
 
-This table is the whole of what a ledger file publishes of a call. A count that the call has none of is `0`. A field that the source gives only sometimes is left out where it does not, never written as `null`. The name of the hash's field ends in `_id`, so that a secret scanner reads the hash as an identifier (DR-136); [the ledger's page](features/ledger.md) says what a hash does not hide. No field records how a call was paid (DR-377), and none holds a time of day, a path, a branch, a session or any text of the call (R4).
+This table is the whole of what a ledger file states of a call. A count that the call has none of is `0`. A field that the source gives only sometimes is left out where it does not, never written as `null`. The name of the hash's field ends in `_id`, so that a secret scanner reads the hash as an identifier (DR-136); [the ledger's page](features/ledger.md) says what a hash does not hide. No field records how a call was paid (DR-377), and none holds a time of day, a path, a branch, a session or any text of the call (R4).
+
+**What the counts tell together.** The calls of one session can be told from another's all the same. With prompt caching, a call mostly reads from the cache what the call before it read and wrote, so its cache-read tokens are the sum of that call's cache-read and cache-write tokens. Whoever reads the ledger can follow those sums from call to call. They show how many sessions and subagents ran, the order of each one's calls and of their activity types, and, where a sum breaks off, often that the session paused for longer than the cache lasts, which is five minutes or an hour (T412, DR-384). They name no session and no time.
 
 **A name** begins with a letter or a digit, and holds ASCII letters, digits, `.`, `_`, `:`, `@` and `-` alone, up to the longest name above. That is room for each form that the providers' documentation gives a model's identifier, such as `us.anthropic.claude-sonnet-4-5-20250929-v1:0` and `claude-haiku-4-5@20251001`. The form does not make a name safe to show, since an at sign can be followed by an account's name, so the report shows only the names that it knows, as code (R21, R98). A model whose identifier has another form is recorded as `unknown`.
 
@@ -99,15 +112,28 @@ A later release can record another agent or activity type in this version of the
 
 | Line | Bytes | In the size bound |
 |---|---|---|
+| The smallest entry that the schema takes | `385` | `87154` |
 | A typical entry | `572` | `58661` |
 | The largest entry that capture writes | `900` | `37282` |
 | The largest first line | `171` | one for each file |
+
+The bytes count the line feed at a line's end. A line of fewer than the smallest entry's is none, so a reader can refuse one before it parses it, which keeps a file of millions of blank or very short lines from costing it minutes (T18, T48).
 
 The counts of the largest file that the size bound allows add up to less than `9007199254740991`, the largest whole number up to which a program that reads JSON's numbers as binary floating point, as JavaScript does, keeps each one. The number of files has no bound: capture and the report read them all through one git process (R23, R45).
 
 ### The schemas
 
-[`docs/schemas/ledger-1-first-line.json`](schemas/ledger-1-first-line.json) judges a file's first line, and [`docs/schemas/ledger-1-entry.json`](schemas/ledger-1-entry.json) each line after it, both by JSON Schema 2020-12. Each keeps to the keywords and patterns that validators read alike, by what the tests and the trials behind A74 tried (DR-378). The tests run one validator, and others can still differ on how a whole number is written, as the list below says. A schema of a version that a release wrote does not change (R156).
+[`docs/schemas/ledger-1-first-line.json`](schemas/ledger-1-first-line.json) judges a file's first line, and [`docs/schemas/ledger-1-entry.json`](schemas/ledger-1-entry.json) each line after it, both by JSON Schema 2020-12. Each keeps to the keywords and patterns that validators read alike, by what the tests and the trials behind A74 tried (DR-378). The tests run one validator, and others can still differ on how a whole number is written, as the list below says.
+
+### An example
+
+A file of a first line and two entries. The hashes and the figures are made up.
+
+```json
+{"ledger_format":1,"release":"1.0.0","refused_calls":0,"left_out_consent":false,"left_out_age":false,"left_out_unknown_repository":false}
+{"call_id":"e0b041fb132980ed844d3e230e14707843664dab9c12e79f0658259679bef4cf","utc_day":"2026-12-31","agent":"claude-code","provider":"unknown","model":"example-model","subagent":false,"activity_type":"file-reading","input_tokens":12,"output_tokens":310,"cache_read_tokens":18000,"cache_write_5m_tokens":950,"cache_write_1h_tokens":0,"cache_write_unknown_lifetime_tokens":0,"service_tier":"unknown","read_without_stop_reason":false,"unknown_usage_field":false}
+{"call_id":"f903b2243851f46aa769a8f9396fbec29cda6138035baeb17d370bb2a9888cd6","utc_day":"2026-12-31","agent":"claude-code","provider":"unknown","model":"example-model","subagent":true,"activity_type":"conversation","input_tokens":4,"output_tokens":1200,"cache_read_tokens":0,"cache_write_5m_tokens":0,"cache_write_1h_tokens":0,"cache_write_unknown_lifetime_tokens":0,"service_tier":"unknown","read_without_stop_reason":false,"unknown_usage_field":false}
+```
 
 ### What no schema can hold
 
@@ -132,7 +158,16 @@ A schema judges one value at a time, as a JSON reader gives it. These are for th
 | `repository` | `owner/name`, in the form that R296 gives | where `enabled` is `true`, and held to its form wherever it is given | R296 |
 | `commit_before_push` | `true` or `false` | where the repository turns the commit before a push off, or says that it is on | R320 |
 
-The file is UTF-8. One byte order mark at its start is passed over, as the carriage return of a line that ends in CRLF is, since programs on Windows write both, and a file in UTF-16 is not valid. Capture and the report read its bytes by this one rule (R171, DR-380). What makes a file not valid is in R171, R296 and R320, and what the tool does with one that is missing, too large or not valid in R19, R36 and R92.
+The file is UTF-8. One byte order mark at its start is passed over, as the carriage return of a line that ends in CRLF is, since programs on Windows write both, and a file in UTF-16 is not valid. Capture and the report read its bytes by this one rule (R171, DR-380). An example, for a repository `your-name/your-repository`:
+
+```json
+{
+  "enabled": true,
+  "repository": "your-name/your-repository"
+}
+```
+
+What makes a file not valid is in R171, R296 and R320, and what the tool does with one that is missing, too large or not valid in R19, R36 and R92.
 
 ## The person's opt-in
 
@@ -148,18 +183,20 @@ The store is one file on the person's own machine, in the repository's git commo
 | Its folder elsewhere | `pr-cost` | R152 |
 | Its file | `store.json` | R11 |
 | Its lock | `store.lock` | R11, R192 |
+| How the lock is held, where the system has it | `flock` | R11, R192 |
+| How the lock is held on Windows | `msvcrt.locking` | R11, R192 |
 | The folder's mode | `0700` | R152 |
 | The files' mode | `0600` | R152 |
 
 `<uid>` is the number of the user that the run belongs to. Windows keeps no such modes, and neither do some file systems elsewhere, such as a Windows drive under the Windows Subsystem for Linux: there the store is as open as the git common directory around it (R152, DR-381).
 
-**A note that is not of its form.** A waiting call whose entry the format does not allow, and a note of a staged or taken-back file whose path is of another form or outside this repository's worktrees, costs itself alone: the run drops it and keeps the rest (R4, R152). Anything else that the schema refuses, or that is no JSON, costs the whole store: the run treats it as removed (R153). A version that the run does not know costs nothing: it leaves that store as it is (R55).
+**What departs from the form.** A waiting call's entry, and a note's path or worktree, that are not as this page gives them cost that call or note alone (R4, R152). Any other departure costs the whole store (R153), and a version that a run does not know costs nothing (R55).
 
-**The lock** is held with `flock` on the whole file where the system has it, and on Windows with `msvcrt.locking` on the file's first byte. The system lets go of both when the process ends (R11). Every release takes this lock and no other, since two kinds of lock on one file do not keep each other out (R192, DR-381). A run that empties the store removes the folder with the lock in it, so a run that waited for the lock checks that the file that it locked is still the one in the folder, and starts again where it is not (R151).
+**The lock** is held on the whole file by `flock`, and by `msvcrt.locking` on the file's first byte. The system lets go of both when the process ends (R11). Every release takes this lock and no other, since two kinds of lock on one file do not keep each other out (R192, DR-381). The lock goes with the store's folder once the store holds nothing (R151), last of all: Windows removes no file that a run holds open, so a run there lets go of the lock first, and where another run has it open by then, that run removes it.
 
 ## The store
 
-The store is one JSON object, in version 1 of its format, and [`docs/schemas/store-1.json`](schemas/store-1.json) is its schema. A hash is the SHA-256 of the value alone, as 64 lowercase hexadecimal digits, and is not anonymity: whoever holds the value can compute it. A time is in whole milliseconds since the start of 1970 in UTC, up to the end of the year 9999. A path is written with `/` on every system. A field that would be empty is `false` or an empty list, and `null` stands nowhere.
+The store is one JSON object, in version 1 of its format, and [`docs/schemas/store-1.json`](schemas/store-1.json) is its schema. A hash is not anonymity: whoever holds the value can compute it. A time is in whole milliseconds since the start of 1970 in UTC, up to the end of the year 9999. A path is written with `/` on every system. A field that would be empty is `false` or an empty list, and `null` stands nowhere. The file is UTF-8 with no byte order mark and holds ASCII alone: any other character stands as JSON's escape for it, so that a name whose bytes are no UTF-8 is kept too.
 
 The table says how long a run keeps each field while the person's own capture is on. The first run that finds it off removes all of it at once, but what a take-back or a put-back still needs (R109).
 
@@ -174,6 +211,22 @@ The table says how long a run keeps each field while the person's own capture is
 | `taken` | days, by their calls' hashes | always | The day of each call that a commit took or counted as refused, by the hash of its message id | A call is never staged or counted again (R5, R52) | Until its day is past the window |
 | `staged` | staged files | always | The ledger files that a run staged and no run has resolved | A later run takes back a file that no commit took (R9, R87) | Until a run finds a commit that holds the file or takes it back, or, for the step's own commit, finds its push over |
 | `taken_back` | take-backs | always | The ledger files that a run took back | The file is put back for a commit that holds it (R116, R170) | Until the file is put back or forgotten, or the note is past the window |
+
+### What each hash is taken of
+
+A hash is the SHA-256 of these bytes and no others, with no line feed and no name of the field, since copies of two releases find each other's notes by it (R192, DR-381):
+
+| What | The bytes |
+|---|---|
+| A session's id, a message's id and a `tool_use_id` | The text as the agent gives it, in UTF-8 |
+| A transcript's path | The text by which the run opens it, in UTF-8, with neither its case nor its separators changed |
+| A worktree's name | The name of its folder in `worktrees/` of the git common directory, as the file system gives it |
+| A branch's name | The whole name of its ref, such as `refs/heads/main`, as git gives it |
+| The fingerprint | What R107 lists, as the capture step writes it, which a test holds for each version (R192) |
+
+### What every later version of the store keeps
+
+A run reads the version from a store of any version, so every version is one JSON object in the file named above, with `version`, a whole number from 1 up, written as digits alone. A run that reads another number than it knows leaves the store alone (R55), and one that can read no such number from it treats the store as removed (R153).
 
 ### A session
 
@@ -268,11 +321,11 @@ The table says how long a run keeps each field while the person's own capture is
 
 ### What the store's schema cannot hold
 
-A store that departs from one of these, but for the last, is not of the form either, and a run treats it as removed (R153):
+A store that departs from one of these, but for the last, is not of the form either (R153):
 
 - **The keys of an object by hashes.** Each key of `sessions`, of `transcripts` and of `taken` is a hash.
 - **A worktree without its branch.** A refused call due gives both or neither.
 - **A day that the calendar does not have.** The pattern takes `2026-02-30`.
 - **Values that contradict each other.** An interval whose last run came before it began, an `open_from` after its `read_to`, a line too long to read that ends before it begins, and a call that waits twice.
 - **A field given twice, and how a whole number is written.** As for a ledger file.
-- **A transcript's path and a worktree's name.** The person's machine gives them, in characters of any alphabet, so the schema takes any text there. They are the plain texts that name the person's own things, beside a ledger file's path and a commit's id, and each goes with its note (R170).
+- **A transcript's path and a worktree's name.** The person's machine gives them, in characters of any alphabet, so the schema takes any text there. A worktree's name is still that of a folder in this repository's `worktrees/`, with no separator in it, and a note that gives another is dropped (R152). They are the plain texts that name the person's own things, beside a ledger file's path and a commit's id, and each goes with its note (R170).

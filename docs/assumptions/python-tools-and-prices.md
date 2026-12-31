@@ -49,7 +49,7 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A53. Files, locks and random names behave alike on every system where a repository's git common directory lives.
 
-- **Rests on it:** R8, R10, R11, R58, R107, R108, R119, R152, R162, T11, T13, T42, T47, T105, T109, T112, T117, T120, DR-017, DR-036, DR-127, DR-169, DR-176, DR-381
+- **Rests on it:** R8, R10, R11, R58, R107, R108, R119, R151, R152, R162, T11, T13, T42, T47, T105, T109, T112, T117, T120, DR-017, DR-036, DR-127, DR-169, DR-176, DR-381
 - **If it is wrong:** Two runs could interleave their notes or both record one call, and a killed run could leave a torn store or a lock that stops later runs (T13, T42). A ledger write could leave the repository through a directory junction (T11), and two branches could add one ledger path, so that their merge conflicts or one pull request's usage is read as another's (T13, T47), and a file system that gives an unchanged file other numbers would end every interval at each run that sees it, with a flag for consent (T120).
 - **Fact:** The operating system releases a file lock when the process holding it ends, even when that process is killed, on every system and filesystem where a repository's git common directory lives.
   - **Relied on:** R11, T13, T42, DR-036
@@ -57,6 +57,9 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** A lock taken by `flock` and one taken by `lockf` on the same file do not exclude each other on Linux, so every release locks the store in one way.
   - **Relied on:** R11, T13, DR-381
   - **Checked:** not yet: `add-pr-cost-calculator` task 2.1 checks it; a trial of both on 2026-12-31 saw each taken while the other was held
+- **Fact:** Windows removes no file that is in use, and Python's `os.remove` raises an exception there, while Linux and macOS remove its name at once.
+  - **Relied on:** R151, DR-381
+  - **Checked:** not yet: `add-pr-cost-calculator` task 2.1 checks it; Python's documentation of `os.remove`, read 2026-12-31, says so
 - **Fact:** Replacing a file whole with a new one is a single step, so a run killed during the write leaves either the old file or the new one.
   - **Relied on:** R11, T42, DR-036
   - **Checked:** not yet: `add-pr-cost-calculator` task 2.1 checks it
@@ -281,7 +284,7 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A30. Renovate proposes updates as it is configured to, and its wait catches bad releases.
 
-- **Rests on it:** R26, R263, T28, T35, T64, T66, T231, T245, T329, T332, T335, T338, T339, T344, T357, DR-028, DR-041, DR-111, DR-145, DR-328, DR-331, DR-334, DR-383, DR-345, DR-350
+- **Rests on it:** R26, R263, T28, T35, T64, T66, T231, T245, T329, T332, T335, T338, T339, T344, T357, DR-028, DR-041, DR-111, DR-145, DR-328, DR-331, DR-334, DR-345, DR-383, DR-350
 - **If it is wrong:** Updates and vulnerability fixes would stop, arrive before anyone could find a problem in them, or open without the owner's approval (T28, T64, T66), and a malicious release that stays unnoticed past the wait would be proposed like any other, with the owner's review of its diff as the last defence (T35). A configuration that the test reads as merging nothing, or a preset that the test lists, could still let Renovate merge its own pull requests (T231).
 - **Fact:** Renovate is installed on the repository and runs.
   - **Relied on:** R26, T28, DR-028, DR-111, DR-145

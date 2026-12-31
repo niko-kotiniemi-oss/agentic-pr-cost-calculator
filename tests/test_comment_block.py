@@ -11,7 +11,6 @@ read as another (T407), and says how the report's own comment is told from a cop
 
 from __future__ import annotations
 
-import copy
 import json
 import re
 from collections.abc import Mapping, Sequence
@@ -21,10 +20,25 @@ from typing import Any, NamedTuple
 
 import pytest
 from ledger_lines import ABSENT
-from spec_form import Requirement, read_all
+from schema_form import KEPT_EXACTLY
+from spec_form import Requirement
 from test_documentation import register_rows
-from test_ledger_format import COUNTS, accepts, code, field_problems, items, schema, table
-from test_store_format import places
+from test_ledger_format import (
+    EVERYWHERE,
+    Place,
+    accepts,
+    code,
+    field_problems,
+    items,
+    most_counted,
+    page_text,
+    places,
+    ref,
+    requirements,
+    schema,
+    table,
+)
+from test_ledger_format import planted as planted_in
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "docs/comment-block.md"
@@ -44,10 +58,6 @@ TABLES = {
 }
 
 
-def ref(name: str) -> dict[str, Any]:
-    return {"$ref": f"#/$defs/{name}"}
-
-
 def one_of(*values: str) -> dict[str, Any]:
     return {"type": "string", "enum": list(values)}
 
@@ -57,15 +67,11 @@ def rows_of(name: str) -> dict[str, Any]:
 
 
 REASONS = ("missing", "disabled", "not-valid", "another-repository")
-TYPES: dict[str, dict[str, Any]] = {
-    "`1`": {"type": "integer", "const": 1},
-    "`true` or `false`": {"type": "boolean"},
+TYPES: dict[str, dict[str, Any]] = EVERYWHERE | {
     "number": ref("number"),
-    "number from 1": {"type": "integer", "minimum": 1, "maximum": 2**53 - 1},
+    "number from 1": {"type": "integer", "minimum": 1, "maximum": KEPT_EXACTLY},
     "name": ref("name"),
     "commit's id": ref("commit"),
-    "release": ref("release"),
-    "day": ref("day"),
     "currency": ref("currency"),
     "cost": ref("cost"),
     "cost or `null`": {"anyOf": [ref("cost"), {"type": "null"}]},
@@ -269,10 +275,6 @@ SAYS = re.compile(
 )
 
 
-def page_text() -> str:
-    return PAGE.read_text(encoding="utf-8")
-
-
 def figure(amount: str, *, under: bool = False) -> dict[str, object]:
     return {"amount": amount, "under_smallest": under}
 
@@ -417,53 +419,22 @@ def without_usage() -> dict[str, Any]:
     }
 
 
-def planted(place: tuple[str | int, ...], given: object) -> dict[str, Any]:
+def planted(place: Place, given: object) -> dict[str, Any]:
     """The full block with the value given at a place, or without what stands there."""
-    block = copy.deepcopy(full())
-    held: Any = block
-    for name in place[:-1]:
-        held = held[name]
-    if given is ABSENT:
-        del held[place[-1]]
-    else:
-        held[place[-1]] = given
+    block: dict[str, Any] = planted_in(full(), place, given)
     return block
-
-
-def held_at(place: tuple[str, ...]) -> Any:
-    held = schema(BLOCK)
-    for name in place:
-        held = held[name]
-    return held
 
 
 @pytest.mark.parametrize("heading", TABLES)
 def test_the_page_names_each_field_of_the_block(heading: str) -> None:
-    assert field_problems(page_text(), heading, held_at(TABLES[heading]), TYPES) == []
-
-
-def test_every_object_of_the_block_has_its_table() -> None:
-    objects = {
-        name for name, part in schema(BLOCK)["$defs"].items() if part.get("type") == "object"
-    }
-    figures = {"shown", "under", "range", "rates"}
-    assert objects - figures == {place[1] for place in TABLES.values() if place}
-
-
-def test_the_items_are_the_ledger_s_counts() -> None:
-    assert schema(BLOCK)["$defs"]["item"]["enum"] == COUNTS
+    assert field_problems(page_text(PAGE), heading, schema(BLOCK, *TABLES[heading]), TYPES) == []
 
 
 def rules() -> dict[str, Requirement]:
     """Each requirement of the tool's own specs, by its id."""
     register = register_rows((ROOT / "docs/requirements.md").read_text(encoding="utf-8"))
-    idents = {(row.capability, row.name): row.ident for row in register}
-    return {
-        idents[(spec, rule.name)]: rule
-        for (_, spec), listed in read_all(ROOT)[0].specs.items()
-        for rule in listed
-        if spec != NOT_THE_TOOL
-    }
+    others = {row.ident for row in register if row.capability == NOT_THE_TOOL}
+    return {ident: rule for ident, rule in requirements(ROOT).items() if ident not in others}
 
 
 def leaves(held: Any, name: str = "block") -> set[str]:
@@ -537,7 +508,8 @@ def test_each_thing_that_the_summary_calls_missing_has_its_field() -> None:
 def test_a_block_with_every_field_and_one_with_no_usage_are_of_the_form() -> None:
     assert accepts(BLOCK, full())
     assert accepts(BLOCK, without_usage())
-    assert accepts(BLOCK, planted(("models", 0, "cost"), None))
+    unpriced = planted_in(planted(("models", 0, "cost"), None), ("activity_types", 0, "cost"), None)
+    assert accepts(BLOCK, unpriced)
     assert accepts(BLOCK, planted(("merge_commit",), "a" * 64))
 
 
@@ -566,7 +538,7 @@ RATES = [("models", 0, "prices", 0, "rate"), ("ci", "runners", 0, "rate")]
 
 
 @pytest.mark.parametrize("place", COSTS)
-def test_a_cost_is_one_figure_or_a_range_of_two(place: tuple[str | int, ...]) -> None:
+def test_a_cost_is_one_figure_or_a_range_of_two(place: Place) -> None:
     zero, large = figure("0.0000"), figure("999999999.9999")
     ranges = (a_range(UNDER, COST), a_range(zero, UNDER))
     assert all(accepts(BLOCK, planted(place, given)) for given in (COST, UNDER, zero, large))
@@ -584,7 +556,7 @@ def test_a_cost_is_one_figure_or_a_range_of_two(place: tuple[str | int, ...]) ->
 
 
 @pytest.mark.parametrize("place", RATES)
-def test_a_rate_is_an_exact_decimal_or_a_range_of_two(place: tuple[str | int, ...]) -> None:
+def test_a_rate_is_an_exact_decimal_or_a_range_of_two(place: Place) -> None:
     assert accepts(BLOCK, planted(place, a_range("18.75", "30")))
     for rate in ("0", "15", "0.30", "0.006", "3.4375"):
         assert accepts(BLOCK, planted(place, rate)), rate
@@ -601,7 +573,7 @@ def test_no_place_of_the_block_takes_a_field_that_the_page_does_not_name() -> No
     objects = [(), *(place for place, part in whole if isinstance(part, dict))]
     assert [place for place in objects if accepts(BLOCK, planted((*place, "$schema"), "x"))] == []
     nulls = [place for place, _ in whole if accepts(BLOCK, planted(place, None))]
-    assert nulls == [("models", 0, "cost")]
+    assert nulls == [("models", 0, "cost"), ("activity_types", 0, "cost")]
 
 
 def test_a_block_leaves_out_only_what_the_page_says_that_it_may() -> None:
@@ -634,17 +606,17 @@ def test_a_block_leaves_out_only_what_the_page_says_that_it_may() -> None:
         (("ci", "complete"), 1),
     ],
 )
-def test_a_value_of_another_form_is_refused(place: tuple[str | int, ...], bad: object) -> None:
+def test_a_value_of_another_form_is_refused(place: Place, bad: object) -> None:
     assert not accepts(BLOCK, planted(place, bad))
 
 
 def test_the_page_s_reasons_are_the_schema_s() -> None:
-    rows = re.findall(r"^\| `([a-z-]+)` \| [^|]+ \|$", page_text(), re.M)
+    rows = re.findall(r"^\| `([a-z-]+)` \| [^|]+ \|$", page_text(PAGE), re.M)
     assert rows == TYPES["reason"]["enum"]
 
 
 def test_the_page_s_example_is_of_the_form_and_its_costs_follow_from_its_rates() -> None:
-    (example,) = re.findall(r"^```json\n(.*?)^```$", page_text(), re.M | re.S)
+    (example,) = re.findall(r"^```json\n(.*?)^```$", page_text(PAGE), re.M | re.S)
     block = json.loads(example)
     assert accepts(BLOCK, block)
     units = {"million-tokens": 1_000_000, "request": 1, "minute": 1}
@@ -670,24 +642,63 @@ class Comment(NamedTuple):
 
     login: str
     body: str
+    type: str = "Bot"
+
+
+# The steps by which a program finds the block, each with what it cannot do without.
+STEPS = {
+    "Take the report's comments": (
+        "each page of a listing that has several",
+        "whose first line is exactly the marker above",
+        "that the account above posted",
+        "with the type `Bot`",
+    ),
+    "Go on with one comment alone": (
+        "Where there are two or more, read none of them, and say so, whatever their blocks hold",
+    ),
+    "Take its block": (
+        "the one code block of the comment that opens with a line of three backticks and the "
+        "language above",
+        "ends before the next line of three backticks alone",
+        "Where there is none, or more than one, read nothing, and say so",
+    ),
+    "Check the block": (
+        "It is JSON that gives no field twice",
+        "Its `form` is one that the program knows",
+        "it is of that form's schema",
+        "`pull_request` is the number of the pull request that it stands on",
+        "`merge_commit` is that pull request's merge commit as GitHub gives it",
+        "Where one of these is not so, read nothing, and say so",
+    ),
+}
+
+
+def test_the_page_s_steps_say_what_keeps_a_program_from_a_copy() -> None:
+    """A program follows the words, and the scenario "The block's form names how a program finds
+    the report's comment" (R285) asks for them, since T305 rests on nothing else."""
+    steps = re.findall(r"^\d\. \*\*([^*]+)\.\*\* (\S.*)$", page_text(PAGE), re.M)
+    assert [name for name, _ in steps] == list(STEPS)
+    for name, text in steps:
+        assert [words for words in STEPS[name] if words not in text] == [], name
+
+
+def once(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    given = dict(pairs)
+    if len(given) < len(pairs):
+        raise ValueError("a field is given twice")
+    return given
 
 
 def block_in(comments: Sequence[Comment], pull_request: int, merge_commit: str) -> Any:
     """What a program that follows the page's steps reads from a pull request's comments, or the
     bold name of the step at which it stops."""
-    told = {row["What"]: code(row["Value"]) for row in table(page_text(), FINDING)}
-    steps = re.findall(r"^\d\. \*\*([^*]+)\.\*\* \S", page_text(), re.M)
-    assert steps == [
-        "Take the report's comments",
-        "Go on with one comment alone",
-        "Take its block",
-        "Check the block",
-    ]
+    told = {row["What"]: code(row["Value"]) for row in table(page_text(PAGE), FINDING)}
+    steps = list(STEPS)
     marked = [
         comment.body
         for comment in comments
         if comment.body.splitlines()[:1] == [told["The comment's first line"]]
-        and comment.login == told["Who posts the comment"]
+        and (comment.login, comment.type) == (told["Who posts the comment"], "Bot")
     ]
     if len(marked) != 1:
         return steps[1]
@@ -695,7 +706,10 @@ def block_in(comments: Sequence[Comment], pull_request: int, merge_commit: str) 
     blocks = re.findall(rf"^{fence}\r?\n(.*?)^```\r?$", marked[0], re.M | re.S)
     if len(blocks) != 1:
         return steps[2]
-    block = json.loads(blocks[0])
+    try:
+        block = json.loads(blocks[0], object_pairs_hook=once)
+    except ValueError:
+        return steps[3]
     own = {"pull_request": pull_request, "merge_commit": merge_commit}
     if not (accepts(BLOCK, block) and own.items() <= block.items()):
         return steps[3]
@@ -712,7 +726,7 @@ def posted(block: object, login: str = BOT, first: str = MARKER, end: str = "\n"
 
 
 def test_the_page_says_how_a_program_finds_the_report_s_comment() -> None:
-    rows = table(page_text(), FINDING)
+    rows = table(page_text(PAGE), FINDING)
     assert {row["What"]: code(row["Value"]) for row in rows} == {
         "The comment's first line": MARKER,
         "Who posts the comment": BOT,
@@ -728,6 +742,8 @@ def test_a_program_that_follows_the_page_s_steps_reads_the_report_s_block_alone(
         posted(copy_of_it, login="someone"),
         posted(copy_of_it, first="> " + MARKER),
         posted(copy_of_it, first=""),
+        posted(copy_of_it, first=MARKER + " "),
+        posted(copy_of_it)._replace(type="User"),
     ]
     assert block_in([*talk, *elsewhere, posted(own)], 7, merge) == own
     assert block_in([posted(own, end="\r\n")], 7, merge) == own
@@ -762,6 +778,11 @@ def test_a_copy_beside_the_report_s_comment_is_never_read(report: object) -> Non
         (posted(full() | {"merge_commit": "a" * 40}), "Check the block"),
         (posted(full() | {"more": 1}), "Check the block"),
         (posted([]), "Check the block"),
+        (Comment(BOT, posted(1).body.replace("\n1\n", "\nno JSON\n")), "Check the block"),
+        (
+            Comment(BOT, posted(full()).body.replace('"form": 1', '"form": 1, "form": 1')),
+            "Check the block",
+        ),
     ],
 )
 def test_a_comment_whose_block_is_not_the_pull_request_s_is_not_read(
@@ -802,7 +823,7 @@ NOT_HELD: dict[str, list[dict[str, Any] | str]] = {
 
 
 def test_the_page_lists_what_the_schema_takes_and_the_report_never_writes() -> None:
-    whose, *listed = items(page_text(), "What the schema does not hold")
+    whose, *listed = items(page_text(PAGE), "What the schema does not hold")
     assert whose == "Whose comment it is"
     assert listed == list(NOT_HELD)
     for item, blocks in NOT_HELD.items():
@@ -810,10 +831,16 @@ def test_the_page_lists_what_the_schema_takes_and_the_report_never_writes() -> N
             assert accepts(BLOCK, json.loads(block) if isinstance(block, str) else block), item
 
 
+def test_a_cost_has_room_for_the_counts_of_the_largest_ledger_files() -> None:
+    """Each at a price of 1 for one unit, which is more than a provider asks for a token."""
+    assert most_counted() < 10**15
+
+
 def test_the_page_gives_the_most_digits_of_a_cost_and_of_a_rate() -> None:
-    assert "one to 12 digits before the point and four after it" in page_text()
-    assert "up to nine digits before the point and up to 12 after it" in page_text()
-    for cost, fits in (("9" * 12, True), ("1" + "0" * 12, False)):
+    assert "one to 15 digits before the point and four after it" in page_text(PAGE)
+    assert "up to nine digits before the point and up to 12 after it" in page_text(PAGE)
+    assert f"from `0` up to `{KEPT_EXACTLY}`" in page_text(PAGE)
+    for cost, fits in (("9" * 15, True), ("1" + "0" * 15, False)):
         assert accepts(BLOCK, planted(("total",), figure(f"{cost}.9999"))) is fits
     for rate, fits in (
         ("9" * 9 + "." + "9" * 12, True),

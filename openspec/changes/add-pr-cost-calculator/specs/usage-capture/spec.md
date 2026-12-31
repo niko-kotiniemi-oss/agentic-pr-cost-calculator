@@ -874,6 +874,11 @@ Every release whose capture step writes a version of the store SHALL keep it at 
 - **WHEN** the capture step makes the fingerprint of a fixed set of configuration files, with fixed device and inode numbers, sizes and modification times, for a version of the store that a release wrote
 - **THEN** its hash is the one recorded for that store version, or a test fails and names the version
 
+#### Scenario: A store version's hashes are taken of the same bytes in every release
+
+- **WHEN** the capture step takes, for a version of the store that a release wrote, the hashes of a fixed session's id, message's id, `tool_use_id`, transcript's path, worktree's name and branch, a letter that is not ASCII in the path and a byte that is no UTF-8 in the branch's name among them
+- **THEN** each hash is the one recorded for that store version, or a test fails and names the version
+
 #### Scenario: A released store version's recorded fingerprint does not change
 
 - **WHEN** a change alters the hash that the surface manifest records for the fingerprint of a version of the store that a published release wrote, whether or not it raises the major number
@@ -1084,9 +1089,9 @@ The capture step SHALL finish within a time budget, leaving what it has not read
 - **WHEN** reading the transcript would take longer than the time budget
 - **THEN** the step stops at the budget and exits with success, and a later run records the rest
 
-#### Scenario: A ledger file of blank lines does not stop capture
+#### Scenario: A ledger file of lines too short to be an entry does not stop capture
 
-- **WHEN** the branch holds a ledger file at the size bound whose every line after the first is blank, and the agent makes calls and then commits
+- **WHEN** the branch holds a ledger file at the size bound whose every line after the first is blank or, in turn, holds one character, such as `x`, `[` or `0`, and the agent makes calls and then commits
 - **THEN** the runs exit with success within the time budget, and the commit's ledger file holds those calls
 
 #### Scenario: The plugin's run at a session's end takes back first
@@ -1199,6 +1204,11 @@ A run that leaves the store holding no session's notes, no call, no flag, no ref
 - **WHEN** a run leaves the store holding no session's notes, no call, no flag, no refused call and no note of a ledger file
 - **THEN** after that run the git common directory holds no file or folder of the store
 
+#### Scenario: On Windows, a store that another run waits for is removed by the last run
+
+- **WHEN** on Windows a run leaves the store holding nothing while another run waits for its lock, and that run then leaves nothing in it either
+- **THEN** after the second run the git common directory holds no file or folder of the store, and both runs exited with success
+
 #### Scenario: A store that holds only a flag is kept
 
 - **WHEN** a run leaves the store holding only a flag due, whose day is within the retention window
@@ -1220,7 +1230,7 @@ On each write, the step SHALL leave the store's folder and file readable and wri
 
 #### Scenario: A store reached through a link is left alone
 
-- **WHEN** the store's folder or file is a symbolic link
+- **WHEN** the store's folder, its file or its lock is a symbolic link
 - **THEN** the run writes nothing through it, records, stages, takes back and puts back nothing, and exits with success
 
 #### Scenario: A store that another user owns is left alone
@@ -1230,7 +1240,7 @@ On each write, the step SHALL leave the store's folder and file readable and wri
 
 #### Scenario: A note that names a file outside a ledger folder is not acted on
 
-- **WHEN** the store's note of a staged or taken-back ledger file names a path outside the ledger folder, or one of another form than the step writes, or a worktree whose git common directory is not this repository's
+- **WHEN** the store's note of a staged or taken-back ledger file names a path outside the ledger folder, or one of another form than the step writes, or a worktree that is not one of this repository's, as by a name that holds a separator or is `..`
 - **THEN** the run removes, stages and puts back no file for that note, drops it, keeps the store's other notes, and exits with success
 
 #### Scenario: Each write keeps the store its owner's alone
@@ -1482,6 +1492,11 @@ Where the step committed before a push, and its next run finds the push's comman
 
 - **WHEN** a run of the step is killed after it has moved the branch to its own commit before a `git push`, that push is refused at a permission prompt, and the session's next git command runs
 - **THEN** the branch is back at the agent's last commit, the index and the working tree hold no ledger file of the step's, and the calls wait for the next commit
+
+#### Scenario: A note that names a commit which is not the step's moves no branch
+
+- **WHEN** the store's note of a staged ledger file gives, as the step's own commit, the commit at the branch's tip, and that commit changes another file than the note's, or its parent is not the one that it would have if the step had made it
+- **THEN** the run leaves the branch, the index and the working tree as they are, and drops the note's commit
 
 #### Scenario: A commit of the step's that the agent built on stays
 

@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -24,7 +24,7 @@ from detect_secrets.settings import default_settings
 from jsonschema import Draft202012Validator
 from ledger_lines import ABSENT, call_id, entry, first_line, with_text, written
 from schema_form import KEPT_EXACTLY, read
-from spec_form import read_all
+from spec_form import Requirement, read_all
 from test_documentation import register_rows
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,16 +41,21 @@ VALUES = {
     "The configuration's size bound": 4096,
     "The retention window": 30,
 }
+
+
 # The type that the page gives a field, and what its schema then says of it.
-TYPES: dict[str, dict[str, Any]] = {
+def ref(name: str) -> dict[str, Any]:
+    return {"$ref": f"#/$defs/{name}"}
+
+
+# What each of the formats has, whichever page gives it.
+EVERYWHERE: dict[str, dict[str, Any]] = {
     "`1`": {"type": "integer", "const": 1},
-    "release": {"$ref": "#/$defs/release"},
-    "count": {"$ref": "#/$defs/count"},
     "`true` or `false`": {"type": "boolean"},
-    "hash": {"$ref": "#/$defs/hash"},
-    "day": {"$ref": "#/$defs/day"},
-    "name": {"$ref": "#/$defs/name"},
+    "release": ref("release"),
+    "day": ref("day"),
 }
+TYPES = EVERYWHERE | {name: ref(name) for name in ("count", "hash", "name")}
 ALWAYS = "always"
 
 
@@ -87,24 +92,65 @@ def items(page: str, heading: str) -> list[str]:
     return [item[1] for item in found if item]
 
 
-def page_text() -> str:
-    return PAGE.read_text(encoding="utf-8")
+def page_text(page: Path = PAGE) -> str:
+    return page.read_text(encoding="utf-8")
 
 
-def value(name: str) -> int:
-    """A value that the page gives, by its name there."""
-    found = [row for row in table(page_text(), "Values") if row["Value"] == name]
-    assert len(found) == 1, f"the page gives {name} {len(found)} times"
-    return int(code(found[0]["Number"]))
+def schema(name: str, *place: str) -> Any:
+    """A published schema, or what stands at a place in it."""
+    held: Any = read(SCHEMAS / name)
+    for part in place:
+        held = held[part]
+    return held
 
 
-def schema(name: str) -> Any:
-    return read(SCHEMAS / name)
+def bare(held: Any) -> Any:
+    """A schema without the descriptions in it, which judge nothing."""
+    if isinstance(held, dict):
+        return {name: bare(part) for name, part in held.items() if name != "description"}
+    return [bare(part) for part in held] if isinstance(held, list) else held
 
 
 def accepts(name: str, line: object) -> bool:
     """Whether a standard validator with its default options takes the line by a schema."""
     return bool(Draft202012Validator(schema(name)).is_valid(line))
+
+
+Place = tuple[str | int, ...]
+
+
+def places(held: object, place: Place = ()) -> Iterator[tuple[Place, object]]:
+    """Each place inside a value, with what stands there."""
+    parts: list[tuple[str | int, object]] = []
+    if isinstance(held, dict):
+        parts = list(held.items())
+    elif isinstance(held, list):
+        parts = list(enumerate(held))
+    for name, part in parts:
+        yield (*place, name), part
+        yield from places(part, (*place, name))
+
+
+def planted(whole: object, place: Place, given: object) -> Any:
+    """A copy of a JSON value with what is given at one place, or without what stands there. Its
+    parts are copied one by one, since a value made in Python can hold one part in two places."""
+    held = made = json.loads(json.dumps(whole))
+    for name in place[:-1]:
+        held = held[name]
+    if given is ABSENT:
+        del held[place[-1]]
+    else:
+        held[place[-1]] = given
+    return made
+
+
+def test_a_value_is_planted_at_one_place_alone() -> None:
+    part = {"a": 1}
+    whole = {"b": part, "c": [part, {"d": part}]}
+    for place, held in places(whole):
+        if held == 1:
+            others = [(at, text) for at, text in places(planted(whole, place, 2)) if text == 2]
+            assert others == [(place, 2)]
 
 
 # The page and the schemas.
@@ -126,7 +172,7 @@ def field_problems(
         found.append(f"the fields are {list(rows)} and {list(held['properties'])}")
     for name, row in rows.items():
         given = held["properties"].get(name, {})
-        if {key: text for key, text in given.items() if key != "description"} != types[row["Type"]]:
+        if bare(given) != types[row["Type"]]:
             found.append(f"{name} is no {row['Type']} in the schema")
         if (row["Given"] == ALWAYS) != (name in held["required"]):
             found.append(f"{name} is given {row['Given']}, which the schema does not say")
@@ -159,17 +205,22 @@ def test_a_field_that_the_page_and_the_schema_give_apart_is_named() -> None:
     ]
 
 
+def requirements(root: Path) -> dict[str, Requirement]:
+    """Each requirement of the specs, by its id in the register."""
+    register = register_rows((root / "docs/requirements.md").read_text(encoding="utf-8"))
+    idents = {(row.capability, row.name): row.ident for row in register}
+    found: dict[str, Requirement] = {}
+    for (_, spec), rules in read_all(root)[0].specs.items():
+        for rule in rules:
+            ident = idents[(spec, rule.name)]
+            assert ident not in found, f"two specs give {ident}, and this reads one text of each"
+            found[ident] = rule
+    return found
+
+
 def requirement(ident: str) -> str:
-    """The text of a requirement, by its id in the register, on one line."""
-    register = (ROOT / "docs/requirements.md").read_text(encoding="utf-8")
-    [title] = [(row.capability, row.name) for row in register_rows(register) if row.ident == ident]
-    [text] = [
-        rule.text
-        for (_, spec), rules in read_all(ROOT)[0].specs.items()
-        for rule in rules
-        if (spec, rule.name) == title
-    ]
-    return text.replace("\n", " ")
+    """The text of a requirement, on one line."""
+    return requirements(ROOT)[ident].text.replace("\n", " ")
 
 
 def test_the_page_gives_the_agent_and_the_activity_types_of_the_specs() -> None:
@@ -467,23 +518,11 @@ PLACED: dict[str, list[Placement]] = {
 JUDGING = ("R14", "R35", "R59", "R98", "R102", "R158", "R193", "R302", "R306")
 
 
-def scenarios(root: Path, idents: Sequence[str]) -> set[str]:
-    """The name of each scenario of the requirements given."""
-    register = (root / "docs/requirements.md").read_text(encoding="utf-8")
-    titles = {(row.capability, row.name) for row in register_rows(register) if row.ident in idents}
-    return {
-        scenario.name
-        for (_, spec), rules in read_all(root)[0].specs.items()
-        for rule in rules
-        if (spec, rule.name) in titles
-        for scenario in rule.scenarios
-    }
-
-
 def placement_problems(root: Path, placed: Mapping[str, object]) -> list[str]:
     """Each scenario that judges a line and is placed nowhere, and each name that is no
     scenario's."""
-    judging = scenarios(root, JUDGING)
+    rules = requirements(root)
+    judging = {scenario.name for ident in JUDGING for scenario in rules[ident].scenarios}
     assert judging, "the specs give no scenario that judges a line"
     return [
         *(f"{name}: is placed nowhere" for name in sorted(judging - placed.keys())),
@@ -560,22 +599,23 @@ def test_each_item_that_no_schema_can_hold_is_what_a_scenario_decides() -> None:
 
 
 def longest() -> str:
-    return "a" * value("The longest name")
+    return "a" * VALUES["The longest name"]
 
 
 def largest_entry(number: int = 0, **changes: object) -> dict[str, object]:
     """The largest entry that capture writes."""
-    counts = dict.fromkeys(COUNTS, value("The count ceiling"))
+    counts = dict.fromkeys(COUNTS, VALUES["The count ceiling"])
     names = ("provider", "model", "service_tier", "speed", "inference_region")
     held = {"call_id": call_id(f"msg_{number}"), **counts, **dict.fromkeys(names, longest())}
     return entry(**(held | changes))
 
 
 def largest_first_line() -> dict[str, object]:
-    return first_line(release=".".join(["9" * 9] * 3), refused_calls=value("The count ceiling"))
+    return first_line(release=".".join(["9" * 9] * 3), refused_calls=VALUES["The count ceiling"])
 
 
-NAMES = [name for name, held in entry().items() if type(held) is str][2:]
+# The fields that hold a name, which the hash and the day are not.
+NAMES = [name for name, held in schema(ENTRY)["properties"].items() if bare(held) == ref("name")]
 
 
 def test_each_schema_takes_a_line_at_every_boundary() -> None:
@@ -587,7 +627,7 @@ def test_each_schema_takes_a_line_at_every_boundary() -> None:
         largest_entry(agent=longest(), activity_type=longest()),
         entry(**dict.fromkeys(sometimes, ABSENT)),
         *(entry(**{name: ABSENT}) for name in sometimes),
-        *(entry(**{name: count}) for name in COUNTS for count in (0, value("The count ceiling"))),
+        *(entry(**{name: count}) for name in COUNTS for count in (0, VALUES["The count ceiling"])),
         *(entry(**{name: text}) for name in NAMES for text in ("a", "9", "Z", longest())),
         entry(model="us.anthropic.claude-sonnet-4-5-20250929-v1:0"),
         entry(model="claude-haiku-4-5@20251001"),
@@ -637,21 +677,39 @@ def test_a_line_nests_as_deep_as_the_page_says() -> None:
         assert not isinstance(held, list)
         return 0
 
-    assert depth(largest_entry()) == depth(first_line()) == value("How deep a line nests")
+    assert depth(largest_entry()) == depth(first_line()) == VALUES["How deep a line nests"]
 
 
 # How large a file grows.
 
 
+def smallest_entry(**changes: object) -> dict[str, object]:
+    """The entry of the fewest bytes that the schema takes."""
+    needed = {name: "a" for name in NAMES if name in schema(ENTRY)["required"]}
+    sometimes = [name for name in entry() if name not in schema(ENTRY)["required"]]
+    fewest = dict.fromkeys(COUNTS, 0) | needed | dict.fromkeys(sometimes, ABSENT)
+    return entry(**(fewest | dict.fromkeys(MARKS, True) | changes))
+
+
+def test_no_entry_is_smaller_than_the_smallest() -> None:
+    smallest = smallest_entry()
+    assert accepts(ENTRY, smallest)
+    assert smallest.keys() == set(schema(ENTRY)["required"])
+    texts = {name: held for name, held in smallest.items() if type(held) is str}
+    assert [name for name, held in texts.items() if len(held) > 1] == ["call_id", "utc_day"]
+    assert {held for held in smallest.values() if type(held) is not str} == {0, True}
+
+
 def test_the_page_gives_the_size_of_a_line_and_how_many_the_size_bound_holds() -> None:
     lines = {
+        "The smallest entry that the schema takes": smallest_entry(),
         "A typical entry": entry(),
         "The largest entry that capture writes": largest_entry(),
         "The largest first line": largest_first_line(),
     }
     rows = table(page_text(), "How large a file grows")
     given = {row["Line"]: (int(code(row["Bytes"])), row["In the size bound"]) for row in rows}
-    bound = value("A ledger file's size bound")
+    bound = VALUES["A ledger file's size bound"]
     sizes = {name: len(written(line).encode()) for name, line in lines.items()}
     assert given == {
         name: (size, f"`{bound // size}`" if "entry" in name else "one for each file")
@@ -659,15 +717,17 @@ def test_the_page_gives_the_size_of_a_line_and_how_many_the_size_bound_holds() -
     }
 
 
+def most_counted() -> int:
+    """The sum of the counts of the most entries that the size bound holds, each count at the
+    ceiling."""
+    line = smallest_entry(**dict.fromkeys(COUNTS, VALUES["The count ceiling"]))
+    assert accepts(ENTRY, line)
+    entries = VALUES["A ledger file's size bound"] // len(written(line))
+    return entries * len(COUNTS) * VALUES["The count ceiling"]
+
+
 def test_the_counts_of_the_largest_file_add_up_to_a_number_that_every_program_keeps() -> None:
-    counts = dict.fromkeys(COUNTS, value("The count ceiling"))
-    needed = {name: "a" for name in NAMES if name in schema(ENTRY)["required"]}
-    without = dict.fromkeys(set(NAMES) - needed.keys(), ABSENT)
-    smallest = entry(**counts, **needed, **without, **dict.fromkeys(MARKS, True))
-    assert accepts(ENTRY, smallest)
-    most = value("A ledger file's size bound") // len(written(smallest))
-    total = most * len(COUNTS) * value("The count ceiling")
-    assert total <= KEPT_EXACTLY
+    assert most_counted() <= KEPT_EXACTLY
     assert f"`{KEPT_EXACTLY}`" in page_text()
 
 
@@ -709,3 +769,32 @@ def test_the_page_names_each_key_of_the_configuration_with_the_requirement_that_
     assert decided == {"enabled": "R171", "repository": "R296", "commit_before_push": "R320"}
     for name, ident in decided.items():
         assert f"`{name}`" in requirement(ident), f"{ident} gives no key {name}"
+
+
+KEYS = {
+    "enabled": ("`true` or `false`", "always"),
+    "repository": (
+        "`owner/name`, in the form that R296 gives",
+        "where `enabled` is `true`, and held to its form wherever it is given",
+    ),
+    "commit_before_push": (
+        "`true` or `false`",
+        "where the repository turns the commit before a push off, or says that it is on",
+    ),
+}
+
+
+def test_the_page_gives_the_values_of_each_key_of_the_configuration() -> None:
+    rows = table(page_text(), "The configuration file")
+    assert {code(row["Key"]): (row["Values"], row["Given"]) for row in rows} == KEYS
+
+
+def test_the_page_s_examples_are_of_their_formats() -> None:
+    lines, configuration = re.findall(r"^```json\n(.*?)^```$", page_text(), re.M | re.S)
+    first, *entries = lines.splitlines(keepends=True)
+    assert accepts(FIRST, json.loads(first))
+    assert len(entries) == 2 and all(accepts(ENTRY, json.loads(line)) for line in entries)
+    assert [written(json.loads(line)) for line in (first, *entries)] == [first, *entries]
+    given = json.loads(configuration)
+    assert given == {"enabled": True, "repository": "your-name/your-repository"}
+    assert re.fullmatch("[a-z-]+/[a-z-]+", given["repository"]) and given.keys() <= KEYS.keys()

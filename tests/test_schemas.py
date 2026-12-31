@@ -10,6 +10,8 @@ gives it. `tests/test_ledger_format.py`, `tests/test_store_format.py` and
 
 from __future__ import annotations
 
+import re
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +20,18 @@ from jsonschema import Draft202012Validator
 from schema_form import KEPT_EXACTLY, PRINTABLE_ALONE, problems
 from test_comment_block import BLOCK
 from test_comment_block import TABLES as BLOCK_TABLES
-from test_ledger_format import COUNTS, ENTRY, FIRST, SCHEMAS, VALUES, schema
+from test_ledger_format import (
+    COUNTS,
+    ENTRY,
+    FIRST,
+    SCHEMAS,
+    VALUES,
+    bare,
+    lines_under,
+    page_text,
+    ref,
+    schema,
+)
 from test_store_format import END_OF_9999, STORE
 from test_store_format import TABLES as STORE_TABLES
 
@@ -43,7 +56,7 @@ def whole(least: int, most: int) -> dict[str, Any]:
 
 
 def either(*names: str) -> dict[str, Any]:
-    return {"anyOf": [{"$ref": f"#/$defs/{name}"} for name in names]}
+    return {"anyOf": [ref(name) for name in names]}
 
 
 def pair(**properties: dict[str, Any]) -> dict[str, Any]:
@@ -55,7 +68,7 @@ def pair(**properties: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-FIGURE, EXACT = {"$ref": "#/$defs/figure"}, {"$ref": "#/$defs/exact"}
+FIGURE, EXACT = ref("figure"), ref("exact")
 # What each rule of a schema's `$defs` says of a value, but for the objects that a table of
 # their format's page gives.
 RULES: dict[str, dict[str, Any]] = {
@@ -78,7 +91,7 @@ RULES: dict[str, dict[str, Any]] = {
     "rates": pair(low=EXACT, high=EXACT),
     "release": text("^(0|[1-9][0-9]{0,8})([.](0|[1-9][0-9]{0,8})){2}$"),
     "shown": pair(
-        amount=text("^(0|[1-9][0-9]{0,11})[.][0-9]{4}$"),
+        amount=text("^(0|[1-9][0-9]{0,14})[.][0-9]{4}$"),
         under_smallest={"type": "boolean", "const": False},
     ),
     "time": whole(0, END_OF_9999),
@@ -90,13 +103,6 @@ RULES: dict[str, dict[str, Any]] = {
 TABLED = {
     place[1] for tables in (STORE_TABLES, BLOCK_TABLES) for place in tables.values() if place
 } | {"entry"}
-
-
-def bare(held: Any) -> Any:
-    """A schema without the descriptions in it, which judge nothing."""
-    if isinstance(held, dict):
-        return {name: bare(part) for name, part in held.items() if name != "description"}
-    return [bare(part) for part in held] if isinstance(held, list) else held
 
 
 def rule_problems(defined: dict[str, Any]) -> list[str]:
@@ -125,6 +131,58 @@ def test_a_schema_gives_each_rule_on_a_value_in_the_words_that_every_schema_does
     name: str,
 ) -> None:
     assert rule_problems(schema(name)["$defs"]) == []
+
+
+@pytest.mark.parametrize("name", PUBLISHED)
+def test_a_schema_s_title_gives_the_version_that_its_file_s_name_does(name: str) -> None:
+    [version] = re.findall("-([0-9]+)[-.]", name)
+    assert re.findall("(?:version|form) ([0-9]+)", schema(name)["title"]) == [version]
+
+
+def given_by(held: Any) -> Iterator[str]:
+    """Each pattern of a schema, and each text of its lists and of its single values, but for
+    the rule of printable text and the names of the ledger's counts, which its own table gives."""
+    if isinstance(held, dict) and held.get("enum") != COUNTS:
+        texts = [held.get("pattern"), held.get("const"), *held.get("enum", [])]
+        yield from (text for text in texts if isinstance(text, str))
+        yield from given_by([part for name, part in held.items() if name != "not"])
+    if isinstance(held, list):
+        for part in held:
+            yield from given_by(part)
+
+
+FORMS = {
+    "A release": "release",
+    "A name": "name",
+    "A day": "day",
+    "A hash": "hash",
+    "A ledger file's path": "path",
+    "A commit's id": "commit",
+}
+
+
+def test_the_ledger_s_page_gives_each_form_of_a_text_by_its_pattern() -> None:
+    lines = lines_under(page_text(), "The forms of a text")
+    given = dict(re.findall(r"- \*\*([^*]+):\*\* `([^`]+)`", "\n".join(lines)))
+    assert given == {name: RULES[rule]["pattern"] for name, rule in FORMS.items()}
+
+
+@pytest.mark.parametrize("name", PUBLISHED)
+def test_the_page_of_a_format_gives_each_pattern_and_each_listed_value_of_its_schema(
+    name: str,
+) -> None:
+    of_the_ledger = {RULES[rule]["pattern"] for rule in FORMS.values()}
+    given = set(given_by(schema(name))) - of_the_ledger
+    # What defines the block stands before its example, which holds some of the values too.
+    page = page_text(ROOT / PUBLISHED[name]).partition("\n## An example\n")[0]
+    assert [text for text in sorted(given) if f"`{text}`" not in page] == []
+
+
+def test_the_reading_of_what_a_schema_gives_finds_each_pattern_and_each_value() -> None:
+    found = set(given_by(schema(BLOCK)))
+    assert {"^[A-Z]{3}$", "0.0000", "minute", "no-row", "speed", "not-valid"} <= found
+    assert "[^ -~]" not in found
+    assert set(given_by(schema(STORE))) >= {"consent", "age", RULES["path"]["pattern"]}
 
 
 def test_every_rule_is_one_that_a_schema_gives() -> None:

@@ -981,7 +981,7 @@ A pull request that changes an entry, a figure or a working that the golden set 
 
 ### Requirement: The documentation says what stays published after an opt-out and what a hash does not hide
 
-The README, the opt-in's feature page and the ledger's SHALL say that an opt-out, a removed ledger file or a removed store leaves each pushed ledger file in its branch's history, clones, forks and posted comments, and each one in a commit not yet pushed for its push to publish, that a force-push does not remove what GitHub keeps for the pull requests that referenced a commit, and that a hashed id does not hide whose record it is. The glossary SHALL list `anonymous` as a word to avoid.
+The README, the opt-in's feature page and the ledger's SHALL say that an opt-out or a removed ledger file or store leaves pushed ledger files in their branch's history, clones, forks and posted comments, and those not yet pushed for a push to publish, that a force-push does not remove what GitHub keeps for pull requests that referenced a commit, that a hashed id does not hide whose record it is, and that the counts tell sessions apart. The glossary SHALL list `anonymous` as a word to avoid.
 
 #### Scenario: A page that calls an entry `anonymous` fails the wording test
 
@@ -991,7 +991,7 @@ The README, the opt-in's feature page and the ledger's SHALL say that an opt-out
 #### Scenario: The opt-in's pages say what stays published
 
 - **WHEN** the README's section on the opt-in, the opt-in's feature page and the ledger's feature page are read
-- **THEN** each says that an opt-out, a removed ledger file or a removed store leaves pushed ledger files in their branch's history, in clones, forks and posted comments, that a later push publishes those in commits not yet pushed, that a force-push does not remove what GitHub keeps for the pull requests that referenced them, and that a hashed id does not hide whose record it is
+- **THEN** each says that an opt-out, a removed ledger file or a removed store leaves pushed ledger files in their branch's history, in clones, forks and posted comments, that a later push publishes those in commits not yet pushed, that a force-push does not remove what GitHub keeps for the pull requests that referenced them, that a hashed id does not hide whose record it is, and that the counts of the calls tell one session's from another's and show their order, though no time of day
 
 ### Requirement: The documentation says where an opt-in applies
 

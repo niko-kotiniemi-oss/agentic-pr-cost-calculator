@@ -113,8 +113,8 @@ The entries are read again at each assessment and before each release, and were 
 - **Implications:** What a ledger entry may hold is the ledger format's to say (R4, R156), and consent holds for each call recorded (R40).
 - **Pattern:** Privacy by design. Source: Ann Cavoukian, Privacy by Design: The 7 Foundational Principles (2009).
 - **Anti-patterns:** Collect now and filter later, recognised by data kept in case it is useful; record only what a requirement needs.
-- **Held by:** DR-045, DR-053, `add-pr-cost-calculator` task 2.1 and `add-pr-cost-calculator` task 2.4.
-- **Rests on:** R1, R4, R40, DR-045, DR-053
+- **Held by:** DR-045, DR-384, `add-pr-cost-calculator` task 2.1 and `add-pr-cost-calculator` task 2.4.
+- **Rests on:** R1, R4, R40, DR-045, DR-384
 - **Where we stand:** Designed.
 
 ### The repository holds nothing private

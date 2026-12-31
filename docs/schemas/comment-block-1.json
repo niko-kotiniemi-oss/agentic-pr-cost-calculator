@@ -325,8 +325,15 @@
           "$ref": "#/$defs/name"
         },
         "cost": {
-          "description": "The calls' cost",
-          "$ref": "#/$defs/cost"
+          "description": "The cost of the calls that have one, or `null` where none has",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/cost"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -632,7 +639,7 @@
         "amount": {
           "description": "The amount",
           "type": "string",
-          "pattern": "^(0|[1-9][0-9]{0,11})[.][0-9]{4}$",
+          "pattern": "^(0|[1-9][0-9]{0,14})[.][0-9]{4}$",
           "not": {
             "pattern": "[^ -~]"
           }

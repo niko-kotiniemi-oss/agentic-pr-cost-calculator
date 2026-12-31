@@ -4,7 +4,7 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
 
 ## A1. Claude Code keeps each session's transcript where the capture step can read it while the session lasts.
 
-- **Rests on it:** R2, R7, R52, R87, T2, T8, T10, T19, T131, DR-003, DR-008, DR-316, DR-014, DR-033, DR-053, DR-055, DR-110, DR-172, DR-184
+- **Rests on it:** R2, R7, R52, R87, T2, T8, T10, T19, T131, DR-003, DR-008, DR-316, DR-014, DR-033, DR-055, DR-110, DR-172, DR-184, DR-384
 - **If it is wrong:** If the transcript were kept elsewhere or in another form, capture would find nothing it can read, and no usage would reach a pull request (T8). If a transcript moved, or lost its earlier calls, at a resume or a change of worktree, a later run would miss a command's result, so a staged ledger file would wait (T10), or would record again calls that the branch holds (T19).
 - **Fact:** Claude Code writes each session's transcript as JSON lines, one JSON object per line, in a file on the machine that runs the session.
   - **Relied on:** R2, T8, DR-003, DR-110, DR-172
@@ -16,13 +16,13 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
   - **Relied on:** R7, DR-172
   - **Checked:** not yet: none will, since no test may reach Claude Code
 - **Fact:** A transcript stays at the path the capture step noted, so a later run in the same repository, from that session or another, can still read it there.
-  - **Relied on:** R87, T10, DR-014, DR-053
+  - **Relied on:** R87, T10, DR-014, DR-384
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 saw each transcript stay where capture found it for the whole session, through its pauses and resumes
 - **Fact:** A session resumed in a fresh clone of its branch, at the same path, still has its earlier calls in its transcript, with the same message ids.
   - **Relied on:** R2, R52, T2, T19, T131, DR-033, DR-055, DR-184
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 could not tell, since it did not resume in a fresh clone
 - **Fact:** Claude Code moves a session's transcript when the session enters or leaves a worktree, so the path each run of that session receives is where the transcript is now.
-  - **Relied on:** R87, T10, DR-014, DR-053
+  - **Relied on:** R87, T10, DR-014, DR-384
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 used no worktree, so could not tell
 
 ## A2. A transcript line gives its call's model, usage, time and current directory, in fields whose meaning stays put.
@@ -462,7 +462,7 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
 
 ## A36. Claude Code writes a call as lines that share one message id, with the call's final usage on each line that gives its stop reason.
 
-- **Rests on it:** R2, R4, R11, R41, R42, R59, R95, T4, T7, T19, T27, DR-032, DR-033, DR-053, DR-131, DR-136
+- **Rests on it:** R2, R4, R11, R41, R42, R59, R95, T4, T7, T19, T27, DR-032, DR-033, DR-131, DR-136, DR-384
 - **If it is wrong:** A call could be counted more than once, merged with another, read from partial usage or refused, and the figure would drift with no clear warning (T7, T19). If message ids could be guessed, or were held by others, a public entry could be linked to a session or a person (T4).
 - **Fact:** Claude Code can write one call over several transcript lines that share its message id, and the earlier lines can give partial usage.
   - **Relied on:** R41, T7, DR-033
@@ -489,7 +489,7 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
   - **Relied on:** R11, R59, T7, T19, DR-033, DR-131
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 could not tell, since no message id was in both transcripts
 - **Fact:** Message ids are neither public nor guessable, so the SHA-256 hash of one links a public ledger entry to nothing for anyone who does not hold the transcript.
-  - **Relied on:** R2, R4, T4, DR-053, DR-136
+  - **Relied on:** R2, R4, T4, DR-136, DR-384
   - **Checked:** not yet: none will, since no test may reach Claude Code
 
 ## A37. Claude Code only appends whole lines to a transcript, soon after each call.

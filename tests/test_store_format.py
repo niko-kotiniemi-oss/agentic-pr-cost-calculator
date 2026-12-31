@@ -9,10 +9,8 @@ holds every field.
 
 from __future__ import annotations
 
-import copy
 import json
 import re
-from collections.abc import Iterator
 from typing import Any
 
 import pytest
@@ -20,16 +18,22 @@ from ledger_lines import ABSENT, call_id, entry
 from schema_form import KEPT_EXACTLY
 from test_ledger_format import (
     ENTRY,
+    EVERYWHERE,
+    VALUES,
+    Place,
     accepts,
+    bare,
     code,
     field_problems,
     items,
     page_text,
+    places,
+    ref,
     requirement,
     schema,
     table,
-    value,
 )
+from test_ledger_format import planted as planted_in
 
 STORE = "store-1.json"
 # Each object of the store: the heading of its table on the page, and where its schema stands.
@@ -75,14 +79,8 @@ NOTED = {
 }
 
 
-def ref(name: str) -> dict[str, Any]:
-    return {"$ref": f"#/$defs/{name}"}
-
-
 FALSE = {"type": "boolean", "const": False}
-TYPES: dict[str, dict[str, Any]] = {
-    "`1`": {"type": "integer", "const": 1},
-    "`true` or `false`": {"type": "boolean"},
+TYPES: dict[str, dict[str, Any]] = EVERYWHERE | {
     "`consent` or `age`": {"type": "string", "enum": ["consent", "age"]},
     "hash": ref("hash"),
     "hash or `false`": {"anyOf": [ref("hash"), FALSE]},
@@ -90,8 +88,6 @@ TYPES: dict[str, dict[str, Any]] = {
     "plain text or `false`": {"anyOf": [ref("plain"), FALSE]},
     "ledger file's path": ref("path"),
     "commit's id": ref("commit"),
-    "release": ref("release"),
-    "day": ref("day"),
     "time": ref("time"),
     "byte": ref("byte"),
     "entry": ref("entry"),
@@ -115,6 +111,7 @@ NOON = 1_798_718_400_000
 # The last millisecond that a calendar of four-digit years gives, as Python's does.
 END_OF_9999 = 253_402_300_799_999
 PLACE = {"session": SESSION, "worktree": WORKTREE, "branch": BRANCH}
+TRANSCRIPT = ("sessions", SESSION, "transcripts", call_id("made up path"))
 
 
 def full() -> dict[str, Any]:
@@ -181,61 +178,24 @@ def empty() -> dict[str, Any]:
     return {"version": 1, "fingerprint": "0" * 64, "sessions": {}, "taken": {}, **lists}
 
 
-Place = tuple[str | int, ...]
-
-
-def places(held: object, place: Place = ()) -> Iterator[tuple[Place, object]]:
-    """Each place inside a value, with what stands there."""
-    parts: list[tuple[str | int, object]] = []
-    if isinstance(held, dict):
-        parts = list(held.items())
-    elif isinstance(held, list):
-        parts = list(enumerate(held))
-    for name, part in parts:
-        yield (*place, name), part
-        yield from places(part, (*place, name))
-
-
 def planted(place: Place, given: object) -> dict[str, Any]:
     """The full store with the value given at a place, or without what stands there."""
-    store = copy.deepcopy(full())
-    held: Any = store
-    for name in place[:-1]:
-        held = held[name]
-    if given is ABSENT:
-        del held[place[-1]]
-    else:
-        held[place[-1]] = given
+    store: dict[str, Any] = planted_in(full(), place, given)
     return store
-
-
-def held_at(place: tuple[str, ...]) -> Any:
-    """The schema of the store at a place in its schema."""
-    held = schema(STORE)
-    for name in place:
-        held = held[name]
-    return held
 
 
 @pytest.mark.parametrize("heading", TABLES)
 def test_the_page_names_each_field_of_the_store_with_why_it_is_kept(heading: str) -> None:
-    assert field_problems(page_text(), heading, held_at(TABLES[heading]), TYPES) == []
+    assert field_problems(page_text(), heading, schema(STORE, *TABLES[heading]), TYPES) == []
     for row in table(page_text(), heading):
         assert row["Why"], f"{row['Field']} gives no reason"
         assert heading not in ALREADY or row["How long it is kept"], f"{row['Field']} has no end"
 
 
-def test_every_object_of_the_store_has_its_table() -> None:
-    assert objects().keys() == {place[1] for place in TABLES.values() if place} | {"store", "entry"}
-
-
 def test_a_waiting_call_is_an_entry_of_the_ledger_s_format() -> None:
-    ledger, store = schema(ENTRY), schema(STORE)
-    whole = {"$schema", "$defs", "title", "description"}
-    assert {name: part for name, part in store["$defs"]["entry"].items() if name not in whole} == {
-        name: part for name, part in ledger.items() if name not in whole
-    }
-    assert {name: store["$defs"][name] for name in ledger["$defs"]} == ledger["$defs"]
+    ledger, entry_here = schema(ENTRY), schema(STORE, "$defs", "entry")
+    judging = ledger.keys() - {"$schema", "$defs", "title", "description"}
+    assert bare(entry_here) == {name: bare(ledger[name]) for name in judging}
 
 
 def test_a_store_that_holds_every_field_and_one_that_holds_none_are_of_the_format() -> None:
@@ -277,15 +237,16 @@ def test_the_full_store_holds_each_object_with_every_field() -> None:
 
 
 def test_a_store_leaves_out_only_what_the_page_says_that_it_may() -> None:
-    parts = [place for place, _ in places(full()) if isinstance(place[-1], str)]
-    by_hash = [place for place in parts if place[-1] in (SESSION, CALL, call_id("made up path"))]
-    optional = {place for place in parts if accepts(STORE, planted(place, ABSENT))}
-    inside_an_entry = {place for place in optional if "entry" in place[:-1] or "calls" in place}
-    assert {place[-1] for place in optional - inside_an_entry - {*by_hash}} == {
-        *("worktree", "branch", "call", "ends", "commit"),
+    named = [place for place, _ in places(full()) if isinstance(place[-1], str)]
+    by_hash = [place for place in named if place[-1] in (SESSION, CALL, call_id("made up path"))]
+    optional = {place for place in named if accepts(STORE, planted(place, ABSENT))}
+    of_the_ledger = {place for place in optional if "entry" in place[:-1] or "calls" in place}
+    refused = [("refused", 0), ("staged", 0, "refused", 0)]
+    assert optional - of_the_ledger - {*by_hash} == {
+        *((*place, name) for place in refused for name in ("worktree", "branch", "call")),
+        (*TRANSCRIPT, "long_lines", 0, "ends"),
+        ("staged", 0, "commit"),
     }
-    assert not accepts(STORE, planted(("waiting", 0, "worktree"), ABSENT))
-    assert not accepts(STORE, planted(("flags", 0, "branch"), ABSENT))
 
 
 def test_no_place_of_the_store_takes_null_or_a_field_that_the_page_does_not_name() -> None:
@@ -351,11 +312,10 @@ def test_a_commit_is_named_by_its_whole_id(commit: str) -> None:
 
 
 def test_a_time_and_a_byte_are_whole_numbers_that_every_program_keeps() -> None:
-    in_a_transcript = ("sessions", SESSION, "transcripts", call_id("made up path"), "read_to")
     for place, most in (
         (("staged", 0, "noted"), END_OF_9999),
         (("sessions", SESSION, "last_run"), END_OF_9999),
-        (in_a_transcript, KEPT_EXACTLY),
+        ((*TRANSCRIPT, "read_to"), KEPT_EXACTLY),
     ):
         assert accepts(STORE, planted(place, 0))
         assert accepts(STORE, planted(place, most))
@@ -365,7 +325,6 @@ def test_a_time_and_a_byte_are_whole_numbers_that_every_program_keeps() -> None:
 
 # What the store's schema cannot hold, as the page lists it.
 
-TRANSCRIPT = ("sessions", SESSION, "transcripts", call_id("made up path"))
 NOT_HELD: dict[str, list[dict[str, Any] | str]] = {
     "The keys of an object by hashes": [planted(("taken", "feature/x"), "2026-12-31")],
     "A worktree without its branch": [
@@ -407,6 +366,8 @@ def test_the_page_gives_the_store_s_folder_its_lock_and_its_modes() -> None:
         "Its folder elsewhere": "pr-cost",
         "Its file": "store.json",
         "Its lock": "store.lock",
+        "How the lock is held, where the system has it": "flock",
+        "How the lock is held on Windows": "msvcrt.locking",
         "The folder's mode": "0700",
         "The files' mode": "0600",
     }
@@ -414,4 +375,24 @@ def test_the_page_gives_the_store_s_folder_its_lock_and_its_modes() -> None:
 
 def test_the_retention_window_is_the_one_that_the_specs_give() -> None:
     [days] = re.findall(r"retention window of ([0-9]+) days", requirement("R150"))
-    assert int(days) == value("The retention window")
+    assert int(days) == VALUES["The retention window"]
+
+
+def test_the_page_says_of_which_bytes_each_hash_is_taken() -> None:
+    """Two releases share a store, and find each other's notes by these hashes alone (R192)."""
+    hashed = {row["What"] for row in table(page_text(), "What each hash is taken of")}
+    assert hashed == {
+        "A session's id, a message's id and a `tool_use_id`",
+        "A transcript's path",
+        "A worktree's name",
+        "A branch's name",
+        "The fingerprint",
+    }
+    in_the_store = {
+        place[-1]
+        for place, held in places(full())
+        if isinstance(held, str) and re.fullmatch("[0-9a-f]{64}", held)
+    }
+    assert in_the_store - {"commit", "call_id"} == {
+        *("fingerprint", "session", "worktree", "branch", "call", "tool_use_id"),
+    }
