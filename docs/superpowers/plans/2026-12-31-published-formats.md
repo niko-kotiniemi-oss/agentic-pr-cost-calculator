@@ -50,9 +50,9 @@
 
 **Files:** Modify `requirements-dev.in`, `requirements-dev.txt` and `docs/how-it-works.md`; `tests/test_lock.py` only where it lists the tools.
 
-- [ ] Add `detect-secrets==1.5.0`, `jsonschema==4.26.0` and the newest `types-jsonschema` that is at least 14 days old; write the lock with the command of its header; install from it.
-- [ ] Compare the packages that the lock gains with those that the two tools' published requirements ask for, and keep the comparison for the pull request.
-- [ ] Run `tests/test_lock.py` and `mypy`; commit.
+- [x] Add `detect-secrets==1.5.0`, `jsonschema==4.26.0` and the newest `types-jsonschema` that is at least 14 days old; write the lock with the command of its header; install from it.
+- [x] Compare the packages that the lock gains with those that the two tools' published requirements ask for, and keep the comparison for the pull request.
+- [x] Run `tests/test_lock.py` and `mypy`; commit.
 
 ### Task 4: The small language of a schema
 
