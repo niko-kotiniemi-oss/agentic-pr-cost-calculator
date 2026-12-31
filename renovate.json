@@ -12,6 +12,7 @@
     "**/tests/**",
     "**/__fixtures__/**"
   ],
+  "rebaseWhen": "conflicted",
   "minimumReleaseAgeBehaviour": "timestamp-optional",
   "osvVulnerabilityAlerts": true,
   "vulnerabilityAlerts": {
