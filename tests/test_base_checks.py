@@ -1142,6 +1142,7 @@ def test_a_skill_in_a_folder_of_openspecs_under_another_name_counts_as_a_reviewe
 PLAIN_PARTS = ("name: openspec", "description: x", "description:", "description: >-", " x")
 OTHER_PARTS = (
     "name: code-review",
+    "name:\n code-review",
     "name : code-review",
     '"name": code-review',
     "'name': code-review",
@@ -1157,7 +1158,7 @@ OTHER_PARTS = (
     "description: x\x85name: code-review",
     "description: x\u2028name: code-review",
     "description: x\u2029name: code-review",
-    # Dashes that do not end a front matter: with more on their line, and below a space.
+    # Dashes that do not end a front matter: with more on their line, and after a space.
     "---x: y\nname: code-review",
     "description: >-\n ---\nname: code-review",
 )
@@ -1214,7 +1215,8 @@ def test_a_front_matter_that_passes_for_openspecs_gives_a_yaml_reader_its_name_a
             }
     assert wrong == []
     assert passed >= set(PLAIN_PARTS)
-    # Each other part gives another name beside OpenSpec's, where no plain part in its place does.
+    # Each other part gives another name in a text that holds the plain name too, where no plain
+    # part in its place does.
     assert needed >= set(OTHER_PARTS)
 
 

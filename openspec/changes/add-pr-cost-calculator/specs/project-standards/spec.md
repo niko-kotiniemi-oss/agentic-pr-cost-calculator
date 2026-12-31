@@ -3870,7 +3870,7 @@ The base commit's own checks SHALL fail a pull request that changes `scripts/rev
 
 #### Scenario: The base commit's checks take no skill for OpenSpec's in which a YAML reader finds another name
 
-- **WHEN** the tests put the front matter of such a skill together from one to three of the parts that they hold, in every order, and PyYAML reads in it no name, or another than its folder's
+- **WHEN** the tests put the front matter of such a skill together from one to three of the parts that they hold, in every order, and PyYAML can read it and finds no name in it, or another than its folder's
 - **THEN** the base commit's checks do not take the skill for one that OpenSpec writes, and the test fails where a part that should give another name gives none
 
 #### Scenario: A pull request that changes a `.claude` folder below the top fails the base commit's checks

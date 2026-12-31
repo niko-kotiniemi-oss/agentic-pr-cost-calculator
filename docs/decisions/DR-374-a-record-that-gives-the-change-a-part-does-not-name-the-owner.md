@@ -31,8 +31,8 @@ The owner chose on 2026-12-30 that such a record names the change and says what 
 - DR-151 still holds, and this record adds to it. A record from before this one is not read: the default branch holds it, so it changes only by being closed, and DR-361 stays as it is.
 - The test compares a record's field with the record's own text, which is the ground that DR-251 asks for, with a defect that reached the default branch, in DR-361, and a threat whose risk is 4 (T72).
 - A record that says nothing of the change's part, or says it in other words, passes, so the brief's question on each new record's decider stays (R343).
-- The test reads the words and not their sense, so a record that the owner alone decided fails too where it says that no part is the change's, or says "the change's" of something else, as in "the option was the change's proposal". Its writer says that in other words and leaves the field as it is, as the failure tells.
-- The failure asks the writer of any other to keep the sentence and mend the field, since the sentence tells the owner which part to look at.
+- The test reads the words and not their sense, so a record that the owner alone decided fails too where it says that no part is the change's, or says "the change's" of something else, as in "the option was the change's proposal". Its writer says that in other words, as the failure tells, and leaves the field as it is.
+- The failure asks the writer of any other to keep the sentence and mend the field, since the sentence tells the owner which part to look at, or, where the owner has to be the decider, to give that part a record of its own.
 - `docs/CLAUDE.md` says who decides where the owner asked for an outcome and the change chose how, and does not yet speak of a record that holds a part of each. A change to that file, which steers, is reviewed in full (DR-364), so that line waits for one (issue 149). The root `CLAUDE.md` has the owner named only for what the owner stated or picked.
 
 ## Scope
