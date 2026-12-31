@@ -1723,15 +1723,17 @@ def workflow() -> dict[Any, Any]:
 
 
 def job(doc: dict[Any, Any]) -> dict[str, Any]:
-    return next(iter(doc["jobs"].values()))
+    first: dict[str, Any] = next(iter(doc["jobs"].values()))
+    return first
 
 
 def checkout(doc: dict[Any, Any]) -> dict[str, Any]:
-    return next(
+    first: dict[str, Any] = next(
         step
         for step in job(doc)["steps"]
         if str(step.get("uses", "")).startswith("actions/checkout@")
     )
+    return first
 
 
 def test_the_workflow_runs_daily_and_by_hand_and_reads_only() -> None:
