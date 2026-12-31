@@ -93,8 +93,8 @@
 
 **Files:** Create `docs/comment-block.md` (part 6 of the design), `docs/schemas/comment-block-1.json` and `tests/test_comment_block.py`.
 
-- [ ] Write the failing tests: the page's table names each field of the schema; the page gives the marker, the identity that posts the comment, the fence, and what a program does where two comments fit; a block with every field, one with a range for each cost and rate, one of a pull request with no agent usage and one with every warning are accepted; a cost with three or five decimals, a figure as a number, a rate with an exponent, a range with one end, an unknown warning and a block with `$schema` are refused; each warning of R285's text and each count of R20, R95 and R158 has its field.
-- [ ] Run them, write the page and the schema, and run them again; commit.
+- [x] Write the failing tests: the page's table names each field of the schema; the page gives the marker, the identity that posts the comment, the fence, and what a program does where two comments fit; a block with every field, one with a range for each cost and rate, one of a pull request with no agent usage and one with every warning are accepted; a cost with three or five decimals, a figure as a number, a rate with an exponent, a range with one end, an unknown warning and a block with `$schema` are refused; each warning of R285's text and each count of R20, R95 and R158 has its field.
+- [x] Run them, write the page and the schema, and run them again; commit.
 
 ### Task 8: The pages and the gates
 
