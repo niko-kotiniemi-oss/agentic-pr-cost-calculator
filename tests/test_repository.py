@@ -749,6 +749,51 @@ def test_what_would_delay_a_vulnerability_fix_is_named() -> None:
     ]
 
 
+# DR-375: Renovate moves an open update onto a newer `main` only where the two conflict.
+# Unset, `rebaseWhen` is `auto`, which reads that `main` asks for an up-to-date branch
+# (DR-119) and moves every open update after each merge, each move with a run of CI. The
+# others are its older names, and the label that moves an update after each merge.
+MOVES = ("rebaseWhen", "rebaseStalePrs", "rebaseConflictedPrs", "keepUpdatedLabel")
+
+
+def move_problems(config: dict[str, Any]) -> list[str]:
+    """Whether the top level has Renovate move an update only where it conflicts, and each
+    other setting, at any depth, of when Renovate moves one."""
+    problems = []
+    if config.get("rebaseWhen") != "conflicted":
+        problems.append("renovate.json.rebaseWhen is not `conflicted`")
+    problems += [
+        f"{where}.{key} sets when Renovate moves an update"
+        for where, key, _ in keys_at_any_depth(config)
+        if key in MOVES and (where, key) != ("renovate.json", "rebaseWhen")
+    ]
+    return problems
+
+
+def test_renovate_moves_an_open_update_only_where_it_conflicts() -> None:
+    assert move_problems(renovate()) == []
+
+
+@pytest.mark.parametrize("config", [{}, {"rebaseWhen": "auto"}, {"rebaseWhen": "never"}])
+def test_another_rule_for_moving_updates_is_reported(config: dict[str, Any]) -> None:
+    assert move_problems(config) == ["renovate.json.rebaseWhen is not `conflicted`"]
+
+
+@pytest.mark.parametrize(
+    ("others", "path"),
+    [
+        ({"packageRules": [{"rebaseWhen": "behind-base-branch"}]}, "packageRules[0].rebaseWhen"),
+        ({"pip-compile": {"rebaseStalePrs": True}}, "pip-compile.rebaseStalePrs"),
+        ({"rebaseConflictedPrs": False}, "rebaseConflictedPrs"),
+        ({"keepUpdatedLabel": "keep-updated"}, "keepUpdatedLabel"),
+    ],
+)
+def test_a_second_setting_for_moving_updates_is_reported(others: dict[str, Any], path: str) -> None:
+    assert move_problems({"rebaseWhen": "conflicted", **others}) == [
+        f"renovate.json.{path} sets when Renovate moves an update"
+    ]
+
+
 def test_renovate_reads_the_vendored_lock() -> None:
     config = renovate()
     assert not any("vendor" in p for p in config.get("ignorePaths", [])), config.get("ignorePaths")

@@ -278,7 +278,7 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A30. Renovate proposes updates as it is configured to, and its wait catches bad releases.
 
-- **Rests on it:** R26, R263, T28, T35, T64, T66, T231, T245, T329, T332, T335, T338, T339, T344, T357, DR-028, DR-041, DR-111, DR-145, DR-328, DR-331, DR-334, DR-344, DR-345, DR-350
+- **Rests on it:** R26, R263, T28, T35, T64, T66, T231, T245, T329, T332, T335, T338, T339, T344, T357, T403, DR-028, DR-041, DR-111, DR-145, DR-328, DR-331, DR-334, DR-344, DR-345, DR-350, DR-375
 - **If it is wrong:** Updates and vulnerability fixes would stop, arrive before anyone could find a problem in them, or open without the owner's approval (T28, T64, T66), and a malicious release that stays unnoticed past the wait would be proposed like any other, with the owner's review of its diff as the last defence (T35). A configuration that the test reads as merging nothing, or a preset that the test lists, could still let Renovate merge its own pull requests (T231).
 - **Fact:** Renovate is installed on the repository and runs.
   - **Relied on:** R26, T28, DR-028, DR-111, DR-145
@@ -301,6 +301,9 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** Renovate proposes updates of the versions that `overrides` in `package.json` gives.
   - **Relied on:** R263, T357, DR-344
   - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach; the source of its release 45.51.4, read on 2026-12-25, reads `overrides` beside the other sections of dependencies
+- **Fact:** With `rebaseWhen` set to `conflicted`, Renovate builds an open update's branch again only where it conflicts with the default branch, where what the update holds or how a release of Renovate writes it has changed, or where someone ticks its box, and then writes the lock again and drops every commit that is not its own; a branch that holds a commit by anyone else it leaves as it is until someone ticks that box.
+  - **Relied on:** T329, T403, DR-375
+  - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach; the source of its release 45.47.1, read on 2026-12-31, does so
 - **Fact:** Renovate merges a pull request of its own only where its configuration, or a preset that it extends, sets `automerge` or another key of that family to `true`, and it reads a preset that another repository serves again at each run, so that a change there reaches its next run with no diff here.
   - **Relied on:** T231
   - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach
