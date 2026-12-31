@@ -16,7 +16,7 @@ The schemas of the ledger, the store and the comment's block are published so th
 
 ## Decision
 
-A schema uses only the keywords that `scripts/schema_form.py` lists, holds every object to the fields that it names, refers to no other address, and holds each text by a value, a list of values or a pattern. A pattern uses ASCII characters, classes in brackets, groups and counted repeats between its first and last anchor, and beside each pattern stands a rule that the text holds no line feed. A test fails on anything else and names its place. Each version of the ledger has a schema for each kind of its lines, and the store and the block one for each version, all in `docs/schemas/`.
+A schema uses only the keywords that `scripts/schema_form.py` lists, holds every object to the fields that it names, refers to no other address, and holds each text by a value, a list of values or a pattern, but for those that a person's machine or GitHub gives in any form, such as a transcript's path in the store, which the format's page and its test both list. A pattern uses ASCII characters, classes in brackets, groups and counted repeats between its first and last anchor, and beside each pattern stands a rule that the text holds no line feed. A test fails on anything else and names its place. Each version of the ledger has a schema for each kind of its lines, and the store and the block one for each version, all in `docs/schemas/`.
 
 ## Alternatives
 

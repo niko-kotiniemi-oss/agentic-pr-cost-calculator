@@ -121,3 +121,149 @@ A schema judges one value at a time, as a JSON reader gives it. These are for th
 - **Two entries of one call that differ.** The report refuses both (R59).
 - **A line that a JSON reader does not read.** One that is not JSON or not UTF-8, that begins with a byte order mark, that gives a number thousands of digits long, or that nests deeper than the reader goes (R35, R102).
 - **The file's bytes.** A carriage return anywhere in a line, a last line that no line feed ends, and the size bound (R66, R67, R306).
+
+## The configuration file
+
+`.pr-cost.json`, at the repository's root, turns the tool on (R19). It is one JSON object with these keys and no other:
+
+| Key | Values | Given | Where it is decided |
+|---|---|---|---|
+| `enabled` | `true` or `false` | always | R171 |
+| `repository` | `owner/name`, in the form that R296 gives | where `enabled` is `true`, and held to its form wherever it is given | R296 |
+| `commit_before_push` | `true` or `false` | where the repository turns the commit before a push off, or says that it is on | R320 |
+
+The file is UTF-8. One byte order mark at its start is passed over, as the carriage return of a line that ends in CRLF is, since programs on Windows write both, and a file in UTF-16 is not valid. Capture and the report read its bytes by this one rule (R171, DR-380). What makes a file not valid is in R171, R296 and R320, and what the tool does with one that is missing, too large or not valid in R19, R36 and R92.
+
+## The person's opt-in
+
+A person turns their own capture on with the key `pr-cost.capture`, in their own global git configuration, and an agent turns it on for no one (R204). Which files the capture step reads it from, and which values turn capture on or off, are in the specs, in `switch-and-opt-in` (R1, R37, R103, R160). [The page on the switch and the opt-in](features/switch-and-opt-in.md) says what an opt-in records and publishes.
+
+## Where the store lies
+
+The store is one file on the person's own machine, in the repository's git common directory, and never in a commit. It holds what the capture step has to remember from one run to the next (R149). [How capture works](features/usage-capture.md) says what each run does with it.
+
+| What | Value | Where it is decided |
+|---|---|---|
+| Its folder, where the system numbers users | `pr-cost-<uid>` | R152 |
+| Its folder elsewhere | `pr-cost` | R152 |
+| Its file | `store.json` | R11 |
+| Its lock | `store.lock` | R11, R192 |
+| The folder's mode | `0700` | R152 |
+| The files' mode | `0600` | R152 |
+
+`<uid>` is the number of the user that the run belongs to. Windows keeps no such modes, and neither do some file systems elsewhere, such as a Windows drive under the Windows Subsystem for Linux: there the store is as open as the git common directory around it (R152, DR-381).
+
+**The lock** is held with `flock` on the whole file where the system has it, and on Windows with `msvcrt.locking` on the file's first byte. The system lets go of both when the process ends (R11). Every release takes this lock and no other, since two kinds of lock on one file do not keep each other out (R192, DR-381). A run that empties the store removes the folder with the lock in it, so a run that waited for the lock checks that the file that it locked is still the one in the folder, and starts again where it is not (R151).
+
+## The store
+
+The store is one JSON object, in version 1 of its format, and [`docs/schemas/store-1.json`](schemas/store-1.json) is its schema. A hash is the SHA-256 of the value alone, as 64 lowercase hexadecimal digits, and is not anonymity: whoever holds the value can compute it. A time is in whole milliseconds since the start of 1970 in UTC. A path is written with `/` on every system. A field that would be empty is `false` or an empty list, and `null` stands nowhere.
+
+| Field | Type | Given | What it holds | Why | How long it is kept |
+|---|---|---|---|---|---|
+| `version` | `1` | always | The version of the store's format | A release that does not know it leaves the store alone, and a later one upgrades it (R55) | As long as the store |
+| `fingerprint` | hash | always | The fingerprint that the last run that found both switches on noted | The next such run compares its own with it (R107) | Until the next such run |
+| `sessions` | sessions, by their hashes | always | The notes of each session, by the hash of its id | Consent holds for each call, and each call is placed (R40, R144) | Until no run of the session came within the retention window (R150) |
+| `waiting` | waiting calls | always | The recorded calls that no commit has taken | A call goes only to a commit in its worktree, on its branch (R78, R81) | Until a commit takes the call, or its day is past the window |
+| `flags` | flags due | always | The flags that no ledger file has given | The next ledger file for that worktree and branch gives the flag, and no other does (R155) | Until that file is staged, or the flag's day is past the window |
+| `refused` | refused calls due | always | The refused calls that no ledger file has counted | The next ledger file for that worktree and branch counts the call, once (R5, R41, R44) | Until that file is staged, or the call's day is past the window |
+| `taken` | days, by their calls' hashes | always | The day of each call that a commit took or counted as refused, by the hash of its message id | A call is never staged or counted again (R5, R52) | Until its day is past the window |
+| `staged` | staged files | always | The ledger files that a run staged and no run has resolved | A later run takes back a file that no commit took (R9, R87) | Until a run finds a commit that holds the file or takes it back, or, for the step's own commit, finds its push over |
+| `taken_back` | take-backs | always | The ledger files that a run took back | The file is put back for a commit that holds it (R116, R170) | Until the file is put back or forgotten, or the note is past the window |
+
+### A session
+
+| Field | Type | Given | What it holds | Why | How long it is kept |
+|---|---|---|---|---|---|
+| `intervals` | intervals | always | The times during which both switches were on | A call is recorded only where it answers a line inside one (R40, R144) | With the session |
+| `transcripts` | transcripts, by their hashes | always | How far runs read each transcript, by the hash of its path | No call is recorded twice, and each is placed by the line it answers (R165) | With the session |
+| `unknown_repository` | `true` or `false` | always | Whether calls whose repository could not be told wait to be flagged | The session's next ledger file here says so (R155) | Until that file is staged |
+| `latest_time` | time | always | The latest time that a run noted or that a line gave | A clock that moved back is seen (R166) | With the session |
+| `latest_release` | release | always | The latest release whose capture step has run in the session | An earlier release's copy leaves the session to a later one (R191) | With the session |
+| `last_run` | time | always | When the session's last run came | The retention window is counted from it (R150) | With the session |
+
+### An interval
+
+| Field | Type | Given | What it holds | Why |
+|---|---|---|---|---|
+| `began` | time | always | When the run that began it came | A call that answers an earlier line is outside it (R40, R144) |
+| `last_run` | time | always | When its last run came | An interval that ends does so there (R108) |
+| `ended` | `true` or `false` | always | Whether it has ended | A later run that finds both switches on begins another (R108) |
+
+### A transcript
+
+| Field | Type | Given | What it holds | Why |
+|---|---|---|---|---|
+| `read_to` | byte | always | Where the next run reads on | No run reads a line's calls twice (R165) |
+| `open_from` | byte | always | Where the earliest line begins that a call not yet recorded may answer | The next run reads again from there (R165) |
+| `long_lines` | lines too long to read | always | The lines that no run could finish within its time budget | No one line holds capture back, and each is counted once (R44) |
+
+### A line too long to read
+
+| Field | Type | Given | What it holds | Why |
+|---|---|---|---|---|
+| `begins` | byte | always | Where it begins | The next run passes it over (R44) |
+| `ends` | byte | once a run has passed it | The byte after its line feed | A run that reads again passes it over whole (R44) |
+
+### A waiting call
+
+| Field | Type | Given | What it holds | Why |
+|---|---|---|---|---|
+| `entry` | entry | always | The call's entry, as its ledger file will hold it | A run writes it into a ledger file, once it has checked it again (R152) |
+| `session` | hash | always | The session's id | A run tells whose it is (R149, DR-174) |
+| `worktree` | hash or `false` | always | The worktree's name, or `false` for the main worktree | The call goes only to a commit there (R78, R81) |
+| `branch` | hash or `false` | always | The branch's name, or `false` where none was checked out | The call goes only to a commit there (R78, R81) |
+
+### A flag due
+
+| Field | Type | Given | What it holds | Why |
+|---|---|---|---|---|
+| `reason` | `consent` or `age` | always | Why the calls were left out | The ledger file has a flag for each reason (R155) |
+| `session` | hash | always | The session's id | A run tells whose it is (R149, DR-174) |
+| `worktree` | hash or `false` | always | The worktree's name, or `false` for the main worktree | The flag goes only to a ledger file for there (R155) |
+| `branch` | hash or `false` | always | The branch's name, or `false` where none was checked out | The flag goes only to a ledger file for there (R155) |
+| `day` | day | always | The day on which a run last raised it | The retention window (R150) |
+
+### A refused call due
+
+| Field | Type | Given | What it holds | Why |
+|---|---|---|---|---|
+| `session` | hash | always | The session's id | A run tells whose it is (R149, DR-174) |
+| `worktree` | hash or `false` | where the call's directory told it | The worktree's name, or `false` for the main worktree | The count goes only to a ledger file for there, or, where neither is given, to the session's next one (R5, R41) |
+| `branch` | hash or `false` | where the call's directory told it | The branch's name, or `false` where none was checked out | The count goes only to a ledger file for there, or, where neither is given, to the session's next one (R5, R41) |
+| `call` | hash | where a line gave a message id | The call's message id | The call is counted once, however often it is read (R5) |
+| `day` | day | always | The call's day, or the run's where the line gave none | The retention window (R150) |
+
+### A staged file
+
+| Field | Type | Given | What it holds | Why |
+|---|---|---|---|---|
+| `path` | ledger file's path | always | The file's path in the worktree | A run takes the file back from there, and acts on no path of another form (R152) |
+| `worktree_name` | plain text or `false` | always | The name of the worktree's folder in the git common directory, or `false` for the main worktree | Git runs in that worktree (R170) |
+| `branch` | hash or `false` | always | The branch that the file was staged for, or `false` where none was checked out | Its calls go back to that branch (R78) |
+| `session` | hash | always | The session whose command it was staged for | Its calls go back to that session (R170) |
+| `tool_use_id` | hash | always | The `tool_use_id` of the command | A run tells that the command is over (R9, R87) |
+| `transcript` | plain text | always | The path of the session's transcript | A run of another session reads there whether the command is over (R87, R170) |
+| `flags` | flags due | always | The flags that the file gives | They wait again once the file is taken back (R155) |
+| `unknown_repository` | `true` or `false` | always | Whether the file gives the session's flag for calls whose repository could not be told | It waits again once the file is taken back (R155) |
+| `refused` | refused calls due | always | The refused calls that the file counts | They wait again once the file is taken back (R5) |
+| `calls` | entries | always | The file's entries | They wait again once the file is taken back (R9) |
+| `noted` | time | always | When the run noted the file | A file noted longer ago than the retention window is taken back (R150) |
+| `commit` | commit's id | where the step made the commit itself, before a push | The step's own commit | A run of any session takes that commit back where its push did not run (R313) |
+
+### A take-back
+
+| Field | Type | Given | What it holds | Why |
+|---|---|---|---|---|
+| `path` | ledger file's path | always | The file's path in the worktree | The file is put back there (R116) |
+| `worktree_name` | plain text or `false` | always | The worktree's name, as for a staged file | Git runs in that worktree (R170) |
+| `commit` | commit's id | always | The commit that was checked out | The file is put back only for another one (R116) |
+| `removed_from_index` | `true` or `false` | always | Whether the run removed the file from the index | It is put back only where it was removed (R116) |
+| `removed_from_working_tree` | `true` or `false` | always | Whether the run removed the file from the working tree | It is put back only where it was removed (R116) |
+| `noted` | time | always | When the run took the file back | The retention window (R150) |
+
+### What the store's schema cannot hold
+
+- **The keys of an object by hashes.** Each key of `sessions`, of `transcripts` and of `taken` is a hash.
+- **A transcript's path and a worktree's name.** The person's machine gives them, in characters of any alphabet, so the schema takes any text there. They are the plain texts that name the person's own things, beside a ledger file's path and a commit's id, and each goes with its note (R170).
+- **A field given twice, and how a whole number is written.** As for a ledger file.

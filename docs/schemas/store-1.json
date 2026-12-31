@@ -1,0 +1,654 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The store, version 1",
+  "description": "docs/ledger-format.md gives each field, and what no schema can hold.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "description": "The version of the store's format",
+      "type": "integer",
+      "const": 1
+    },
+    "fingerprint": {
+      "description": "The hash of the fingerprint that the last run that found both switches on noted",
+      "$ref": "#/$defs/hash"
+    },
+    "sessions": {
+      "description": "The notes of each session, by the hash of its id",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/session"
+      }
+    },
+    "waiting": {
+      "description": "The calls that wait for a commit",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/waiting"
+      }
+    },
+    "flags": {
+      "description": "The flags that wait for a ledger file",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/flag"
+      }
+    },
+    "refused": {
+      "description": "The refused calls that wait for a ledger file",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/refused"
+      }
+    },
+    "taken": {
+      "description": "The day of each call that a commit took or counted as refused, by its hash",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/day"
+      }
+    },
+    "staged": {
+      "description": "The ledger files that runs staged",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/staged"
+      }
+    },
+    "taken_back": {
+      "description": "The ledger files that runs took back",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/taken_back"
+      }
+    }
+  },
+  "required": [
+    "version",
+    "fingerprint",
+    "sessions",
+    "waiting",
+    "flags",
+    "refused",
+    "taken",
+    "staged",
+    "taken_back"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "session": {
+      "description": "What the store keeps of a session",
+      "type": "object",
+      "properties": {
+        "intervals": {
+          "description": "The session's intervals",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/interval"
+          }
+        },
+        "transcripts": {
+          "description": "How far runs read each transcript, by the hash of its path",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/transcript"
+          }
+        },
+        "unknown_repository": {
+          "description": "Whether calls whose repository could not be told wait to be flagged",
+          "type": "boolean"
+        },
+        "latest_time": {
+          "description": "The latest time that a run noted or a line gave",
+          "$ref": "#/$defs/time"
+        },
+        "latest_release": {
+          "description": "The latest release whose capture step has run in the session",
+          "$ref": "#/$defs/release"
+        },
+        "last_run": {
+          "description": "When the session's last run came",
+          "$ref": "#/$defs/time"
+        }
+      },
+      "required": [
+        "intervals",
+        "transcripts",
+        "unknown_repository",
+        "latest_time",
+        "latest_release",
+        "last_run"
+      ],
+      "additionalProperties": false
+    },
+    "interval": {
+      "description": "A time during which both switches were on",
+      "type": "object",
+      "properties": {
+        "began": {
+          "description": "When the run that began it came",
+          "$ref": "#/$defs/time"
+        },
+        "last_run": {
+          "description": "When its last run came",
+          "$ref": "#/$defs/time"
+        },
+        "ended": {
+          "description": "Whether it has ended",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "began",
+        "last_run",
+        "ended"
+      ],
+      "additionalProperties": false
+    },
+    "transcript": {
+      "description": "How far runs read a transcript",
+      "type": "object",
+      "properties": {
+        "read_to": {
+          "description": "The byte where the next run reads on",
+          "$ref": "#/$defs/byte"
+        },
+        "open_from": {
+          "description": "The byte where the earliest line begins that a call not yet recorded may answer",
+          "$ref": "#/$defs/byte"
+        },
+        "long_lines": {
+          "description": "The lines too long to read",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/long_line"
+          }
+        }
+      },
+      "required": [
+        "read_to",
+        "open_from",
+        "long_lines"
+      ],
+      "additionalProperties": false
+    },
+    "long_line": {
+      "description": "A line too long for a run's time budget",
+      "type": "object",
+      "properties": {
+        "begins": {
+          "description": "The byte where it begins",
+          "$ref": "#/$defs/byte"
+        },
+        "ends": {
+          "description": "The byte after its line feed, once a run has passed it",
+          "$ref": "#/$defs/byte"
+        }
+      },
+      "required": [
+        "begins"
+      ],
+      "additionalProperties": false
+    },
+    "waiting": {
+      "description": "A recorded call that no commit has taken",
+      "type": "object",
+      "properties": {
+        "entry": {
+          "description": "The call's entry, as its ledger file will hold it",
+          "$ref": "#/$defs/entry"
+        },
+        "session": {
+          "description": "The hash of the session's id",
+          "$ref": "#/$defs/hash"
+        },
+        "worktree": {
+          "description": "The hash of the worktree's name, or false for the main worktree",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ]
+        },
+        "branch": {
+          "description": "The hash of the branch's name, or false where none was checked out",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "entry",
+        "session",
+        "worktree",
+        "branch"
+      ],
+      "additionalProperties": false
+    },
+    "flag": {
+      "description": "A flag that the next ledger file for its worktree and branch gives",
+      "type": "object",
+      "properties": {
+        "reason": {
+          "description": "Why the calls were left out",
+          "type": "string",
+          "enum": [
+            "consent",
+            "age"
+          ]
+        },
+        "session": {
+          "description": "The hash of the session's id",
+          "$ref": "#/$defs/hash"
+        },
+        "worktree": {
+          "description": "The hash of the worktree's name, or false for the main worktree",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ]
+        },
+        "branch": {
+          "description": "The hash of the branch's name, or false where none was checked out",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ]
+        },
+        "day": {
+          "description": "The day on which a run last raised it",
+          "$ref": "#/$defs/day"
+        }
+      },
+      "required": [
+        "reason",
+        "session",
+        "worktree",
+        "branch",
+        "day"
+      ],
+      "additionalProperties": false
+    },
+    "refused": {
+      "description": "A call that capture refused and no commit has counted",
+      "type": "object",
+      "properties": {
+        "session": {
+          "description": "The hash of the session's id",
+          "$ref": "#/$defs/hash"
+        },
+        "worktree": {
+          "description": "The hash of the worktree's name, or false for the main worktree",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ]
+        },
+        "branch": {
+          "description": "The hash of the branch's name, or false where none was checked out",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ]
+        },
+        "call": {
+          "description": "The hash of the call's message id",
+          "$ref": "#/$defs/hash"
+        },
+        "day": {
+          "description": "The call's day, or the run's where its line gave none",
+          "$ref": "#/$defs/day"
+        }
+      },
+      "required": [
+        "session",
+        "day"
+      ],
+      "additionalProperties": false
+    },
+    "staged": {
+      "description": "A ledger file that a run staged and no run has resolved",
+      "type": "object",
+      "properties": {
+        "path": {
+          "description": "The ledger file's path in the worktree",
+          "$ref": "#/$defs/path"
+        },
+        "worktree_name": {
+          "description": "The worktree's name, or false for the main worktree",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/plain"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ]
+        },
+        "branch": {
+          "description": "The hash of the branch's name, or false where none was checked out",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ]
+        },
+        "session": {
+          "description": "The hash of the session's id",
+          "$ref": "#/$defs/hash"
+        },
+        "tool_use_id": {
+          "description": "The hash of the command's tool_use_id",
+          "$ref": "#/$defs/hash"
+        },
+        "transcript": {
+          "description": "The transcript's path",
+          "$ref": "#/$defs/plain"
+        },
+        "flags": {
+          "description": "The flags that the file carries",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/flag"
+          }
+        },
+        "unknown_repository": {
+          "description": "Whether the file carries the session's flag for calls whose repository could not be told",
+          "type": "boolean"
+        },
+        "refused": {
+          "description": "The refused calls that the file counts",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/refused"
+          }
+        },
+        "calls": {
+          "description": "The file's entries",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/entry"
+          }
+        },
+        "noted": {
+          "description": "When the run noted the file",
+          "$ref": "#/$defs/time"
+        },
+        "commit": {
+          "description": "The step's own commit of the file, before a push",
+          "$ref": "#/$defs/commit"
+        }
+      },
+      "required": [
+        "path",
+        "worktree_name",
+        "branch",
+        "session",
+        "tool_use_id",
+        "transcript",
+        "flags",
+        "unknown_repository",
+        "refused",
+        "calls",
+        "noted"
+      ],
+      "additionalProperties": false
+    },
+    "taken_back": {
+      "description": "A ledger file that a run took back",
+      "type": "object",
+      "properties": {
+        "path": {
+          "description": "The ledger file's path in the worktree",
+          "$ref": "#/$defs/path"
+        },
+        "worktree_name": {
+          "description": "The worktree's name, or false for the main worktree",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/plain"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ]
+        },
+        "commit": {
+          "description": "The commit that was checked out",
+          "$ref": "#/$defs/commit"
+        },
+        "removed_from_index": {
+          "description": "Whether the run removed the file from the index",
+          "type": "boolean"
+        },
+        "removed_from_working_tree": {
+          "description": "Whether the run removed the file from the working tree",
+          "type": "boolean"
+        },
+        "noted": {
+          "description": "When the run took the file back",
+          "$ref": "#/$defs/time"
+        }
+      },
+      "required": [
+        "path",
+        "worktree_name",
+        "commit",
+        "removed_from_index",
+        "removed_from_working_tree",
+        "noted"
+      ],
+      "additionalProperties": false
+    },
+    "entry": {
+      "description": "An entry of version 1 of the ledger format, as docs/schemas/ledger-1-entry.json gives it",
+      "type": "object",
+      "properties": {
+        "call_id": {
+          "description": "The hash of the call's message id",
+          "$ref": "#/$defs/hash"
+        },
+        "utc_day": {
+          "description": "The call's day in UTC",
+          "$ref": "#/$defs/day"
+        },
+        "agent": {
+          "description": "The agent that made the call",
+          "$ref": "#/$defs/name"
+        },
+        "provider": {
+          "description": "The provider, or unknown",
+          "$ref": "#/$defs/name"
+        },
+        "model": {
+          "description": "The model, or unknown",
+          "$ref": "#/$defs/name"
+        },
+        "subagent": {
+          "description": "Whether a subagent made the call",
+          "type": "boolean"
+        },
+        "activity_type": {
+          "description": "The type of the first tool that the call invoked",
+          "$ref": "#/$defs/name"
+        },
+        "input_tokens": {
+          "description": "Input tokens",
+          "$ref": "#/$defs/count"
+        },
+        "output_tokens": {
+          "description": "Output tokens",
+          "$ref": "#/$defs/count"
+        },
+        "cache_read_tokens": {
+          "description": "Cache-read tokens",
+          "$ref": "#/$defs/count"
+        },
+        "cache_write_5m_tokens": {
+          "description": "Cache writes with a lifetime of five minutes",
+          "$ref": "#/$defs/count"
+        },
+        "cache_write_1h_tokens": {
+          "description": "Cache writes with a lifetime of one hour",
+          "$ref": "#/$defs/count"
+        },
+        "cache_write_unknown_lifetime_tokens": {
+          "description": "Cache writes whose lifetime the source did not give",
+          "$ref": "#/$defs/count"
+        },
+        "service_tier": {
+          "description": "The service tier, or unknown",
+          "$ref": "#/$defs/name"
+        },
+        "speed": {
+          "description": "The speed, or unknown",
+          "$ref": "#/$defs/name"
+        },
+        "inference_region": {
+          "description": "The inference region, or unknown",
+          "$ref": "#/$defs/name"
+        },
+        "web_search_requests": {
+          "description": "Web searches that the provider ran",
+          "$ref": "#/$defs/count"
+        },
+        "web_fetch_requests": {
+          "description": "Web fetches that the provider ran",
+          "$ref": "#/$defs/count"
+        },
+        "read_without_stop_reason": {
+          "description": "Whether the call was read from its last line, which gave no stop reason",
+          "type": "boolean"
+        },
+        "unknown_usage_field": {
+          "description": "Whether the call's usage held a field that capture does not know",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "call_id",
+        "utc_day",
+        "agent",
+        "provider",
+        "model",
+        "subagent",
+        "activity_type",
+        "input_tokens",
+        "output_tokens",
+        "cache_read_tokens",
+        "cache_write_5m_tokens",
+        "cache_write_1h_tokens",
+        "cache_write_unknown_lifetime_tokens",
+        "read_without_stop_reason",
+        "unknown_usage_field"
+      ],
+      "additionalProperties": false
+    },
+    "count": {
+      "description": "A whole number from 0 up to the count ceiling",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000000
+    },
+    "day": {
+      "description": "A date, YYYY-MM-DD",
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+      "not": {
+        "pattern": "\n"
+      }
+    },
+    "hash": {
+      "description": "A SHA-256 hash in lowercase hexadecimal digits",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "not": {
+        "pattern": "\n"
+      }
+    },
+    "name": {
+      "description": "1 to 64 characters, the first a letter or a digit",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$",
+      "not": {
+        "pattern": "\n"
+      }
+    },
+    "release": {
+      "description": "Three whole numbers joined by dots",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,8})([.](0|[1-9][0-9]{0,8})){2}$",
+      "not": {
+        "pattern": "\n"
+      }
+    },
+    "time": {
+      "description": "Whole milliseconds since the start of 1970 in UTC",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "byte": {
+      "description": "A place in a file, counted from 0",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "commit": {
+      "description": "A commit's whole id",
+      "type": "string",
+      "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
+      "not": {
+        "pattern": "\n"
+      }
+    },
+    "path": {
+      "description": "The path of a ledger file, as the capture step writes one",
+      "type": "string",
+      "pattern": "^[.]pr-cost/ledger/[0-9]{4}-(0[1-9]|1[0-2])/[0-9a-f]{32}[.]jsonl$",
+      "not": {
+        "pattern": "\n"
+      }
+    },
+    "plain": {
+      "description": "A text that the person's machine gives in any form, which no pattern here holds",
+      "type": "string"
+    }
+  }
+}

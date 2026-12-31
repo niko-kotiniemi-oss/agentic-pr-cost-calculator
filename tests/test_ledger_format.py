@@ -54,7 +54,7 @@ TYPES: dict[str, dict[str, Any]] = {
     "day": {"$ref": "#/$defs/day"},
     "name": {"$ref": "#/$defs/name"},
 }
-ALWAYS, SOMETIMES = "always", "where the source gives it"
+ALWAYS = "always"
 
 
 def lines_under(page: str, heading: str) -> list[str]:
@@ -118,7 +118,9 @@ def test_the_page_gives_each_value_that_the_owner_approved() -> None:
     assert given == VALUES
 
 
-def field_problems(page: str, heading: str, held: Mapping[str, Any]) -> list[str]:
+def field_problems(
+    page: str, heading: str, held: Mapping[str, Any], types: Mapping[str, dict[str, Any]] = TYPES
+) -> list[str]:
     """Where the table under a heading and a schema name other fields, in another order, of
     another type, or required otherwise."""
     rows = {code(row["Field"]): row for row in table(page, heading)}
@@ -127,9 +129,9 @@ def field_problems(page: str, heading: str, held: Mapping[str, Any]) -> list[str
         found.append(f"the fields are {list(rows)} and {list(held['properties'])}")
     for name, row in rows.items():
         given = held["properties"].get(name, {})
-        if {key: text for key, text in given.items() if key != "description"} != TYPES[row["Type"]]:
+        if {key: text for key, text in given.items() if key != "description"} != types[row["Type"]]:
             found.append(f"{name} is no {row['Type']} in the schema")
-        if row["Given"] != (ALWAYS if name in held["required"] else SOMETIMES):
+        if (row["Given"] == ALWAYS) != (name in held["required"]):
             found.append(f"{name} is given {row['Given']}, which the schema does not say")
     return found
 
@@ -166,18 +168,26 @@ def test_a_schema_is_valid_and_keeps_to_what_every_validator_reads_alike(name: s
     assert problems(schema(name)) == []
 
 
+def requirement(ident: str) -> str:
+    """The text of a requirement, by its id in the register, on one line."""
+    register = (ROOT / "docs/requirements.md").read_text(encoding="utf-8")
+    [title] = [(row.capability, row.name) for row in register_rows(register) if row.ident == ident]
+    [text] = [
+        rule.text
+        for (_, spec), rules in read_all(ROOT)[0].specs.items()
+        for rule in rules
+        if (spec, rule.name) == title
+    ]
+    return text.replace("\n", " ")
+
+
 def test_the_page_gives_the_agent_and_the_activity_types_of_the_specs() -> None:
     page = page_text()
-    texts = {rule.name: rule.text for rules in read_all(ROOT)[0].specs.values() for rule in rules}
-    [types] = [
-        text for name, text in texts.items() if name == "Each entry carries an activity type"
-    ]
-    named = re.findall(r"(?:: |, and |, )([A-Za-z ]+?) (?:for|when) ", types.replace("\n", " "))
+    named = re.findall(r"(?:: |, and |, )([A-Za-z ]+?) (?:for|when) ", requirement("R6"))
     given = [code(row["Activity type"]) for row in table(page, "The activity types")]
     assert given == [name.lower().replace(" ", "-") for name in named]
-    [agents] = [text for name, text in texts.items() if name.startswith("Each entry names its UTC")]
     given = [code(row["Agent"]) for row in table(page, "The agents")]
-    assert given == re.findall(r"in this\s+version always `([^`]+)`", agents)
+    assert given == re.findall(r"in this version always `([^`]+)`", requirement("R290"))
 
 
 # What each scenario judges.
@@ -650,3 +660,14 @@ def test_the_scanner_finds_a_hash_in_a_field_whose_name_does_not_end_in_id(tmp_p
     line = written(entry()).replace('"call_id"', '"call_hash"')
     found = found_secrets(tmp_path / "ledger.jsonl", [written(first_line()), line])
     assert found == [("Hex High Entropy String", 2)]
+
+
+# The configuration, whose form its own reader holds (tasks 2.1 and 4.1, DR-380).
+
+
+def test_the_page_names_each_key_of_the_configuration_with_the_requirement_that_gives_it() -> None:
+    keys = {code(row["Key"]): row for row in table(page_text(), "The configuration file")}
+    decided = {name: row["Where it is decided"] for name, row in keys.items()}
+    assert decided == {"enabled": "R171", "repository": "R296", "commit_before_push": "R320"}
+    for name, ident in decided.items():
+        assert f"`{name}`" in requirement(ident), f"{ident} gives no key {name}"

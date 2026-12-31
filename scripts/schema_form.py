@@ -5,8 +5,8 @@ language of their own. So a schema uses only the keywords and the patterns that 
 reads alike, wherever in it they stand, lets no field in that it does not name, holds every
 text and every whole number at both ends, and names no address to fetch (R156, DR-378, T118,
 T408). `tests/test_schema_form.py` describes the language and holds it, and the test of each
-format holds that format's schemas to it. Like the tool, this runs on Python 3.11 and later
-with the standard library alone.
+format holds that format's schemas to it, and lists the few texts that a format leaves free.
+Like the tool, this runs on Python 3.11 and later with the standard library alone.
 """
 
 from __future__ import annotations
