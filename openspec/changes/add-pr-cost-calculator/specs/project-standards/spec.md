@@ -449,8 +449,8 @@ Each decision about what the tool is, how it works or how it is built SHALL have
 
 #### Scenario: A record that names the owner and gives a part to the change fails CI
 
-- **WHEN** the "Decided by" of a record numbered DR-374 or higher names the owner alone, and the record's text says that something is, are, was or were "the change's"
-- **THEN** a test fails, names the record, and says to name the change, as the owner asked, or to give that part a record of its own
+- **WHEN** the "Decided by" of a record numbered DR-374 or higher names the owner alone, and the record's text has "is", "are", "was" or "were" right before "the change's", in any case, over a line break or with emphasis
+- **THEN** a test fails, names the record, and says to name the change, as the owner asked, or to give that part a record of its own where the owner has to be the decider, or to say it otherwise where the change has no part
 
 #### Scenario: A link, a quotation or an identifier in the decider fails CI
 
@@ -3867,6 +3867,11 @@ The base commit's own checks SHALL fail a pull request that changes `scripts/rev
 
 - **WHEN** that merge commit changes files in the folders `.claude/skills/openspec/` or `.claude/skills/openspec-*/`, each of which is gone or holds a file spelt `SKILL.md` and no other of that name in any case, beside it or in a folder below, whose front matter begins with the folder's name as its one `name` and then holds only keys of small letters and dashes at the left, each with what belongs to it on its line or on lines below that start with a space, together with any other path
 - **THEN** the base commit's checks pass it on this account, and where such a folder holds a `SKILL.md` of another form or spelling, a second one or none, they take its files for ones that steer how a change is reviewed
+
+#### Scenario: The base commit's checks take no skill for OpenSpec's in which a YAML reader finds another name
+
+- **WHEN** the tests put the front matter of such a skill together from one to three of the parts that they hold, in every order, and PyYAML reads in it no name, or another than its folder's
+- **THEN** the base commit's checks do not take the skill for one that OpenSpec writes, and the test fails where a part that should give another name gives none
 
 #### Scenario: A pull request that changes a `.claude` folder below the top fails the base commit's checks
 

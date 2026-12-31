@@ -1137,12 +1137,11 @@ def test_a_skill_in_a_folder_of_openspecs_under_another_name_counts_as_a_reviewe
 
 
 # Parts of a front matter. The plain ones stand in some that the check passes. Each of the others
-# is what lets a reader of YAML find another name in some: a spelling of one that YAML takes, or
-# what puts one, or hides OpenSpec's own, where a reader by lines does not look.
+# spells another name in a way that YAML takes, or puts one, or hides OpenSpec's own, where a
+# reader by lines does not look.
 PLAIN_PARTS = ("name: openspec", "description: x", "description:", "description: >-", " x")
 OTHER_PARTS = (
     "name: code-review",
-    " name: code-review",
     "name : code-review",
     '"name": code-review',
     "'name': code-review",
@@ -1150,13 +1149,17 @@ OTHER_PARTS = (
     "? name\n: code-review",
     "&k name: code-review",
     "!!str name: code-review",
-    "{name: code-review}",
+    "description: &k name\n*k : code-review",
     ' name: code-review\n description: "x',
     ' x"',
     'description: x\n x"',
     "description: x\rname: code-review",
     "description: x\x85name: code-review",
     "description: x\u2028name: code-review",
+    "description: x\u2029name: code-review",
+    # Dashes that do not end a front matter: with more on their line, and below a space.
+    "---x: y\nname: code-review",
+    "description: >-\n ---\nname: code-review",
 )
 
 
@@ -1173,19 +1176,15 @@ def names_in(front: str) -> list[str] | None:
     return [str(value.value) for key, value in node.value if key.value == "name"]
 
 
-def another(names: list[str] | None) -> bool:
-    """Whether a reader found a name that is not the folder's."""
-    return bool(set(names or ()) - {"openspec"})
-
-
 def test_a_front_matter_that_passes_for_openspecs_gives_a_yaml_reader_its_name_alone(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """R345's check reads a front matter by a pattern, so PyYAML says what it must not pass
     over: of every one to three of the parts above, in any order, that passes and that PyYAML can
     read, it finds the folder's name and no other. One that PyYAML cannot read is set aside: the
-    check passes some, such as a quotation with no end. Three reviews of #142 in turn found by
-    hand a name that a reader of YAML finds and the check of that day did not (#147)."""
+    check passes some, such as one with another name on a line below a plain value. Three reviews
+    of #142 in turn found by hand a name that a reader of YAML finds and the check of that day did
+    not (#147)."""
     skill = f"{OPENSPEC}/SKILL.md"
     printed = {"ls-tree": f"{skill}\0"}
 
@@ -1193,27 +1192,30 @@ def test_a_front_matter_that_passes_for_openspecs_gives_a_yaml_reader_its_name_a
         return subprocess.CompletedProcess(options, 0, printed[options[0]], "")
 
     monkeypatch.setattr(base_checks, "git", git_prints)
-    found: dict[tuple[str, ...], list[str] | None] = {(): []}
-    wrong, in_one_that_passes, gives_another = [], set(), set()
-    for count in (1, 2, 3):
-        for parts in product((*PLAIN_PARTS, *OTHER_PARTS), repeat=count):
-            front = "\n".join(parts)
-            found[parts] = names = names_in(front)
-            if another(names):
-                gives_another |= {
-                    part
-                    for at, part in enumerate(parts)
-                    if not another(found[parts[:at] + parts[at + 1 :]])
-                }
-            printed["show"] = f"---\n{front}\n---\n"
-            if base_checks.generated("merge", skill) and names is not None:
-                in_one_that_passes |= set(parts)
-                if names != ["openspec"]:
-                    wrong.append(front)
+    found = {
+        parts: names_in("\n".join(parts))
+        for count in (1, 2, 3)
+        for parts in product((*PLAIN_PARTS, *OTHER_PARTS), repeat=count)
+    }
+    another = {parts for parts, names in found.items() if set(names or ()) - {"openspec"}}
+    wrong, passed, needed = [], set(), set()
+    for parts, names in found.items():
+        front = "\n".join(parts)
+        printed["show"] = f"---\n{front}\n---\n"
+        if names is not None and base_checks.generated("merge", skill):
+            passed |= set(parts)
+            if names != ["openspec"]:
+                wrong.append((front, names))
+        if parts in another and "name: openspec" in parts:
+            needed |= {
+                part
+                for at, part in enumerate(parts)
+                if another.isdisjoint((*parts[:at], x, *parts[at + 1 :]) for x in PLAIN_PARTS)
+            }
     assert wrong == []
-    # No part is there for nothing: each does what its list says of it.
-    assert in_one_that_passes >= set(PLAIN_PARTS)
-    assert gives_another >= set(OTHER_PARTS)
+    assert passed >= set(PLAIN_PARTS)
+    # Each other part gives another name beside OpenSpec's, where no plain part in its place does.
+    assert needed >= set(OTHER_PARTS)
 
 
 @pytest.mark.parametrize(
