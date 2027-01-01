@@ -1772,10 +1772,10 @@ def test_a_run_whose_clock_is_behind_counts_no_missed_run() -> None:
     copies = Copies(Rule())
     left_by(copies, *((release, 0, ON) for release in both))
     copies.latest = at(600)
-    behind = [(release, 540 + after, ON) for after in (0, 3) for release in both]
-    past = [(release, 660 + after, ON) for after in (0, 3) for release in both[::-1]]
+    behind = [(release, 540, ON) for release in both for _ in range(3)]
+    past = [(release, 660, ON) for release in both[::-1] for _ in range(3)]
     left = left_by(copies, *behind, *past)
-    assert {session["missed"] for session in left[:4]} == {False}
+    assert {session["missed"] for session in left[:6]} == {False}
     assert {session["release"] for session in left} == {"1.10.0"}
 
 

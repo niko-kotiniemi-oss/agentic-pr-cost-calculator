@@ -250,7 +250,7 @@ A run reads the version from a store of any version, so every version is one JSO
 |---|---|---|---|---|
 | `release` | release | always | The release whose runs keep it | No run of another release carries it on, or ends it for a configuration file that it cannot read (R368) |
 | `began` | time | always | When the run that began it came, or the last run of another release's interval that it goes on from | A call that answers an earlier line is outside it (R40, R144, R368) |
-| `last_run` | time | always | When its last run came | An interval that ends does so there (R108), and a run of an earlier release that comes over a minute after it counts as missed (R363) |
+| `last_run` | time | always | When its last run came | An interval that ends does so there (R108), and a run of an earlier release that begins or carries on an interval over a minute after it counts as missed (R363) |
 | `ended` | `true`, `false` or `clock` | always | Whether it has ended, or `clock`, in place of either, once a run has found its clock earlier than `latest_time` | A later run of its release that finds both switches on begins another (R108), and no call read since is placed inside one with `clock` (R166) |
 | `unread` | time or `false` | always | When the first run of another release since `last_run` came, over a minute after it, that found the configuration file not valid to it, or `false` where none did | The interval's own release goes on with it only where its next run comes within a minute after that (R369) |
 
