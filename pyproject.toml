@@ -90,6 +90,11 @@ testpaths = ["tests"]
 # would otherwise load in every run of the tests: a test lists the plugins that it loads from
 # the installed packages (R331, DR-334).
 addopts = "-q -p no:platformdirs"
+# A test that runs past this many seconds prints its stack, and so its name, while it still runs,
+# which a job's log then holds when CI's time limit ends the job. No test of `main` runs this long:
+# each job `python` and `windows-line-endings` of its last three passing runs of CI took less, on
+# 1 January 2027 (R357, DR-397).
+faulthandler_timeout = 600
 # The repository's root, from which `tests/conftest.py` gives a script that a test imports by
 # its bare name the module of its folder's name, `scripts.wording` for `wording` (DR-336).
 pythonpath = ["."]

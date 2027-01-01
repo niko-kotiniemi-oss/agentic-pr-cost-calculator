@@ -40,6 +40,10 @@ concurrency:
 jobs:
   python:
     runs-on: ubuntu-latest
+    # A job that runs past this ends, so that its log, with the stack of a test that ran past
+    # pytest's `faulthandler_timeout`, can be read: GitHub gives a job's log only once it ends
+    # (R357, DR-397).
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -80,6 +84,10 @@ jobs:
       # outside it, where the runner's network can be reached, so that it must
       # fail: `!` turns its failure into this step's success (R325).
       - run: "! python scripts/no_network.py"
+      # The stack's limit that the tests below have, soft and hard, in kilobytes: Python 3.15
+      # guards its recursion by the stack's real size, so a larger limit than a builder's lets
+      # it read data that nests deeper, which `scripts/try_as_ci.py` gives a try too (DR-396).
+      - run: echo "stack $(ulimit -S -s) $(ulimit -H -s)"
       # The tests, and every process that they start, in a network namespace of
       # their own with no network, as the same user, after the probe there,
       # which must pass for them to run (R325, DR-329), under the coverage gate,
@@ -111,7 +119,7 @@ jobs:
           - scripts/wording.py scripts/printable_log.py scripts/no_network.py scripts/mutation_gate.py scripts/private_references.py
           - scripts/windows_line_endings.py scripts/renovate_watch.py scripts/conventions.py scripts/characters.py scripts/schema_form.py
           - scripts/base_checks.py scripts/rewording.py scripts/risk_register.py scripts/install_shellcheck.py
-          - scripts/spec_form.py scripts/pinned_actions.py scripts/reviewer_guard.py
+          - scripts/spec_form.py scripts/pinned_actions.py scripts/reviewer_guard.py scripts/try_as_ci.py
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -172,6 +180,8 @@ jobs:
   # them fails where it saved none (R276).
   windows-line-endings:
     runs-on: ubuntu-latest
+    # It runs the tests too, and ends after the same limit as the job `python` (R357, DR-397).
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
