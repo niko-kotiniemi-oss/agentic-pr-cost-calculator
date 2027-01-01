@@ -69,8 +69,9 @@ wrapper() {
   printf 'exec %q "$@"\n' "$PWD/$OPENSPEC"
 }
 # The wrapper is written at once, since bash goes on past a failure in a condition, so
-# that a line that could not be written alone would leave a wrapper without it.
-text=$(wrapper)
+# that a line that could not be written alone would leave a wrapper without it, and `set -e`
+# is set again in the substitution, where bash drops it.
+text=$(set -e; wrapper)
 if ! { mkdir "$SCRATCH"/{bin,project,home,temporary} && printf '%s\n' "$text" >"$CLI" && chmod +x "$CLI"; }; then
   echo "verify-openspec: cannot write in the temporary folder $SCRATCH" >&2
   exit 2
@@ -181,7 +182,7 @@ untracked_skills() {
 skills_differ() {
   local drift unlisted readable=yes
   drift=$(git -c diff.autoRefreshIndex=true --no-replace-objects diff --name-status -- "${SKILLS[@]}") || readable=
-  # shellcheck disable=SC2310 # it is one pipeline, whose failure pipefail gives
+  # shellcheck disable=SC2310,SC2311 # it is one pipeline, whose failure pipefail gives
   unlisted=$(untracked_skills) || readable=
   if [ -z "$readable" ]; then
     echo "verify-openspec: cannot compare the generated skills with what git tracks" >&2
@@ -198,7 +199,7 @@ skills_differ() {
 # The first snapshot is taken before the CLI's first call and before any skill
 # is emptied, and the second when the script ends, on whatever path it ends, so
 # that a file that any call of the CLI writes fails the check.
-# shellcheck disable=SC2310 # it is one command, whose status it gives
+# shellcheck disable=SC2310,SC2311 # it is one command, whose status it gives
 before=$(outside_skills) || {
   echo "verify-openspec: cannot read the working tree" >&2
   exit 2
@@ -208,7 +209,7 @@ compare_at_the_end() {
   code=$?
   trap - EXIT
   local after readable=yes
-  # shellcheck disable=SC2310 # it is one command, whose status it gives
+  # shellcheck disable=SC2310,SC2311 # it is one command, whose status it gives
   after=$(outside_skills) || readable=
   if [ -z "$readable" ]; then
     echo "verify-openspec: cannot read the working tree" >&2
@@ -281,7 +282,7 @@ if [ -z "$tracked" ]; then
   echo "verify-openspec: git tracks no generated OpenSpec skill" >&2
   exit 1
 fi
-# shellcheck disable=SC2310 # it is one pipeline, whose failure pipefail gives
+# shellcheck disable=SC2310,SC2311 # it is one pipeline, whose failure pipefail gives
 own=$(untracked_skills) || cannot_read
 if [ -n "$own" ]; then
   echo "verify-openspec: git does not track these files among the generated skills:" >&2

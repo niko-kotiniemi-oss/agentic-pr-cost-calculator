@@ -59,7 +59,7 @@ FINDING = re.compile(
 DIRECTIVE = re.compile(r"#\s*shellcheck\s+(?P<text>(?:(?!#\s*shellcheck\s).)*)", re.DOTALL)
 # The one form in which the check takes a directive: pairs that spaces part, no value of which
 # holds a space, a quote, a `#` or an `=`, and then a reason. ShellCheck reads more forms,
-# such as a value in quotes, two pairs with nothing between them or a tab as a part of a value,
+# such as a value in quotes, one that holds a `#` or a tab as a part of a value,
 # since only a space or a line feed ends one for ShellCheck, and the check refuses each
 # rather than follow how ShellCheck reads it.
 FORM = re.compile(
@@ -81,7 +81,6 @@ if write "$2"; then echo written; fi
 """
 # ShellCheck's optional checks that the check runs, for failures that a script hides, each
 # with the code by which ShellCheck warns of the line of CANARY that is there for it (DR-351).
-# ShellCheck passes over a name that it does not know without a word.
 OPTIONAL = {
     "check-extra-masked-returns": "SC2312",
     "check-set-e-suppressed": "SC2310",
@@ -354,7 +353,11 @@ def test_no_shellcheck_in_tools_fails_whatever_the_path_holds(
     ("output", "found"),
     [
         ("ShellCheck - shell script analysis tool\nversion: 0.10.0\n", "is ShellCheck 0.10.0"),
-        ("version: 0.11.0.1\n", "is ShellCheck 0.11.0.1"),
+        # The pinned version and more, whichever version is pinned.
+        (
+            f"version: {install_shellcheck.VERSION}.1\n",
+            f"is ShellCheck {install_shellcheck.VERSION}.1",
+        ),
         ("planted: no version here\n", "names no version"),
     ],
 )
@@ -410,16 +413,19 @@ def test_a_script_that_shellcheck_warns_of_fails_naming_it_its_line_and_its_code
 
 # What ShellCheck's own checks pass and its two optional ones name (DR-351): the line of the
 # first build of `scripts/verify-openspec.sh` for OpenSpec 2 that could have given the clone
-# as the folder to remove, and that of a later one that went on past a write that failed.
+# as the folder to remove, that of a later one that went on past a write that failed, and a
+# variable that takes what a function gives, where bash goes on past a failure in the function.
 HIDDEN = {
     "SC2312": '#!/usr/bin/env bash\nset -euo pipefail\nSCRATCH="$(cd "$(mktemp -d)" && pwd -P)"\n'
     "trap 'rm -rf \"$SCRATCH\"' EXIT\n",
     "SC2310": "#!/usr/bin/env bash\nset -euo pipefail\nwrapper() { echo one; echo two; }\n"
     'if ! { mkdir "$1" && wrapper >"$1/cli" && chmod +x "$1/cli"; }; then\n  exit 2\nfi\n',
+    "SC2311": "#!/usr/bin/env bash\nset -euo pipefail\nwrapper() { cat one; echo two; }\n"
+    "text=$(wrapper)\nprintf '%s' \"$text\"\n",
 }
 
 
-@pytest.mark.parametrize(("code", "line"), [("SC2312", 3), ("SC2310", 4)])
+@pytest.mark.parametrize(("code", "line"), [("SC2312", 3), ("SC2310", 4), ("SC2311", 4)])
 def test_a_failure_that_a_script_hides_fails_naming_it_its_line_and_its_code(
     tmp_path: Path, code: str, line: int
 ) -> None:
@@ -434,15 +440,30 @@ def test_a_failure_that_a_script_hides_fails_naming_it_its_line_and_its_code(
 def test_an_optional_check_that_shellcheck_does_not_know_fails_and_is_named(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
-    """ShellCheck passes over a name that it does not know, such as one that a later release
-    renames, without a word."""
+    """ShellCheck refuses a name that it does not know, such as one that a later release
+    renames, and examines nothing."""
     root = plant(tmp_path / "clone", {"clean.sh": "#!/bin/sh\necho ok\n"})
     assert shellcheck_problems(TOOLS, root) == []
     known = OPTIONAL[name]
     monkeypatch.delitem(OPTIONAL, name)
     monkeypatch.setitem(OPTIONAL, f"{name}-renamed", known)
+    [problem] = shellcheck_problems(TOOLS, root)
+    assert problem.startswith("ShellCheck exited ")
+    assert f"{name}-renamed" in problem
+
+
+@pytest.mark.parametrize("name", sorted(OPTIONAL))
+def test_an_optional_check_that_does_not_warn_of_its_planted_line_fails_and_is_named(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    """Another of ShellCheck's optional checks stands in for one that runs and no longer warns
+    of the line planted for it."""
+    root = plant(tmp_path / "clone", {"clean.sh": "#!/bin/sh\necho ok\n"})
+    known = OPTIONAL[name]
+    monkeypatch.delitem(OPTIONAL, name)
+    monkeypatch.setitem(OPTIONAL, "add-default-case", known)
     assert shellcheck_problems(TOOLS, root) == [
-        f"ShellCheck did not warn of the line planted for its optional check {name}-renamed, so"
+        "ShellCheck did not warn of the line planted for its optional check add-default-case, so"
         " it did not run that check"
     ]
 
@@ -452,7 +473,11 @@ def test_neither_a_configuration_file_nor_the_environment_turns_a_warning_off(
 ) -> None:
     root = plant(
         tmp_path / "clone",
-        {".shellcheckrc": "disable=SC2115\n", "clean.sh": CLEAN},
+        {
+            ".shellcheckrc": "disable=SC2115\n",
+            ".editorconfig": "[*.sh]\nshellcheck.disable = SC2115\n",
+            "clean.sh": CLEAN,
+        },
     )
     monkeypatch.setenv("SHELLCHECK_OPTS", "--exclude=SC2115")
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -606,20 +631,24 @@ def test_shellcheck_turns_warnings_off_by_the_directive_on_its_extended_analysis
 
 
 # Directives that ShellCheck obeys, each of which turns SC2115 off, in a form that the check
-# does not read: a value in quotes, one that holds a `#`, two pairs with nothing between, and
-# a character that parts words elsewhere, and a line for some readers, but no value here.
+# does not read: a value in quotes, one that holds a `#`, and a character that parts words
+# elsewhere, and a line for some readers, but no value here.
 UNTAKEN = [
     'disable="all" # a reason',
-    "disable='all x' # a reason",
     'disable="SC2034,SC2115" # a reason',
-    'disable="SC2115 " # a reason',
     "source=a#b disable=all",
     'source="a#b" disable=SC2115 # a reason',
-    "disable=SC2034disable=all # a reason",
     "source=/dev/null\t# disable=all",
     "source=/dev/null\v# disable=all",
     "source=/dev/null\N{NO-BREAK SPACE}# disable=all",
     "source=/dev/null\r disable=all",
+]
+# And those that ShellCheck itself refuses, as it reads no code in the value, and then reads no
+# more of the script: a space in a value, and two pairs with nothing between.
+REFUSED = [
+    "disable='all x' # a reason",
+    'disable="SC2115 " # a reason',
+    "disable=SC2034disable=all # a reason",
 ]
 
 
@@ -632,6 +661,19 @@ def test_a_directive_in_a_form_that_the_check_does_not_read_is_named(
     [problem] = shellcheck_problems(TOOLS, root)
     assert problem.startswith("bare.sh:3: SC2115 ")
     assert directive_problems(root, ["bare.sh", "off.sh"]) == [
+        "off.sh:3: a directive is in a form that the check does not read"
+    ]
+
+
+@pytest.mark.parametrize("text", REFUSED)
+def test_a_directive_that_shellcheck_cannot_read_is_named_by_it_and_by_the_check(
+    tmp_path: Path, text: str
+) -> None:
+    script = CLEAN.replace("rm", f"# shellcheck {text}\nrm")
+    root = plant(tmp_path / "clone", {"off.sh": script})
+    problems = shellcheck_problems(TOOLS, root)
+    assert any(each.startswith("off.sh:3: SC1073 ") for each in problems), problems
+    assert directive_problems(root, ["off.sh"]) == [
         "off.sh:3: a directive is in a form that the check does not read"
     ]
 

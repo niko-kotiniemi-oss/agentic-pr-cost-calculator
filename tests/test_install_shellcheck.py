@@ -32,6 +32,8 @@ from test_conventions import git
 from test_repository import ROOT, renovate
 
 BINARY = b"#!/bin/sh\necho planted shellcheck\n"
+# Another member of the release's archive, beside the binary.
+README = f"shellcheck-v{VERSION}/README.txt"
 # The systems and machines that the script supports, as `platform.system()` and
 # `platform.machine()` give them: Linux, macOS and Windows on x86-64 and on ARM (R329).
 SUPPORTED = {
@@ -265,7 +267,7 @@ def test_an_archive_with_no_member_by_the_exact_name_is_refused(
     ("member", "kind"),
     [
         (special(TAR_MEMBER, tarfile.SYMTYPE, "../../outside"), "a symbolic link"),
-        (special(TAR_MEMBER, tarfile.LNKTYPE, "shellcheck-v0.11.0/README.txt"), "a hard link"),
+        (special(TAR_MEMBER, tarfile.LNKTYPE, README), "a hard link"),
         (special(TAR_MEMBER, tarfile.DIRTYPE), "a folder"),
         (special(TAR_MEMBER, tarfile.FIFOTYPE), "a special file"),
     ],
@@ -276,7 +278,7 @@ def test_a_tar_whose_binary_is_not_a_regular_file_is_refused(
     folder = tmp_path / "clone"
     folder.mkdir()
     tools = folder / ".tools"
-    archive = tar_xz(("shellcheck-v0.11.0/README.txt", b"read me\n"), member)
+    archive = tar_xz((README, b"read me\n"), member)
     with pytest.raises(InstallError) as refused:
         install_here(archive, tools)
     assert str(refused.value) == f"a.tar.xz holds {TAR_MEMBER} as {kind}, not as a regular file"
