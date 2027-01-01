@@ -179,7 +179,7 @@ The step SHALL read a call from lines of the kind `assistant` alone, and the lin
 
 #### Scenario: A line of an unknown kind that repeats a recorded call is not counted
 
-- **WHEN** a line of a kind that the step does not know holds the message id and the usage of a call that stands on a line of the kind `assistant` too, before or after it, and a run reads the first of the two lines before the other is written and before the call is over
+- **WHEN** a line of a kind that the step does not know holds the message id and the usage of a call that stands on a line of the kind `assistant` too, which comes before it, or after it and before the call is over, and a run reads the first of the two lines before the other is written
 - **THEN** the call has one entry, and no ledger file counts it as refused
 
 #### Scenario: A line of an unknown kind with a call's usage is left out where a call of its own would be
