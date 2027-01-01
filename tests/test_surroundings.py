@@ -876,6 +876,7 @@ def test_a_diff_that_quotes_names_already_comes_through_the_surroundings_as_it_w
     assert done.returncode == 0, done.stdout
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the planted diff is a shell script")
 @pytest.mark.parametrize(
     ("written", "bare"),
     [

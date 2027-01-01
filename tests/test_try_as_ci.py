@@ -1172,7 +1172,7 @@ def test_a_second_signal_as_the_group_is_first_signalled_still_ends_it(
         finally:
             for number, handler in before.items():
                 signal.signal(number, handler)
-        # Whether the try ended it, read before anything here would.
+        # Whether ended() ended it, read before this test ends it itself.
         ended_it = process.poll() is not None
         left = subprocess.run(["pgrep", "-f", f"sleep {sleep}$"], capture_output=True, check=False)
     finally:
