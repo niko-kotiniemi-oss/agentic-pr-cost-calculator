@@ -747,7 +747,17 @@ def test_diff_s_lines_that_name_a_file_put_a_name_with_a_shell_s_sign_in_quotes(
     tmp_path: Path,
 ) -> None:
     first, second = two_folders(tmp_path / "folders")
-    stand_in = diff_stand_in(tmp_path / "programs")
+    # A diff that writes names bare, as GNU diffutils 3.10 does, whatever this machine's does.
+    bare = (
+        'case $1 in -q) printf "Files %s/differs and %s/differs differ\\n" "$2" "$3" ;;\n'
+        '*) printf "Only in %s: alone\\n" "$1"\n'
+        '   printf "Common subdirectories: %s/both and %s/both\\n" "$1" "$2"\n'
+        '   printf "Binary files %s/bytes and %s/bytes differ\\n" "$1" "$2"\n'
+        '   printf "< Only in a: b\\n> y\\n" ;;\n'
+        "esac\nexit 1"
+    )
+    with_programs(tmp_path / "own", diff=bare)
+    stand_in = diff_stand_in(tmp_path / "programs", tmp_path / "own" / "diff")
     # By names from their folder, so that what is quoted does not rest on the path above it.
     done = subprocess.run(
         [stand_in, first.name, second.name],
@@ -793,8 +803,10 @@ def test_a_name_is_quoted_as_the_newer_diff_quotes_it(
     (tmp_path / name).mkdir(parents=True)
     (tmp_path / name / "f").write_text("", encoding="utf-8")
     (tmp_path / "other").mkdir()
+    # A diff that writes the name bare, whatever this machine's does.
+    with_programs(tmp_path / "own", diff='printf "Only in %s: f\\n" "$2"')
     done = subprocess.run(
-        [diff_stand_in(tmp_path / "programs"), "-r", name, "other"],
+        [diff_stand_in(tmp_path / "programs", tmp_path / "own" / "diff"), "-r", name, "other"],
         cwd=tmp_path,
         capture_output=True,
         text=True,
@@ -846,26 +858,31 @@ def test_diff_gets_the_rest_of_the_path(tmp_path: Path) -> None:
     assert done.stdout == b"/a:/b"
 
 
-def test_the_stand_in_writes_a_name_as_the_diff_of_this_machine_does_where_it_quotes(
-    tmp_path: Path,
+@pytest.mark.parametrize(
+    ("written", "bare"),
+    [("Only in a b: f", True), ("Only in 'a b': f", False), ('Only in "a b": f', False)],
+)
+def test_a_diff_is_known_to_write_names_bare_by_how_it_writes_one(
+    tmp_path: Path, written: str, bare: bool
 ) -> None:
-    """Where this machine's diff quotes names itself, as CI's does, the stand-in writes each as it
-    does; where it does not, the stand-in quotes them."""
-    first, second = two_folders(tmp_path / "folders")
-    real = str(plain_diff())
-    command = ["-r", str(first), str(second)]
-    own = subprocess.run([real, *command], capture_output=True, text=True).stdout
-    stood = subprocess.run(
-        [diff_stand_in(tmp_path / "programs", Path(real)), *command],
-        capture_output=True,
-        text=True,
-    ).stdout
-    line = next(line for line in own.splitlines() if line.startswith("Only in"))
-    if line == f"Only in {first}: alone":
-        assert f"Only in '{first}'" not in own
-        assert stood != own
-    else:
-        assert stood == own
+    with_programs(tmp_path / "own", diff=f"printf '%s\\n' {shlex.quote(written)}; exit 1")
+    assert conftest.writes_names_bare(str(tmp_path / "own" / "diff")) is bare
+
+
+def test_the_machine_s_diff_is_known_to_write_names_bare_or_not() -> None:
+    # GNU diffutils 3.10 writes them bare; CI's newer diff quotes them.
+    assert conftest.writes_names_bare(str(plain_diff())) in (True, False)
+
+
+def test_the_surroundings_give_a_stand_in_for_diff_only_where_diff_writes_names_bare() -> None:
+    """A diff that quotes names already, as CI's does, is left as it is: a stand-in over it
+    would quote each name twice."""
+    if sys.platform == "win32":
+        pytest.skip("Windows runs no shell script as a program, and gets no stand-in for diff")
+    found = shutil.which("diff")
+    assert found is not None
+    first = os.environ["PATH"].split(os.pathsep)[0]
+    assert (Path(found).parent == Path(first)) is conftest.writes_names_bare(str(plain_diff()))
 
 
 def test_a_program_that_diff_reads_from_a_descriptor_comes_through(tmp_path: Path) -> None:

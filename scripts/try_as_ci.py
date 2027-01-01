@@ -41,7 +41,7 @@ LOCK = "requirements-dev.txt"
 VERSION = "3.15.3"
 BUILD = "20261215"
 # The build whose hashes FILES gives, which a test holds to BUILD: Renovate's pull request moves
-# BUILD alone, so it fails until the new build's hashes are written and this with them.
+# BUILD alone, so it fails until this is moved, with the new build's hashes, by hand.
 HASHED = "20261215"
 # The maker's releases, which uv is given as its mirror: uv would otherwise fetch a file that its
 # list names there from a mirror of uv's own maker's, at another host (DR-395).
@@ -338,8 +338,7 @@ def run(
     that is stopped by a signal that a program can catch, as a command's time limit or a closed
     terminal stops it, ends every process that its tests started and removes its folder before
     it ends."""
-    caught = [signal.SIGTERM, signal.SIGINT, *STOPS_BEYOND_WINDOWS]
-    before = {number: signal.signal(number, stopped) for number in caught}
+    before = {number: signal.signal(number, stopped) for number in CAUGHT}
     try:
         return tried(
             tests,
@@ -359,6 +358,7 @@ def run(
 STOPS_BEYOND_WINDOWS: list[signal.Signals] = []
 if sys.platform != "win32":  # pragma: no branch - Windows
     STOPS_BEYOND_WINDOWS += [signal.SIGHUP, signal.SIGQUIT]
+CAUGHT = [signal.SIGTERM, signal.SIGINT, *STOPS_BEYOND_WINDOWS]
 
 
 def stopped(number: int, frame: object) -> NoReturn:
@@ -390,16 +390,22 @@ def ended(process: subprocess.Popen[bytes]) -> None:
         except ProcessLookupError:
             process.wait()
             return
-        with contextlib.suppress(subprocess.TimeoutExpired):
-            process.wait(GRACE)
-        deadline = time.monotonic() + GRACE
-        while group_left(process.pid):
-            # `>` waits no longer that counts, and a longer pause only ends the try later.
-            if time.monotonic() >= deadline:  # pragma: no mutate - `>` waits no longer
-                break
-            time.sleep(0.05)  # pragma: no mutate - a longer pause only ends the try later
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(process.pid, signal.SIGKILL)
+        # A second signal to stop, as a second Ctrl-C, waits until the group has ended.
+        held = {number: signal.signal(number, signal.SIG_IGN) for number in CAUGHT}
+        try:
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                process.wait(GRACE)
+            deadline = time.monotonic() + GRACE
+            while group_left(process.pid):
+                # `>` waits no longer that counts, and a longer pause only ends the try later.
+                if time.monotonic() >= deadline:  # pragma: no mutate - `>` waits no longer
+                    break
+                time.sleep(0.05)  # pragma: no mutate - a longer pause only ends the try later
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGKILL)
+        finally:
+            for number, handler in held.items():
+                signal.signal(number, handler)
     process.wait()
 
 
@@ -461,8 +467,11 @@ def tried(
         print(f"try_as_ci: {error}", file=sys.stderr)
         return error.status
     except (OSError, subprocess.SubprocessError) as error:
+        # It may have tried nothing yet, or run the tests already, so it says neither.
         print(
-            f"try_as_ci: could not start a program of the try: {error}, " + NOT_ANOTHER_WAY,
+            "try_as_ci: the try stopped on an error of the system, such as a program that could"
+            " not start or a folder that could not be written or removed:"
+            f" {error}; tell the owner.",
             file=sys.stderr,
         )
         return NO_PYTHON

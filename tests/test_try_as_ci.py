@@ -875,9 +875,29 @@ def test_a_program_that_cannot_be_started_ends_the_try_with_its_own_status(
     out, said = capsys.readouterr()
     # On the error output, where a failure goes, with nothing on the rest.
     assert (status, out) == (NO_PYTHON, "")
-    assert said.startswith("try_as_ci: could not start a program of the try: ")
+    assert said.startswith(SYSTEM_ERROR)
     assert str(missing) in said
-    assert said.rstrip().endswith(NOT_ANOTHER_WAY)
+
+
+# What the try says where the system fails it, whatever failed: it may have tried nothing yet, or
+# run the tests already, so it says neither.
+SYSTEM_ERROR = (
+    "try_as_ci: the try stopped on an error of the system, such as a program that could not"
+    " start or a folder that could not be written or removed: "
+)
+
+
+def test_a_folder_that_cannot_be_made_is_said_to_be_the_system_s_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def full(**given: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(tempfile, "TemporaryDirectory", full)
+    planted = Planted(tmp_path, planted_build())
+    status, said = tried(planted, ["tests/test_a.py"], capsys)
+    assert status == NO_PYTHON
+    assert said == SYSTEM_ERROR + "[Errno 28] No space left on device; tell the owner.\n"
 
 
 @posix_only
@@ -1092,6 +1112,34 @@ def test_tests_that_do_not_end_when_asked_are_killed_once_the_grace_is_over(
         tried(planted, ["tests/test_a.py"], capsys, planted.environ(SLEEP=sleep))
     assert ended.value.code == 128 + signal.SIGTERM
     assert time.monotonic() - started < 2 * try_as_ci.GRACE + 10
+    left = subprocess.run(["pgrep", "-f", f"sleep {sleep}$"], capture_output=True, check=False)
+    assert left.returncode == 1, left.stdout
+
+
+@posix_only
+def test_a_second_signal_while_the_tests_end_still_ends_them(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import signal
+    import threading
+    import time
+
+    sleep = str(600 + os.getpid() % 1000)
+    python = PLANTED_PYTHON.replace('[ -z "$SLEEP" ] ||', 'trap "" TERM; [ -z "$SLEEP" ] ||', 1)
+    planted = Planted(tmp_path, planted_build(python))
+
+    def stop_twice() -> None:
+        while not (planted.record.exists() and "stack " in planted.record.read_text("utf-8")):
+            time.sleep(0.05)
+        os.kill(os.getpid(), signal.SIGINT)
+        # A second Ctrl-C, while the tests are given their grace.
+        time.sleep(1)
+        os.kill(os.getpid(), signal.SIGINT)
+
+    threading.Thread(target=stop_twice, daemon=True).start()
+    with pytest.raises(SystemExit) as ended:
+        tried(planted, ["tests/test_a.py"], capsys, planted.environ(SLEEP=sleep))
+    assert ended.value.code == 128 + signal.SIGINT
     left = subprocess.run(["pgrep", "-f", f"sleep {sleep}$"], capture_output=True, check=False)
     assert left.returncode == 1, left.stdout
 

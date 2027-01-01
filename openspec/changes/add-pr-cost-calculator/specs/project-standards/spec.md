@@ -3551,6 +3551,11 @@ Each test SHALL have, before pytest reads its file, hard surroundings that a tes
 - **WHEN** a test runs `diff` in the surroundings, and it writes a line that names a file, such as `Only in`, with a name that holds a sign that a shell reads
 - **THEN** the line holds that name in quotes, as the `diff` of CI's runner writes it, whatever the machine's own `diff` does, and the text of the files, the input, the descriptors that it is given, the error output, the status and the rest of `PATH` come through as the machine's own `diff`, run by its name, gives them
 
+#### Scenario: A diff that quotes names already is not quoted again
+
+- **WHEN** the `diff` found as the tests start writes a name that holds a space in quotes, as CI's does
+- **THEN** the surroundings give no stand-in for it, and what it writes comes through as it writes it
+
 #### Scenario: What diff writes in a form of the files' own comes through as it is
 
 - **WHEN** a test runs `diff` in the surroundings with an option by which it writes the files' text in a form of its own, such as `-D`, a format of lines or groups, side by side, or a script of ed or RCS

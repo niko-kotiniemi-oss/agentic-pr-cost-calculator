@@ -46,6 +46,7 @@ import shlex
 import shutil
 import signal
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -187,6 +188,19 @@ sys.exit(128 - done.returncode if done.returncode < 0 else done.returncode)
 """
 
 
+def writes_names_bare(diff: str) -> bool:
+    """Whether this diff writes a name that holds a space as it is, as GNU diffutils 3.10 does,
+    where CI's newer diff puts it in quotes, and a stand-in over it would quote it twice."""
+    with tempfile.TemporaryDirectory() as own:
+        (Path(own) / "a b").mkdir()
+        (Path(own) / "a b" / "f").write_bytes(b"")
+        (Path(own) / "c").mkdir()
+        said = subprocess.run(
+            [diff, "-r", "a b", "c"], cwd=own, capture_output=True, text=True, check=False
+        )
+    return said.stdout == "Only in a b: f\n"
+
+
 def word_diff_otherwise(folder: Path, diff: str, python: str) -> None:
     """Write the stand-in for this diff into this folder, run by this Python."""
     command = shlex.join([python, "-I", "-c", DIFF_WORDS, str(folder), diff])
@@ -248,7 +262,8 @@ def surround(config: pytest.Config) -> None:
             programs = folders.mktemp("programs")
             if git is not None:
                 word_git_otherwise(programs, git)
-            if diff is not None:
+            # Where the machine's diff quotes names already, as CI's does, it is left as it is.
+            if diff is not None and writes_names_bare(diff):
                 word_diff_otherwise(programs, diff, sys.executable)
             patch.setenv("PATH", str(programs), prepend=os.pathsep)
         # The Python that a test starts, by a link to the folder that it is installed in, so that
