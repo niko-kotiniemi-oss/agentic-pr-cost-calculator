@@ -1151,8 +1151,8 @@ REFRESH_NOTE = (
     "are then refreshed on this branch from a working tree outside any agent "
     "session's folder, by `scripts/verify-openspec.sh` for OpenSpec, which writes the "
     "generated skills again, or by `scripts/sync-superpowers.sh` for Superpowers, and "
-    "the owner reads the refreshed diff before merging. No agent session starts on "
-    "this branch before the owner has read its refreshed diff."
+    "the owner reads the refreshed diff before merging. Before the owner has read that "
+    "refreshed diff, no agent session starts on this branch or checks it out where it works."
 )
 # The keys of the rule that gives the note: another matcher would narrow it to some updates.
 NOTE_RULE_KEYS = {"matchPackageNames", "prBodyNotes"}

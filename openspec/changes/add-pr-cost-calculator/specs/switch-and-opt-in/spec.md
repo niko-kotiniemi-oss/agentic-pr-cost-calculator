@@ -234,8 +234,13 @@ A call SHALL count as made inside an interval of its session when both switches 
 
 #### Scenario: A call that answers no line of its transcript is not recorded
 
-- **WHEN** the chain of parents that a call's first line names reaches no line of its transcript that gives a prompt or a tool result
+- **WHEN** the chain of parents that a call's first line names reaches no line of its transcript that gives a prompt, a tool's result or a compaction's summary
 - **THEN** that call is not recorded, whatever interval its lines fall in
+
+#### Scenario: A call whose time the step cannot read is not recorded
+
+- **WHEN** a call's first line, or the line that it answers, gives no time, a number in place of its time, words, or a day that the calendar does not hold
+- **THEN** that call is not recorded, and the next ledger file staged for its worktree and branch says that calls were left out for consent
 
 #### Scenario: A call whose answered line was written after its first line is not recorded
 
@@ -246,6 +251,11 @@ A call SHALL count as made inside an interval of its session when both switches 
 
 - **WHEN** a run that finds both switches on begins its session's interval while a call is being made, and the chain of parents from that call's first line passes, before the tool's result that the call answers, a line written after that run that Claude Code marks as its own or that gives a hook's output
 - **THEN** that call is not recorded
+
+#### Scenario: A call that answers a compaction's summary is recorded
+
+- **WHEN** Claude Code compacts a session inside one of its intervals, and the chain of parents from the next call's first line reaches the line that gives the compaction's summary before any prompt or tool result
+- **THEN** that call is recorded
 
 #### Scenario: Lines are placed by their own times, not by their place in the file
 

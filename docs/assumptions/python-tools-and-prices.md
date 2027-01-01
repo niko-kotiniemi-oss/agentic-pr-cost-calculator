@@ -28,8 +28,8 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A52. Python's JSON reader and digit matching behave at their edges as the step and the checks expect.
 
-- **Rests on it:** R5, R35, R92, R102, R124, R202, T6, T17, T79, T157, DR-108, DR-109, DR-216
-- **If it is wrong:** A value that is not finite, a boolean read as a count or a line nested too deep could get past the step, or stop the report, where R35 and R102 require a refusal (T17, T6), and a configuration or a settings file nested too deep could stop the report, where R92 and R202 require it to go on (T157, DR-216). A decision record numbered in digits from other scripts could pass where only ASCII digits are meant (T79).
+- **Rests on it:** R5, R35, R92, R102, R124, R202, R355, T6, T17, T79, T157, DR-108, DR-109, DR-216
+- **If it is wrong:** A value that is not finite, a boolean read as a count or a line nested too deep could get past the step, or stop the report, where R35 and R102 require a refusal (T17, T6), or stop the capture step's run, where R355 requires the calls around the line to be recorded, and a configuration or a settings file nested too deep could stop the report, where R92 and R202 require it to go on (T157, DR-216). A decision record numbered in digits from other scripts could pass where only ASCII digits are meant (T79).
 - **Fact:** Python's JSON reader turns `NaN`, `Infinity`, `-Infinity` and `1e999` into numbers that are not finite, and turns `true` and `false` into values that pass a check for a whole number.
   - **Relied on:** R5, R35, T6, T17, DR-109
   - **Checked:** not yet: `add-pr-cost-calculator` task 2.1 and `add-pr-cost-calculator` task 4.2 check it
@@ -39,9 +39,9 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** Python's JSON reader keeps the last of two values given for one field, and raises no error.
   - **Relied on:** R35, T17
   - **Checked:** not yet: `add-pr-cost-calculator` task 4.2 checks it
-- **Fact:** Python's JSON reader raises a RecursionError on very deep nesting, and a RecursionError is not a ValueError.
-  - **Relied on:** R35, R92, R102, R202, T17, T157, DR-216
-  - **Checked:** not yet: `add-pr-cost-calculator` task 4.1 and `add-pr-cost-calculator` task 4.2 check it
+- **Fact:** Python's JSON reader raises a RecursionError on nesting deeper than it goes, and a RecursionError is not a ValueError. How deep it goes differs from one release to another and, from 3.14 on, with the size of the stack that the system gives, so a value that it reads can nest deeper than Python code can recurse.
+  - **Relied on:** R35, R92, R102, R202, R355, T17, T157, DR-216
+  - **Checked:** not yet: `add-pr-cost-calculator` task 2.1, `add-pr-cost-calculator` task 4.1 and `add-pr-cost-calculator` task 4.2 check it; on 2027-01-01, 3.11, 3.12 and 3.13 refused a line of 100000 nested lists, and CI's 3.15.3 read such a line, and raised the error on 200000 lists that nothing closes; CPython's page `InternalDocs/stack_protection.md`, read that day, says that the check of recursion in C code, which the reader calls, goes by the stack's actual depth since 3.14
 - **Fact:** Python's digit matching accepts digits from other scripts as well as ASCII ones: `\d`, `int()` and `str.isdigit()` all do.
   - **Relied on:** R124, T79, DR-108
   - **Checked:** not yet: none will, since were it wrong the check of decision records would only be more careful than it needs to be
@@ -284,10 +284,10 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A30. Renovate proposes updates as it is configured to, and its wait catches bad releases.
 
-- **Rests on it:** R26, R263, T28, T35, T64, T66, T231, T245, T329, T332, T335, T338, T339, T344, T357, T403, DR-028, DR-041, DR-111, DR-145, DR-328, DR-331, DR-334, DR-345, DR-350, DR-375, DR-384
+- **Rests on it:** R26, R263, T28, T35, T64, T66, T231, T245, T329, T332, T335, T338, T339, T344, T357, T403, DR-028, DR-041, DR-111, DR-328, DR-331, DR-334, DR-345, DR-350, DR-375, DR-384, DR-390
 - **If it is wrong:** Updates and vulnerability fixes would stop, arrive before anyone could find a problem in them, or open without the owner's approval (T28, T64, T66), and a malicious release that stays unnoticed past the wait would be proposed like any other, with the owner's review of its diff as the last defence (T35). A configuration that the test reads as merging nothing, or a preset that the test lists, could still let Renovate merge its own pull requests (T231).
 - **Fact:** Renovate is installed on the repository and runs.
-  - **Relied on:** R26, T28, DR-028, DR-111, DR-145
+  - **Relied on:** R26, T28, DR-028, DR-111, DR-390
   - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach; the daily check of R263, outside the tests, warns the owner when it stops proposing updates, and on 2026-11-20 a run of it started by hand, as at 2026-12-20, failed and the owner confirmed that GitHub's notice of the failed run reached them
 - **Fact:** Renovate waits 14 days after a release before it proposes an update that it can date, holds one from the Python Package Index or npm that it cannot date until it can, and proposes at once any other that it cannot date.
   - **Relied on:** R26, T28, T66, T335, T344, DR-028, DR-331, DR-350
@@ -317,7 +317,7 @@ The assumptions about Python, about the development tools of this repository, an
   - **Relied on:** T245
   - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach; on 2026-11-20 its branch for ruff, at 0.17, was `renovate/ruff-0.x`, and the titles that `add-pr-cost-calculator` task 1.43 records are of that form
 - **Fact:** Each update arrives as a pull request on a branch of its own, and an update of the vendored Superpowers moves the lock's commit and tag together.
-  - **Relied on:** T35, T66, DR-041, DR-145
+  - **Relied on:** T35, T66, DR-041, DR-390
   - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach
   - **Handled by:** `tests/test_repository.py::test_renovate_reads_the_vendored_lock`
 - **Fact:** A compromised release is found, and withdrawn, within the 14 days that Renovate waits.

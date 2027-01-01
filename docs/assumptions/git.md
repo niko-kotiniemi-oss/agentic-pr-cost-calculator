@@ -8,10 +8,10 @@ The assumptions about git: what its commands, options, attributes, locks and con
 - **If it is wrong:** A nested repository's calls, or those of another repository that the session's environment points git at this one for, could be published here (T2), and the environment could move the store or a staged ledger file into another repository (T119), a worktree's calls could be staged in the main worktree's index and carried to its branch (T19, T8), a git command could trip over the store, so that calls are lost or recorded twice (T10, T11), a test could write to a person's own repository (T350), a take-back could not find a worktree that was moved, so that its staged ledger file waits (T10), a git in a linked worktree outside the repository's folder could be the one that runs (T46), or a clone that another user owns would record after all, which the README's section on adopting the tool that task 4.4 writes says it does not (T122).
 - **Fact:** A repository's worktrees share one git common directory, which `git rev-parse --git-common-dir` names, while a repository nested inside its folder has its own.
   - **Relied on:** R3, R47, R147, T2, T11, T108, DR-011, DR-057, DR-199
-  - **Checked:** not yet: `add-pr-cost-calculator` task 2.1 and `add-pr-cost-calculator` task 1.1 check it
+  - **Checked:** tested: `tests/test_sessions.py::test_git_tells_the_places_of_a_sample_apart_as_the_specs_take_them`
 - **Fact:** git resolves a directory inside a worktree under the repository's folder to that worktree, not to the main worktree around it.
   - **Relied on:** R78, T8, T10, T19, DR-012
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.1 checks it
+  - **Checked:** tested: `tests/test_sessions.py::test_git_tells_the_places_of_a_sample_apart_as_the_specs_take_them`
 - **Fact:** A store kept in its own folder in the git common directory changes nothing that git does, so recording never blocks a change of branch or a rebase.
   - **Relied on:** R47, T10, DR-011
   - **Checked:** not yet: `add-pr-cost-calculator` task 2.1 checks it

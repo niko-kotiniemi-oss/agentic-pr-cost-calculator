@@ -40,7 +40,7 @@ Capture writes the fields in the order of the tables below, with no space outsid
 |---|---|---|---|---|
 | `ledger_format` | `1` | always | The version of the ledger format | R156 |
 | `release` | release | always | The release of the capture step that wrote the file | R156, R193 |
-| `refused_calls` | count | always | How many calls that capture refused this file counts | R5, R41, R44, R95 |
+| `refused_calls` | count | always | How many calls that capture refused this file counts | R5, R41, R44, R95, R350, R355 |
 | `left_out_consent` | `true` or `false` | always | Whether calls were left out for consent | R155, R157 |
 | `left_out_age` | `true` or `false` | always | Whether calls were left out for their age | R155, R157 |
 | `left_out_unknown_repository` | `true` or `false` | always | Whether calls whose repository could not be told were left out | R155, R157 |
@@ -207,7 +207,7 @@ The table says how long a run keeps each field while the person's own capture is
 | `sessions` | sessions, by their hashes | always | The notes of each session, by the hash of its id | Consent holds for each call, and each call is placed (R40, R144) | Until no run of the session came within the retention window (R150) |
 | `waiting` | waiting calls | always | The recorded calls that no commit has taken | A call goes only to a commit in its worktree, on its branch (R78, R81) | Until a commit takes the call, or its day is past the window |
 | `flags` | flags due | always | The flags that no ledger file has given | The next ledger file for that worktree and branch gives the flag, and no other does (R155) | Until that file is staged, or the flag's day is past the window |
-| `refused` | refused calls due | always | The refused calls that no ledger file has counted | The next ledger file for that worktree and branch counts the call, once (R5, R41), and the session's next one a line too long to read (R44) | Until that file is staged, or the call's day is past the window |
+| `refused` | refused calls due | always | The refused calls that no ledger file has counted | The next ledger file for that worktree and branch counts the call, once (R5, R41), and the session's next one a line too long to read (R44) or one that cannot be read (R355) | Until that file is staged, or the call's day is past the window |
 | `taken` | days, by their calls' hashes | always | The day of each call that a commit took or counted as refused, by the hash of its message id | A call is never staged or counted again (R5, R52) | Until its day is past the window |
 | `staged` | staged files | always | The ledger files that a run staged and no run has resolved | A later run takes back a file that no commit took (R9, R87) | Until a run finds a commit that holds the file or takes it back, or, for the step's own commit, finds its push over |
 | `taken_back` | take-backs | always | The ledger files that a run took back | The file is put back for a commit that holds it (R116, R170) | Until the file is put back or forgotten, or the note is past the window |
@@ -286,7 +286,7 @@ A run reads the version from a store of any version, so every version is one JSO
 | Field | Type | Given | What it holds | Why |
 |---|---|---|---|---|
 | `session` | hash | always | The session's id | A run tells whose it is (R149, DR-174) |
-| `worktree` | hash or `false` | for a call, and not for a line too long to read | The worktree's name, or `false` for the main worktree | The count goes only to a ledger file for there (R5), or, for a line too long to read, to the session's next one (R44) |
+| `worktree` | hash or `false` | for a call, and not for a line too long to read or one that cannot be read | The worktree's name, or `false` for the main worktree | The count goes only to a ledger file for there (R5), or, for such a line, to the session's next one (R44, R355) |
 | `branch` | hash or `false` | with `worktree`, and never without it | The branch's name, or `false` where none was checked out | The count goes only to a ledger file for there (R5) |
 | `call` | hash | where a line gave a message id | The call's message id | The call is counted once, however often it is read (R5) |
 | `day` | day | always | The call's day, or the run's where the line gave none | The retention window (R150) |

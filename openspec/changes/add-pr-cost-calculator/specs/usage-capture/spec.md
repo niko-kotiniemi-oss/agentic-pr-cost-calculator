@@ -73,6 +73,11 @@ A call SHALL be identified by its message id, so that a call the transcript writ
 - **WHEN** two transcript lines of one model call both give a stop reason, and give different usage
 - **THEN** no entry is recorded for that call, and the ledger counts one refused call
 
+#### Scenario: A call that a branched session's transcript holds too is recorded once
+
+- **WHEN** a run has recorded a session's call, and the session is then branched into one of its own, as by `/branch` or `--fork-session`, whose transcript starts with a copy of that call's lines and whose runs read them
+- **THEN** the call has one entry in all, and no ledger file says that it was left out
+
 ### Requirement: A call with no stop reason is read from its last line once it is over
 
 A call none of whose lines gives a stop reason SHALL be read from its last line once the call is over: when a later call follows it in the same transcript, or when the agent that made it has stopped. The ledger SHALL count the calls read that way, because such lines give the usage of the call's start, with fewer output tokens and server-side tool requests than the call made. A call that is not over yet SHALL be left for a later run.
@@ -100,6 +105,29 @@ A call whose usage, or a block nested in it, holds a field that the step does no
 
 - **WHEN** a call's usage holds, besides the fields that the step reads, a field that it does not know, at its top level or in a block nested in it
 - **THEN** the call's entry is recorded from the fields that the step knows, the ledger counts one call whose usage held a field that the step does not know, and neither that field's name nor its value is in the ledger
+
+### Requirement: The usage fields that the step knows are listed
+
+The step SHALL read under `message.usage` only `input_tokens`, `output_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`, `service_tier`, `speed`, `inference_geo`, `cache_creation`'s `ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens`, and `server_tool_use`'s `web_search_requests` and `web_fetch_requests`. Any other field there is unknown to it, but for those that it knows and does not read (see "The usage fields that the step knows and does not read are listed").
+
+#### Scenario: A usage block of the fields that the step reads is not counted
+
+- **WHEN** a call's usage holds each field that the step reads, and no other
+- **THEN** its entry is recorded, and the ledger counts no call whose usage held a field that the step does not know
+
+### Requirement: The usage fields that the step knows and does not read are listed
+
+The step SHALL know, and not read, `fallback_credit`; `output_tokens_details`, whose `thinking_tokens` is a part of the output tokens; and `iterations`, each of whose items gives its `type`, its `model`, and its own `input_tokens`, `output_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens` and `cache_creation`. An item of another type than `message` and `fallback_message`, or that names another model than the call's, SHALL count as a field that it does not know.
+
+#### Scenario: A known field that the step does not read is not counted
+
+- **WHEN** a call's usage holds `output_tokens_details`, `fallback_credit` and an `iterations` whose every item is of the type `message` or `fallback_message` and names no model but the call's
+- **THEN** the call's entry is recorded from the fields that the step reads, and the ledger counts no call whose usage held a field that the step does not know
+
+#### Scenario: An iteration that the call's own counts leave out is counted as an unknown field
+
+- **WHEN** the `iterations` of a call's usage holds an item of another type than `message` and `fallback_message`, as of an advisor's or a compaction's tokens, or one that names another model than the call's, as of a model that declined the call before another answered it
+- **THEN** the call's entry is recorded from the fields that the step reads, and the ledger counts one call whose usage held a field that the step does not know
 
 ### Requirement: Capture reads only lines that end in a line break, and no one line holds it back
 
@@ -134,6 +162,68 @@ The step SHALL read only the transcript lines that end in a line break, leaving 
 
 - **WHEN** a transcript holds two lines that no run can read within its time budget, and later runs read again lines that stand before them
 - **THEN** the ledger counts two refused calls for them in all, one for each
+
+### Requirement: A line of a kind that the step does not know records nothing and hides no call
+
+The step SHALL read a call from lines of the kind `assistant` alone, and the line that it answers from `user` lines alone. It SHALL pass over a line of any other kind, record the calls around it, and follow a call's chain of parents through it, since Claude Code adds kinds of lines. A call whose message id and usage such a line gives, and no `assistant` line once it is over as one with no stop reason is, SHALL be refused, as a call of that line's folder and time (see "Counts are whole numbers").
+
+#### Scenario: A line of an unknown kind between a call and the line that it answers
+
+- **WHEN** a transcript holds a line of a kind that the step does not know, whose parent is the person's prompt, and a call whose first line names that line as its parent
+- **THEN** the call is recorded as one that answers the prompt, and the ledger counts nothing for the line of the unknown kind
+
+#### Scenario: A line of an unknown kind that holds a call's usage is counted as a refused call
+
+- **WHEN** a line of a kind that the step does not know holds a message with an id, a model and a usage block, the call is over, and no line of the kind `assistant` gives that id
+- **THEN** no entry is recorded from that line, and the next ledger file for its worktree and branch counts one refused call
+
+#### Scenario: A line of an unknown kind that repeats a recorded call is not counted
+
+- **WHEN** a line of a kind that the step does not know holds the message id and the usage of a call that stands on a line of the kind `assistant` too, which comes before it, or after it and before the call is over, and a run reads the first of the two lines before the other is written
+- **THEN** the call has one entry, and no ledger file counts it as refused
+
+#### Scenario: A line of an unknown kind with a call's usage is left out where a call of its own would be
+
+- **WHEN** a line of a kind that the step does not know holds a call's message id and usage, and its working directory is in another repository, or it was written before its session's interval began
+- **THEN** no ledger file here counts a refused call for it
+
+### Requirement: A line that the step cannot read as a call's is counted and holds nothing back
+
+A line that the step reads whole and that is no JSON object in UTF-8, or that Python's JSON reader refuses, SHALL count as one refused call, as a line too long to read does, and a blank one SHALL count nothing. A line of the kind `assistant` whose message is no object, or gives no id that is text, SHALL be refused, as a call of its own folder and time. Neither SHALL hold back a call, but for one whose chain of parents it breaks, and nothing of either SHALL reach the ledger or standard error.
+
+#### Scenario: A line that is no JSON object stands between two calls
+
+- **WHEN** a transcript holds, between two calls that each answer a prompt of their own, a line that is no JSON, is no UTF-8, is a list, holds null bytes alone, nests 100000 lists, which some releases of Python's JSON reader refuse and others read, or holds a count of 5000 digits, which the reader refuses
+- **THEN** both calls are recorded, the session's next ledger file here counts one refused call, and nothing of the line is in the ledger or in standard error
+
+#### Scenario: A call that answers a line that cannot be read is not recorded
+
+- **WHEN** the line that gives the person's prompt is no JSON that Python reads, as one that was cut short or that holds a number of 5000 digits, and the first line of the call that answers it names it as its parent
+- **THEN** that call is not recorded, and the next ledger file staged for its worktree and branch counts one refused call, for the prompt's line, and says that calls were left out for consent
+
+#### Scenario: A blank line is not counted
+
+- **WHEN** a transcript holds a line of nothing but white space between two calls
+- **THEN** both calls are recorded, and the ledger counts no refused call
+
+#### Scenario: A line whose message gives no id
+
+- **WHEN** a line of the kind `assistant` gives a text in place of its message, a list in place of its message's id, or no id
+- **THEN** no entry is recorded from that line, and the next ledger file for its worktree and branch counts one refused call
+
+#### Scenario: A line with no id is left out where a call of its own would be
+
+- **WHEN** a line of the kind `assistant` gives no message id, and its working directory is in another repository, or it was written before its session's interval began
+- **THEN** no ledger file here counts a refused call for it
+
+### Requirement: A field of a hook's input that the step does not know changes nothing
+
+The step SHALL read from a hook's input only the fields that it uses, and SHALL do on an input that holds any other field what it does on the same input without it, counting nothing for that field, since Claude Code adds fields to its hooks' inputs over time.
+
+#### Scenario: A hook's input with a field that the step does not know
+
+- **WHEN** the input of each run in a session holds a field that the step does not know, beside those of its event, and the agent makes a call and then commits
+- **THEN** the commit adds one ledger file that holds that call, with the same entry and the same first line as without that field
 
 ### Requirement: A call is placed by the line it answers, whichever run read that line
 
@@ -343,6 +433,11 @@ Every token count and request count SHALL be a whole number from zero up to a ce
 #### Scenario: A count that is not a whole number is refused
 
 - **WHEN** a call's output tokens are given as text, as a fraction, or as `true`
+- **THEN** no entry is recorded for that call, and the ledger counts one refused call
+
+#### Scenario: A usage that is no object is refused
+
+- **WHEN** a call's line gives a list in place of its usage
 - **THEN** no entry is recorded for that call, and the ledger counts one refused call
 
 #### Scenario: A negative count is refused
@@ -870,6 +965,16 @@ Each run that finds both switches on SHALL note in the store, for its session, t
 - **WHEN** copies of the releases `1.9.0` and `1.10.0` run in one session, each at every event, and the agent makes calls and then commits
 - **THEN** the commit adds one ledger file, written by `1.10.0`, which holds each of those calls once
 
+#### Scenario: A branch that brings an earlier release's hook records nothing in the session
+
+- **WHEN** the hook file of release `1.10.0` has run in a session, the session checks out a branch whose hook file and registration are both those of release `1.9.0`, which writes the same store version, and the agent makes calls there and commits
+- **THEN** the commit adds no ledger file, and no run of `1.9.0` ends the session's interval
+
+#### Scenario: A session that goes back from a later release's branch records nothing more
+
+- **WHEN** the hook file of release `1.9.0` has run in a session, the session checks out a branch whose hook file and registration are both those of release `1.10.0`, which writes the same store version, a run of `1.10.0` comes there, and the session checks out its own branch again, where the agent makes calls and commits
+- **THEN** the commit adds no ledger file, and a session that starts on that branch afterwards has its calls recorded by `1.9.0`
+
 #### Scenario: An earlier copy acts on an opt-out that the later copy no longer sees
 
 - **WHEN** the plugin is of a later release than the hook file, both write the same store version and have run in a session, the step has staged a ledger file for a `git commit` that was then refused at a permission prompt, no run of the plugin comes in that session after that, and the person turns capture off before the hook file's next run, which finds that command over while no other git command holds the index
@@ -1025,17 +1130,22 @@ A failure inside the capture step SHALL NOT stop or fail the agent's session, an
 
 ### Requirement: The registered command runs the hook file only when its checksum matches
 
-The registered command SHALL carry the SHA-256 of the hook file that the adopter copied, SHALL read the hook file in the working tree once, and SHALL run what it read only when that, with each CRLF taken as LF, matches the checksum, so that a hook file that a checked-out branch changes runs none of its code, and the command then exits with success too.
+The registered command SHALL carry the SHA-256 of the hook file that the adopter copied, SHALL read the hook file in the working tree once, and SHALL run what it read only when that, with each CRLF taken as LF, matches the checksum, so that a hook file other than the one whose checksum the registration carries, as after a checkout that changes the file and not the registration, runs none of its code, and the command then exits with success too.
 
 #### Scenario: A changed hook file is not run
 
-- **WHEN** the hook file in the working tree differs from the one whose checksum the registered command carries, as after a checkout of a branch that changes it
+- **WHEN** the hook file in the working tree differs from the one whose checksum the registered command carries, as after a checkout of a branch that changes it and not its registration
 - **THEN** the registered command runs none of that file's code, prints nothing on standard output and exits with success, in each shell that Claude Code runs a hook's command in
 
 #### Scenario: A hook file checked out with Windows line endings still runs
 
 - **WHEN** the hook file in the working tree is the one whose checksum the registered command carries, written with CRLF line endings, as git checks it out where `core.autocrlf` is `true` or an attribute gives it `eol=crlf`
 - **THEN** the registered command runs it, while a hook file that differs from it in any other byte, a lone carriage return among them, runs none of its code
+
+#### Scenario: A hook file that came with its registration runs
+
+- **WHEN** a checkout changes the hook file and its registration together, as one of a branch that updates the tool does, so that the command that the branch registers carries the checksum of the branch's hook file, and that command runs
+- **THEN** it runs the branch's hook file
 
 ### Requirement: The capture step also comes as a Claude Code plugin
 

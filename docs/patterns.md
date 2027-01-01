@@ -264,7 +264,7 @@ The entries are read again at each assessment and before each release, and were 
 - **Anti-patterns:** Fixtures that nothing compares with the real systems, recognised by hand-written transcripts with no recorded shape behind them; check each against a recorded shape of a real session, and date each recorded response. A golden master that blesses what the code printed; work each figure out by hand.
 - **Held by:** DR-167, `add-pr-cost-calculator` task 1.1 and `add-pr-cost-calculator` task 1.21.
 - **Rests on:** R139, R141, R142, R292, DR-167, DR-305, B-021
-- **Where we stand:** Designed. B-021 recorded the shape of a real transcript, with no values, and R292 has each fixture checked against it and each recorded response dated (DR-305), which task 1.1 builds.
+- **Where we stand:** Designed. B-021 recorded the shape of a real transcript, with no values. `tests/test_sessions.py` checks each sample session against it, and `tests/test_recorded_responses.py` checks that each recorded response gives its day and its page (R292, DR-305). Task 1.21 works out the golden figures.
 
 ## Decisions and documentation
 
@@ -332,8 +332,8 @@ The entries are read again at each assessment and before each release, and were 
 - **Implications:** Work stops at the stop point that the owner gave, and scope is narrowed only aloud, as the rules in `CLAUDE.md` give it.
 - **Pattern:** Least agency. Source: OWASP Top 10 for Large Language Model Applications (2025), Excessive Agency.
 - **Anti-patterns:** Excessive agency, recognised by an agent that takes a step because the account allows it; leave the step to the owner.
-- **Held by:** `CLAUDE.md`, DR-145 and DR-214.
-- **Rests on:** DR-145, DR-214, T158
+- **Held by:** `CLAUDE.md`, DR-214 and DR-390.
+- **Rests on:** DR-214, DR-390, T158
 - **Where we stand:** Followed.
 
 ### A claim is computed, never recalled

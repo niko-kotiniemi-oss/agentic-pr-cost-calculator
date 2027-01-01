@@ -9,6 +9,9 @@ records DR-084 to DR-093 and DR-109 are their long form.
 - Invariants get property-based tests. The tool's code, `scripts/` and `skeleton/` keep 100%
   branch coverage, and the tool's code and `scripts/` survive mutation testing (DR-326, DR-338).
 - Tests never use the network: recorded responses stand in for APIs.
+- Write a sample session of `tests/sessions.py` from the kept shape and the documentation, or from
+  a guess that names its assumption (T414), and look no form up in a real transcript, yours
+  included (T417, DR-393).
 - `tests/conftest.py` gives every run the same hard surroundings, such as a temporary folder whose
   name holds a space, an apostrophe and a dollar sign, and a git that words its messages otherwise
   (DR-355). Mend a test or a script that fails in them: `--plain-surroundings` only tells whether

@@ -3,12 +3,12 @@
 - **Type:** security and privacy
 - **Boundary:** inside
 - **Reversibility:** reversible
-- **Status:** accepted
+- **Status:** closed
 - **Decided by:** the owner, 2026-11-19
 - **Requirements:** R249
 - **Threats:** T2, T7, T16, T32, T33, T34, T61, T62, T128
 - **Replaces:** none
-- **Closed by:** none
+- **Closed by:** DR-388
 
 ## Context
 
