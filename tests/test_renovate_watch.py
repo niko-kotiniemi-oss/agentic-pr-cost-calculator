@@ -894,11 +894,13 @@ def test_a_registry_that_cannot_be_read_is_named_and_the_rest_still_checked(
 def test_a_response_that_is_not_json_fails_the_check(tmp_path: Path, body: bytes) -> None:
     root = tree(tmp_path, "mypy==2.4.0\n")
     responses = urls({"mypy": watch.Response(body, None)}, pulls=[pull("x", 1)])
-    kinds = {b"\xff": "UnicodeDecodeError", b"[" * 200_000: "RecursionError"}
-    assert run(root, responses) == [
-        "not read: mypy 2.4.0: could not read https://pypi.org/pypi/mypy/json:"
-        f" {kinds.get(body, 'JSONDecodeError')}"
-    ]
+    # A Python whose reader takes so many lists, one in another, misses their end instead (A52).
+    deep = ["RecursionError", "JSONDecodeError"]
+    kinds = {b"\xff": ["UnicodeDecodeError"], b"[" * 200_000: deep}
+    [told] = run(root, responses)
+    what, _, kind = told.rpartition(" ")
+    assert what == "not read: mypy 2.4.0: could not read https://pypi.org/pypi/mypy/json:"
+    assert kind in kinds.get(body, ["JSONDecodeError"])
 
 
 def test_a_registry_that_lists_no_release_of_the_pin_is_named_with_the_pin(

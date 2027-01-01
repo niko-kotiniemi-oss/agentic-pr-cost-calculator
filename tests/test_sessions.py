@@ -48,6 +48,7 @@ from sessions import (
     Git,
     Hook,
     Link,
+    Move,
     Places,
     Put,
     Remove,
@@ -62,7 +63,7 @@ from sessions import (
 )
 from shape import entries_of, type_name
 from test_assumptions import HOME_PATH, SESSION_ID
-from test_ledger_format import ENTRY, FIRST, VALUES, accepts, requirement
+from test_ledger_format import ENTRY, FIRST, VALUES, accepts, requirement, requirements
 from test_repository import tracked_files
 from test_store_format import STORE
 from test_store_format import full as full_store
@@ -80,6 +81,8 @@ PAGE = re.compile(
 )
 RESTS_ON = re.compile(re.escape(GUESS) + r"A(\d+)")
 ASSUMPTION = re.compile(r"^## A(\d+)\. ", re.M)
+# More lists, one in another, than some of the Pythons that run these tests read and others do not.
+LISTS = re.compile(rb"(?<!\[)\[{1000,}+\]{1000,}")
 
 # Every text of a sample that neither says that it is made up nor is a place: the words of a
 # line's and a hook's form, the tools' names, the model and the prices' words that a price table
@@ -92,9 +95,10 @@ PLAIN = frozenset(
     fork clear
     Agent Bash Edit Glob Grep NotebookEdit PowerShell Read Task WebFetch WebSearch Write
     SessionStart SessionEnd PreToolUse PostToolUse PostToolUseFailure Stop StopFailure
-    SubagentStop startup other rate_limit 1
+    SubagentStop PreCompact startup other rate_limit 1
+    EnterWorktree ExitWorktree HEAD running shell monitor subagent workflow teammate
     """.split()
-) | {"git status"}
+) | {"git status", "git checkout main", "MCP task", "cloud session"}
 # The texts that a hostile sample plants in place of a count or a time, which could not say so.
 PLAIN |= {"230", "9999-12-31T23:59:59.999Z", "2026-12-31T12:00:20.000"}
 # The names of a tool's input and result, which a tool and not Claude Code gives.
@@ -102,6 +106,7 @@ TOOL_FIELDS = frozenset(
     """
     command run_in_background file_path content old_string new_string pattern notebook_path
     new_source url prompt query description subagent_type stdout stderr interrupted isImage provider
+    path
     """.split()
 )
 # The other names that a line, a hook's input or its environment gives, which neither the kept
@@ -109,7 +114,8 @@ TOOL_FIELDS = frozenset(
 NAMES_GIVEN = frozenset(
     """
     name input is_error text level context_window_size provider endpoint host
-    isCompactSummary subtype compactMetadata trigger preTokens
+    isCompactSummary subtype compactMetadata preTokens status server tool command
+    description
     CLAUDE_PROJECT_DIR CLAUDE_CODE_USE_BEDROCK GIT_DIR GIT_CONFIG_GLOBAL
     """.split()
 )
@@ -127,7 +133,7 @@ PART = re.compile(r"(?:[\w.-]*[_.-])?made[-_]up(?:[_.-][\w.-]*)?|pr-cost(?:-\d+)
 GIT_WORDS = frozenset(
     """
     add checkout clone commit init remote worktree move remove set-url origin .pr-cost
-    --all --bare --detach --force --initial-branch=main --quiet -C -am -b
+    --all --bare --detach --force --initial-branch=main --quiet -C -am -b main .pr-cost.json
     """.split()
 )
 GIT_LINES = frozenset(
@@ -135,7 +141,10 @@ GIT_LINES = frozenset(
 )
 CHANGES = frozenset(
     {
+        "loses its first 4 lines",
+        "loses its last line",
         "loses its second half",
+        "loses what stood before its last line",
         "gives its first staged file's note a worktree_name of '../worktrees/inside'",
     }
 )
@@ -179,6 +188,7 @@ INPUTS = {
     "Stop": (ENDED, f"{TURN} {TASKS}"),
     "SubagentStop": (f"{ENDED} {AGENT} agent_transcript_path", f"{TURN} {TASKS}"),
     "StopFailure": ("error", "error_details last_assistant_message"),
+    "PreCompact": ("trigger custom_instructions", AGENT),
     "SessionEnd": ("reason", ""),
 }
 SOURCES = {"startup", "resume", "clear", "compact", "fork"}
@@ -240,9 +250,10 @@ def departing(line: object) -> set[str]:
 
 def read(line: bytes) -> object:
     """What a reader of JSON reads from a line, and None, which departs as a whole, from one that
-    it does not read."""
+    it does not read. A value of many nested lists is read as a text, so that a sample says the
+    same on each Python."""
     try:
-        return json.loads(line)
+        return json.loads(LISTS.sub(b'"made up lists"', line))
     except (ValueError, RecursionError):
         return None
 
@@ -336,6 +347,7 @@ def texts_of(steps: Iterable[Step]) -> Iterator[tuple[str, str]]:
                 pass
             case Hook():
                 yield "a folder", str(step.where)
+                yield "a release", step.release
                 yield from texts(step.given)
                 yield from texts(step.environment, "environment")
                 yield from texts_of(step.meanwhile)
@@ -380,6 +392,7 @@ def is_made_up(what: str, text: str, places: Places) -> bool:
         "a git word": GIT_WORDS,
         "a file's line": GIT_LINES,
         "a change": CHANGES,
+        "a release": {sessions.EARLIER, sessions.LATER},
         "a tool's field": TOOL_FIELDS,
         "a name": names_known() | NAMES_GIVEN,
     }
@@ -472,6 +485,8 @@ def registry_problems(registry: Mapping[str, Sample]) -> list[str]:
             problems.append(f"{name}: says in no sentence what it is for")
         if name.startswith("hostile_") != bool(sample.plants):
             problems.append(f"{name}: is hostile in its name or in what it plants, not in both")
+        if sample.plays and sample.plays not in scenarios():
+            problems.append(f"{name}: is played for no scenario: {sample.plays}")
     return problems
 
 
@@ -639,16 +654,18 @@ COUNTS = (
 
 
 def own_counts(usage: Mapping[str, Any]) -> list[int]:
-    return [usage[name] for name in COUNTS] + [*usage["cache_creation"].values()]
+    """Each count of a call, without those that are `null` or left out."""
+    counts = [usage.get(name) for name in COUNTS] + [*(usage["cache_creation"] or {}).values()]
+    return [count for count in counts if count is not None]
 
 
 def equal_counts(line: object) -> bool:
-    """Whether two of a call's own counts are equal, on a line that gives all six."""
+    """Whether two of a call's own counts are equal, on a line that gives their two parts."""
     message = line.get("message") if isinstance(line, dict) else None
     usage = message.get("usage") if isinstance(message, dict) else None
     if not isinstance(usage, dict) or not isinstance(usage.get("cache_creation"), dict):
         return False
-    return len(set(own_counts(usage))) < 6
+    return len(set(own_counts(usage))) < len(own_counts(usage))
 
 
 def lines_of(sample: Sample) -> Iterator[object]:
@@ -679,9 +696,13 @@ def iteration_problems(line: object) -> list[str]:
     usage = message.get("usage") if isinstance(message, dict) else None
     if not isinstance(message, dict) or not isinstance(usage, dict):
         return []
-    apart = usage["cache_creation_input_tokens"] != sum(usage["cache_creation"].values())
-    problems = ["cache_creation"] * apart
-    if "iterations" in usage:
+    # A `null` counts as zero, and one for the block gives no part to add up (R361).
+    parts = usage["cache_creation"]
+    apart = parts and (usage["cache_creation_input_tokens"] or 0) != sum(
+        part or 0 for part in parts.values()
+    )
+    problems = ["cache_creation"] if apart else []
+    if usage.get("iterations"):
         own = [item for item in usage["iterations"] if of_the_call(item, message)]
         problems += [name for name in COUNTS if usage[name] != sum(item[name] for item in own)]
     return problems
@@ -954,6 +975,224 @@ def test_a_line_that_lags_is_dated_inside_the_interval_and_read_by_a_later_run(n
     assert any(after > at for after, _ in runs)
 
 
+def at_each_run(steps: Iterable[Step]) -> Iterator[tuple[Hook, dict[Path, bytes]]]:
+    """Each run of a sample, with what stands at each transcript's path as it comes."""
+    held: dict[Path, bytes] = {}
+    for step in steps:
+        match step:
+            case Append():
+                held[step.transcript] = held.get(step.transcript, b"") + step.data
+            case Move() if step.path in held:
+                held[step.to] = held.pop(step.path)
+            case Change() if step.path in held:
+                held[step.path] = step.to(held[step.path])
+            case Hook():
+                yield step, dict(held)
+
+
+def astray(sample: Sample) -> set[str]:
+    """Each transcript that a run is told to read where it does not stand, though it stands in
+    another folder."""
+    found = set()
+    for hook, held in at_each_run(built(sample, PLACES)):
+        for name in ("transcript_path", "agent_transcript_path"):
+            path = Path(str(hook.given.get(name)))
+            if path not in held and path.name in {one.name for one in held}:
+                found.add(path.name)
+    return found
+
+
+def test_a_run_is_given_the_path_at_which_its_transcript_stands() -> None:
+    """But in the sample of a run that comes late, with the path that a move has left (R359)."""
+    found = {sample.name for sample in ALL if astray(sample)}
+    assert found == {"run_given_the_path_that_a_move_left"}
+
+
+def moved(sample: Sample) -> list[str]:
+    """The folder of the session's own transcript at each run, where it is not the run before's."""
+    session = Builder(PLACES, sample.name).transcript.name
+    told = [
+        path.parent.name
+        for hook, held in at_each_run(built(sample, PLACES))
+        if (path := Path(str(hook.given["transcript_path"]))) in held and path.name == session
+    ]
+    return [name for name, _ in groupby(told)]
+
+
+def test_a_transcript_moves_only_in_a_sample_named_for_it() -> None:
+    first, inside = PLACES.transcripts.name, f"{PLACES.transcripts.name}-inside"
+    found = {sample.name: told for sample in ALL if len(told := moved(sample)) > 1}
+    assert found == {
+        "transcript_moves_and_comes_back": [first, inside, first],
+        "run_given_the_path_that_a_move_left": [first, inside],
+        "subagent_s_transcript_moves_too": [first, inside],
+        "subagent_s_transcript_begins_anew": [first, inside],
+        "subagent_s_transcript_stays": [first, inside],
+    }
+
+
+def changed_since_read(sample: Sample) -> set[str]:
+    """How a transcript that a run had read no longer holds what was read as the next run comes:
+    it ends before the place where that run stopped, or it has grown past that place again."""
+    found, read_before = set(), dict[str, bytes]()
+    for hook, held in at_each_run(built(sample, PLACES)):
+        if hook.given["hook_event_name"] == "SessionStart":
+            continue
+        # Of two of one name, the one in the folder that the session has now came last.
+        for name, data in {path.name: data for path, data in held.items()}.items():
+            before = read_before.get(name, b"")
+            if not data.startswith(before):
+                found.add("shorter" if len(data) < len(before) else "grown")
+            read_before[name] = data
+    return found
+
+
+def test_a_transcript_loses_what_a_run_had_read_only_in_a_sample_named_for_it() -> None:
+    """A run that read on from the same byte would skip or split a line there (R359, R360)."""
+    found = {sample.name: told for sample in ALL if (told := changed_since_read(sample))}
+    assert found == {
+        "transcript_trimmed_and_still_short": {"shorter"},
+        "transcript_trimmed_and_grown_again": {"grown"},
+        "compaction_that_trims_the_transcript": {"shorter"},
+        "last_line_cut_off": {"grown"},
+        "left_out_calls_before_a_cut": {"grown"},
+        "unreadable_line_before_a_cut": {"grown"},
+        "subagent_s_transcript_begins_anew": {"shorter"},
+    }
+
+
+def task_types(sample: Sample) -> list[frozenset[str] | None]:
+    """The types of the tasks that each run as Claude finishes responding is told of."""
+    return [
+        None if tasks is None else frozenset(task["type"] for task in tasks)
+        for step in built(sample, PLACES)
+        if isinstance(step, Hook) and step.given["hook_event_name"] == "Stop"
+        for tasks in [step.given.get("background_tasks")]
+        if tasks is None or isinstance(tasks, list)
+    ]
+
+
+def test_the_tasks_that_a_run_is_told_of_are_those_that_the_scenarios_name() -> None:
+    """R356 gives the types that are no subagent; a list with any other, or none, tells nothing."""
+    known = frozenset(re.findall(r"`([^`]+)`", requirement("R356")))
+    told: dict[str, set[frozenset[str] | None]] = {}
+    for sample in ALL:
+        told.setdefault(sample.plays, set()).update(task_types(sample))
+    assert told[sessions.NONE_AT_WORK] == {frozenset(), known}
+    others = told[sessions.STILL_AT_WORK]
+    assert None in others
+    unlike = [kinds - known for kinds in others if kinds is not None]
+    assert all(unlike) and {"subagent"} in unlike
+    assert any("made up" in kind for kinds in unlike for kind in kinds)
+
+
+def test_each_field_of_a_call_s_usage_is_given_as_empty() -> None:
+    """R361 gives what each such `null` counts as."""
+    given: set[str] = set()
+    for sample in ALL:
+        for message in calls_of(sample):
+            held = message["usage"] if isinstance(message, dict) else None
+            for name, value in held.items() if isinstance(held, dict) else ():
+                given |= {name} if value is None else set()
+                if name in known_usage() and isinstance(value, dict):
+                    given |= {f"{name}.{part}" for part in value if value[part] is None}
+    known = known_usage()
+    blocks = ("cache_creation", "server_tool_use")
+    assert given == known["usage"] | {
+        f"{block}.{name}" for block in blocks for name in known[block]
+    }
+
+
+def taken_over(sample: Sample) -> list[bool]:
+    """Whether the session is the earlier release's at the run before each of its commits, by the
+    rule of R363 and the values of the ledger format's page."""
+    minute = timedelta(seconds=VALUES["The time that a run may take"])
+    needed = VALUES["The runs that a later release misses"]
+    last: datetime | None = None
+    missed: list[datetime] = []
+    found, owned = [], False
+    for step in built(sample, PLACES):
+        if not isinstance(step, Hook):
+            continue
+        if step.release == sessions.LATER:
+            last, missed, owned = step.at, [], False
+        elif last and not owned:
+            owned = len(missed) == needed and step.at - missed[-1] > minute
+            if not owned and len(missed) < needed and step.at - last > minute:
+                missed.append(step.at)
+        command = step.given.get("tool_input")
+        if step.given["hook_event_name"] == "PreToolUse" and command == {
+            "command": sessions.COMMIT
+        }:
+            found.append(owned)
+    return found
+
+
+def test_an_earlier_release_has_missed_what_it_takes_over_by_the_time_of_a_commit() -> None:
+    """So that a step which takes a session over too early, or never, fails on one of them. In the
+    session of two copies, each commit has a run of each, of which the later release's comes
+    last."""
+    found = {
+        sample.name: taken_over(sample)
+        for sample in ALL
+        if sessions.EARLIER
+        in {step.release for step in built(sample, PLACES) if isinstance(step, Hook)}
+    }
+    assert found == {
+        "older_branch_s_copy_records_again": [True],
+        "own_branch_s_copy_records_again": [True],
+        "commit_before_the_session_is_taken_over": [False, True],
+        "copies_of_two_releases_side_by_side": [False] * 2,
+        "tool_off_on_an_older_branch": [False],
+        "tool_off_on_an_older_branch_then_taken_over": [True],
+        "configuration_that_an_older_branch_s_copy_cannot_read": [True],
+    }
+
+
+# The requirements that the owner's answers of 2027-01-01 brought or changed, each of whose
+# scenarios a played session can show, and those of whose scenarios a session shows these.
+PLAYED_WHOLE = ("R356", "R357", "R358", "R359", "R360", "R361", "R363")
+PLAYED_ALONE = {
+    "R7": (
+        "A compaction that shortens the transcript loses no call",
+        "An interrupted turn's calls are recorded by a later run",
+    ),
+    "R75": ("A subagent at work while its session's transcript moves",),
+    "R78": ("A call whose line names another branch goes to the branch checked out",),
+    "R87": ("A turn's end takes back what a stopped subagent left staged",),
+    "R191": ("An earlier copy ends the interval where the tool is off",),
+}
+
+
+def test_each_scenario_that_a_session_can_show_has_a_sample() -> None:
+    rules = requirements(ROOT)
+    asked = {scenario.name for ident in PLAYED_WHOLE for scenario in rules[ident].scenarios}
+    for ident, named in PLAYED_ALONE.items():
+        assert {*named} <= {scenario.name for scenario in rules[ident].scenarios}, ident
+        asked |= {*named}
+    shown = {sample.plays for sample in ALL}
+    shown |= {departure.scenario for sample in ALL for departure in sample.departs.values()}
+    assert asked and asked - {cited.partition(": ")[2] for cited in shown} == set()
+
+
+def test_a_value_of_many_nested_lists_stands_in_its_line() -> None:
+    """Python's own writer gives up on it, so a text that says how many stands in its place."""
+    [nested] = (
+        step
+        for step in sample_of(line_with({"message.content": sessions.nested(5000)}))[1]
+        if isinstance(step, Append)
+    )
+    assert b'"content":' + b"[" * 5000 + b"]" * 5000 + b"," in nested.data
+    found = {
+        len(lists)
+        for sample in ALL
+        if sample.plays.startswith("usage-capture: A call whose line nests deeply")
+        for held in transcripts_of(built(sample, PLACES)).values()
+        for lists in re.findall(rb"\[{1000,}", held)
+    }
+    assert found == {5000, 100_000}
+
+
 # The steps of each sample that change a folder. The stand-in for a run leaves a store that holds
 # every field where a run would have left its own, for the steps that change one.
 PLAYED = [
@@ -971,8 +1210,9 @@ def places(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Places:
     return lay_out(tmp_path)
 
 
-def play(sample: Sample, places: Places) -> None:
+def play(sample: Sample, places: Places, seen: Callable[[Hook], None] = lambda hook: None) -> None:
     def run(hook: Hook) -> None:
+        seen(hook)
         for step in hook.meanwhile:
             happen(step, run)
         store = store_of(places, hook.user)
@@ -987,6 +1227,28 @@ def play(sample: Sample, places: Places) -> None:
 @pytest.mark.parametrize("sample", PLAYED, ids=[sample.name for sample in PLAYED])
 def test_a_sample_s_steps_can_happen(sample: Sample, places: Places) -> None:
     play(sample, places)
+
+
+@pytest.mark.parametrize("name", ["lines_name_another_branch", "lines_name_head"])
+def test_a_line_names_a_branch_that_is_not_checked_out_as_a_run_reads_it(
+    name: str, places: Places
+) -> None:
+    """So that a step which takes the line's word records for that branch, whose own commit then
+    takes the call (R78)."""
+    sample = SAMPLES[name]
+    checked_out: list[str] = []
+
+    def seen(hook: Hook) -> None:
+        asked = ["git", "-C", str(places.repository), "branch", "--show-current"]
+        said = subprocess.run(asked, capture_output=True, text=True, check=True)
+        if Path(str(hook.given["transcript_path"])).exists():
+            checked_out.append(said.stdout.strip())
+
+    play(sample, places, seen)
+    named = {line["gitBranch"] for line in lines_of(sample) if isinstance(line, dict)}
+    first, *_ = checked_out
+    assert first == "main" and named == {"HEAD" if name == "lines_name_head" else "made_up_other"}
+    assert checked_out[-1] == "made_up_other"
 
 
 # Each variable by which a person's own git settings are found, with where they lie below what it
@@ -1300,6 +1562,7 @@ def steps_that_hold(text: str) -> dict[str, list[Step]]:
         "a transcript's name": [Append(PLACES.transcripts / f"{text}.jsonl", line_with())],
         "a working directory": [replace(run, given={"cwd": str(here / text)})],
         "a run's folder": [replace(run, where=Path(text))],
+        "a run's release": [replace(run, release=text)],
         "a run that waits": [replace(run, meanwhile=(Put(home / "made_up", text.encode()),))],
         "a file": [Put(home / "made_up", b"made up\n" * 1000 + text.encode())],
         "a file's name": [Put(Path(text), b"made up")],
@@ -1309,6 +1572,7 @@ def steps_that_hold(text: str) -> dict[str, list[Step]]:
         "a link": [Link(home / "made_up", Path(text))],
         "a copy": [Copy(Path(text), home / "made_up")],
         "a removal": [Remove(Path(text))],
+        "a move": [Move(home / "made_up", Path(text))],
     }
 
 
@@ -1322,7 +1586,7 @@ def test_a_real_value_is_found_wherever_a_step_holds_it(way: str) -> None:
     assert value_problems(sample, steps_that_hold(fine)[way], PLACES) == []
 
 
-PATHS = ("a file's name", "a link", "a copy", "a removal", "a folder below the test's")
+PATHS = ("a file's name", "a link", "a copy", "a removal", "a move", "a folder below the test's")
 
 
 def test_a_text_is_found_however_deep_a_value_holds_it() -> None:
@@ -1397,6 +1661,7 @@ def test_a_registry_that_names_a_sample_badly_is_named() -> None:
         "Planted": {"name": "Planted"},
         "hostile_planted": {"name": "hostile_planted"},
         "planted": {"plants": "message.id"},
+        "unplayed": {"name": "unplayed", "plays": "usage-capture: A scenario that no spec holds"},
         "unsaid": {"name": "unsaid", "purpose": ""},
     }
     for name, fields in wrong.items():

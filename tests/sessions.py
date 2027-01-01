@@ -9,11 +9,13 @@ on any machine on any day, and says in its docstring what it is for.
 
 Each line has every field that the kept shape gives for its kind, `transcript-shape.json`, and
 each value of it that could be taken for another differs from that other: the branch on a line is
-none that git has checked out, and no two of a call's own counts are equal. Where a sample leaves
-the shape, `departs` names the path, the scenario that it does so for, and what the form rests on:
-a page with the day on which it was read, or a guess. Where the documentation gives no form for
-something, the samples hold each form that the specs allow (T414). Hook inputs have the fields
-that <https://code.claude.com/docs/en/hooks> gave on 2027-01-01.
+none that git has, but in the samples that are about it, and no two of a call's own counts are
+equal. Where a sample leaves the shape, `departs` names the path, the scenario that it does so
+for, and what the form rests on: a page with the day on which it was read, or a guess. `plays`
+names the scenario that a sample is played for, where a test asks that each scenario of a
+requirement has one. Where the documentation gives no form for something, the samples hold each
+form that the specs allow (T414). Hook inputs have the fields that
+<https://code.claude.com/docs/en/hooks> gave on 2027-01-01.
 
 A sample without `never` is one of which the capture step makes something: it records a call of
 it, or stages a ledger file where the sample commits. What exactly, the scenario says that a test
@@ -56,8 +58,14 @@ GUESS = "guess: "
 PLANTED = "planted"
 # How much of a line or a file a printed sample shows.
 SHOWN = 4000
-# A number as its own digits stand in the line, where Python would write others.
+# A number as its own digits stand in the line, where Python would write others, and a value of
+# many lists, one in another, on which Python's own writer gives up.
 DIGITS = re.compile(r'"made up digits: ([^"]*)"')
+LISTS = re.compile(rb'"made up lists: (\d+)"')
+# Two releases of the capture step that write one version of the store, the later of which sorts
+# first as a text.
+EARLIER = "1.9.0"
+LATER = "1.10.0"
 
 
 @dataclass(frozen=True)
@@ -105,6 +113,11 @@ def printable(text: str) -> str:
     )
 
 
+def nested(lists: int) -> str:
+    """What stands on a line of a sample for this many lists, one in another."""
+    return f"made up lists: {lists}"
+
+
 def rest(data: bytes) -> str:
     """What a printed sample says of the part of a line or a file that it leaves out."""
     return f" ... and {len(data) - SHOWN} bytes more" if len(data) > SHOWN else ""
@@ -143,7 +156,8 @@ class Append(Step):
             return self.line
         text = json.dumps(self.line, ensure_ascii=False, separators=(",", ":"))
         # JSON's escape for half of a pair is the one that Python gives here.
-        return DIGITS.sub(r"\1", text).encode("utf-8", "backslashreplace") + b"\n"
+        line = DIGITS.sub(r"\1", text).encode("utf-8", "backslashreplace") + b"\n"
+        return LISTS.sub(lambda told: b"[" * int(told[1]) + b"]" * int(told[1]), line)
 
     def held(self) -> Mapping[str, object]:
         line = {"": self.line} if isinstance(self.line, bytes) else self.line
@@ -167,9 +181,12 @@ class Hook(Step):
     user: int | None = None
     # What happens while the run waits for the store's lock, which another program holds.
     meanwhile: tuple[Step, ...] = ()
+    # The release whose copy runs, where it matters, and not the one that a test runs.
+    release: str = ""
 
     def held(self) -> Mapping[str, object]:
-        more = {name: getattr(self, name) for name in ("at", "where", "environment", "user")}
+        names = ("at", "where", "environment", "user", "release")
+        more = {name: getattr(self, name) for name in names}
         return {**self.given, **more, "meanwhile": [step.held() for step in self.meanwhile]}
 
     def shown(self) -> str:
@@ -200,6 +217,14 @@ class Change(Step):
 
     def shown(self) -> str:
         return printable(f"Change: path={self.path} {self.what}")
+
+
+@dataclass(frozen=True)
+class Move(Step):
+    """Claude Code moves a transcript to another of its folders."""
+
+    path: Path
+    to: Path
 
 
 @dataclass(frozen=True)
@@ -239,6 +264,9 @@ def happen(step: Step, run: Callable[[Hook], object]) -> None:
             step.path.write_bytes(step.content)
         case Change():
             step.path.write_bytes(step.to(step.path.read_bytes()))
+        case Move():
+            step.to.parent.mkdir(parents=True, exist_ok=True)
+            step.path.rename(step.to)
         case Copy():
             shutil.copytree(step.path, step.to, dirs_exist_ok=True)
         case Link():
@@ -265,8 +293,9 @@ def person(capture: bool, more: str = "") -> bytes:
     return f"{who}[pr-cost]\n\tcapture = {str(capture).lower()}\n{more}".encode()
 
 
-def switch(enabled: bool) -> bytes:
-    return json.dumps({"enabled": enabled, "repository": REPOSITORY}).encode() + b"\n"
+def switch(enabled: bool, **more: object) -> bytes:
+    held = {"enabled": enabled, "repository": REPOSITORY, **more}
+    return json.dumps(held).encode() + b"\n"
 
 
 def ground(places: Places) -> list[Step]:
@@ -319,7 +348,7 @@ def lay_out(root: Path, now: datetime = NOON) -> Places:
 
 
 def transcripts_of(steps: Iterable[Step]) -> dict[Path, bytes]:
-    """What each transcript holds once the steps have happened."""
+    """What the steps add to each transcript, with what is moved away or cut off later."""
     held: dict[Path, bytes] = {}
     for step in steps:
         if isinstance(step, Append):
@@ -401,6 +430,7 @@ EVENTS: dict[str, dict[str, object]] = {
     "Stop": {**TURN, **ENDED},
     "SubagentStop": {**TURN, **ENDED},
     "StopFailure": {"error": "rate_limit", "error_details": "made up"},
+    "PreCompact": {"trigger": "auto", "custom_instructions": None},
     "SessionEnd": {"reason": "other"},
 }
 REPLIED: dict[str, object] = {"last_assistant_message": "made up reply"}
@@ -441,8 +471,9 @@ CHANGE = b"made up change\n"
 
 class Builder:
     """Builds the steps of one sample, as one agent of its session sees them. Each line answers
-    the one before it, and ten seconds pass before each line and each run, but for a marked one,
-    which comes in between, so that a sample and its twin keep the same times."""
+    the one before it, and ten seconds pass before each line and each run, or as many as the
+    sample says, but for a marked one, which comes in between, so that a sample and its twin keep
+    the same times."""
 
     def __init__(self, places: Places, name: str) -> None:
         self.places = places
@@ -455,6 +486,14 @@ class Builder:
         self.agent = ""
         self.agent_type = ""
         self.last: str | None = None
+        # The branch that each line names, and the release whose copy of the capture step runs.
+        self.branch = "made_up_branch_of_the_line"
+        self.release = ""
+        # The folder where Claude Code keeps the session's transcript, and a subagent's own.
+        self.kept = places.transcripts
+        self.own = places.transcripts
+        # The seconds that pass before each line and each run.
+        self.pace = 10.0
         self.prompted = ""
         self.counted: Counter[str] = Counter()
         self.calls = 0
@@ -472,15 +511,17 @@ class Builder:
     def subagent(self, kind: str = "made-up-agent") -> Builder:
         """A subagent of the session, whose lines stand in a transcript of its own."""
         agent = f"agent_made_up_{self.name}"
-        return self.fork(agent=agent, agent_type=kind, whose=f"{self.whose}subagent_")
+        whose = f"{self.whose}subagent_"
+        return self.fork(agent=agent, agent_type=kind, whose=whose, own=self.kept)
 
     def another_session(self) -> Builder:
-        return self.fork(session=f"{self.session}_later", whose="later_", prompted="")
+        kept = self.places.transcripts
+        return self.fork(session=f"{self.session}_later", whose="later_", prompted="", kept=kept)
 
     @property
     def transcript(self) -> Path:
-        main = self.places.transcripts / f"{self.session}.jsonl"
-        folder = main.with_suffix("") / "subagents"
+        folder = self.own / self.session / "subagents"
+        main = self.kept / f"{self.session}.jsonl"
         return folder / f"agent-{self.agent}.jsonl" if self.agent else main
 
     def made_up(self, kind: str, label: object) -> str:
@@ -497,7 +538,7 @@ class Builder:
     def moment(self, mark: str = "") -> datetime:
         if mark:
             return self.clock.time + timedelta(seconds=5)
-        self.wait(seconds=10)
+        self.wait(seconds=self.pace)
         return self.clock.time
 
     def add(self, *steps: Step) -> None:
@@ -524,7 +565,7 @@ class Builder:
             "cwd": str(self.cwd),
             "sessionId": self.session,
             "version": "made up",
-            "gitBranch": "made_up_branch_of_the_line",
+            "gitBranch": self.branch,
             **({"agentId": self.agent} if self.agent else {}),
             "type": kind,
             "uuid": ident,
@@ -606,7 +647,7 @@ class Builder:
         meanwhile: tuple[Step, ...] = (),
     ) -> None:
         """The capture step runs at an event of this agent's."""
-        main = self.places.transcripts / f"{self.session}.jsonl"
+        main = self.kept / f"{self.session}.jsonl"
         given: dict[str, object] = {
             "session_id": self.session,
             **({"prompt_id": self.prompted} if self.prompted else {}),
@@ -634,7 +675,7 @@ class Builder:
         if self.bare:
             gone = {*OPTIONAL, *(LAST_MESSAGE[event] if event == "StopFailure" else ())}
             given = {name: value for name, value in given.items() if name not in gone}
-        self.add(Hook(at, given, where, around, user, meanwhile, mark=mark))
+        self.add(Hook(at, given, where, around, user, meanwhile, self.release, mark=mark))
 
     def start(self, **more: Any) -> None:
         self.run("SessionStart", mark=START, **more)
@@ -642,14 +683,14 @@ class Builder:
     def stop(self, **more: Any) -> None:
         self.run("Stop", **more)
 
-    def background(self, mark: str = "") -> None:
+    def background(self, mark: str = "", **changes: object) -> None:
         """The run before a git command of a subagent that works beside this agent, whose own
         transcript holds no line yet."""
         other = self.subagent()
         ident = self.made_up("toolu", "of_another_agent")
         other.tool = {"tool_name": "Bash", "tool_input": {"command": "git status"}}
         other.tool["tool_use_id"] = ident
-        other.run("PreToolUse", mark=mark)
+        other.run("PreToolUse", changes, mark=mark)
 
     def shell(
         self,
@@ -666,12 +707,64 @@ class Builder:
         self.run(after)
         self.result(failed=after == "PostToolUseFailure")
 
-    def about_to_commit(self, folder: Path, where: Path | None = None) -> None:
+    def about_to_commit(
+        self,
+        folder: Path,
+        where: Path | None = None,
+        change: bytes = CHANGE,
+        runs: bool = True,
+    ) -> None:
         """Somebody stages a change in this folder, and the agent asks for its commit there."""
-        self.put(folder / "made_up.txt", CHANGE)
+        self.put(folder / "made_up.txt", change)
         self.git(folder, "add", "made_up.txt")
         self.reply(None, ("Bash", {"command": COMMIT}))
-        self.run("PreToolUse", where=where)
+        if runs:
+            self.run("PreToolUse", where=where)
+
+    def commit(self, folder: Path, change: bytes = CHANGE) -> None:
+        """The agent commits a change in this folder, with the runs around its command."""
+        self.about_to_commit(folder, change=change)
+        self.git(folder, *COMMITS)
+        self.run("PostToolUse")
+        self.result()
+
+    def move_to(self, folder: Path) -> None:
+        """Claude Code moves the session's transcript to the folder that it keeps for the one that
+        Claude works in from now on."""
+        before, project = self.transcript, self.places.transcripts
+        leaves = folder == self.places.repository
+        self.kept = project if leaves else project.with_name(f"{project.name}-{folder.name}")
+        self.cwd = folder
+        self.add(Move(before, self.transcript))
+
+    def enter(self, folder: Path) -> None:
+        """Claude enters this worktree, or leaves the one it is in for the repository's folder."""
+        if folder == self.places.repository:
+            self.reply(None, ("ExitWorktree", {}))
+        else:
+            self.reply(None, ("EnterWorktree", {"path": str(folder)}))
+        self.move_to(folder)
+        self.result()
+
+    def lose(self, what: str, left: slice) -> None:
+        """Claude Code removes a part of this agent's transcript, and leaves these lines."""
+
+        def to(held: bytes) -> bytes:
+            return b"".join(held.splitlines(keepends=True)[left])
+
+        self.add(Change(self.transcript, what, to))
+
+    def lose_first_lines(self, count: int) -> None:
+        self.lose(f"loses its first {count} lines", slice(count, None))
+
+    def lose_all_but_the_last_line(self) -> None:
+        self.lose("loses what stood before its last line", slice(-1, None))
+
+    def lose_last_line(self) -> None:
+        last = [step for step in self.steps if isinstance(step, Append)][-1]
+        assert last.transcript == self.transcript and isinstance(last.line, dict)
+        self.last = last.line["parentUuid"]
+        self.lose("loses its last line", slice(-1))
 
 
 @dataclass(frozen=True)
@@ -699,6 +792,9 @@ class Sample:
     apart: tuple[str, ...] = ()
     # What a hostile sample plants, and where.
     plants: str = ""
+    # The scenario that the sample is played for, where no departure names it and a test asks that
+    # each scenario of its requirement has one.
+    plays: str = ""
 
     def steps(self, places: Places) -> list[Step]:
         sample = Builder(places, self.name)
@@ -767,6 +863,10 @@ NO_STOP_REASON = "usage-capture: A call followed by a later one is read without 
 UNKNOWN_USAGE = "usage-capture: A usage field the step does not know is counted"
 OUTPUT = "message.usage.output_tokens"
 TRANSCRIPT_FORM = GUESS + "A2"
+NONE_AT_WORK = (
+    "usage-capture: A subagent that no hook reports as finished is over once none can be at work"
+)
+STILL_AT_WORK = "usage-capture: A subagent that may still work keeps its last call waiting"
 HOOKS_PAGE = "https://code.claude.com/docs/en/hooks, read 2027-01-01"
 AGENTS_PAGE = "https://code.claude.com/docs/en/sub-agents, read 2027-01-01"
 # The fields of a call's start, as R42's text says that they differ from its end: fewer output
@@ -777,6 +877,9 @@ STARTED = {
     "message.usage.output_tokens_details": ABSENT,
     "message.usage.iterations": ABSENT,
 }
+
+
+TASK = {"description": "made up", "prompt": "made up task", "subagent_type": "made-up-agent"}
 
 
 def file_in(folder: Path) -> str:
@@ -790,7 +893,6 @@ def each_tool_type(s: Builder) -> None:
     file = file_in(s.places.repository)
     change = {"file_path": file, "old_string": "made up", "new_string": "made up too"}
     notebook = {"notebook_path": file, "new_source": "made up"}
-    task = {"description": "made up", "prompt": "made up task", "subagent_type": "made-up-agent"}
     s.start()
     s.prompt()
     for tool, given in {
@@ -802,7 +904,7 @@ def each_tool_type(s: Builder) -> None:
         "Grep": {"pattern": "made up"},
         "Bash": {"command": "git status"},
         "PowerShell": {"command": "git status"},
-        "Agent": task,
+        "Agent": TASK,
         "WebFetch": {"url": "https://example.com/made-up", "prompt": "made up"},
         "WebSearch": {"query": "made up"},
     }.items():
@@ -860,8 +962,14 @@ add(
 )
 
 
-def with_subagent(build: Build, kind: str = "made-up-agent", stops: bool = True) -> Build:
-    """A session whose agent starts one subagent, which makes the lines that `build` gives."""
+def with_subagent(
+    build: Build,
+    kind: str = "made-up-agent",
+    stops: bool = True,
+    told: Mapping[str, object] | None = None,
+) -> Build:
+    """A session whose agent starts one subagent, which makes the lines that `build` gives, and
+    whose turn ends with the run that is told what is given."""
     task = {"description": "made up", "prompt": "made up task", "subagent_type": kind}
 
     def whole(s: Builder) -> None:
@@ -875,7 +983,7 @@ def with_subagent(build: Build, kind: str = "made-up-agent", stops: bool = True)
             helper.run("SubagentStop")
         s.result()
         s.reply()
-        s.stop()
+        s.stop(changes=told)
 
     return whole
 
@@ -943,11 +1051,143 @@ def fetching(s: Builder) -> None:
 add(
     "web_fetch_subagent_without_stop_hook",
     "The built-in subagent that fetches a page, for which Claude Code runs no SubagentStop hook"
-    " but one of managed settings, so that nothing says that its last call, without a stop reason,"
-    " is over.",
+    " but one of managed settings, so that only the turn's end, which is told of no background"
+    " task, says that its last call, without a stop reason, is over.",
     with_subagent(fetching, kind="web-fetch", stops=False),
     rests_on=HOOKS_PAGE,
+    plays=NONE_AT_WORK,
 )
+
+
+def at_work(*kinds: str) -> dict[str, object]:
+    """What a run is told of the session's background tasks, one of each type given."""
+    more: dict[str, dict[str, object]] = {
+        "shell": {"command": "made up"},
+        "monitor": {"command": "made up"},
+        "MCP task": {"server": "made up", "tool": "made up"},
+        "subagent": {"agent_type": "made-up-agent"},
+        "workflow": {"name": "made up"},
+    }
+    about = {"id": "task_made_up", "status": "running", "description": "made up"}
+    return {"background_tasks": [{**about, "type": kind, **more.get(kind, {})} for kind in kinds]}
+
+
+add(
+    "unreported_subagent_beside_other_tasks",
+    "A subagent whose stop no run reports, and a turn's end at which each background task is of a"
+    " type that can be no subagent.",
+    with_subagent(
+        only_started(ABSENT),
+        stops=False,
+        told=at_work("shell", "monitor", "MCP task", "cloud session"),
+    ),
+    rests_on=HOOKS_PAGE,
+    plays=NONE_AT_WORK,
+)
+
+
+def may_still_work(told: Mapping[str, object]) -> Build:
+    def build(s: Builder) -> None:
+        with_subagent(only_started(ABSENT), stops=False, told=told)(s)
+        s.run("SessionEnd")
+
+    return build
+
+
+for name, told, what in (
+    ("subagent", at_work("subagent"), "a subagent"),
+    ("workflow", at_work("shell", "workflow"), "a shell's command and a workflow"),
+    ("teammate", at_work("teammate"), "a teammate"),
+    ("unknown_task", at_work("made up task"), "a task of a type that no page names"),
+    ("no_list", {"background_tasks": ABSENT}, "nothing of what is at work"),
+):
+    add(
+        f"subagent_may_still_work_{name}",
+        f"A subagent's last call, without a stop reason, a turn's end that tells of {what}, and the"
+        " session's end.",
+        may_still_work(told),
+        rests_on=HOOKS_PAGE,
+        plays=STILL_AT_WORK,
+    )
+
+
+@sample(
+    rests_on=TRANSCRIPT_FORM,
+    plays="usage-capture: A subagent's final line comes after the run that took it for stopped",
+)
+def subagent_s_final_line_after_the_turn_s_end(s: Builder) -> None:
+    """A subagent's call whose final line is written after the run at the turn's end, which is told
+    of no background task, and before the one as the subagent finishes, and then a commit."""
+    s.start()
+    s.prompt()
+    s.reply(None, ("Agent", TASK))
+    helper = s.subagent()
+    helper.prompt({"message.content": "made up task"})
+    helper.reply({**STARTED, "message.stop_reason": ABSENT}, call=1)
+    s.result()
+    s.reply()
+    s.stop()
+    helper.reply(call=1)
+    helper.run("SubagentStop")
+    s.prompt()
+    s.commit(s.places.repository)
+
+
+@sample(
+    rests_on=GUESS + "A39",
+    plays="usage-capture: A turn's end takes back what a stopped subagent left staged",
+)
+def commit_of_a_subagent_that_is_interrupted(s: Builder) -> None:
+    """A subagent's commit that is interrupted, with no result and no run as the subagent
+    finishes, and a turn's end that is told of no background task."""
+
+    def build(helper: Builder) -> None:
+        helper.reply()
+        helper.about_to_commit(helper.cwd)
+
+    with_subagent(build, stops=False)(s)
+
+
+def subagent_as_its_session_moves(moves: bool, begins: bool) -> Build:
+    """A subagent at work while its session enters a worktree: its transcript moves too, or the
+    lines that it makes from then on begin one of the same name there, or it stays."""
+
+    def build(s: Builder) -> None:
+        s.start()
+        s.prompt()
+        s.reply(None, ("Agent", TASK))
+        helper = s.subagent()
+        helper.prompt({"message.content": "made up task"})
+        helper.shell("git status")
+        s.result()
+        before = helper.transcript
+        s.enter(s.places.inside)
+        helper.kept = s.kept
+        if moves or begins:
+            helper.own = s.kept
+        if moves:
+            s.add(Move(before, helper.transcript))
+        helper.reply()
+        helper.run("SubagentStop")
+        s.reply()
+        s.stop()
+
+    return build
+
+
+for name, moves, begins, what in (
+    ("moves_too", True, False, "moves to the new folder too"),
+    ("begins_anew", False, True, "goes on in a file of the same name in the new folder"),
+    ("stays", False, False, "stays in the old folder"),
+):
+    add(
+        f"subagent_s_transcript_{name}",
+        "A subagent at work while its session enters a worktree, so that the session's transcript"
+        f" moves to another folder, and the subagent's {what}.",
+        subagent_as_its_session_moves(moves, begins),
+        rests_on=GUESS + "A1",
+        plays="usage-capture: A subagent at work while its session's transcript moves",
+    )
 
 
 def three_lines(last: Mapping[str, object]) -> Build:
@@ -1105,6 +1345,84 @@ add(
         }
     ),
 )
+
+
+CACHE_READ = "message.usage.cache_read_input_tokens"
+CACHE_WRITE = "message.usage.cache_creation_input_tokens"
+PART_WRITTEN = "message.usage.cache_creation.ephemeral_5m_input_tokens"
+OTHER_PART = "message.usage.cache_creation.ephemeral_1h_input_tokens"
+ITERATIONS = "message.usage.iterations"
+for name, what, scenario, empty, more in (
+    (
+        "empty_counts",
+        "each count that a call can do without, and no iteration",
+        "An empty count is zero",
+        (
+            CACHE_READ,
+            CACHE_WRITE,
+            PART_WRITTEN,
+            OTHER_PART,
+            "message.usage.server_tool_use.web_search_requests",
+            "message.usage.server_tool_use.web_fetch_requests",
+        ),
+        {ITERATIONS: ABSENT},
+    ),
+    (
+        "empty_blocks_and_attributes",
+        "each block and each attribute",
+        "An empty block or attribute is not given",
+        tuple(
+            f"message.usage.{name}"
+            for name in (
+                "cache_creation",
+                "server_tool_use",
+                "service_tier",
+                "speed",
+                "inference_geo",
+                "output_tokens_details",
+                "iterations",
+            )
+        ),
+        {},
+    ),
+):
+    left_for = Departure(f"usage-capture: {scenario}", TRANSCRIPT_FORM)
+    add(
+        name,
+        f"A usage block that gives `null` for {what}.",
+        reply_with({**dict.fromkeys(empty), **more}),
+        departs=dict.fromkeys(empty, left_for),
+    )
+
+
+def of_two_lines(second: object) -> Build:
+    """A call over two lines, which differ in what they give for the tokens read from a cache."""
+
+    def build(s: Builder) -> None:
+        s.start()
+        s.prompt()
+        for read in (None, second):
+            s.reply({CACHE_READ: read, ITERATIONS: ABSENT}, call=1)
+        s.stop()
+
+    return build
+
+
+for name, second, what in (
+    ("empty_count_beside_zero", 0, "`0`"),
+    ("empty_count_beside_none", ABSENT, "nothing"),
+):
+    add(
+        name,
+        "One call over two lines, each with its stop reason, of which the first gives `null` for"
+        f" the tokens read from a cache, and the second {what}.",
+        of_two_lines(second),
+        departs=departs(
+            CACHE_READ,
+            "usage-capture: Two lines that differ only in an empty value give the same usage",
+            TRANSCRIPT_FORM,
+        ),
+    )
 
 
 @sample(rests_on="https://code.claude.com/docs/en/sessions, read 2027-01-01")
@@ -1391,8 +1709,10 @@ def bookkeeping_line_without_a_time(s: Builder) -> None:
     s.stop()
 
 
-def compacted(s: Builder) -> None:
-    """The line that says that a transcript was compacted, and the summary behind it."""
+def compacted(s: Builder, trims: bool = False) -> None:
+    """The run before a compaction, the line that says that the transcript was compacted, and the
+    summary behind it."""
+    s.run("PreCompact")
     s.last = None
     boundary = {
         "isMeta": False,
@@ -1400,6 +1720,8 @@ def compacted(s: Builder) -> None:
         "compactMetadata": {"trigger": "auto", "preTokens": 167},
     }
     s.line("system", boundary)
+    if trims:
+        s.lose_all_but_the_last_line()
     summary = {"role": "user", "content": "made up summary"}
     s.line("user", {"message": summary, "isCompactSummary": True})
 
@@ -2030,6 +2352,414 @@ def worktree_moved(s: Builder) -> None:
     s.stop()
 
 
+def named_by_its_lines(branch: str) -> Build:
+    """Calls whose lines name this branch and a commit of them on the one that is checked out, and
+    then a call and a commit on the other."""
+
+    def build(s: Builder) -> None:
+        repository = s.places.repository
+        s.git(repository, "checkout", "--quiet", "-b", "made_up_other")
+        s.git(repository, "checkout", "--quiet", "main")
+        s.branch = branch
+        s.start()
+        s.prompt()
+        s.reply()
+        s.commit(repository)
+        s.git(repository, "checkout", "--quiet", "made_up_other")
+        s.prompt()
+        s.commit(repository)
+
+    return build
+
+
+for name, branch, what in (
+    ("another_branch", "made_up_other", "another branch of the repository than the one"),
+    ("head", "HEAD", "`HEAD` in place of the branch"),
+):
+    add(
+        f"lines_name_{name}",
+        f"Calls whose lines name {what} that is checked out, and a commit there, and then one on"
+        " the other branch.",
+        named_by_its_lines(branch),
+        rests_on=TRANSCRIPT_FORM,
+        plays="usage-capture: A call whose line names another branch goes to the branch checked"
+        " out",
+    )
+
+
+# ---- A transcript that moves, or that loses what a run had read ----
+
+AGAIN = b"made up change again\n"
+NO_LINE = b"made up\n"
+MOVED = "usage-capture: A transcript that Claude Code moves is read on"
+
+
+@sample(departs=departs(WHOLE, MOVED, TRANSCRIPT_FORM), rests_on=GUESS + "A1")
+def transcript_moves_and_comes_back(s: Builder) -> None:
+    """A session that enters a worktree and leaves it again, with a commit in each place, and
+    whose transcript, which holds a line that is no JSON, moves with it."""
+    s.start()
+    s.prompt()
+    s.reply()
+    s.add(Append(s.transcript, NO_LINE))
+    s.reply()
+    s.stop()
+    s.prompt()
+    for folder in (s.places.inside, s.places.repository):
+        s.enter(folder)
+        s.reply()
+        s.commit(folder)
+    s.reply()
+    s.stop()
+
+
+@sample(
+    rests_on=GUESS + "A1",
+    plays="usage-capture: A run that is given the place that a transcript has left changes nothing",
+)
+def run_given_the_path_that_a_move_left(s: Builder) -> None:
+    """A session that enters a worktree while a ledger file is staged for a commit that is
+    refused, a run that is given its transcript's new path and a later one that is given the old
+    one, and another session's run once the transcript holds the commit's result."""
+    refused(s, "")
+    left = s.transcript
+    s.move_to(s.places.inside)
+    s.background()
+    s.background(transcript_path=str(left))
+    s.result("made up: refused", failed=True)
+    later = s.another_session()
+    later.cwd = s.places.repository
+    plain_reply(later)
+
+
+def trimmed(turns: int) -> Build:
+    """A transcript of three turns that loses the first two once a run has read it, and a run
+    after this many more."""
+
+    def build(s: Builder) -> None:
+        s.start()
+        for _ in range(3):
+            s.prompt()
+            s.reply()
+        s.stop()
+        s.lose_first_lines(4)
+        for _ in range(turns):
+            s.prompt()
+            s.reply()
+        s.stop()
+
+    return build
+
+
+for name, turns, what in (
+    ("still_short", 1, "ends before the place where that run stopped"),
+    ("grown_again", 4, "has grown past the place where that run stopped"),
+):
+    add(
+        f"transcript_trimmed_and_{name}",
+        "A transcript that loses its first lines once a run has read it, and that, when the next"
+        f" run comes, {what}.",
+        trimmed(turns),
+        rests_on=GUESS + "A37",
+        plays="usage-capture: A transcript that got shorter is read from its start",
+    )
+
+
+@sample(
+    departs=compacted_as(TRANSCRIPT_FORM),
+    rests_on=GUESS + "A37",
+    plays="usage-capture: A compaction that shortens the transcript loses no call",
+)
+def compaction_that_trims_the_transcript(s: Builder) -> None:
+    """Calls in a worktree in a turn with no git command, a compaction that removes their lines
+    from the transcript, and a commit there."""
+    s.start()
+    s.cwd = s.places.inside
+    s.prompt()
+    for _ in range(2):
+        s.reply(None, ("Read", {"file_path": file_in(s.cwd)}))
+        s.result()
+    compacted(s, trims=True)
+    s.start(changes={"source": "compact"})
+    s.commit(s.cwd)
+    s.reply()
+    s.stop()
+
+
+@sample(
+    rests_on=NOT_RUN,
+    plays="usage-capture: An interrupted turn's calls are recorded by a later run",
+)
+def turn_that_is_interrupted(s: Builder) -> None:
+    """Calls in a worktree in a turn that is interrupted, for which no run comes, and a commit
+    there in the next turn."""
+    s.start()
+    s.cwd = s.places.inside
+    s.prompt()
+    for text in ("made up result", "made up: interrupted"):
+        s.reply(None, ("Read", {"file_path": file_in(s.cwd)}))
+        s.result(text, failed=text != "made up result")
+    s.prompt()
+    s.commit(s.cwd)
+    s.reply()
+    s.stop()
+
+
+def breaks_off(s: Builder) -> None:
+    """An answer that breaks off with an error once a run has read its first line, which Claude
+    Code then cuts off, and the same answer asked for anew."""
+    s.prompt()
+    s.reply({**STARTED, "message.stop_reason": ABSENT})
+    s.background()
+    s.lose_last_line()
+    s.reply()
+
+
+@sample(
+    rests_on=GUESS + "A37",
+    plays="usage-capture: A transcript whose last line was cut off is read from its start",
+)
+def last_line_cut_off(s: Builder) -> None:
+    """An answer that breaks off with an error, whose line Claude Code cuts off once a run has
+    read it, and the lines of the answer that comes in its place and of a later call."""
+    s.start()
+    s.prompt()
+    s.reply()
+    s.stop()
+    breaks_off(s)
+    s.prompt()
+    s.reply()
+    s.stop()
+
+
+@sample(
+    rests_on=GUESS + "A37",
+    plays="usage-capture: Calls that runs left out stay left out when their transcript got shorter",
+)
+def left_out_calls_before_a_cut(s: Builder) -> None:
+    """Calls in a repository nested in this one's folder and calls made while capture is off, a
+    commit, the removal of the nested repository's `.git` folder, a last line that is cut off, and
+    another commit."""
+    repository, settings = s.places.repository, s.places.home / ".gitconfig"
+    s.start()
+    s.cwd = s.places.nested
+    s.prompt()
+    s.reply()
+    s.cwd = repository
+    s.stop()
+    for on in (False, True):
+        s.put(settings, person(on))
+        s.prompt()
+        s.reply()
+        s.stop()
+    s.prompt()
+    s.commit(repository)
+    s.add(Remove(s.places.nested / ".git"))
+    breaks_off(s)
+    s.prompt()
+    s.commit(repository, AGAIN)
+
+
+UNREAD_ONCE = (
+    "usage-capture: A line that cannot be read is counted once when its transcript got shorter"
+)
+
+
+@sample(departs=departs(WHOLE, UNREAD_ONCE, TRANSCRIPT_FORM), rests_on=GUESS + "A37")
+def unreadable_line_before_a_cut(s: Builder) -> None:
+    """A line that is no JSON and a commit that counts it, a last line that is cut off, and
+    another commit."""
+    s.start()
+    s.prompt()
+    s.reply()
+    s.add(Append(s.transcript, NO_LINE))
+    s.prompt()
+    s.commit(s.places.repository)
+    breaks_off(s)
+    s.prompt()
+    s.commit(s.places.repository, AGAIN)
+
+
+# ---- Copies of two releases ----
+
+OLDER = "made_up_older"
+
+
+def has_branch(s: Builder, name: str, held: bytes = b"") -> None:
+    """A branch that starts from `main`, with this configuration file where one is given."""
+    repository = s.places.repository
+    s.git(repository, "checkout", "--quiet", "-b", name)
+    if held:
+        s.put(repository / ".pr-cost.json", held)
+        s.git(repository, "add", ".pr-cost.json")
+        s.git(repository, *COMMITS)
+    s.git(repository, "checkout", "--quiet", "main")
+
+
+def checks_out(s: Builder, branch: str, release: str) -> None:
+    """The agent checks out a branch whose hook file is this release's, so that the run after the
+    command is that one's."""
+    s.reply(None, ("Bash", {"command": f"git checkout {branch}"}))
+    s.run("PreToolUse")
+    s.git(s.cwd, "checkout", "--quiet", branch)
+    s.release = release
+    s.run("PostToolUse")
+    s.result()
+
+
+def takes_over(s: Builder) -> None:
+    """Three turns, each with a run of the earlier release alone: two runs that the later one
+    misses, and one more than a minute after the second."""
+    for minutes in (2, 0, 2):
+        s.wait(minutes=minutes)
+        s.prompt()
+        s.reply()
+        s.stop()
+
+
+def starts_on(s: Builder, release: str) -> None:
+    s.release = release
+    s.start()
+    s.prompt()
+    s.reply()
+    s.stop()
+    s.prompt()
+
+
+@sample(
+    plays="usage-capture: A branch that brings an earlier release's hook records again",
+)
+def older_branch_s_copy_records_again(s: Builder) -> None:
+    """A session that checks out a branch whose hook file is an earlier release's, which takes the
+    session over, and a commit there."""
+    has_branch(s, OLDER)
+    starts_on(s, LATER)
+    checks_out(s, OLDER, EARLIER)
+    s.reply()
+    takes_over(s)
+    s.prompt()
+    s.commit(s.places.repository)
+
+
+@sample(
+    plays="usage-capture: A session that goes back from a later release's branch records again",
+)
+def own_branch_s_copy_records_again(s: Builder) -> None:
+    """A session that checks out a branch whose hook file is a later release's and then its own
+    branch again, whose copy takes the session over, and a commit there."""
+    has_branch(s, "made_up_newer")
+    starts_on(s, EARLIER)
+    checks_out(s, "made_up_newer", LATER)
+    checks_out(s, "main", EARLIER)
+    s.reply()
+    takes_over(s)
+    s.prompt()
+    s.commit(s.places.repository)
+
+
+@sample(
+    plays="usage-capture: A commit before the session is taken over carries none of its calls",
+)
+def commit_before_the_session_is_taken_over(s: Builder) -> None:
+    """A session that checks out an earlier release's branch and commits there before that
+    release's copy has taken it over, and again once it has."""
+    has_branch(s, OLDER)
+    starts_on(s, LATER)
+    checks_out(s, OLDER, EARLIER)
+    s.reply()
+    s.commit(s.places.repository)
+    takes_over(s)
+    s.prompt()
+    s.commit(s.places.repository, AGAIN)
+
+
+def both_run(s: Builder, event: str, first: str, *tools: dict[str, Any]) -> None:
+    """A run of each copy at this event, or at that of each of these tools' calls."""
+    for release in (first, EARLIER if first == LATER else LATER):
+        s.release = release
+        for tool in tools or (s.tool,):
+            s.tool = tool
+            s.run(event)
+
+
+@sample(
+    plays="usage-capture: An earlier copy never takes a session over while the later one runs",
+)
+def copies_of_two_releases_side_by_side(s: Builder) -> None:
+    """Copies of two releases at each event of a session, such as the plugin's and the hook
+    file's, with two git commands at once, twice, and a commit, each more than a minute after the
+    one before, and the earlier release's runs first from the second time on."""
+    s.pace = 1
+    both_run(s, "SessionStart", LATER)
+    s.prompt()
+    for first in (LATER, EARLIER):
+        call = s.calls + 1
+        tools = []
+        for _ in range(2):
+            s.reply(None, ("Bash", {"command": "git status"}), call=call)
+            tools.append(s.tool)
+        both_run(s, "PreToolUse", first, *tools)
+        both_run(s, "PostToolUse", first, *tools)
+        for s.tool in tools:
+            s.result()
+        s.wait(minutes=2)
+    s.about_to_commit(s.places.repository, runs=False)
+    both_run(s, "PreToolUse", EARLIER)
+    s.git(s.places.repository, *COMMITS)
+    both_run(s, "PostToolUse", EARLIER)
+    s.result()
+    s.reply()
+    both_run(s, "Stop", EARLIER)
+
+
+OFF_ON_OLDER = "usage-capture: An earlier copy ends the interval where the tool is off"
+
+
+def on_two_branches(held: bytes, back: str, release: str) -> Build:
+    """A session that makes calls on an earlier release's branch with this configuration file, and
+    then checks out this branch, with this release's hook file, and commits there, once the
+    earlier release has taken the session over where it is its own."""
+
+    def build(s: Builder) -> None:
+        has_branch(s, "made_up_changed", held)
+        has_branch(s, OLDER)
+        starts_on(s, LATER)
+        checks_out(s, "made_up_changed", EARLIER)
+        s.reply()
+        s.stop()
+        checks_out(s, back, release)
+        if release == EARLIER:
+            takes_over(s)
+        s.prompt()
+        s.commit(s.places.repository)
+
+    return build
+
+
+add(
+    "tool_off_on_an_older_branch",
+    "Calls on an earlier release's branch that turns the tool off, and a commit on the later"
+    " release's own, which has it on.",
+    on_two_branches(switch(enabled=False), "main", LATER),
+    plays=OFF_ON_OLDER,
+)
+add(
+    "tool_off_on_an_older_branch_then_taken_over",
+    "Calls on an earlier release's branch that turns the tool off, and a commit on another of its"
+    " branches, which has it on, once that release has taken the session over.",
+    on_two_branches(switch(enabled=False), OLDER, EARLIER),
+    plays=OFF_ON_OLDER,
+)
+add(
+    "configuration_that_an_older_branch_s_copy_cannot_read",
+    "Calls on an earlier release's branch whose configuration file holds a key that the release"
+    " does not know, and a commit on another of its branches once it has taken the session over.",
+    on_two_branches(switch(enabled=True, made_up_key="made up"), OLDER, EARLIER),
+    plays="usage-capture: An earlier copy that could not read the configuration file begins a new"
+    " interval",
+)
+
+
 # ---- The runs, the switches and the store ----
 
 
@@ -2186,6 +2916,7 @@ def hook_inputs_of_what_is_always_there(s: Builder) -> None:
     s.shell("git status")
     s.shell("git made-up", after="PostToolUseFailure")
     s.run("StopFailure")
+    s.run("PreCompact")
     s.run("SessionEnd")
 
 
@@ -2498,6 +3229,9 @@ def hostile_folder_relative(s: Builder) -> None:
 
 
 WHOLE_NUMBER = "usage-capture: A count that is not a whole number is refused"
+NO_TOKENS = "usage-capture: Empty input or output tokens are refused"
+DEEP_LINE = "usage-capture: A call whose line nests deeply is recorded where Python reads the line"
+DEEP_USAGE = "usage-capture: A value that nests deeply in a call's usage"
 NOT_A_NUMBER = "usage-capture: A count that is not a number or is `false` is refused"
 NO_FOLDER = "usage-capture: A call whose line gives no working directory is not recorded"
 NO_TIME = "switch-and-opt-in: A call whose time the step cannot read is not recorded"
@@ -2555,6 +3289,9 @@ NOT_RECORDED: Rows = (
     ("count_false", OUTPUT, False, "its output tokens as `false`", NOT_A_NUMBER),
     ("count_negative", OUTPUT, -230, "a negative count", ""),
     ("count_above_ceiling", OUTPUT, CEILING + 1, "a count that is one above the ceiling", ""),
+    ("input_count_null", "message.usage.input_tokens", None, "`null` for its input", NO_TOKENS),
+    ("output_count_null", OUTPUT, None, "`null` for its output", NO_TOKENS),
+    ("count_nested_deeply", OUTPUT, nested(5000), "5000 nested lists as a count", DEEP_USAGE),
     ("count_not_a_number", OUTPUT, float("nan"), "`NaN` for its output tokens", ""),
     ("count_infinite", OUTPUT, float("inf"), "`Infinity` for its output tokens", ""),
     (
@@ -2612,6 +3349,13 @@ RECORDED: Rows = (
         "markup for its tool's name",
         "",
     ),
+    (
+        "usage_field_nested_deeply",
+        "message.usage.made_up_tokens",
+        nested(5000),
+        "5000 nested lists in a field of its usage that the capture step does not know",
+        DEEP_USAGE,
+    ),
     ("half_a_character", "message.content", "made up \ud83d", "half of a character", ""),
     (
         "time_without_zone",
@@ -2625,6 +3369,18 @@ for row in NOT_RECORDED:
     hostile(*row)
 for row in RECORDED:
     hostile(*row, never=False)
+CONTRADICTED = "usage-capture: An empty count that contradicts another is refused"
+add(
+    "hostile_empty_count_beside_its_part",
+    "A call that gives `null` for the tokens written to a cache, and 300 for one of the two parts"
+    " of them.",
+    reply_with({CACHE_WRITE: None, PART_WRITTEN: 300, OTHER_PART: 0}),
+    plants=CACHE_WRITE,
+    departs=departs(CACHE_WRITE, CONTRADICTED, PLANTED),
+    never="recorded",
+    twin="plain_reply",
+    apart=(CACHE_WRITE, PART_WRITTEN, OTHER_PART),
+)
 # Python's reader refuses so long a number, and with it the whole line.
 MANY_DIGITS = "made up digits: " + "9" * 5000
 
@@ -2676,6 +3432,10 @@ def bytes_of(line: bytes) -> Build:
     return lambda s: s.add(Append(s.transcript, line))
 
 
+def reply_of(changes: Mapping[str, object]) -> Build:
+    return lambda s: s.reply(changes)
+
+
 for name, plant, what, scenario in (
     ("line_not_json", bytes_of(b"made up\n"), "is no JSON", NO_JSON),
     ("line_not_utf8", bytes_of(b'{"type":"made up \xff"}\n'), "is no UTF-8", NO_JSON),
@@ -2694,7 +3454,7 @@ for name, plant, what, scenario in (
     ),
     (
         "line_with_a_count_of_many_digits",
-        lambda s: s.reply({OUTPUT: MANY_DIGITS}),
+        reply_of({OUTPUT: MANY_DIGITS}),
         "gives a count of 5000 digits",
         NO_JSON,
     ),
@@ -2706,6 +3466,17 @@ for name, plant, what, scenario in (
         between_two_calls(plant),
         plants=WHOLE,
         departs=departs(WHOLE, scenario, PLANTED),
+    )
+
+
+for name, lists in (("deeply", 5000), ("more_deeply", 100_000)):
+    add(
+        f"hostile_call_nested_{name}",
+        f"A call between two others whose message's content nests {lists} lists, which some"
+        " Pythons read.",
+        between_two_calls(reply_of({"message.content": nested(lists)})),
+        plants="message.content",
+        plays=DEEP_LINE,
     )
 
 
