@@ -1765,6 +1765,20 @@ def test_a_later_release_s_run_clears_the_count_though_its_clock_was_set_back() 
     assert last["release"] == "1.10.0"
 
 
+def test_a_run_whose_clock_is_behind_counts_no_missed_run() -> None:
+    """The later release's runs carry on no interval then, so a run of the earlier one that comes
+    right after them is long after that interval's last run all the same (R166, R363)."""
+    both = ("1.10.0", "1.9.0")
+    copies = Copies(Rule())
+    left_by(copies, *((release, 0, ON) for release in both))
+    copies.latest = at(600)
+    behind = [(release, 540 + after, ON) for after in (0, 3) for release in both]
+    past = [(release, 660 + after, ON) for after in (0, 3) for release in both[::-1]]
+    left = left_by(copies, *behind, *past)
+    assert {session["missed"] for session in left[:4]} == {False}
+    assert {session["release"] for session in left} == {"1.10.0"}
+
+
 @pytest.mark.parametrize(
     "name", ["key_that_an_earlier_copy_does_not_know", "key_that_a_later_copy_no_longer_knows"]
 )

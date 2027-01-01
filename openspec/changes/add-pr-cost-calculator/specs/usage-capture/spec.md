@@ -1183,7 +1183,7 @@ A run that finds the configuration file not valid to it SHALL note its time in e
 
 ### Requirement: An earlier release takes a session over once the later one has missed two runs
 
-A run that leaves its session to a later release and finds both switches on SHALL count a missed run where it comes over a minute after that release's last interval's last run. Once two are counted, the next such run over a minute after the second SHALL hand the session to the latest release, by its numbers, with an open interval whose last run came over a minute after that one, and act as any run does where that is its own. Each run of the later release that finds both on SHALL clear the count.
+A run that begins or carries on an interval in a session left to a later release SHALL count a missed run if it comes over a minute after that release's last interval's last run. Once two are counted, the next such run over a minute after the second SHALL hand the session to the latest release, by its numbers, with an open interval whose last run came over a minute after that one, and act as any does where that is its own. Each run of the later release that finds both on SHALL clear the count.
 
 #### Scenario: A branch that brings an earlier release's hook records again
 
