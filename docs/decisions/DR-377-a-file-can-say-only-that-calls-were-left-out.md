@@ -18,7 +18,7 @@ Where a commit takes calls, its ledger file also says whether other calls were l
 
 Where a commit would get a ledger file but no call waits for it, and a flag or a refused call is due there, the step stages a file that holds its first line alone, by the same rules as any other ledger file. Neither a flag nor a refused call makes the step commit before a push: each waits for the agent's next commit. The report reads such a file as any other, and the comment then says that calls were left out and that the figures are lower bounds.
 
-The owner picked on 2026-12-31 that calls left out alone give such a file, over no such file and over a commit of the step's own. That a refused call alone gives one too, and that neither a flag nor a refused call makes the step commit before a push, are the change's. The review of the built format found the same day, after the owner had picked, that such a file can show that someone used Claude Code while their own capture was off, as the Consequences say.
+The owner picked on 2026-12-31 that calls left out alone give such a file. That a refused call alone gives one too, and that neither a flag nor a refused call makes the step commit before a push, are the change's. The review of the built format found the same day, after the owner had picked, that such a file can show that someone used Claude Code while their own capture was off, as the Consequences say.
 
 ## Alternatives
 

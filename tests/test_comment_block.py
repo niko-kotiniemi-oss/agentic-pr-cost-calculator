@@ -119,7 +119,7 @@ SAID: dict[str, dict[str, str]] = {
         "how many entries and files it did not count": "counts.repeated_entries left_out.calls",
         "no agent usage was recorded": "warnings.no_usage_recorded",
     },
-    "R23": {"refuse an added path": "counts.refused_files"},
+    "R23": {"refuse a path in the ledger folder": "counts.refused_files"},
     "R58": {"count only the entries of ledger files that the merge adds": "counts.entries"},
     "R59": {
         "before the merge SHALL NOT be counted": "counts.already_counted_entries",

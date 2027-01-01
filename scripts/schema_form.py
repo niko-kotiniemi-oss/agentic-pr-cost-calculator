@@ -20,11 +20,11 @@ from typing import Any
 
 DRAFT = "https://json-schema.org/draft/2020-12/schema"
 DEFINITION = "#/$defs/"
-# A name that a reference can give in one way alone: another could be written with escapes.
-DEFINED = re.compile("[a-z_]+")
-# A field's name. JavaScript gives every object a few of its own, such as `toString`, which a
-# validator there can take for a field that is given, and only `constructor` is of this form.
-FIELD = re.compile("(?!constructor$)[a-z][a-z0-9_]*")
+# The name of a field or of a definition, which a reference can give in one way alone: another
+# could be written with escapes. JavaScript gives every object a few names of its own, such as
+# `toString`, which a validator there can take for a field that is given, and only `constructor`
+# of those is of this form.
+NAME = re.compile("(?!constructor$)[a-z][a-z0-9_]*")
 # The largest whole number up to which a program that reads JSON's numbers as binary floating
 # point, as JavaScript does, keeps each one.
 KEPT_EXACTLY = 2**53 - 1
@@ -101,8 +101,8 @@ def departures(schema: object) -> Iterator[tuple[tuple[str, ...], str]]:
     yield from departures_of(rest, (), frozenset(defined))
     endless = that_lead_back(defined)
     for name, definition in defined.items():
-        if not DEFINED.fullmatch(name):
-            yield ("$defs", name), "has a name with something else than `a` to `z` and `_`"
+        if not NAME.fullmatch(name):
+            yield ("$defs", name), NO_PLAIN_NAME
         if name in endless:
             yield ("$defs", name), "leads back to itself"
         yield from departures_of(definition, ("$defs", name), frozenset(defined))
@@ -161,11 +161,14 @@ def departures_of(
         yield from departures_of(option, (*place, "anyOf", str(number)), defined)
     fields = schema.get("properties", {})
     for name, value in fields.items():
-        if not FIELD.fullmatch(name):
+        if not NAME.fullmatch(name):
             yield (*place, "properties", name), NO_PLAIN_NAME
         yield from departures_of(value, (*place, "properties", name), defined)
-    if any(name not in [*fields] for name in schema.get("required", [])):
+    required = schema.get("required", [])
+    if any(name not in [*fields] for name in required):
         yield (*place, "required"), "names what is no field of the object"
+    elif len(set(required)) < len(required):
+        yield (*place, "required"), "names a field twice"
     if kind == "object":
         others = schema.get("additionalProperties")
         if isinstance(others, dict) and "properties" not in schema:

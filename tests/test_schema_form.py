@@ -26,6 +26,7 @@ MISPLACED = "is not a keyword that the language has here"
 OPEN = "takes every value or none, since it is no object"
 OTHER_FIELDS = "lets other fields in"
 ANY_KEY = "holds the keys of what it holds to no form"
+NO_PLAIN_NAME = "has a name that is not of `a` to `z`, digits and `_`, or that JavaScript has taken"
 NOT_ALIKE = "is not a pattern that every validator reads alike"
 
 
@@ -232,21 +233,28 @@ def test_a_part_of_another_kind_than_the_draft_gives_it_is_named(
         assert problems(schema(field=field)) == [f"properties/field/{keyword}: {said}"]
 
 
-@pytest.mark.parametrize(
-    "name",
-    [
-        *("toString", "hasOwnProperty", "__proto__", "constructor", "Day", "_day", "2nd", ""),
-        *("a day", "a-day", "a/day", "day\n", "caf" + chr(0xE9)),
-    ],
-)
+ODD_NAMES = [
+    *("toString", "hasOwnProperty", "__proto__", "constructor", "Day", "_day", "2nd", ""),
+    *("a day", "a-day", "a/b", "a~b", "a%62", "day\n", "caf" + chr(0xE9)),
+]
+
+
+@pytest.mark.parametrize("name", ODD_NAMES)
 def test_a_field_whose_name_a_program_could_take_for_something_else_is_named(name: str) -> None:
-    said = "has a name that is not of `a` to `z`, digits and `_`, or that JavaScript has taken"
-    assert problems(schema(**{name: DAY})) == [f"properties/{name}: {said}"]
+    assert problems(schema(**{name: DAY})) == [f"properties/{name}: {NO_PLAIN_NAME}"]
 
 
 @pytest.mark.parametrize("name", ["a", "day_2", "constructors", "a_constructor", "to_string"])
-def test_a_field_of_a_plain_name_passes(name: str) -> None:
-    assert problems(schema(**{name: DAY})) == []
+def test_a_field_and_a_definition_of_a_plain_name_pass(name: str) -> None:
+    planted = schema(**{name: {"$ref": f"#/$defs/{name}"}}) | {"$defs": {name: DAY}}
+    assert problems(planted) == []
+
+
+def test_a_field_that_is_required_twice_is_named() -> None:
+    planted = schema(day=DAY, month=DAY) | {"required": ["day", "month", "day"]}
+    assert problems(planted) == ["required: names a field twice"]
+    with pytest.raises(SchemaError):
+        Draft202012Validator.check_schema(planted)
 
 
 def test_a_choice_of_nothing_is_named() -> None:
@@ -360,11 +368,10 @@ def test_a_flag_held_to_what_is_no_flag_is_named(given: object) -> None:
     assert problems(schema(field={"type": "boolean", "const": given})) == [expected]
 
 
-@pytest.mark.parametrize("name", ["a/b", "a~b", "a%62", "", "Day", "d-ay", "day2", "day\n"])
+@pytest.mark.parametrize("name", ODD_NAMES)
 def test_a_definition_that_a_reference_could_name_in_more_than_one_way_is_named(name: str) -> None:
     planted = schema(field={"$ref": f"#/$defs/{name}"}) | {"$defs": {name: DAY}}
-    expected = f"$defs/{name}: has a name with something else than `a` to `z` and `_`"
-    assert problems(planted) == [expected]
+    assert problems(planted) == [f"$defs/{name}: {NO_PLAIN_NAME}"]
 
 
 @pytest.mark.parametrize(

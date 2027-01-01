@@ -123,7 +123,12 @@ The step SHALL read only the transcript lines that end in a line break, leaving 
 #### Scenario: A line too long for a plugin run's budget is counted in each repository it works on
 
 - **WHEN** the step runs as the plugin and works on two repositories, and a run cannot finish reading a transcript line within its time budget
-- **THEN** the next run skips that line, and the next ledger file in each of the two repositories counts it as one refused call
+- **THEN** the next run skips that line, and the session's next ledger file in each of the two repositories counts it as one refused call
+
+#### Scenario: A line too long to read is counted in its session's next ledger file alone
+
+- **WHEN** a run skips a line of one session's transcript as too long to read, another session then commits here, and the first session commits after it, on another branch than before
+- **THEN** the other session's ledger file counts no refused call for that line, and the first session's counts one
 
 #### Scenario: Two lines too long for a run are each counted once
 

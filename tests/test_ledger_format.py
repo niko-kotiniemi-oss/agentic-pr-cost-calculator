@@ -877,11 +877,23 @@ def test_a_secret_scanner_finds_nothing_in_a_ledger_file_of_the_largest_lines(
 
 @settings(max_examples=20)
 @given(st.lists(ENTRIES, min_size=1, max_size=20))
-def test_a_secret_scanner_finds_nothing_in_entries_of_any_values_as_capture_writes_them(
+def test_a_secret_scanner_takes_no_entry_s_values_for_random_as_capture_writes_them(
     tmp_path_factory: pytest.TempPathFactory, entries: list[dict[str, object]]
 ) -> None:
     file = tmp_path_factory.mktemp("scanned") / "ledger.jsonl"
-    assert found_secrets(file, [written(first_line()), *map(written, entries)]) == []
+    found = found_secrets(file, [written(first_line()), *map(written, entries)])
+    assert [kind for kind, _ in found if "High Entropy" in kind] == []
+
+
+def test_the_scanner_finds_a_name_in_the_form_of_a_known_key_wherever_it_stands(
+    tmp_path: Path,
+) -> None:
+    """The form of a name allows such a one, so what keeps it out is that capture writes only
+    names that its price table lists (R77)."""
+    line = entry(model="AKIA" + "Q" * 16)
+    assert accepts(ENTRY, line)
+    found = found_secrets(tmp_path / "ledger.jsonl", [written(line)])
+    assert found == [("AWS Access Key", 1)]
 
 
 def test_the_name_of_the_first_field_keeps_the_scanner_from_the_rest_of_the_line(

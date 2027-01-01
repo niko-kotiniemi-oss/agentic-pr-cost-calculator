@@ -384,7 +384,7 @@ A ledger line that names a model, a provider or an attribute value that the pric
 
 ### Requirement: The report reads the ledger from git, within bounds
 
-The report SHALL read ledger files only as blobs from git, through one git process, never through the working tree. It SHALL refuse an added path (see "Only the ledger files that the merge adds are counted" in `ledger`) in the ledger folder that is not a regular file or not named as the ledger format has it, and SHALL learn each blob's size before reading it. It SHALL fetch the default branch's history up to the push's commit, and the pull request's head, as `refs/pull/<number>/head`.
+The report SHALL read ledger files only as blobs from git, through one git process, never through the working tree. It SHALL refuse a path in the ledger folder that the default branch holds after the merge and did not hold before it, and that is not a regular file or not named as the ledger format has it, and SHALL learn each blob's size before reading it. It SHALL fetch the default branch's history up to the push's commit, and the pull request's head, as `refs/pull/<number>/head`.
 
 #### Scenario: A ledger file that is a link is refused
 
