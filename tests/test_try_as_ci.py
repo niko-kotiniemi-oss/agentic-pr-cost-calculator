@@ -1146,6 +1146,37 @@ def test_a_second_signal_while_the_tests_end_still_ends_them(
 
 
 @posix_only
+def test_a_second_signal_as_the_group_is_first_signalled_still_ends_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import signal
+
+    # Windows, where mypy also reads this, has no groups of processes.
+    if sys.platform == "win32":
+        pytest.skip("Windows has no groups of processes")
+    sleep = str(600 + os.getpid() % 1000)
+    before = {number: signal.signal(number, try_as_ci.stopped) for number in try_as_ci.CAUGHT}
+    process = subprocess.Popen(["sleep", sleep], start_new_session=True)
+    real = os.killpg
+
+    def killpg(group: int, number: int) -> None:
+        # A second Ctrl-C comes just as the group is sent its signal to end.
+        if number == signal.SIGTERM:
+            os.kill(os.getpid(), signal.SIGINT)
+        real(group, number)
+
+    monkeypatch.setattr(os, "killpg", killpg)
+    try:
+        try_as_ci.ended(process)
+    finally:
+        for number, handler in before.items():
+            signal.signal(number, handler)
+    assert process.returncode is not None
+    left = subprocess.run(["pgrep", "-f", f"sleep {sleep}$"], capture_output=True, check=False)
+    assert left.returncode == 1, left.stdout
+
+
+@posix_only
 def test_a_process_that_the_tests_leave_is_ended_when_they_end(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

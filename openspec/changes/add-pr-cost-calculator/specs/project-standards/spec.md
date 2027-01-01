@@ -3549,7 +3549,7 @@ Each test SHALL have, before pytest reads its file, hard surroundings that a tes
 #### Scenario: A name that diff writes is quoted as CI's diff writes it
 
 - **WHEN** a test runs `diff` in the surroundings, and it writes a line that names a file, such as `Only in`, with a name that holds a sign that a shell reads
-- **THEN** the line holds that name in quotes, as the `diff` of CI's runner writes it, whether the machine's own `diff` writes it bare, as GNU diffutils 3.10 does in English, or quotes it already, and the text of the files, the input, the descriptors that it is given, the error output, the status and the rest of `PATH` come through as the machine's own `diff`, run by its name, gives them
+- **THEN** the line holds that name in quotes, as the `diff` of CI's runner writes it, whether the machine's own `diff` writes it bare, as GNU diffutils 3.10 does in English, or quotes it already; a `diff` that writes in another language is left as it writes, and the text of the files, the input, the descriptors that it is given, the error output, the status and the rest of `PATH` come through as the machine's own `diff`, run by its name, gives them
 
 #### Scenario: A diff that quotes names already is not quoted again
 

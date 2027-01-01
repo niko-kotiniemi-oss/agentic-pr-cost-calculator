@@ -896,7 +896,7 @@ def test_the_surroundings_give_a_stand_in_for_diff_only_where_diff_writes_names_
         pytest.skip("Windows runs no shell script as a program, and gets no stand-in for diff")
     if request.config.getoption(PLAIN):
         pytest.skip(
-            "a run with none of the surroundings gives no stand-in, which its own test holds"
+            "a run with none of the surroundings gives no stand-in: `surround` returns first"
         )
     found = shutil.which("diff")
     assert found is not None
