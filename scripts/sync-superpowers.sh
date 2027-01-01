@@ -117,6 +117,8 @@ load_lock() {
   LOCK_TEXT=${LOCK_TEXT//$'\r\n'/$'\n'}
 }
 load_lock
+# Bash drops `set -e` inside a substitution, so each call of this, or of any function whose
+# output a variable takes, sets it again there.
 read_lock() { printf '%s' "$LOCK_TEXT" | sed -n "s/^$1=//p"; }
 
 if [ -n "$COMMIT" ]; then
@@ -171,8 +173,8 @@ if [ -n "$COMMIT" ]; then
     esac
   done <"${work}/theirs"
   [ "$bad" = 0 ] || exit 1
-  BASE_REPO="$(read_lock repo)"
-  BASE_PATHS="$(read_lock vendored_paths)"
+  BASE_REPO="$(set -e; read_lock repo)"
+  BASE_PATHS="$(set -e; read_lock vendored_paths)"
   THEIR_LOCK="${work}/their.lock"
   git -C "$ROOT" cat-file blob "${commit_id}:vendor/superpowers/UPSTREAM.lock" >"$THEIR_LOCK" || {
     echo "sync: the pull request's tree holds no vendor/superpowers/UPSTREAM.lock" >&2
@@ -182,7 +184,7 @@ if [ -n "$COMMIT" ]; then
   load_lock
   for key in repo vendored_paths; do
     case "$key" in repo) base="$BASE_REPO" ;; *) base="$BASE_PATHS" ;; esac
-    theirs="$(read_lock "$key")"
+    theirs="$(set -e; read_lock "$key")"
     if [ "$theirs" != "$base" ]; then
       printf "sync: the pull request's lock gives %s=%q, not the base's %s=%q\n" \
         "$key" "$theirs" "$key" "$base" >&2
@@ -192,10 +194,10 @@ if [ -n "$COMMIT" ]; then
   [ "$bad" = 0 ] || exit 1
 fi
 
-REPO="$(read_lock repo)"
-SHA="$(read_lock sha)"
+REPO="$(set -e; read_lock repo)"
+SHA="$(set -e; read_lock sha)"
 [ -n "$REPO" ] && [ -n "$SHA" ] || { echo "sync: UPSTREAM.lock is missing repo= or sha=" >&2; exit 2; }
-TAG="$(read_lock tag)"
+TAG="$(set -e; read_lock tag)"
 [ -n "$TAG" ] || { echo "sync: UPSTREAM.lock is missing tag=" >&2; exit 2; }
 # Tests point this at a local fixture so that they never use the network. The
 # check of a pull request's tree reads it not, since it is the base's check.
