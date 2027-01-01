@@ -295,21 +295,23 @@ def fit_problems(sample: Sample, steps: Iterable[Step]) -> list[str]:
 def texts(held: object, place: str = "") -> Iterator[tuple[str, str]]:
     """Each text of a value, at any depth, with its path, and each name in it, by whether a tool
     gives it."""
-    if isinstance(held, str):
-        yield place, held
-    elif isinstance(held, Mapping):
-        given = place.rpartition(".")[2] in (
-            "input",
-            "tool_input",
-            "toolUseResult",
-            "tool_response",
-        )
-        for name, value in held.items():
-            yield "a tool's field" if given else "a name", str(name)
-            yield from texts(value, f"{place}.{name}" if place else str(name))
-    elif isinstance(held, list | tuple):
-        for value in held:
-            yield from texts(value, place)
+    waiting = [(held, place)]
+    while waiting:
+        held, place = waiting.pop()
+        if isinstance(held, str):
+            yield place, held
+        elif isinstance(held, Mapping):
+            given = place.rpartition(".")[2] in (
+                "input",
+                "tool_input",
+                "toolUseResult",
+                "tool_response",
+            )
+            for name, value in held.items():
+                yield "a tool's field" if given else "a name", str(name)
+                waiting.append((value, f"{place}.{name}" if place else str(name)))
+        elif isinstance(held, list | tuple):
+            waiting.extend((value, place) for value in held)
 
 
 def says_so(text: str) -> bool:
@@ -1321,6 +1323,15 @@ def test_a_real_value_is_found_wherever_a_step_holds_it(way: str) -> None:
 
 
 PATHS = ("a file's name", "a link", "a copy", "a removal", "a folder below the test's")
+
+
+def test_a_text_is_found_however_deep_a_value_holds_it() -> None:
+    """Python's JSON reader takes a line of 100000 nested lists in one release and refuses it in
+    another, so the search for texts cannot count on the reader to bound how deep a value goes."""
+    held: object = {"made_up_name": "made up"}
+    for _ in range(2 * sys.getrecursionlimit()):
+        held = [held]
+    assert [*texts(held)] == [("a name", "made_up_name"), ("made_up_name", "made up")]
 
 
 def test_every_hostile_text_is_known_by_its_signs() -> None:

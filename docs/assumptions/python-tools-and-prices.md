@@ -28,7 +28,7 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A52. Python's JSON reader and digit matching behave at their edges as the step and the checks expect.
 
-- **Rests on it:** R5, R35, R92, R102, R124, R202, T6, T17, T79, T157, DR-108, DR-109, DR-216
+- **Rests on it:** R5, R35, R92, R102, R124, R202, R355, T6, T17, T79, T157, DR-108, DR-109, DR-216
 - **If it is wrong:** A value that is not finite, a boolean read as a count or a line nested too deep could get past the step, or stop the report, where R35 and R102 require a refusal (T17, T6), and a configuration or a settings file nested too deep could stop the report, where R92 and R202 require it to go on (T157, DR-216). A decision record numbered in digits from other scripts could pass where only ASCII digits are meant (T79).
 - **Fact:** Python's JSON reader turns `NaN`, `Infinity`, `-Infinity` and `1e999` into numbers that are not finite, and turns `true` and `false` into values that pass a check for a whole number.
   - **Relied on:** R5, R35, T6, T17, DR-109
@@ -39,9 +39,9 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** Python's JSON reader keeps the last of two values given for one field, and raises no error.
   - **Relied on:** R35, T17
   - **Checked:** not yet: `add-pr-cost-calculator` task 4.2 checks it
-- **Fact:** Python's JSON reader raises a RecursionError on very deep nesting, and a RecursionError is not a ValueError.
-  - **Relied on:** R35, R92, R102, R202, T17, T157, DR-216
-  - **Checked:** not yet: `add-pr-cost-calculator` task 4.1 and `add-pr-cost-calculator` task 4.2 check it
+- **Fact:** Python's JSON reader raises a RecursionError on nesting deeper than it goes, and a RecursionError is not a ValueError. How deep it goes differs from one release to another and, from 3.14 on, with the size of the stack that the system gives, so a value that it reads can nest deeper than Python code can recurse.
+  - **Relied on:** R35, R92, R102, R202, R355, T17, T157, DR-216
+  - **Checked:** not yet: `add-pr-cost-calculator` task 2.1, `add-pr-cost-calculator` task 4.1 and `add-pr-cost-calculator` task 4.2 check it; on 2027-01-01, 3.11, 3.12 and 3.13 refused a line of 100000 nested lists, and a test failed on 3.15 as it does where the line is read; CPython's own page on how it protects its stack, read that day, says that it goes by the stack's depth since 3.14
 - **Fact:** Python's digit matching accepts digits from other scripts as well as ASCII ones: `\d`, `int()` and `str.isdigit()` all do.
   - **Relied on:** R124, T79, DR-108
   - **Checked:** not yet: none will, since were it wrong the check of decision records would only be more careful than it needs to be
