@@ -42,7 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     # A job that runs past this ends, so that its log, with the stack of a test that ran past
     # pytest's `faulthandler_timeout`, can be read: GitHub gives a job's log only once it ends
-    # (R357, DR-396).
+    # (R357, DR-397).
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -180,6 +180,8 @@ jobs:
   # them fails where it saved none (R276).
   windows-line-endings:
     runs-on: ubuntu-latest
+    # It runs the tests too, and ends after the same limit as the job `python` (R357, DR-397).
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

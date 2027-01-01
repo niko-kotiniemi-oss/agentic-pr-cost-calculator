@@ -6,7 +6,7 @@
 - **Status:** accepted
 - **Decided by:** the change `add-pr-cost-calculator`, as the owner asked on 2027-01-01
 - **Requirements:** R356
-- **Threats:** T334, T425
+- **Threats:** T334, T422, T425
 - **Replaces:** none
 - **Closed by:** none
 
@@ -16,9 +16,9 @@
 
 ## Decision
 
-`CLAUDE.md`'s line on installing development tools also names the try's Python, got only by `scripts/try_as_ci.py`, and asks, where that script or the start hook's install fails, to stop and tell the owner rather than install another way. Where the script cannot get its Python, it runs no test, says that no newer Python was tried and that no Python is to be got another way, such as by `uv python install`, and ends with a status of its own. The review's index says where no newer Python was tried.
+`CLAUDE.md`'s line on installing development tools also names the try's Python, got only by `scripts/try_as_ci.py`, and asks, where that script or the start hook's install fails, to stop and tell the owner rather than install another way. Where the script cannot get its Python, it runs no test, says that no newer Python was tried and that no Python and no uv is to be got another way, such as by `uv python install` or `pip install uv`, and ends with a status of its own. It finds the lock's uv beside the Python that runs it, in the clone's virtual environment or on `PATH`, so that a session set up as the README says meets the refusal only where something is amiss. The review's index says where no newer Python was tried.
 
-This adds to DR-330 (An agent installs a development tool only from the lock), which still gives the lock, pip's variables, uv's setting and the rule for every other tool.
+This adds to DR-330 (An agent installs a development tool only from the lock), which still gives the lock, pip's variables, uv's setting and the rule for every other tool. The design that the owner approved on 2027-01-01 had this record close DR-330 and restate what still holds; the build adds to it instead, since all that DR-330 decided still holds. What of DR-330 no longer describes `CLAUDE.md` is its account of the root's line, which now also names the try's Python and a script that fails.
 
 ## Alternatives
 
@@ -28,7 +28,7 @@ This adds to DR-330 (An agent installs a development tool only from the lock), w
 
 ## Consequences
 
-- A test holds the script's refusal, word for word, in each way that it cannot get its Python (R356).
+- A test holds the end of the script's refusal, word for word, in each way that it cannot get its Python, and the whole of it where no uv of the lock's is found (R356).
 - An agent that gets a Python another way is held by the rule and the refusal alone, which T425 rates high and DR-400 accepts.
 - T334's answer names the try's Python beside ShellCheck's script.
 

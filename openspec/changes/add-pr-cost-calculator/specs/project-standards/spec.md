@@ -3549,7 +3549,12 @@ Each test SHALL have, before pytest reads its file, hard surroundings that a tes
 #### Scenario: A name that diff writes is quoted as CI's diff writes it
 
 - **WHEN** a test runs `diff` in the surroundings, and it writes a line that names a file, such as `Only in`, with a name that holds a sign that a shell reads
-- **THEN** the line holds that name in quotes, as the `diff` of CI's runner writes it, whatever the machine's own `diff` does, and the text of the files, the input, the error output, the status and the rest of `PATH` come through as the machine's own `diff` gives them
+- **THEN** the line holds that name in quotes, as the `diff` of CI's runner writes it, whatever the machine's own `diff` does, and the text of the files, the input, the descriptors that it is given, the error output, the status and the rest of `PATH` come through as the machine's own `diff`, run by its name, gives them
+
+#### Scenario: What diff writes in a form of the files' own comes through as it is
+
+- **WHEN** a test runs `diff` in the surroundings with an option by which it writes the files' text in a form of its own, such as `-D`, a format of lines or groups, side by side, or a script of ed or RCS
+- **THEN** all that it writes comes through as the machine's own `diff` gives it, a line of a file that reads as one that names files among it
 
 #### Scenario: The tests' folders lie where the session's do, and pytest clears them
 
@@ -3951,32 +3956,37 @@ The base commit's own checks SHALL fail a pull request that changes `scripts/rev
 
 ### Requirement: A change's tests are tried before a push as CI's newest Python runs them
 
-`scripts/try_as_ci.py` SHALL have the lock's uv install the Python release that it names, from the file and SHA-256 that it names for Linux, macOS and Windows on x86-64 and on ARM, into a folder of its own that it removes, install the lock into that Python with no virtual environment, raise the stack's limit and run the tests given, or those that the branch changes, saying what it ran; Renovate SHALL propose its newer builds. Tests SHALL fail otherwise.
+`scripts/try_as_ci.py` SHALL have the lock's uv install the Python release that it names, from the file and SHA-256 that it names for Linux, macOS and Windows on x86-64 and on ARM, into a folder of its own that it removes, install the lock into that Python with no virtual environment, raise the stack's limit to CI's and run the tests given, or those that the branch changes, saying what it ran; Renovate SHALL propose its newer builds. Tests SHALL fail otherwise.
 
 #### Scenario: The pinned Python runs the named tests with the lock
 
 - **WHEN** `scripts/try_as_ci.py` is given tests, and the file that it names for the system has its SHA-256
-- **THEN** it installs the lock into that Python, with pip's `--require-hashes` and `--only-binary :all:`, runs pytest over those tests with the stack's limit raised to its hard one, ends with pytest's status, and its last line names the release as the one that it pins, the tests, and that CI may run a newer one and runs every test
+- **THEN** it installs the lock into that Python, with pip's `--require-hashes` and `--only-binary :all:`, runs pytest over those tests with the stack's soft limit raised to CI's, as far as the hard one allows and no further, with that Python's folder first on `PATH` and no virtual environment named, so that a `python3` that a test starts is that Python, ends with pytest's status, and its last line names the release as the one that it pins, the tests, and that CI may run a newer one and runs every test
 
 #### Scenario: A Python whose file differs or cannot be had runs no test
 
-- **WHEN** the file's SHA-256 is not the one named, the file cannot be fetched, the system is one that the script names no file for, no uv of the lock's version is on `PATH`, or the lock cannot be installed
-- **THEN** the script runs no test, ends with a status of its own, names what failed, and says that no newer Python was tried and that no Python is to be got another way
+- **WHEN** the file's SHA-256 is not the one named, the file cannot be fetched, the system is one that the script names no file for, no uv of the lock's version stands beside the Python that runs the script, in the clone's virtual environment or on `PATH`, or the lock cannot be installed
+- **THEN** the script runs no test, ends with a status of its own, names what failed, and says that no newer Python was tried and that no Python and no uv is to be got another way
 
 #### Scenario: A file of the try's Python from elsewhere than the maker's release fails a test
 
-- **WHEN** `scripts/try_as_ci.py` names, for a system, a file whose address is not on python-build-standalone's release on GitHub, or no SHA-256, or names no file for one of the six systems
+- **WHEN** `scripts/try_as_ci.py` names, for a system, a file whose address is not exactly the maker's file of the build on python-build-standalone's release on GitHub, or no SHA-256, names no file for one of the six systems, gives hashes of another build than the one that it names, or gives uv another mirror than that release, from which uv would fetch the file
 - **THEN** a test fails and names the file
 
 #### Scenario: The try writes nowhere but its own folder
 
-- **WHEN** a try ends, passes, fails or is stopped by a signal
-- **THEN** the folder that holds its Python is gone, its tests' process has ended, uv wrote no link in the person's folders, and uv read none of its own settings of the session's
+- **WHEN** a try ends, passes, fails or is stopped by a signal that a program can catch
+- **THEN** the folder that holds its Python is gone, every process that its tests started has ended, neither uv nor pip wrote in the person's folders, neither read its own settings of the session's, and pytest kept no cache and Python no compiled file in the clone
 
 #### Scenario: A try that finds no test to run says so
 
 - **WHEN** the script is given no test and the branch changes no test file since it left `main`, or no commit shows where it left it
 - **THEN** it runs no test, ends with a status of its own and says to name the tests
+
+#### Scenario: A changed test file whose name holds a space is one test file
+
+- **WHEN** the script is given no test and the branch adds a test file whose name holds a space
+- **THEN** pytest is given that file by its whole name, as one argument
 
 #### Scenario: Renovate's rule for the Python build is missing
 
@@ -3985,11 +3995,16 @@ The base commit's own checks SHALL fail a pull request that changes `scripts/rev
 
 ### Requirement: CI's jobs of the tests end after a time limit, and a test that runs too long names itself
 
-Each job `python` of CI SHALL end after the time limit that it gives, and print the stack's limit before the tests, and pytest SHALL print the stack, with its name, of a test that runs past a time that is at most half of that limit. Tests SHALL fail otherwise.
+Each job `python` of CI and the job `windows-line-endings`, which run the tests, SHALL end after the time limit that each gives, each job `python` SHALL print the stack's limit before the tests, and pytest SHALL print the stack, with its name, of a test that runs past a time that is at most half of that limit. Tests SHALL fail otherwise.
 
 #### Scenario: A job of the tests with no time limit fails a test
 
-- **WHEN** the job `python` of `.github/workflows/ci.yml` gives no `timeout-minutes`, or pytest's `faulthandler_timeout` is missing or more than half of it
+- **WHEN** the job `python` or `windows-line-endings` of `.github/workflows/ci.yml` gives no `timeout-minutes`, or pytest's `faulthandler_timeout` is missing or more than half of either
+- **THEN** a test fails
+
+#### Scenario: A job of the tests that does not say the stack's limit fails a test
+
+- **WHEN** a job `python` of `.github/workflows/ci.yml` prints no soft and hard limit of the stack before its tests run
 - **THEN** a test fails
 
 #### Scenario: A test that runs too long names itself while it runs

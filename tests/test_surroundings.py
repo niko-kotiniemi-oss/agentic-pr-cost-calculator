@@ -12,6 +12,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -192,8 +193,10 @@ def test_a_test_that_rests_on_its_machine_fails_where_it_is_written(
     tmp_path: Path, given: tuple[str, ...], more: str, passes: list[str]
 ) -> None:
     refuses = "echo \"git: '$1' is not a git command.\" >&2\nexit 1"
-    # The diff of this machine, not the stand-in that the surroundings put first on PATH.
-    diff = f'exec {shlex.quote(str(plain_diff()))} "$@"'
+    # A diff that writes the folder that one alone holds a file in as an older diff does, with
+    # no quotes, whatever this machine's own diff does, so that the planted test passes in a
+    # plain run on every machine.
+    diff = "printf 'Only in %s: f\\n' \"$2\"\nexit 1"
     path = with_programs(tmp_path / "programs", git=refuses, diff=diff)
     own = str(tmp_path / "own")
     hard = run(tmp_path, WEAK, *given, more=more, OWN=own, PATH=path)
@@ -711,23 +714,27 @@ def test_another_git_beside_the_one_with_changed_words_runs_once(
 
 
 def diff_stand_in(folder: Path, diff: Path | None = None) -> Path:
-    """The stand-in for this diff, or for the one on the `PATH`, in a new folder."""
+    """The stand-in for this diff, or for this machine's own, in a new folder, rather than for
+    the surroundings' stand-in first on the `PATH`, which would quote each name twice."""
     if sys.platform == "win32":
         pytest.skip("Windows runs no shell script as a program, and gets no stand-in for diff")
     folder.mkdir()
-    conftest.word_diff_otherwise(folder, str(diff or shutil.which("diff")), sys.executable)
+    conftest.word_diff_otherwise(folder, str(diff or plain_diff()), sys.executable)
     return folder / "diff"
 
 
 def two_folders(root: Path) -> tuple[Path, Path]:
-    """Two folders that differ by a file that one alone holds, a file that differs, a folder
-    that both hold and a file that is a folder in the other."""
+    """Two folders that differ by a file that one alone holds, a file of text and one of bytes
+    that differ, and a folder that both hold. A file that is a folder in the other is left out:
+    what CI's diff writes of it is not known (DR-398)."""
     first, second = root / "it's a $b", root / "plain"
     for folder in (first, second):
         (folder / "both").mkdir(parents=True)
     (first / "alone").write_text("x\n", encoding="utf-8")
     (first / "differs").write_text("Only in a: b\n", encoding="utf-8")
     (second / "differs").write_text("y\n", encoding="utf-8")
+    (first / "bytes").write_bytes(b"\0a")
+    (second / "bytes").write_bytes(b"\0b")
     return first, second
 
 
@@ -740,19 +747,30 @@ def test_diff_s_lines_that_name_a_file_put_a_name_with_a_shell_s_sign_in_quotes(
     tmp_path: Path,
 ) -> None:
     first, second = two_folders(tmp_path / "folders")
+    stand_in = diff_stand_in(tmp_path / "programs")
+    # By names from their folder, so that what is quoted does not rest on the path above it.
     done = subprocess.run(
-        [diff_stand_in(tmp_path / "programs"), str(first), str(second)],
+        [stand_in, first.name, second.name],
+        cwd=first.parent,
         capture_output=True,
         text=True,
     )
     assert done.returncode == 1, done.stderr
-    # Each folder's path holds the signs of the surroundings' own folder.
-    one, other = (in_quotes(f"{folder}/both") for folder in (first, second))
     lines = done.stdout.splitlines()
-    assert f"Only in {in_quotes(str(first))}: alone" in lines
-    assert f"Common subdirectories: {one} and {other}" in lines
+    assert f"Only in {in_quotes(first.name)}: alone" in lines
+    assert f"Common subdirectories: {in_quotes(first.name + '/both')} and plain/both" in lines
+    assert f"Binary files {in_quotes(first.name + '/bytes')} and plain/bytes differ" in lines
     # The text of a file is left as it is, whatever it holds.
     assert "< Only in a: b" in lines and "> y" in lines
+    briefly = subprocess.run(
+        [stand_in, "-q", first.name, second.name],
+        cwd=first.parent,
+        capture_output=True,
+        text=True,
+    )
+    assert f"Files {in_quotes(first.name + '/differs')} and plain/differs differ" in (
+        briefly.stdout.splitlines()
+    )
 
 
 @pytest.mark.parametrize(
@@ -762,7 +780,11 @@ def test_diff_s_lines_that_name_a_file_put_a_name_with_a_shell_s_sign_in_quotes(
         ("it's", '"it\'s"'),
         ("it's $x", "'it'\\''s $x'"),
         ("a b", "'a b'"),
-        ("'given'", "'given'"),
+        ("'given'", "\"'given'\""),
+        ("tilde~in", "tilde~in"),
+        ("hash#in", "hash#in"),
+        ("~first", "'~first'"),
+        ("#first", "'#first'"),
     ],
 )
 def test_a_name_is_quoted_as_the_newer_diff_quotes_it(
@@ -791,6 +813,26 @@ def test_what_diff_does_comes_through_the_stand_in(tmp_path: Path) -> None:
     assert done.returncode == 2
     assert done.stdout == b"<-c><a  b><>in"
     assert done.stderr == b"said\xff"
+
+
+def test_a_diff_ended_by_a_signal_ends_the_stand_in_as_a_shell_gives_it(tmp_path: Path) -> None:
+    with_programs(tmp_path / "own", diff="kill -TERM $$")
+    done = subprocess.run(
+        [diff_stand_in(tmp_path / "programs", tmp_path / "own" / "diff")], capture_output=True
+    )
+    assert (done.returncode, done.stderr) == (128 + signal.SIGTERM, b"")
+
+
+def test_a_reader_that_stops_reading_ends_the_stand_in_as_it_ends_diff(tmp_path: Path) -> None:
+    with_programs(tmp_path / "own", diff="yes | head -c 1000000")
+    stand_in = diff_stand_in(tmp_path / "programs", tmp_path / "own" / "diff")
+    # A reader that takes one line and goes, as `| head -1` does.
+    with subprocess.Popen([stand_in], stdout=subprocess.PIPE, stderr=subprocess.PIPE) as done:
+        assert done.stdout is not None and done.stderr is not None
+        done.stdout.readline()
+        done.stdout.close()
+        said = done.stderr.read()
+    assert (done.returncode, said) == (128 + signal.Signals["SIGPIPE"], b"")
 
 
 def test_diff_gets_the_rest_of_the_path(tmp_path: Path) -> None:
@@ -824,3 +866,82 @@ def test_the_stand_in_writes_a_name_as_the_diff_of_this_machine_does_where_it_qu
         assert stood != own
     else:
         assert stood == own
+
+
+def test_a_program_that_diff_reads_from_a_descriptor_comes_through(tmp_path: Path) -> None:
+    """bash gives diff each `<(...)` as a descriptor that the stand-in's diff must keep."""
+    stand_in = diff_stand_in(tmp_path / "programs")
+    command = f"{shlex.quote(str(stand_in))} <(echo a) <(echo b)"
+    done = subprocess.run(["bash", "-c", command], capture_output=True, text=True)
+    assert (done.returncode, done.stdout) == (1, "1c1\n< a\n---\n> b\n"), done.stderr
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        ["-D", "X"],
+        ["-DX"],
+        ["--ifdef=X"],
+        ["--line-format=%L"],
+        ["--old-line-format=%L", "--new-line-format=%L", "--unchanged-line-format=%L"],
+        ["--changed-group-format=%<%>"],
+        ["-y"],
+        ["--side-by-side"],
+        ["-e"],
+        ["--ed"],
+        ["-f"],
+        ["-n"],
+        ["--rcs"],
+    ],
+)
+def test_a_file_s_own_text_that_reads_as_a_line_of_diff_s_is_left_as_it_is(
+    tmp_path: Path, options: list[str]
+) -> None:
+    """Where diff writes the files' text in a form of its own, a line of it can read as one
+    that names files."""
+    (tmp_path / "old").write_text("Only in my dir: a b\n", encoding="utf-8")
+    (tmp_path / "new").write_text("Files x y and z w differ\n", encoding="utf-8")
+    real = str(plain_diff())
+    command = [*options, "old", "new"]
+    own = subprocess.run([real, *command], cwd=tmp_path, capture_output=True, text=True)
+    stood = subprocess.run(
+        [diff_stand_in(tmp_path / "programs", Path(real)), *command],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert (stood.returncode, stood.stdout) == (own.returncode, own.stdout)
+
+
+def test_diff_s_message_names_it_as_diff_run_by_its_name_does(tmp_path: Path) -> None:
+    real = str(plain_diff())
+    own = subprocess.run(
+        ["diff", "nothing", "other"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        executable=real,
+    )
+    stood = subprocess.run(
+        [diff_stand_in(tmp_path / "programs", Path(real)), "nothing", "other"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert own.stderr.startswith("diff: ")
+    assert (stood.returncode, stood.stderr) == (own.returncode, own.stderr)
+
+
+def test_the_stand_in_is_written_whole_whatever_its_paths_hold(tmp_path: Path) -> None:
+    """Each path is quoted as itself, whatever placeholder another holds."""
+    if sys.platform == "win32":
+        pytest.skip("Windows runs no shell script as a program, and gets no stand-in for diff")
+    folder = tmp_path / "x @DIFF@ y"
+    folder.mkdir()
+    own = tmp_path / "own"
+    with_programs(own, diff='printf %s "$PATH"')
+    conftest.word_diff_otherwise(folder, str(own / "diff"), sys.executable)
+    done = subprocess.run(
+        [str(folder / "diff")], env={"PATH": f"{folder}:/a"}, capture_output=True, text=True
+    )
+    assert (done.returncode, done.stdout) == (0, "/a"), done.stderr

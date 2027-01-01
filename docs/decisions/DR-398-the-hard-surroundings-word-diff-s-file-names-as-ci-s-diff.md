@@ -16,14 +16,15 @@ On pull request 128, two tests passed in the session and failed in CI, since the
 
 ## Decision
 
-Beside the stand-in for git, `tests/conftest.py` writes a stand-in for `diff` first on the `PATH`, but on Windows. It runs the `diff` that was found as the session started, by its whole path and with its own folder taken off the `PATH`, and passes its input, its error output and its status on as they are. In each line that names files, `Only in`, `Common subdirectories`, `Files` and `Binary files`, it puts each name that holds a character beyond a short safe list in quotes, in double quotes where the name holds an apostrophe and no sign that a shell reads in double quotes, and otherwise in single quotes, with each apostrophe written as the shell writes it, and leaves a name that already starts with a quote as it is, as CI's `diff` does. A test compares the stand-in's words with those of the machine's own `diff`.
+Beside the stand-in for git, `tests/conftest.py` writes a stand-in for `diff` first on the `PATH`, but on Windows. It runs the `diff` that was found as the session started, by its whole path and with its own folder taken off the `PATH`, under its own name, so that its messages name it as `diff`, and passes its input, the descriptors that it is given, its error output and its status on as they are. In each line that names files, `Only in`, `Common subdirectories`, `Files` and `Binary files`, it puts each name that holds a character beyond a short safe list in quotes, with `~` and `#` safe past a name's first character, in double quotes where the name holds an apostrophe and no sign that a shell reads in double quotes, and otherwise in single quotes, with each apostrophe written as the shell writes it, as CI's `diff` does, which wrote `Only in "'given'": f` on pull request 174. Where an option has `diff` write the files' text in a form of its own, such as `-D`, a format of lines or groups, side by side or a script of ed or RCS, in which a line of a file could read as one that names files, it passes on all that `diff` writes as it is. A test compares the stand-in's words with those of the machine's own `diff`.
 
-This adds to DR-355 (Every run of the tests gives them the same hard surroundings, in the folder that pytest makes for the run), which gives the other surroundings and the option that turns them off, which turns this one off too.
+This adds to DR-355 (Every run of the tests gives them the same hard surroundings, in the folder that pytest makes for the run), which gives the other surroundings and the option that turns them off, which turns this one off too. What of DR-355 no longer describes them is its list of the surroundings, which does not name this one.
 
 ## Alternatives
 
 - A test that reads either form: each new test would have to remember it, and the form of the next `diff` would be found in CI again.
 - The stand-in in the try before a push alone: a test that rests on the older form would then still pass every run but that one.
+- `scripts/sync-superpowers.sh`, whose comparison the two tests of pull request 128 read, run from its folder with names that hold no sign: that one script would agree on both forms, while a later test or script that rests on the older form would again be found in CI.
 
 ## Consequences
 

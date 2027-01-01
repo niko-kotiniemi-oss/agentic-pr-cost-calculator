@@ -4,7 +4,7 @@
 - **Boundary:** incoming
 - **Reversibility:** reversible
 - **Status:** accepted
-- **Decided by:** the owner, 2027-01-01
+- **Decided by:** the change `add-pr-cost-calculator`, as the owner asked on 2027-01-01
 - **Requirements:** R356
 - **Threats:** T66, T420, T421, T423, T424
 - **Replaces:** none
@@ -12,13 +12,13 @@
 
 ## Context
 
-Three kinds of failure passed every test in the session that built them and failed only in CI, where the job `python (3.x)` runs the newest Python in no virtual environment (issue 133 and its last comment). A try of a change on that Python before a push needs a second Python, and the session's start hook installs none. The design put three ways to the owner on 2027-01-01: a script of this repository's own that fetches python-build-standalone's file and checks its SHA-256, as `scripts/install_shellcheck.py` does for ShellCheck (DR-331); the lock's uv, which installs Pythons of that maker; or no second Python at all, with only what a stand-in can show. The owner chose the lock's uv.
+Three kinds of failure passed every test in the session that built them and failed only in CI, where the job `python (3.x)` runs the newest Python in no virtual environment (issue 133 and its last comment). A try of a change on that Python before a push needs a second Python, and the session's start hook installs none. The design put three ways to the owner on 2027-01-01: a script of this repository's own that fetches python-build-standalone's file and checks its SHA-256, as `scripts/install_shellcheck.py` does for ShellCheck (DR-331); the lock's uv, which installs Pythons of that maker; or no second Python at all, with only what a stand-in can show. The owner chose the lock's uv. The rest of what follows is the change's: the run's own folder, the list of files and its hashes, the flags, settings and mirror that uv is given, where the script looks for uv, and the Renovate rule.
 
 ## Decision
 
-`scripts/try_as_ci.py` has the uv that the lock pins install the Python release that the script names, into a temporary folder of the run's own, which it removes when the run ends, and never into uv's shared folder. It gives uv a list of the files, written by the script for the run, with each file's address on the maker's release and its SHA-256 as the maker's `SHA256SUMS` gives it, for Linux, macOS and Windows on x86-64 and on ARM, so that uv refuses a file whose hash differs. It gives uv `--no-bin` and `--no-registry`, so that uv writes no link in the person's folders and no entry in Windows' registry, and it runs uv with none of uv's settings files or variables and with a cache in the run's own folder. On a system that the script names no file for, it fetches nothing.
+`scripts/try_as_ci.py` has the uv that the lock pins install the Python release that the script names, into a temporary folder of the run's own, which it removes when the run ends, and never into uv's shared folder. It gives uv a list of the files, written by the script for the run, with each file's address on the maker's release and its SHA-256 as the maker's `SHA256SUMS` gives it, for Linux, macOS and Windows on x86-64 and on ARM, so that uv refuses a file whose hash differs: uv 0.14.0 unpacks the file into a temporary folder inside the run's own as it computes the hash, and removes what it unpacked where the hash differs. It gives uv the maker's release as its mirror, since uv otherwise fetches a file that its list names there from a mirror of uv's own maker's, at another host. It gives uv `--no-bin` and `--no-registry`, so that uv writes no link in the person's folders and no entry in Windows' registry, and it runs uv with none of uv's settings files or variables, and with a cache and a folder of data, where uv keeps what it knows of credentials, in the run's own folder. It takes the first uv of the lock's version beside the Python that runs it, in the clone's virtual environment or on `PATH`, since the lock installs uv beside its Python. On a system that the script names no file for, it fetches nothing.
 
-A Renovate rule proposes the maker's newer builds after the wait of 14 days that every update has, and the new files' hashes are written by hand from the maker's list, in a diff that the owner reads.
+A Renovate rule proposes the maker's newer builds after the wait of 14 days that every update has. Its pull request moves the build alone, and a test fails until the new files' hashes are written by hand from the maker's list, with the name of the build that they are of, in a diff that the owner reads.
 
 ## Alternatives
 
@@ -28,9 +28,9 @@ A Renovate rule proposes the maker's newer builds after the wait of 14 days that
 
 ## Consequences
 
-- A test plants a build and shows, with no network, that uv refuses it where its hash differs, that the folder is gone after each run, and that uv's link and settings stay out of the run (R356).
-- The try needs the lock's uv on `PATH`. Where it is missing, or of another version, the script fetches nothing and says so (DR-399).
-- The pinned release can fall behind CI's `3.x` until Renovate proposes the next build and its hashes are written (T424).
+- A test plants a build and shows, with no network, that uv refuses it where its hash differs, that the folder is gone after each run, that nothing is written in the person's folders, and that uv's settings stay out of the run; another holds each address to the maker's file of the build, and the hashes to the build that they are of (R356).
+- The try needs the lock's uv, which the README's setup and CI's job install beside their Python. Where it is missing, or of another version, the script fetches nothing and says so (DR-399).
+- The pinned release can fall behind CI's `3.x` until Renovate proposes the next build and its hashes are written (T424). The maker names each build by its date, so Renovate most likely reads each new one as a major update, which waits for the owner's approval on the dependency dashboard (DR-111).
 
 ## Scope
 

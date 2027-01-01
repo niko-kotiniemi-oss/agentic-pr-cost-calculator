@@ -6,7 +6,7 @@
 - **Status:** accepted
 - **Decided by:** the change `add-pr-cost-calculator`, as the owner asked on 2027-01-01
 - **Requirements:** R356
-- **Threats:** T365, T369, T422, T424
+- **Threats:** T365, T369, T422, T423, T424, T426
 - **Replaces:** none
 - **Closed by:** none
 
@@ -16,7 +16,7 @@ CI's job `python (3.x)` runs the tests on the newest Python, installed by `actio
 
 ## Decision
 
-`scripts/try_as_ci.py` gets the Python release that it pins (DR-395), installs the lock into it with pip's `--require-hashes` and `--only-binary :all:` and no virtual environment, and runs pytest with that Python over the tests that it is given, or, given none, the test files that the branch adds or changes since it left `main`, in the hard surroundings that every run has (DR-355). Before pytest it raises the stack's limit to the hard one, since Python 3.15 guards its recursion by the stack's real size, and a test that CI failed on pull request 157 passed with this machine's limit and failed as in CI with a larger one.
+`scripts/try_as_ci.py` gets the Python release that it pins (DR-395), installs the lock into it with pip's `--require-hashes` and `--only-binary :all:` and no virtual environment, and runs pytest with that Python over the tests that it is given, or, given none, the test files that the branch adds or changes since it left `main`, in the hard surroundings that every run has (DR-355). Before pytest it raises the stack's soft limit to CI's, as far as the hard one allows and no further, since Python 3.15 guards its recursion by the stack's real size, and a test that CI failed on pull request 157 passed with this machine's limit and failed as in CI with a larger one. CI's job printed its limits on pull request 174 as 16384 kilobytes soft and none hard, and a limit raised to none would leave a recursion that runs away to the machine's memory (T426). pip runs with `--isolated`, which reads no settings file or variable of pip's, and no cache, and pytest in a process group of its own, which ends with every process that it started, whether the tests end or the try is stopped by a signal that a program can catch. pip and the tests run with that Python's folder first on `PATH` and no virtual environment named, so that a `python3` or `pytest` that a test starts by its name is the try's, and pytest keeps no cache and Python writes no compiled file in the clone.
 
 It ends with pytest's status, and its last line names the Python as the release that it pins, the tests that it ran, and that CI's job may run a newer Python and runs every test, so that a pass does not read as CI's. Where it finds no test to run, or no point where the branch left `main`, it runs nothing and ends with a status of its own, so that a run of no test never reads as a pass.
 
@@ -31,7 +31,7 @@ It ends with pytest's status, and its last line names the Python as the release 
 
 ## Consequences
 
-- Tests show, with a planted build and no network, what the script runs, in which folder and environment, what it says and with which status, that it leaves no process and no folder where it is stopped, and that it chooses the tests as it says (R356).
+- Tests show, with a planted build and no network, what the script runs, in which folder and environment, what it says and with which status, that it leaves no process and no folder where its tests end or it is stopped, and that it chooses the tests as it says (R356).
 - Tried on the commits of the four pushes, with the script laid over each, it failed, or ran on, where CI had and the session's virtual environment had not.
 - The try says nothing of a newer Python than it pins, of a test that it did not run, or of how Windows or macOS behave (T424, B-027).
 

@@ -115,20 +115,31 @@ exit "$status"
 # The stand-in for diff, a Python of its own that runs diff by its whole path, with its own folder
 # off PATH, and writes each name in the lines that name a file, where it holds a sign that a shell
 # reads, in quotes, as the `diff` of CI's runner does and GNU diffutils 3.10 does not: such a line
-# of CI's on pull request 128 read `Only in '<folder>/a': UPSTREAM.lock`. A name in quotes already,
-# as a newer diff writes it, stays as it is. The lines of the files' own text are left alone.
+# of CI's on pull request 128 read `Only in '<folder>/a': UPSTREAM.lock`, and on pull request 174
+# `Only in "'given'": f`. The lines of the files' own text are left alone, and so is the whole of
+# what diff writes where an option has it write their text in a form of its own, in which a line
+# of it could read as one that names files. It keeps the descriptors that it is given, which bash
+# gives diff for each `<(...)`, runs diff by its name, which its messages give, and ends as a
+# shell gives a diff that a signal ended, or whose reader stopped reading.
 DIFF_STAND_IN = """#!/bin/sh
-exec @PYTHON@ -I -c @WORDS@ @OWN@ @DIFF@ "$@"
+exec @COMMAND@ "$@"
 """
 DIFF_WORDS = r"""
-import os, re, subprocess, sys
+import os, re, signal, subprocess, sys
 
 own, diff, *given = sys.argv[1:]
 os.environ["PATH"] = os.pathsep.join(
     entry for entry in os.environ.get("PATH", "").split(os.pathsep) if entry and entry != own
 )
-done = subprocess.run([diff, *given], stdout=subprocess.PIPE)
-PLAIN = re.compile(r"[A-Za-z0-9_./+,:@%=^-]*")
+done = subprocess.run(["diff", *given], executable=diff, stdout=subprocess.PIPE, close_fds=False)
+# A name that GNU's diff writes as it is: `~` and `#` only past its first character.
+PLAIN = re.compile(r"([A-Za-z0-9_./+,:@%=^-][A-Za-z0-9_./+,:@%=^~#-]*)?")
+# The options with which diff writes the files' text in a form of its own: -D, the formats of
+# lines and groups, side by side, and the scripts of ed and RCS; short ones may stand together.
+OWN_FORM = re.compile(
+    r"--(ifdef|side-by-side|ed|forward-ed|rcs|(old|new|unchanged|changed)?-?(line|group)-format)"
+    r"\b|-[^-]*[Dyefn]"
+)
 FORMS = [
     re.compile(form)
     for form in (
@@ -141,7 +152,7 @@ FORMS = [
 
 
 def quoted(name):
-    if PLAIN.fullmatch(name) or name[:1] in "'\"":
+    if PLAIN.fullmatch(name):
         return name
     if "'" in name and not re.search(r'[$`\\!"]', name):
         return '"' + name + '"'
@@ -159,21 +170,27 @@ def worded(line):
 
 
 text = done.stdout.decode("utf-8", "surrogateescape")
-lines = text.split("\n")
-out = "\n".join(worded(line) for line in lines)
-sys.stdout.buffer.write(out.encode("utf-8", "surrogateescape"))
-sys.exit(done.returncode)
+options = given[: given.index("--")] if "--" in given else given
+if any(OWN_FORM.match(option) for option in options):
+    out = text
+else:
+    out = "\n".join(worded(line) for line in text.split("\n"))
+try:
+    sys.stdout.buffer.write(out.encode("utf-8", "surrogateescape"))
+    sys.stdout.buffer.flush()
+except BrokenPipeError:
+    # A reader that stopped reading ends it as it ends diff, with nothing more written.
+    os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+    sys.exit(128 + signal.SIGPIPE)
+# A diff that a signal ended ends it with the status that a shell gives such a program.
+sys.exit(128 - done.returncode if done.returncode < 0 else done.returncode)
 """
 
 
 def word_diff_otherwise(folder: Path, diff: str, python: str) -> None:
     """Write the stand-in for this diff into this folder, run by this Python."""
-    text = (
-        DIFF_STAND_IN.replace("@PYTHON@", shlex.quote(python))
-        .replace("@WORDS@", shlex.quote(DIFF_WORDS))
-        .replace("@OWN@", shlex.quote(str(folder)))
-        .replace("@DIFF@", shlex.quote(diff))
-    )
+    command = shlex.join([python, "-I", "-c", DIFF_WORDS, str(folder), diff])
+    text = DIFF_STAND_IN.replace("@COMMAND@", command)
     (folder / "diff").write_text(text, encoding="utf-8")
     (folder / "diff").chmod(0o755)
 
