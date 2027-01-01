@@ -83,6 +83,9 @@ NOTED = {
 FALSE = {"type": "boolean", "const": False}
 TYPES: dict[str, dict[str, Any]] = EVERYWHERE | {
     "`true`, `false` or time": {"anyOf": [{"type": "boolean"}, ref("time")]},
+    "`true`, `false` or `clock`": {
+        "anyOf": [{"type": "boolean"}, {"type": "string", "const": "clock"}]
+    },
     "`consent` or `age`": {"type": "string", "enum": ["consent", "age"]},
     "hash": ref("hash"),
     "hash or `false`": {"anyOf": [ref("hash"), FALSE]},
@@ -372,7 +375,9 @@ NOT_HELD: dict[str, list[dict[str, Any] | str]] = {
         planted((*INTERVAL, "began"), NOON - 129_999),
         planted((*INTERVAL, "last_run"), NOON + 1),
         planted((*INTERVAL, "ended"), True),
+        planted((*INTERVAL, "ended"), "clock"),
         planted((*INTERVAL, "unread"), NOON - 70_000),
+        planted((*INTERVAL, "unread"), NOON + 1),
         planted(INTERVAL[:-1], full()["sessions"][SESSION]["intervals"] * 2),
         planted(INTERVAL[:-1], []),
         planted((*TRANSCRIPT, "open_from"), 4096),
@@ -401,6 +406,52 @@ def test_the_page_lists_what_the_schema_takes_and_the_step_never_writes() -> Non
     for item, stores in NOT_HELD.items():
         for store in stores:
             assert accepts(STORE, json.loads(store) if isinstance(store, str) else store), item
+
+
+def later(one: int, other: int, by: int = 0) -> bool:
+    """Whether a time is later than another by more than this. Where one is `false`, it is not
+    given, and so no later than any."""
+    return one is not False and (other is False or one > other + by)
+
+
+def contradictions(store: dict[str, Any]) -> list[str]:
+    """The fields of a store whose values the page says contradict another's."""
+    minute = VALUES["The time that a run may take"] * 1000
+    ids = [one["entry"]["call_id"] for one in store["waiting"]]
+    told = [("waiting", len(ids) > len({*ids}))]
+    for session in store["sessions"].values():
+        latest, intervals = session["latest_time"], session["intervals"]
+        still_open = [one["release"] for one in intervals if not one["ended"]]
+        own = [one["last_run"] for one in intervals if one["release"] == session["release"]]
+        told += [("intervals", len(still_open) > len({*still_open})), ("release", not own)]
+        if type(missed := session["missed"]) is int:
+            soon = not later(missed, max(own, default=0), minute)
+            told.append(("missed", soon or later(missed, latest)))
+        for one in intervals:
+            unread, last_run = one["unread"], one["last_run"]
+            told.append(("last_run", one["began"] > last_run or later(last_run, latest)))
+            if unread is not False:
+                soon = not later(unread, last_run, minute)
+                told.append(("unread", bool(one["ended"]) or soon or later(unread, latest)))
+        for one in session["transcripts"].values():
+            read_to = one["read_to"]
+            told += [
+                ("open_from", one["open_from"] > read_to),
+                ("latest_line", later(one["latest_line"], latest)),
+                ("decided_to", later(one["decided_to"], one["latest_line"])),
+            ]
+            for line in one["long_lines"]:
+                ends = line.get("ends", read_to)
+                told.append(("long_lines", line["begins"] > min(ends, read_to)))
+    return [name for name, wrong in told if wrong]
+
+
+def test_each_store_that_contradicts_itself_is_told_from_one_that_runs_leave() -> None:
+    """So that the check which reads what runs leave, in the tests of the sample sessions, finds
+    a store that the capture step would treat as removed (R153)."""
+    assert contradictions(full()) == []
+    for store in NOT_HELD["Values that contradict each other"]:
+        assert isinstance(store, dict) and len(contradictions(store)) >= 1, store
 
 
 def test_the_page_gives_the_store_s_folder_its_lock_and_its_modes() -> None:

@@ -65,7 +65,7 @@ from shape import entries_of, type_name
 from test_assumptions import HOME_PATH, SESSION_ID
 from test_ledger_format import ENTRY, FIRST, VALUES, accepts, requirement, requirements
 from test_repository import tracked_files
-from test_store_format import STORE
+from test_store_format import STORE, contradictions
 from test_store_format import full as full_store
 from test_threat_model import index
 
@@ -1066,6 +1066,45 @@ def test_a_transcript_loses_what_a_run_had_read_only_in_a_sample_named_for_it() 
     }
 
 
+def test_the_lines_of_the_answer_that_is_cut_off_are_of_one_call() -> None:
+    """Of two calls, the first would be over, and a capture step that forgets which call it left
+    as not over yet would record it all the same (R360)."""
+    messages = calls_of(SAMPLES["answer_cut_off_after_its_first_line"])
+    ids = [one["id"] for one in messages]
+    assert ids == [ids[0], ids[0], *ids[2:]] and len({*ids}) == len(ids) - 1
+
+
+def test_no_two_lines_of_the_sample_of_markers_hold_one_text() -> None:
+    """So that a store that holds a text of any line is told from one that holds none (R365)."""
+    sample = SAMPLES["marker_on_each_line"]
+    lines = [
+        json.dumps(step.line, sort_keys=True)
+        for step in built(sample, PLACES)
+        if isinstance(step, Append)
+    ]
+    markers = [{*re.findall(r"made up marker [0-9]+\.", line)} for line in lines]
+    assert lines and all(len(held) == 1 for held in markers)
+    assert len(set().union(*markers)) == len(lines)
+
+
+@pytest.mark.parametrize("name", ["model", "provider", "attribute"])
+def test_a_waiting_call_s_name_of_a_later_release_is_one_that_capture_could_write(
+    name: str,
+) -> None:
+    """In another form, the entry is dropped, as the hostile samples have it (R4, R77), and under
+    the name that a plain call gives, it is no later release's."""
+    [change] = [
+        step
+        for step in built(SAMPLES[f"waiting_call_of_{name}_of_a_later_release"], PLACES)
+        if isinstance(step, Change)
+    ]
+    before, after = full_store(), json.loads(change.to(json.dumps(full_store()).encode()))
+    assert accepts(STORE, after)
+    was, now = (store["waiting"][0]["entry"] for store in (before, after))
+    [value] = [now[field] for field in now if now[field] != was.get(field)]
+    assert json.dumps(value) not in json.dumps(calls_of(SAMPLES["plain_reply"]))
+
+
 def told(step: Step) -> str:
     """A letter for what a step does that the order of a sample's steps turns on."""
     match step:
@@ -1360,8 +1399,9 @@ class Rule:
     are not: how many runs the later release misses, how long after its last run one counts, how
     long after the second the session is handed over, from which missed run that is counted, and to
     whom; whether a run of the later release that cannot read the configuration file clears the
-    count; and whether each release has intervals of its own, goes on from another's, and begins
-    another where a release noted that it could not read the file."""
+    count; whether each release has intervals of its own, and begins another where a release noted
+    that it could not read the file; and whether an interval that it begins goes on from the
+    session's last run, where that is the last of another's open one, never or always."""
 
     missed: int = VALUES["The runs that a later release misses"]
     late: float = VALUES["The time that a run may take"]
@@ -1370,7 +1410,7 @@ class Rule:
     to: str = "the latest that still runs"
     unread_clears: bool = False
     of_its_own: bool = True
-    goes_on: bool = True
+    goes_on: bool | str = "its last"
     notes_unread: bool = True
 
 
@@ -1379,8 +1419,16 @@ class Interval:
     release: str
     began: datetime
     last_run: datetime
-    ended: bool = False
+    ended: bool | str = False
     unread: datetime | None = None
+
+    def ends(self, why: bool | str = True) -> None:
+        self.ended, self.unread = why, None
+
+
+def milliseconds(at: datetime | None) -> int | bool:
+    """A time as the store writes it, or `false` for none."""
+    return int(at.timestamp() * 1000) if at else False
 
 
 class Copies:
@@ -1392,18 +1440,22 @@ class Copies:
         self.missed: list[datetime] = []
         self.intervals: list[Interval] = []
         self.last_run: datetime | None = None
+        self.latest = datetime.min.replace(tzinfo=UTC)
         self.left_by = ""
         self.noted = datetime.min.replace(tzinfo=UTC)
 
     def acts(self, release: str, at: datetime, held: bytes) -> bool:
         """Whether this run records, with this configuration file, and what it leaves noted."""
         mine, last_run = release if self.rule.of_its_own else "", self.last_run
+        clock_back, self.latest = at < self.latest, max(at, self.latest)
+        for one in self.intervals if clock_back else ():
+            one.ends("clock")
         still_open = [one for one in self.intervals if not one.ended]
         own = next((one for one in still_open if one.release == mine), None)
         self.last_run = at
         if not valid_to(held, release):
             if own and self.rule.of_its_own:
-                own.ended = True
+                own.ends()
             for one in still_open:
                 if one.release != mine and one.unread is None and self.late(at, one.last_run):
                     one.unread = at if self.rule.notes_unread else None
@@ -1412,15 +1464,18 @@ class Copies:
             return False
         if not json.loads(held).get("enabled", True):
             for one in still_open:
-                one.ended = True
+                one.ends()
             return False
+        if clock_back:
+            return number(release) >= number(self.release or release)
         if own and own.unread and self.late(at, own.unread):
-            own.ended, own = True, None
+            own.ends()
+            own = None
         if own:
             own.last_run, own.unread = at, None
         else:
             before = [one.last_run for one in still_open if one.release != mine]
-            on = self.rule.goes_on and last_run in before
+            on = last_run in before if self.rule.goes_on == "its last" else self.rule.goes_on
             self.intervals.append(Interval(mine, last_run if on and last_run else at, at))
         return self.has_the_session(release, at)
 
@@ -1461,6 +1516,29 @@ class Copies:
         )
         return release == self.release
 
+    def store(self) -> dict[str, Any]:
+        """The session as the last run left it in the store, with no transcript."""
+        missed = [False, True, milliseconds(self.missed[-1] if self.missed else None)]
+        intervals = [
+            {
+                "release": one.release,
+                "began": milliseconds(one.began),
+                "last_run": milliseconds(one.last_run),
+                "ended": one.ended,
+                "unread": milliseconds(one.unread),
+            }
+            for one in self.intervals
+        ]
+        return {
+            "intervals": intervals,
+            "transcripts": {},
+            "unknown_repository": False,
+            "latest_time": milliseconds(self.latest),
+            "release": self.release,
+            "missed": missed[len(self.missed)],
+            "last_run": milliseconds(self.last_run),
+        }
+
 
 @dataclass(frozen=True)
 class Made:
@@ -1487,9 +1565,10 @@ class Taken:
         return " ".join([self.release, *(call.number for call in self.calls), *said])
 
 
-def taken_by(sample: Sample, rule: Rule) -> list[Taken]:
+def taken_by(sample: Sample, rule: Rule, left: list[dict[str, Any]] | None = None) -> list[Taken]:
     """What each commit of a sample of several releases takes by this rule, where each of its
-    calls gives its stop reason."""
+    calls gives its stop reason, and in `left` the session as each run leaves it in the store,
+    which holds none until a run finds both switches on."""
     branches, branch, copies = {"main": b"{}"}, "main", Copies(rule)
     lines: dict[str, dict[str, Any]] = {}
     unread: dict[str, Made] = {}
@@ -1515,10 +1594,13 @@ def taken_by(sample: Sample, rule: Rule) -> list[Taken]:
                     unread.setdefault(ident, made)
             case Hook() if step.release:
                 acts = copies.acts(step.release, step.at, branches[branch])
+                if left is not None and copies.intervals:
+                    left.append(copies.store())
                 for call in unread.values() if acts else ():
                     if any(
                         one.began <= call.answered <= call.first <= one.last_run
                         for one in copies.intervals
+                        if one.ended != "clock"
                     ):
                         waiting.setdefault(branch, []).append(call)
                     else:
@@ -1548,6 +1630,7 @@ WRITERS = {
     "of_two_earlier_copies": ["1.9.0 3 4 5 6"],
     "of_two_earlier_copies_one_cannot_read": ["1.9.0 3 4 5 6"],
     "tool_off_on_an_older_branch": ["1.10.0 1 2 5 6 left out"],
+    "tool_off_on_an_older_branch_left_from_a_terminal": ["1.10.0 1 2 6 7 left out"],
     "tool_off_on_an_older_branch_then_taken_over": ["1.9.0 5 6 7 8 9 left out"],
     "configuration_that_an_older_branch_s_copy_cannot_read": ["1.9.0 5 6 7 8 9 left out"],
     "earliest_copy_after_another_has_stopped": ["1.8.0 3 4 7 8 9 10 left out"],
@@ -1589,6 +1672,7 @@ def test_each_commit_of_several_releases_takes_what_the_specs_give() -> None:
         (Rule(of_its_own=False), "configuration_that_an_older_branch_s_copy_cannot_read"),
         (Rule(goes_on=False), "checked_out_from_a_terminal_to_a_later_release"),
         (Rule(goes_on=False), "checked_out_from_a_terminal_to_an_earlier_release"),
+        (Rule(goes_on=True), "tool_off_on_an_older_branch_left_from_a_terminal"),
         (Rule(notes_unread=False), "configuration_that_no_copy_on_its_branch_can_read"),
     ],
     ids=str,
@@ -1596,6 +1680,39 @@ def test_each_commit_of_several_releases_takes_what_the_specs_give() -> None:
 def test_a_rule_that_the_specs_do_not_give_fails_on_a_sample(rule: Rule, shown: str) -> None:
     """So that a capture step which follows that rule writes another ledger file there (T429)."""
     assert [str(one) for one in taken_by(SAMPLES[shown], rule)] != WRITERS[shown]
+
+
+def refused_stores(left: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Those of these sessions with which the store is not of its form."""
+    stores = [full_store() | {"sessions": {call_id("made up session"): one}} for one in left]
+    return [one for one in stores if contradictions(one) or not accepts(STORE, one)]
+
+
+def test_no_run_of_several_releases_leaves_a_store_that_the_page_says_contradicts_itself() -> None:
+    """The next run would treat it as removed, with the calls and notes of every session (R153)."""
+    left: list[dict[str, Any]] = []
+    for name in WRITERS:
+        taken_by(SAMPLES[name], Rule(), left)
+    assert left and refused_stores(left) == []
+
+
+@pytest.mark.parametrize("then", ["1.8.0", "1.9.0", "1.10.0"])
+def test_a_clock_set_back_leaves_a_store_that_the_next_run_reads(then: str) -> None:
+    """A later release's first run among them, which begins no interval then, and so notes no
+    release (R166, R191)."""
+    copies, noon = Copies(Rule()), datetime(2026, 12, 31, 12, tzinfo=UTC)
+    left = []
+    for release, seconds in (
+        *(("1.9.0", 0), ("1.9.0", 100), (then, 50), ("1.9.0", 60), (then, 99)),
+        *((then, 200), ("1.9.0", 201), ("1.9.0", 300), ("1.9.0", 320), ("1.9.0", 400)),
+    ):
+        copies.acts(release, noon + timedelta(seconds=seconds), b"{}")
+        left.append(copies.store())
+    assert refused_stores(left) == []
+    assert [one["ended"] for one in left[2]["intervals"]] == ["clock"]
+    assert [one["ended"] for one in left[4]["intervals"]] == ["clock"]
+    assert left[2]["release"] == left[4]["release"] == "1.9.0"
+    assert len(left[5]["intervals"]) == 2
 
 
 @pytest.mark.parametrize(

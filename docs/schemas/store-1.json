@@ -150,8 +150,16 @@
           "$ref": "#/$defs/time"
         },
         "ended": {
-          "description": "Whether it has ended",
-          "type": "boolean"
+          "description": "Whether it has ended, or clock where a clock that moved back ended it",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "const": "clock"
+            }
+          ]
         },
         "unread": {
           "description": "When the first run of another release since last_run came, over a minute after it, that could not take the configuration file as valid, or false where none did",

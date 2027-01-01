@@ -3209,6 +3209,27 @@ def checked_out_from_a_terminal(first: str, then: str) -> Build:
     return build
 
 
+@sample(plays=OFF_ON_OLDER)
+def tool_off_on_an_older_branch_left_from_a_terminal(s: Builder) -> None:
+    """Calls on an earlier release's branch that turns the tool off, from which the person checks
+    out the later release's own in a terminal while the agent answers a command's result, and
+    calls and a commit there."""
+    has_branch(s, "made_up_changed", switch(enabled=False))
+    starts_on(s, LATER)
+    checks_out(s, "made_up_changed", EARLIER)
+    s.reply()
+    s.stop()
+    s.prompt()
+    s.shell("git status")
+    s.git(s.places.repository, "checkout", "--quiet", "main")
+    s.release = LATER
+    s.reply()
+    s.stop()
+    turn(s, LATER)
+    s.prompt()
+    commits(s, (LATER,))
+
+
 for name, first, then in (("a_later", EARLIER, LATER), ("an_earlier", LATER, EARLIER)):
     add(
         f"checked_out_from_a_terminal_to_{name}_release",

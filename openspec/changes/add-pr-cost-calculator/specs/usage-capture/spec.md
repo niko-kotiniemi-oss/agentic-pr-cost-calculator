@@ -1136,7 +1136,7 @@ Where two copies of the capture step run in one session, as the plugin and the h
 
 ### Requirement: An earlier release leaves a session to a later one
 
-A run that finds a later release than its own noted for its session SHALL leave the session to that release's copy: it SHALL read no transcript, and record, stage, take back and put back nothing for it, while it keeps its own release's intervals there. Where it finds the person's own capture off, another fingerprint, a clock that moved back, or the tool off by a valid file or by none, it SHALL act as any run does. Any other run that finds both switches on SHALL note its release for its session.
+A run that finds a later release than its own noted for its session SHALL leave the session to that release's copy: it SHALL read no transcript, and record, stage, take back and put back nothing for it, but keep its own release's intervals. Where it finds the person's own capture off, another fingerprint, a clock that moved back, or the tool off by a valid file or by none, it SHALL act as any run does. Any other run that begins or carries on an interval SHALL note its release for its session.
 
 #### Scenario: The later of two releases is told by its numbers
 
