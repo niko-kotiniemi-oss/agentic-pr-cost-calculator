@@ -1,9 +1,9 @@
 """The store's format, version 1, as `docs/ledger-format.md` gives it field by field and
-`docs/schemas/store-1.json` holds it (R149, R192, DR-382).
+`docs/schemas/store-1.json` holds it (R149, R192, R365, DR-396).
 
 The store lies on the person's own machine, so what it may hold is a promise to them: the
 hashes of ids and paths, but for the few plain values that a take-back needs, and no field that
-the page does not name (R149, R170, DR-174). The tests plant each departure in a store that
+the page does not name (R149, R170, DR-398). The tests plant each departure in a store that
 holds every field.
 """
 
@@ -40,6 +40,7 @@ STORE = "store-1.json"
 TABLES = {
     "The store": (),
     "A session": ("$defs", "session"),
+    "The runs that stood aside": ("$defs", "stood_aside"),
     "An interval": ("$defs", "interval"),
     "A transcript": ("$defs", "transcript"),
     "A line too long to read": ("$defs", "long_line"),
@@ -50,7 +51,7 @@ TABLES = {
     "A take-back": ("$defs", "taken_back"),
 }
 ALREADY = ("The store", "A session")
-# The fields that hold a plain text of the person's machine, and no other does (DR-174).
+# The fields that hold a plain text of the person's machine, and no other does (DR-398).
 PLAIN = {"staged.worktree_name", "staged.transcript", "taken_back.worktree_name"}
 # What R170 lets the notes of a staged file and of a take-back hold, in its words, by field.
 NOTED = {
@@ -89,6 +90,8 @@ TYPES: dict[str, dict[str, Any]] = EVERYWHERE | {
     "ledger file's path": ref("path"),
     "commit's id": ref("commit"),
     "time": ref("time"),
+    "time or `false`": {"anyOf": [ref("time"), FALSE]},
+    "runs that stood aside or `false`": {"anyOf": [ref("stood_aside"), FALSE]},
     "byte": ref("byte"),
     "entry": ref("entry"),
     "sessions, by their hashes": {"type": "object", "additionalProperties": ref("session")},
@@ -111,7 +114,8 @@ NOON = 1_798_718_400_000
 # The last millisecond that a calendar of four-digit years gives, as Python's does.
 END_OF_9999 = 253_402_300_799_999
 PLACE = {"session": SESSION, "worktree": WORKTREE, "branch": BRANCH}
-TRANSCRIPT = ("sessions", SESSION, "transcripts", call_id("made up path"))
+TRANSCRIPT = ("sessions", SESSION, "transcripts", call_id("made up name.jsonl"))
+ASIDE = ("sessions", SESSION, "stood_aside")
 
 
 def full() -> dict[str, Any]:
@@ -125,15 +129,23 @@ def full() -> dict[str, Any]:
             SESSION: {
                 "intervals": [{"began": NOON, "last_run": NOON + 1, "ended": False}],
                 "transcripts": {
-                    call_id("made up path"): {
+                    call_id("made up name.jsonl"): {
                         "read_to": 2048,
+                        "read_before": call_id("made up lines"),
                         "open_from": 1024,
+                        "decided_to": NOON - 1,
                         "long_lines": [{"begins": 0, "ends": 1024}],
                     }
                 },
                 "unknown_repository": True,
                 "latest_time": NOON,
-                "latest_release": "1.0.0",
+                "release": "1.10.0",
+                "stood_aside": {
+                    "last_run": NOON - 130_000,
+                    "first_missed": NOON - 60_000,
+                    "second_missed": NOON,
+                    "unread_from": NOON - 130_000,
+                },
                 "last_run": NOON,
             }
         },
@@ -238,7 +250,7 @@ def test_the_full_store_holds_each_object_with_every_field() -> None:
 
 def test_a_store_leaves_out_only_what_the_page_says_that_it_may() -> None:
     named = [place for place, _ in places(full()) if isinstance(place[-1], str)]
-    by_hash = [place for place in named if place[-1] in (SESSION, CALL, call_id("made up path"))]
+    by_hash = [place for place in named if place[-1] in (SESSION, CALL, TRANSCRIPT[-1])]
     optional = {place for place in named if accepts(STORE, planted(place, ABSENT))}
     of_the_ledger = {place for place in optional if "entry" in place[:-1] or "calls" in place}
     refused = [("refused", 0), ("staged", 0, "refused", 0)]
@@ -274,10 +286,13 @@ def test_no_hash_of_the_store_takes_plain_text() -> None:
 def test_false_says_that_there_is_none() -> None:
     main = [("waiting", 0, "worktree"), ("staged", 0, "worktree_name"), ("flags", 0, "worktree")]
     none = [("waiting", 0, "branch"), ("staged", 0, "branch"), ("taken_back", 0, "worktree_name")]
-    for place in [*main, *none, ("refused", 0, "worktree"), ("refused", 0, "branch")]:
+    missed = ("first_missed", "second_missed", "unread_from")
+    times = [*((*ASIDE, name) for name in missed), (*TRANSCRIPT, "decided_to")]
+    other = [ASIDE, (*TRANSCRIPT, "read_before"), ("refused", 0, "worktree")]
+    for place in [*main, *none, *other, ("refused", 0, "branch"), *times]:
         assert accepts(STORE, planted(place, False)), place
-        others: tuple[object, ...] = (True, 0, [], {})
-        for given in others:
+        others: tuple[object, ...] = (True, [], {})
+        for given in others if place in times else (*others, 0):
             assert not accepts(STORE, planted(place, given)), place
     assert not accepts(STORE, planted(("waiting", 0, "session"), False))
 
@@ -315,6 +330,7 @@ def test_a_time_and_a_byte_are_whole_numbers_that_every_program_keeps() -> None:
     for place, most in (
         (("staged", 0, "noted"), END_OF_9999),
         (("sessions", SESSION, "last_run"), END_OF_9999),
+        ((*ASIDE, "second_missed"), END_OF_9999),
         ((*TRANSCRIPT, "read_to"), KEPT_EXACTLY),
     ):
         assert accepts(STORE, planted(place, 0))
@@ -338,6 +354,9 @@ NOT_HELD: dict[str, list[dict[str, Any] | str]] = {
     "Values that contradict each other": [
         planted(("sessions", SESSION, "intervals", 0, "last_run"), NOON - 1),
         planted((*TRANSCRIPT, "open_from"), 4096),
+        planted((*TRANSCRIPT, "read_before"), False),
+        planted((*ASIDE, "first_missed"), NOON - 130_001),
+        planted((*ASIDE, "first_missed"), False),
         planted((*TRANSCRIPT, "long_lines", 0), {"begins": 1024, "ends": 0}),
         planted(("waiting",), full()["waiting"] * 2),
     ],
@@ -380,12 +399,25 @@ def test_the_retention_window_is_the_one_that_the_specs_give() -> None:
     assert int(days) == VALUES["The retention window"]
 
 
+def test_what_it_takes_to_take_a_session_over_is_what_the_specs_give() -> None:
+    """A copy of an earlier release holds these two for the later ones, so a release that changes
+    either writes another version of the store (R363, R364)."""
+    words = requirement("R363")
+    assert "Once two are counted" in words and "more than a minute after the second" in words
+    missed = [name for name in schema(STORE, *TABLES["The runs that stood aside"])["properties"]]
+    assert len([name for name in missed if name.endswith("_missed")]) == 2
+    assert VALUES["The runs that a later release misses"] == 2
+    assert VALUES["The time that a run may take"] == 60
+    assert "a timeout below one minute" in requirement("R362")
+
+
 def test_the_page_says_of_which_bytes_each_hash_is_taken() -> None:
     """Two releases share a store, and find each other's notes by these hashes alone (R192)."""
     hashed = {row["What"] for row in table(page_text(), "What each hash is taken of")}
     assert hashed == {
         "A session's id, a message's id and a `tool_use_id`",
-        "A transcript's path",
+        "A transcript's file name",
+        "What stands before a place in a transcript",
         "A worktree's name",
         "A branch's name",
         "The fingerprint",
@@ -396,5 +428,5 @@ def test_the_page_says_of_which_bytes_each_hash_is_taken() -> None:
         if isinstance(held, str) and re.fullmatch("[0-9a-f]{64}", held)
     }
     assert in_the_store - {"commit", "call_id"} == {
-        *("fingerprint", "session", "worktree", "branch", "call", "tool_use_id"),
+        *("fingerprint", "session", "worktree", "branch", "call", "tool_use_id", "read_before"),
     }

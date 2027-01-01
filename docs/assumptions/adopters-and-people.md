@@ -178,7 +178,7 @@ The assumptions about the teams that adopt the tool, the people who opt in, and 
 
 ## A23. Adopters pin released commits, and update the hook and the pin together.
 
-- **Rests on it:** R17, R24, R27, R28, R65, R71, R77, R88, R93, R98, R122, R123, R183, R203, T24, T28, T29, T53, T54, T58, T60, T64, T67, T69, T123, T133, T136, T148, T152, T153, T416, DR-020, DR-022, DR-040, DR-054, DR-063, DR-065, DR-073, DR-096, DR-097, DR-122, DR-123, DR-124, DR-132, DR-133, DR-139, DR-144, DR-149, DR-154, DR-156, DR-190, DR-203, DR-206, DR-208, DR-387, DR-217, DR-322
+- **Rests on it:** R17, R24, R27, R28, R65, R71, R77, R88, R93, R98, R122, R123, R183, R203, T24, T28, T29, T53, T54, T58, T60, T64, T67, T69, T123, T133, T136, T148, T152, T153, T416, DR-020, DR-022, DR-040, DR-054, DR-063, DR-065, DR-073, DR-096, DR-097, DR-122, DR-123, DR-124, DR-132, DR-133, DR-139, DR-144, DR-149, DR-154, DR-156, DR-190, DR-203, DR-395, DR-208, DR-387, DR-217, DR-322
 - **If it is wrong:** A commit that no release vouched for, or one that only a fork holds, would run as the tool in the adopter's CI and on their machines (T58, T28, T64), a hook and a report from different commits would disagree on models and prices (T54), and an adopter who gives the report more than it needs, or relies on what the public surface leaves out, could be harmed or broken by an ordinary update (T24, T29, T53). A key that only some versions of the tool document would turn off the hook or the report that does not know it (T123). A zip that is not a release's would run as the tool's plugin in the sessions of a person who uploaded it unchecked (T133), as would the plugin of a copy of the README that a person followed (T148). A registration copied from another commit's README than the pinned one's would run nothing, as the comment then says (T152), and a refused release's tag that an update bot proposes would run as the tool (T153). A person's plugin far from a repository's pinned report would have more of its ledger lines refused, or would record nothing where the configuration file holds a key newer than it (T136).
 - **Fact:** Adopters pin only a full commit that a published release of this repository names, an update bot's pin included, and check it with `git merge-base --is-ancestor`.
   - **Relied on:** R27, R203, T28, T58, T64, T67, T153, DR-022, DR-073, DR-122, DR-144, DR-156, DR-217, DR-322
@@ -196,7 +196,7 @@ The assumptions about the teams that adopt the tool, the people who opt in, and 
   - **Relied on:** R17, R65, R77, R98, T54, T123, DR-022, DR-054, DR-139, DR-190
   - **Checked:** not yet: none will, since no test may reach what adopters and people do
 - **Fact:** A person keeps their plugin current, and a repository its pin, as the README asks, so that the release of a person's plugin and that of a repository's report seldom differ for long.
-  - **Relied on:** T136, DR-206, DR-208
+  - **Relied on:** T136, DR-395, DR-208
   - **Checked:** not yet: none will, since no test may reach what adopters and people do
 - **Fact:** When the hook and the pin drift apart, the pin moves first: update bots that follow tags can propose a new pin but cannot change the copied hook file, and adopters update the pin more readily than the hook.
   - **Relied on:** R65, T53, T54, DR-022, DR-040, DR-139

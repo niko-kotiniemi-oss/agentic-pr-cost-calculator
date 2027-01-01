@@ -6,7 +6,7 @@ The tool is meant to be used inside other projects, so it keeps to old enough Py
 
 **Spec:** `releases-and-compatibility`
 
-**Requirements:** R25, R99, R26, R27, R230, R71, R122, R123, R28, R72, R183, R188, R189, R184, R190, R32, R251, R259, R262, R260, R261, R263, R303, R318, R319
+**Requirements:** R25, R99, R26, R27, R230, R71, R122, R123, R28, R72, R366, R183, R188, R189, R184, R190, R32, R251, R259, R262, R260, R261, R263, R303, R318, R319
 
 ## Expected behaviour
 
@@ -45,6 +45,7 @@ In detail:
 - **Versions.** Semantic: the major number rises for a change that adopters must act on, which is any change to the public surface that R122 lists and keeps in a manifest, and R71 and R123 give how a release whose manifest changed is numbered; the minor number for new behaviour; the patch number for a fix.
 - **Releases.** A release is made by pushing a tag `vMAJOR.MINOR.PATCH` for a commit in the default branch's first-parent history. R27, R190, R230 and R251 give the tags that the release workflow refuses, and R189 how it attaches and checks the release's files before it publishes the release, which names the commit to pin (DR-209). A tag that the workflow refused names no release, and its version is not used again.
 - **Bill of materials.** Every release carries a CycloneDX JSON software bill of materials, as R28 gives it, and R72 gives when a release is not published for it.
+- **The licence, wherever the file goes.** R366 has the hook file name its licence and the address of the licence's text at its release, and the plugin's manifest and the bill of materials name the same one, since a copy of the file in an adopter's repository has no licence beside it (DR-402).
 - **The plugin's zip.** Each release carries the plugin as a zip that R183 gives, whose SHA-256 the README gives, so a person can check a zip against the README at the release's commit before they upload it (DR-203).
 - **What the plugin declares.** R188 gives what each commit builds the plugin from and what its manifest and hooks hold, so that it runs nothing that its zip's list of files, its checksum and the bill of materials do not show.
 - **The marketplace.** R190 gives what the repository's root marketplace file holds, and R184 what its folder holds and when CI fails on it. So a person who adds the repository as a marketplace gets only a release's plugin, once their account syncs it (DR-204, DR-205). The marketplace that loads the vendored Superpowers into this repository's own sessions moves to a folder under `vendor/`, and the root marketplace file is then removed, in a pull request of its own, before the checks that hold it, which pass while there is none, and comes back in the pull request after the first release that carries the plugin, which changes nothing else.

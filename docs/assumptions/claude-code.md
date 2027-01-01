@@ -4,33 +4,36 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
 
 ## A1. Claude Code keeps each session's transcript where the capture step can read it while the session lasts.
 
-- **Rests on it:** R2, R7, R52, R87, T2, T8, T10, T19, T131, DR-003, DR-008, DR-316, DR-014, DR-033, DR-055, DR-110, DR-172, DR-184, DR-385
-- **If it is wrong:** If the transcript were kept elsewhere or in another form, capture would find nothing it can read, and no usage would reach a pull request (T8). If a transcript moved, or lost its earlier calls, at a resume or a change of worktree, a later run would miss a command's result, so a staged ledger file would wait (T10), or would record again calls that the branch holds (T19).
+- **Rests on it:** R2, R7, R52, R75, R87, R359, T2, T8, T10, T19, T131, T422, DR-003, DR-008, DR-316, DR-014, DR-033, DR-055, DR-110, DR-401, DR-184, DR-385, DR-397
+- **If it is wrong:** If the transcript were kept elsewhere or in another form, capture would find nothing it can read, and no usage would reach a pull request (T8). If a transcript moved to a path that no run is given, or lost its earlier calls at a resume, a later run would miss a command's result, so a staged ledger file would wait (T10), or would record again calls that the branch holds (T19). If a subagent's transcript moved with its session's under another name, its calls could be read twice, which the store's hashes of message ids keep to one record, or not at all (T422).
 - **Fact:** Claude Code writes each session's transcript as JSON lines, one JSON object per line, in a file on the machine that runs the session.
-  - **Relied on:** R2, T8, DR-003, DR-110, DR-172
+  - **Relied on:** R2, T8, DR-003, DR-110, DR-401
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 saw it in a project's cloud thread, under `~/.claude/projects/` in a folder named after the thread's folder, with one JSON object on every line
 - **Fact:** A cloud session's machine is thrown away when the session ends, and the transcript goes with it.
-  - **Relied on:** R7, T8, DR-008, DR-316, DR-172
+  - **Relied on:** R7, T8, DR-008, DR-316, DR-401
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 could not tell, since its session had not ended when its observations were written
 - **Fact:** Reading transcripts after a session has ended is slow for a long pull request, and needs access that a CI job does not have.
-  - **Relied on:** R7, DR-172
+  - **Relied on:** R7, DR-401
   - **Checked:** not yet: none will, since no test may reach Claude Code
-- **Fact:** A transcript stays at the path the capture step noted, so a later run in the same repository, from that session or another, can still read it there.
+- **Fact:** Between two moves, a transcript stays at the path the capture step noted, so a later run in the same repository, from that session or another, can still read it there.
   - **Relied on:** R87, T10, DR-014, DR-385
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 saw each transcript stay where capture found it for the whole session, through its pauses and resumes
 - **Fact:** A session resumed in a fresh clone of its branch, at the same path, still has its earlier calls in its transcript, with the same message ids.
   - **Relied on:** R2, R52, T2, T19, T131, DR-033, DR-055, DR-184
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 could not tell, since it did not resume in a fresh clone
-- **Fact:** Claude Code moves a session's transcript when the session enters or leaves a worktree, so the path each run of that session receives is where the transcript is now.
-  - **Relied on:** R87, T10, DR-014, DR-385
-  - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 used no worktree, so could not tell
+- **Fact:** Claude Code moves a session's transcript when the session enters or leaves a worktree, or changes its folder with `/cd`, and keeps the file's name, so the path each run of that session receives is where the transcript is now.
+  - **Relied on:** R87, R359, T10, T422, DR-014, DR-385, DR-397
+  - **Checked:** not yet: none will, since no test may reach Claude Code; the page on sessions, read on 2027-01-01, names a transcript's file by its session's id alone and says that a session can move with `/cd`, and the walking skeleton's run on 2026-11-17 used no worktree, so could not tell
+- **Fact:** A subagent's transcript stands beside its session's or in the folder that the session's has left, where the input of the run as the subagent finishes names it.
+  - **Relied on:** R75, T422, DR-397
+  - **Checked:** not yet: none will, since no test may reach Claude Code; the changelog, read on 2027-01-01, says that before 2.1.323 such transcripts could be saved apart from the session's after it entered some worktrees, and no page says what becomes of one whose subagent is at work as its session's transcript moves
 
 ## A2. A transcript line gives its call's model, usage, time and current directory, in fields whose meaning stays put.
 
-- **Rests on it:** R2, R3, R6, R14, R15, R16, R40, R41, R43, R61, R76, R77, R78, R94, R95, R108, R109, R144, R147, R165, R289, R290, R349, R350, R354, R355, T1, T2, T5, T6, T7, T9, T10, T17, T27, T38, T39, T82, T104, T108, T128, T293, T404, T414, DR-002, DR-003, DR-012, DR-029, DR-032, DR-033, DR-052, DR-057, DR-092, DR-110, DR-135, DR-155, DR-168, DR-172, DR-199, DR-378, DR-391, DR-392
+- **Rests on it:** R2, R3, R6, R14, R15, R16, R40, R41, R43, R61, R76, R77, R78, R94, R95, R108, R109, R144, R147, R165, R289, R290, R349, R350, R354, R355, T1, T2, T5, T6, T7, T9, T10, T17, T27, T38, T39, T82, T104, T108, T128, T293, T404, T414, DR-002, DR-003, DR-012, DR-029, DR-399, DR-033, DR-052, DR-057, DR-092, DR-110, DR-135, DR-155, DR-168, DR-401, DR-199, DR-378, DR-391, DR-392
 - **If it is wrong:** Calls would be refused, priced wrongly or under-counted, and the comment would show it only as a count, if at all (T39, T9, T27). A line's time out of step with the step's clock would place calls in or out of an interval when both switches were on (T38), and a line that named another directory, or none, would sort calls to the wrong repository, so work in another one could be published here (T2, T82).
 - **Fact:** Each assistant line in a transcript carries the model's name and a usage block with input, output, cache-write and cache-read token counts.
-  - **Relied on:** R2, R15, T6, T39, DR-003, DR-033, DR-110, DR-172
+  - **Relied on:** R2, R15, T6, T39, DR-003, DR-033, DR-110, DR-401
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 saw both on every assistant line, in the session's transcript and its subagent's
 - **Fact:** A call's cache-write tokens are split into two lifetimes, five minutes and one hour, where the transcript gives the split.
   - **Relied on:** R2, R15, T39, DR-155
@@ -45,7 +48,7 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
   - **Relied on:** R16, R61, T9
   - **Checked:** not yet: none will, since no test may reach Claude Code
 - **Fact:** The usage a transcript holds for a call is the usage the provider bills for it.
-  - **Relied on:** R2, R94, R95, T9, T27, DR-002, DR-032
+  - **Relied on:** R2, R94, R95, T9, T27, DR-002, DR-399
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 could not tell, since it saw no bill
 - **Fact:** Claude Code adds fields to a call's usage over time, at its top level or nested in it, before the capture step knows them.
   - **Relied on:** R43, R95, T39, DR-135
@@ -63,7 +66,7 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
   - **Relied on:** R43, R95, T39, DR-135
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 could not tell, from one run
 - **Fact:** The transcript shapes that the synthetic fixtures copy are the ones that Claude Code writes.
-  - **Relied on:** DR-003, DR-092, DR-172
+  - **Relied on:** DR-003, DR-092, DR-401
   - **Checked:** not yet: none will, since no test may reach Claude Code; `tests/test_sessions.py` holds each sample session to the kept shape alone, and names what departs from it; the walking skeleton's run on 2026-11-17 wrote transcripts whose field paths and types `tests/fixtures/transcript-shape.json` keeps, with Claude Code version `2.1.326`, read that day in the run's project but not in its own thread, whose version may differ
 - **Fact:** Every transcript line carries a timestamp, with its offset, in a form the capture step can read, except some that Claude Code writes for its own bookkeeping.
   - **Relied on:** R2, R14, R40, R108, T5, T38, DR-052, DR-168
@@ -95,10 +98,10 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
 
 ## A3. Hooks get enough time to finish, and every adopter's Claude Code has the hook events and the condition that the tool registers.
 
-- **Rests on it:** R7, R10, R11, R13, R44, R87, R90, R181, R298, T8, T10, T13, T14, T19, T42, T130, T194, T319, DR-014, DR-030, DR-036, DR-127, DR-172, DR-197, DR-206, DR-315
+- **Rests on it:** R7, R10, R11, R13, R44, R87, R90, R181, R298, R362, R367, T8, T10, T13, T14, T19, T42, T130, T194, T319, DR-014, DR-030, DR-036, DR-127, DR-401, DR-197, DR-395, DR-315, DR-404
 - **If it is wrong:** Runs cut short would leave calls unrecorded, stores torn and ledger files staged, for the design's whole-file writes and take-backs to absorb (T42, T8, T10), and a run that blocked its command would stall the agent (T14). A Claude Code that lacks an event or the condition would skip it, and calls would wait or never be recorded, with nothing to say why (T8). If the plugin's runs and the hook file's did not run side by side as the design expects, two copies in one session would still share the store, each run within its own budget (T130).
 - **Fact:** Claude Code runs the hooks that match an event in parallel.
-  - **Relied on:** R10, R11, R181, T13, T130, T194, DR-036, DR-127, DR-206
+  - **Relied on:** R10, R11, R181, T13, T130, T194, DR-036, DR-127, DR-395
   - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2026-11-01
 - **Fact:** A command hook's default timeout is 600 seconds on `PreToolUse`, `PostToolUse` and `Stop`, and a `PreToolUse` command hook that times out does not block the tool call unless it sets `onFailure` to `block`.
   - **Relied on:** R13, R90, R298, T14, T42, T319, DR-036, DR-315
@@ -110,15 +113,15 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
   - **Relied on:** R90, DR-197
   - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2026-11-09
 - **Fact:** One run's time budget is enough to read a session's transcripts to their end.
-  - **Relied on:** R44, R90, T8, T19, T42, DR-172
+  - **Relied on:** R44, R90, T8, T19, T42, DR-401
   - **Checked:** not yet: `add-pr-cost-calculator` task 4.5 checks it in part, at the fixtures' scale; the walking skeleton's run on 2026-11-17 saw every run read the transcripts, at that run's small scale, with no error and no line that it could not read
 - **Fact:** Every adopter's Claude Code supports all the hook events that the tool registers, and the `if` field.
-  - **Relied on:** R7, T8, DR-030, DR-172
+  - **Relied on:** R7, R362, R367, T8, DR-030, DR-401, DR-404
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 saw `PreToolUse`, `PostToolUse`, `Stop`, `SubagentStop` and `SessionEnd` run, did not reach `PostToolUseFailure`, and did not exercise the `if` field, which the skeleton's hooks do not use
 
 ## A4. A hook's input gives the directories, the paths and the command text that capture needs, and a hook that exits with success and prints nothing steers nothing.
 
-- **Rests on it:** R3, R13, R43, R49, R51, R54, R55, R76, R82, R89, R298, R307, R308, T2, T6, T8, T10, T14, T39, T44, T46, T317, T319, T322, DR-007, DR-013, DR-031, DR-057, DR-128, DR-135, DR-187, DR-188, DR-314, DR-315
+- **Rests on it:** R3, R13, R43, R49, R51, R54, R55, R76, R82, R89, R298, R307, R308, R356, T2, T6, T8, T10, T14, T39, T44, T46, T317, T319, T322, T423, DR-007, DR-013, DR-031, DR-057, DR-128, DR-135, DR-187, DR-188, DR-314, DR-315, DR-399
 - **If it is wrong:** Capture could stage a ledger file in the wrong worktree, where no commit takes it, or fail to match a later run to its command, so ledger files wait or are staged twice (T10, T8). If a quiet success could still steer the agent, or a failure could stop the session, the hook could stall or redirect the agent's work (T14), and if the project directory named another folder, calls could be judged against the wrong repository (T2).
 - **Fact:** A hook's input gives as `cwd` the directory Claude is working in: a worktree's root after Claude enters the worktree, and the new directory after Claude runs `cd`.
   - **Relied on:** R49, T10, DR-013
@@ -126,13 +129,16 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
 - **Fact:** A hook's input gives the transcript's path, and a `PreToolUse` input gives the Bash command's text, as the command will run, and the call's `tool_use_id`.
   - **Relied on:** R51, R82, T8, T10, DR-013, DR-128
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 saw the transcript's path reach every run, the subagent's own transcript reach the run at `SubagentStop`, and the command's text reach `PreToolUse`, while the skeleton reads no `tool_use_id`
+- **Fact:** As Claude finishes responding and as a subagent finishes, a hook's input lists in `background_tasks` each background task of the session that is at work, by its type, such as `shell`, `subagent`, `monitor`, `workflow`, `teammate`, `cloud session` or `MCP task`, or by another name for a type that Claude Code has no label for, and leaves the list out where it cannot tell.
+  - **Relied on:** R356, T423, DR-399
+  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2027-01-01
 - **Fact:** Claude never sees the standard error of a hook that exits 0.
   - **Relied on:** R89, T14, DR-031
   - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2026-11-01
 - **Fact:** No one sees the standard error of a hook that succeeds, so only the ledger and the comment can show what the step refused or did not know.
   - **Relied on:** R43, R89, R308, T6, T39, T322, DR-031, DR-135
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 could not tell, since capture wrote nothing to standard error, though nothing from it reached the agent's view
-- **Fact:** A hook that exits with success and prints nothing on standard output does not steer the agent, while exit 2, or JSON on standard output, can block a call or send Claude back to work. A hook that fails otherwise lets the command and the session go on, unless it sets `onFailure` to `block`.
+- **Fact:** A hook that exits with success and prints nothing on standard output does not steer the agent, while exit 2, or JSON on standard output, can block a call or send Claude back to work, and before a compaction exit 2 blocks it and what a hook prints becomes instructions for its summary. A hook that fails otherwise lets the command and the session go on, unless it sets `onFailure` to `block`.
   - **Relied on:** R13, R298, T14, T319, DR-031, DR-315
   - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2026-11-01
 - **Fact:** A command hook runs in the current directory, or, where that no longer exists, in the first that still exists of the directory the session started in, the project root, the home directory and the system's temporary directory.
@@ -278,10 +284,95 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
   - **Relied on:** R79, R80, T8, T10, DR-128
   - **Checked:** not yet: `add-pr-cost-calculator` task 2.2 checks it
 
+## A37. Claude Code only appends whole lines to a transcript, soon after each call, but for the last line that it can cut off and the history that it can remove.
+
+- **Rests on it:** R7, R44, R108, R359, R360, T7, T8, T19, T42, T420, T421, DR-168, DR-401, DR-397
+- **If it is wrong:** If Claude Code changed a transcript in another way, a run that reads on from where the last one stopped could skip, repeat or misread calls, or read a call from a partial line (T42, T7), and if it changed more than what stands right before that place shows, a run would not tell (T420). A long lag would carry calls made just before a commit to the next commit or to none (T8), and calls made before a change of branch to the next branch (T19).
+- **Fact:** Claude Code only appends whole lines to a transcript and never rewrites earlier ones, but for the two cases that the next facts give, so a run can read on from where the last one stopped once it has checked what stands right before that place.
+  - **Relied on:** R44, R108, R359, T7, T42, DR-168, DR-397, DR-401
+  - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 could not tell, since the skeleton reads each transcript whole at each run and keeps no position or hash of what it read
+- **Fact:** After an error in the middle of an answer, Claude Code cuts the last line off the transcript in place.
+  - **Relied on:** R359, R360, T42, T420, DR-397
+  - **Checked:** not yet: none will, since no test may reach Claude Code; the changelog, read on 2027-01-01, says so of 2.1.69 and later, and no page does
+- **Fact:** With the environment variable `CLAUDE_CODE_TRANSCRIPT_LOCAL_GC` set, which a repository's settings cannot set, Claude Code removes the history before a compaction from the transcript of a session run with `-p` or the Agent SDK, once the file is larger than 5 MB.
+  - **Relied on:** R7, R44, R359, R360, T8, T42, T420, T421, DR-397, DR-401
+  - **Checked:** documented: <https://code.claude.com/docs/en/env-vars>, read 2027-01-01
+- **Fact:** One session that is resumed in two terminals, or by two runs of `claude -p`, at the same time writes one transcript from both, so its lines can stand in another order than their conversation's.
+  - **Relied on:** R44, T42
+  - **Checked:** documented: <https://code.claude.com/docs/en/sessions>, read 2027-01-01
+- **Fact:** Claude Code ends every finished transcript line with a line break, so a line without one is still being written.
+  - **Relied on:** R44, T7, T42, DR-401
+  - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 saw both transcripts end with a line break, while the skeleton drops what follows the last line break without counting it, so whether a run met a partial line could not be told
+- **Fact:** Claude Code writes the transcript asynchronously, so the transcript can lag behind the conversation.
+  - **Relied on:** R44, T42, DR-401
+  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2026-11-01
+- **Fact:** A finished call's lines are on disk by a later run of the capture step, though not always by the time the hooks that follow the call run.
+  - **Relied on:** R7, R44, T8, T19, DR-401
+  - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 could not tell whether a lag hid a finished call from the hooks that followed it
+
+## A39. Claude Code's hooks behave as its documentation describes.
+
+- **Rests on it:** R7, R9, R42, R49, R51, R75, R82, R87, R113, R116, R148, R351, R356, R362, R367, T8, T10, T19, T38, T191, T414, T418, T421, T423, T428, DR-013, DR-014, DR-030, DR-034, DR-138, DR-401, DR-399, DR-404
+- **If it is wrong:** Runs that came at other moments, or not at all, would leave calls waiting for a later run, so they could reach no commit (T8), and a ledger file staged for a commit that was refused at a permission prompt or by a permission rule, blocked, cancelled or failed could stay staged while the person's git commands meet it (T10). A condition that matched fewer git commands would miss commits and changes of branch, so calls would wait or go to the wrong branch (T19).
+- **Fact:** The input of a hook holds the fields that Claude Code's page gives for its event, some only at times, and Claude Code adds fields to it from one release to the next.
+  - **Relied on:** R7, R351, T414, T418
+  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2027-01-01
+- **Fact:** `Stop` runs when the main agent finishes responding, `SessionEnd` runs when a session ends, as when the person exits or runs `/clear`, and `PostToolUse` or `PostToolUseFailure` runs after each Bash call that ran.
+  - **Relied on:** R7, R87, T8, T10, T191, DR-014, DR-401
+  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2026-11-01
+- **Fact:** `SessionStart` runs when a session starts, is resumed or forked, and when it is cleared or compacted. At a session's start its hooks run in the background while the person can already type, Claude's first response waits for them, and a prompt sent meanwhile reaches Claude only once they have finished, what such a hook prints on standard output becomes context for Claude, and it cannot block the session.
+  - **Relied on:** R148, T38, DR-401
+  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2026-11-02
+- **Fact:** In an interactive session, the first prompt is written to the transcript after the start run has noted its time, unless the person sends it the moment the session starts, while a session whose first prompt is given before it starts, as with `claude -p`, the Agent SDK or a cloud session, may write it before.
+  - **Relied on:** R148, T38, DR-401
+  - **Checked:** not yet: none will, since no test may reach Claude Code
+- **Fact:** `StopFailure` runs instead of `Stop` when a turn ends in an API error.
+  - **Relied on:** R7, R356, T8, T423, DR-399, DR-401
+  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2026-11-01
+- **Fact:** `PreCompact` runs before each compaction, whether the person asks for it or Claude Code starts it, and the compaction waits for its hooks.
+  - **Relied on:** R7, R362, T421, DR-401
+  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2027-01-01
+- **Fact:** A settings file that names an event which Claude Code does not know keeps the rest of the file in effect, and a terminal session says so in a dialog as it starts, while before 2.1.101 Claude Code passed over the whole file.
+  - **Relied on:** R362, R367, T428, DR-401, DR-404
+  - **Checked:** documented: <https://code.claude.com/docs/en/settings>, <https://code.claude.com/docs/en/changelog>, read 2027-01-01
+- **Fact:** `SubagentStop` runs whenever a subagent finishes, including the agents Claude Code runs for its own features, and names the subagent's own transcript as `agent_transcript_path`, but for the built-in `web-fetch` subagent, for which only the hooks of managed settings run.
+  - **Relied on:** R42, R75, R356, T8, T423, DR-138, DR-399, DR-401
+  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2027-01-01
+- **Fact:** `PreToolUse` runs, and finishes, before a Bash command starts and before any permission prompt.
+  - **Relied on:** R7, R49, T10, T19, DR-013
+  - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 saw `PreToolUse` and `PostToolUse` run before and after each Bash call that capture acted on, while whether `PreToolUse` comes before a permission prompt could not be told
+- **Fact:** A `Bash(git *)` condition is checked against each command a Bash input is made of, `$()` included, matches git only as Claude wrote it, and lets the hook run when Claude Code cannot tell what the input runs. On any other event, a hook with a condition never runs.
+  - **Relied on:** R7, T8, T19, DR-030
+  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2026-11-01
+- **Fact:** A Bash call refused at a permission prompt or by a rule, blocked by another hook, or cancelled while it runs gets no `PostToolUse` or `PostToolUseFailure` run, and an interrupt runs no `Stop`, but an event of its own, `Interrupt`, which the tool does not register.
+  - **Relied on:** R9, R87, R362, T10, DR-014, DR-401
+  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2027-01-01
+- **Fact:** Claude Code writes a result into the transcript for a Bash command that was refused at a permission prompt or by a permission rule, blocked or cancelled.
+  - **Relied on:** R87, T10, T414, DR-014
+  - **Checked:** not yet: none will, since no test may reach Claude Code; the page on hooks, read on 2027-01-01, says that a cancelled call's tool result carries the interruption message and that a blocked call's reason comes back as its error, and no page says what line the transcript gets, so the sample sessions hold each such command with a result line and without one; the walking skeleton's run on 2026-11-17 could not tell, since no call was refused, blocked or cancelled
+- **Fact:** A blocked call's reason comes back to Claude as the call's error, and a cancelled call's result carries the interruption message.
+  - **Relied on:** R87, T10, DR-014
+  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2026-11-01
+- **Fact:** A hook can defer a call only in a run with `-p`, or of the Agent SDK, whose turn then ends with the stop reason `tool_deferred` and leaves the call in the transcript, and at the resume `PreToolUse` runs again for the same call; where one response makes several calls, one at most stays deferred.
+  - **Relied on:** R51, T10, DR-013
+  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2027-01-01
+- **Fact:** A deferred call that is resumed keeps its `tool_use_id`.
+  - **Relied on:** R51, T10, DR-013
+  - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 could not tell, since no call was deferred
+- **Fact:** When another hook's deferral of a call ends the Claude Code process, a session-end run follows and can take back the ledger file staged for that call.
+  - **Relied on:** R87, T10, DR-014
+  - **Checked:** not yet: none will, since no test may reach Claude Code; no page said on 2027-01-01 whether `SessionEnd` runs as the process ends; the walking skeleton's run on 2026-11-17 could not tell, since no call was deferred
+- **Fact:** A Bash command that the agent runs in the background returns its result at once, while the command still runs.
+  - **Relied on:** R82, T8, DR-034
+  - **Checked:** not yet: none will, since no test may reach Claude Code
+- **Fact:** Claude Code moves a command that reaches its timeout to the background, and returns its result while the command still runs.
+  - **Relied on:** R113, R116, T10
+  - **Checked:** not yet: none will, since no test may reach Claude Code
+
 ## A69. Claude Code loads the plugin into a project's cloud threads and a person's terminal sessions, runs its hooks there, and registers the hooks of one plugin of a given name.
 
-- **Rests on it:** R179, R182, R185, R188, R322, T8, T59, T130, T135, T141, T185, T319, DR-197, DR-203, DR-206, DR-315
-- **If it is wrong:** If the plugin did not load into a project's cloud threads, or its hooks did not run there, those threads would record nothing, as before the plugin, with nothing to say why (T8), and if a plugin added in a project's settings reached the threads already running, the pages that say it reaches only new threads would send a person to a new thread where the one already open would do (R185). If another copy of the same name loaded in place of the person's with no sign, or the two loaded together, the person could not tell what runs (T135), and if two copies of one name both ran their hooks, each event would run the step twice, which the shared store records once (T130, DR-206). If a plugin loaded in place ran from a copy, or a copied one from its source folder, the checksum that the plugin's command carries would guard another file than the one that runs (T59). If a plugin could run what a key, a file at a default path or a handler beyond those that the checks read declares, it could run what its zip's list of files and its checksum do not show (R188, T141).
+- **Rests on it:** R179, R182, R185, R188, R322, T8, T59, T130, T135, T141, T185, T319, T429, DR-197, DR-203, DR-395, DR-315
+- **If it is wrong:** If the plugin did not load into a project's cloud threads, or its hooks did not run there, those threads would record nothing, as before the plugin, with nothing to say why (T8), and if a plugin added in a project's settings reached the threads already running, the pages that say it reaches only new threads would send a person to a new thread where the one already open would do (R185). If another copy of the same name loaded in place of the person's with no sign, or the two loaded together, the person could not tell what runs (T135), and if two copies of one name both ran their hooks, each event would run the step twice, which the shared store records once (T130, DR-395). If a plugin loaded in place ran from a copy, or a copied one from its source folder, the checksum that the plugin's command carries would guard another file than the one that runs (T59). If a plugin could run what a key, a file at a default path or a handler beyond those that the checks read declares, it could run what its zip's list of files and its checksum do not show (R188, T141).
 - **Fact:** Claude Code loads into each new cloud thread of a project the plugins that the person adds in the project's settings, and a change there reaches new threads only.
   - **Relied on:** R179, R185, R322, T8, T185, T319, DR-197, DR-203, DR-315
   - **Checked:** documented: <https://code.claude.com/docs/en/claude-projects>, read 2026-11-09
@@ -292,7 +383,7 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
   - **Relied on:** R179, T8, DR-197
   - **Checked:** not yet: `add-pr-cost-calculator` task 7.2 checks it; the walking skeleton's run on 2026-11-17 saw the uploaded plugin's hooks run in a project's cloud thread at each event that it registers and that the run reached, with one log line for each event, from the build whose capture script was, by SHA-256, that of the commit the run was made from, and did not exercise `Bash(git *)`, which the skeleton's hooks do not use
 - **Fact:** Claude Code registers the hooks of one enabled plugin of a given name, the copy that managed settings turn on or else the one that it loads first, and `/plugin` names that copy in a terminal session, while a cloud session offers no `/plugin` command.
-  - **Relied on:** T130, T135, DR-197, DR-206
+  - **Relied on:** T130, T135, T429, DR-197, DR-395
   - **Checked:** documented: <https://code.claude.com/docs/en/plugins/loading>, <https://code.claude.com/docs/en/claude-code-on-the-web>, read 2026-11-09
 - **Fact:** A plugin loaded in place, as with `--plugin-dir`, from a skills folder or from a marketplace added by a local path, runs from its source folder, whose changes reach the session at its next start or at `/reload-plugins`, while every other marketplace plugin is copied into Claude Code's cache and loads from the copy.
   - **Relied on:** T59, DR-197
@@ -338,10 +429,10 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
 
 ## A25. Claude Code applies most changes of a settings file that a session reads, its hooks among them, while the session runs.
 
-- **Rests on it:** R88, R191, R348, T34, T35, T44, T59, T66, T130, T386, T393, T397, T415, T419, DR-022, DR-387, DR-388, DR-390
-- **If it is wrong:** If Claude Code kept the registrations that it read at a session's start, a branch checked out during the session could change no command that a hook runs, so T34 and T59 would be less likely than they are rated, the checksum would hold a changed hook file off in every case, and a session that went back to its branch would need a resume before capture went on (T415). If it came to take in only some of what a branch brings, as its hooks and not the scripts that they name, capture could run a registration beside a hook file of another release, which then runs nothing (R88).
+- **Rests on it:** R88, R191, R348, R363, T34, T35, T44, T59, T66, T130, T386, T393, T397, T415, T419, T425, T426, T429, DR-022, DR-387, DR-388, DR-390, DR-395
+- **If it is wrong:** If Claude Code kept the registrations that it read at a session's start, a branch checked out during the session could change no command that a hook runs, so T34 and T59 would be less likely than they are rated, the checksum would hold a changed hook file off in every case, and a session that went back to its branch would need a resume before capture went on (T415), while a session that left the later release's branch would go on running its copy, which no earlier one would take over from (T419). If it came to take in only some of what a branch brings, as its hooks and not the scripts that they name, capture could run a registration beside a hook file of another release, which then runs nothing (R88).
 - **Fact:** Claude Code watches the user's, the project's, the local and the managed settings files, and applies most edits of them, those to hooks and permissions among them, to the running session, but for a few keys that it reads once, such as `model`; it also loads a settings file that appears in the project's `.claude/` folder during the session.
-  - **Relied on:** R88, R191, R348, T34, T35, T44, T59, T66, T130, T386, T393, T397, T415, T419, DR-022, DR-387, DR-388, DR-390
+  - **Relied on:** R88, R191, R348, R363, T34, T35, T44, T59, T66, T130, T386, T393, T397, T415, T419, T425, T426, T429, DR-022, DR-387, DR-388, DR-390, DR-395
   - **Checked:** documented: <https://code.claude.com/docs/en/settings>, <https://code.claude.com/docs/en/hooks>, read 2027-01-01
 - **Fact:** Claude Code watches the project's `.claude/skills/` and `.claude/agents/` too, and picks up a skill or a subagent's definition that is added, changed or removed there within the running session.
   - **Relied on:** T34, T35, T59, T386, T393, T397, DR-387, DR-390
@@ -472,39 +563,39 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
 
 ## A61. A session that starts in a repository's folder runs the hooks that the repository's settings register, once the folder is trusted, unless it is a cloud thread of a project or a cloud session with several repositories.
 
-- **Rests on it:** R7, R298, R322, T8, T65, T66, T319, T333, T334, T361, T362, T393, T394, T395, T397, DR-126, DR-172, DR-315, DR-330, DR-346, DR-347, DR-368, DR-371
+- **Rests on it:** R7, R298, R322, T8, T65, T66, T319, T333, T334, T361, T362, T393, T394, T395, T397, DR-126, DR-401, DR-315, DR-330, DR-346, DR-347, DR-368, DR-371
 - **If it is wrong:** The calls of a session that starts in the repository's trusted folder and runs none of its hooks are never recorded, and the comment shows less than was used, with nothing to say why (T8). If a project's cloud thread ran the repository's hooks, the further answer to T65, a hook, would hold there too (T65).
 - **Fact:** A cloud session with one repository, outside a project's threads, reads that repository's `.claude/settings.json`, since the file is part of the clone and the session starts inside it.
-  - **Relied on:** R7, T8, DR-172
+  - **Relied on:** R7, T8, DR-401
   - **Checked:** documented: <https://code.claude.com/docs/en/settings>, read 2026-11-01
 - **Fact:** In a cloud thread of a project, none of a repository's `.claude/settings.json` hooks, permission rules or `env` apply, and a cloud session with several repositories reads only the `enabledPlugins` and `extraKnownMarketplaces` keys of each repository's file.
-  - **Relied on:** R7, R298, R322, T8, T65, T66, T319, T333, T334, T361, T362, T393, T394, T395, T397, DR-126, DR-172, DR-315, DR-330, DR-346, DR-347, DR-368, DR-371, `add-pr-cost-calculator` task 7.1
+  - **Relied on:** R7, R298, R322, T8, T65, T66, T319, T333, T334, T361, T362, T393, T394, T395, T397, DR-126, DR-401, DR-315, DR-330, DR-346, DR-347, DR-368, DR-371, `add-pr-cost-calculator` task 7.1
   - **Checked:** documented: <https://code.claude.com/docs/en/settings>, read 2026-11-01
 - **Fact:** An interactive session holds back the hooks of every settings file until the person accepts the folder's workspace trust dialog, while a `-p` or SDK session treats the folder as trusted.
-  - **Relied on:** R7, T8, DR-172
+  - **Relied on:** R7, T8, DR-401
   - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2026-11-01
 
 ## A36. Claude Code writes a call as lines that share one message id, with the call's final usage on each line that gives its stop reason.
 
-- **Rests on it:** R2, R4, R11, R41, R42, R59, R95, T4, T7, T19, T27, T414, DR-032, DR-033, DR-131, DR-136, DR-385
+- **Rests on it:** R2, R4, R11, R41, R42, R59, R95, T4, T7, T19, T27, T414, DR-399, DR-033, DR-131, DR-136, DR-385
 - **If it is wrong:** A call could be counted more than once, merged with another, read from partial usage or refused, and the figure would drift with no clear warning (T7, T19). If message ids could be guessed, or were held by others, a public entry could be linked to a session or a person (T4).
 - **Fact:** Claude Code can write one call over several transcript lines that share its message id, and the earlier lines can give partial usage.
   - **Relied on:** R41, T7, DR-033
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 saw calls written over several lines that share one message id, in both transcripts, but no earlier line with partial usage
 - **Fact:** Every line of a call that gives a stop reason gives the same final usage.
-  - **Relied on:** R41, T7, DR-032, DR-033
+  - **Relied on:** R41, T7, DR-399, DR-033
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 saw it on every call
 - **Fact:** Every call's lines follow one of three shapes: every line gives a stop reason, only the last line does, or no line does.
-  - **Relied on:** R41, R42, R95, T7, T414, DR-032, DR-033
+  - **Relied on:** R41, R42, R95, T7, T414, DR-399, DR-033
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 saw only the shape in which every line gives a stop reason, since every call ended in a tool call
 - **Fact:** The lines of a call that give no stop reason only ever under-count it, never over-count it.
-  - **Relied on:** R42, R95, T7, T27, DR-032
+  - **Relied on:** R42, R95, T7, T27, DR-399
   - **Checked:** not yet: none will, since no test may reach Claude Code
 - **Fact:** What the lines of a call with no stop reason leave out is small enough to accept.
-  - **Relied on:** R95, T7, DR-032
+  - **Relied on:** R95, T7, DR-399
   - **Checked:** not yet: none will, since no test may reach Claude Code
 - **Fact:** A call is over once a later call follows it in the same transcript, or once its agent has stopped, because the lines of different calls do not interleave.
-  - **Relied on:** R42, T7, DR-032, DR-033
+  - **Relied on:** R42, T7, DR-399, DR-033
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 saw no lines of different calls interleave
 - **Fact:** A message id belongs to one call only: every line that carries it is part of that call.
   - **Relied on:** R2, R41, R59, T7, T19, DR-033, DR-131, DR-136
@@ -516,35 +607,12 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
   - **Relied on:** R2, R4, T4, DR-136, DR-385
   - **Checked:** not yet: none will, since no test may reach Claude Code
 
-## A37. Claude Code only appends whole lines to a transcript, soon after each call.
-
-- **Rests on it:** R7, R44, R108, T7, T8, T19, T42, DR-168, DR-172
-- **If it is wrong:** A run that reads on from where the last one stopped would skip, repeat or misread calls, or read a call from a partial line (T42, T7). A long lag would carry calls made just before a commit to the next commit or to none (T8), and calls made before a change of branch to the next branch (T19).
-- **Fact:** Claude Code only appends whole lines to a transcript and never rewrites or cuts earlier ones, so a run can read on from where the last one stopped.
-  - **Relied on:** R44, R108, T7, T42, DR-168, DR-172
-  - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 could not tell, since the skeleton reads each transcript whole at each run and keeps no position or hash of what it read, and the next two facts give the exceptions that the documentation names
-- **Fact:** With the environment variable `CLAUDE_CODE_TRANSCRIPT_LOCAL_GC` set, which a repository's settings cannot set, Claude Code removes the history before a compaction from the transcript of a session run with `-p` or the Agent SDK, once the file is larger than 5 MB.
-  - **Relied on:** R44, T8, T42
-  - **Checked:** documented: <https://code.claude.com/docs/en/env-vars>, read 2027-01-01
-- **Fact:** One session that is resumed in two terminals, or by two runs of `claude -p`, at the same time writes one transcript from both, so its lines can stand in another order than their conversation's.
-  - **Relied on:** R44, T42
-  - **Checked:** documented: <https://code.claude.com/docs/en/sessions>, read 2027-01-01
-- **Fact:** Claude Code ends every finished transcript line with a line break, so a line without one is still being written.
-  - **Relied on:** R44, T7, T42, DR-172
-  - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 saw both transcripts end with a line break, while the skeleton drops what follows the last line break without counting it, so whether a run met a partial line could not be told
-- **Fact:** Claude Code writes the transcript asynchronously, so the transcript can lag behind the conversation.
-  - **Relied on:** R44, T42, DR-172
-  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2026-11-01
-- **Fact:** A finished call's lines are on disk by a later run of the capture step, though not always by the time the hooks that follow the call run.
-  - **Relied on:** R7, R44, T8, T19, DR-172
-  - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 could not tell whether a lag hid a finished call from the hooks that followed it
-
 ## A38. A subagent's calls are in a transcript of their own, and the transcripts leave out only calls that Claude Code makes outside the conversation.
 
-- **Rests on it:** R2, R3, R11, R75, R78, R94, T8, T13, T40, DR-004, DR-012, DR-057, DR-138, DR-172, DR-389
+- **Rests on it:** R2, R3, R11, R75, R78, R94, T8, T13, T40, T422, DR-004, DR-012, DR-057, DR-138, DR-401, DR-389
 - **If it is wrong:** Calls that capture cannot find, or cannot tell from the main agent's, would be missing from the figure or counted under the wrong agent (T8). If calls of the conversation itself were missing too, or calls of a kind that the comment does not name, the figure would be lower than the comment suggests (T40).
 - **Fact:** Claude Code writes a subagent's calls to a transcript of its own, in a `subagents/` folder under the session's, marked so that they can be told from the main agent's calls.
-  - **Relied on:** R2, R75, T8, DR-138
+  - **Relied on:** R2, R75, T8, T422, DR-138
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 saw them in a `subagents/` folder under the session's folder, each line marked as a sidechain and carrying an agent id, which the main transcript's lines did not, and the subagent's calls kept and staged for its commit
 - **Fact:** Claude Code creates its worktrees under `.claude/worktrees/` inside the repository's folder, and a subagent may work in one of them.
   - **Relied on:** R3, R11, R78, T13, DR-012, DR-057
@@ -559,67 +627,14 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
   - **Relied on:** R94, T40, DR-389
   - **Checked:** documented: <https://code.claude.com/docs/en/auto-mode-classifier-billing>, read 2027-01-01
 - **Fact:** Claude Code makes model calls outside the conversation for its own tools, such as WebFetch, for which a separate call reads the page, for features of its own, among them a session's title, a recap, a suggested prompt, a side question with `/btw`, a subagent's progress summary, the check of a goal and a hook of the type `prompt`, for the summary of a long conversation, and for a mod.
-  - **Relied on:** R94, T40, DR-172, DR-389
+  - **Relied on:** R94, T40, DR-401, DR-389
   - **Checked:** documented: <https://code.claude.com/docs/en/tools-reference>, <https://code.claude.com/docs/en/monitoring-usage>, <https://code.claude.com/docs/en/costs>, <https://code.claude.com/docs/en/interactive-mode>, <https://code.claude.com/docs/en/sessions>, <https://code.claude.com/docs/en/env-vars>, <https://code.claude.com/docs/en/goal>, <https://code.claude.com/docs/en/hooks>, read 2027-01-01
 - **Fact:** The transcript may or may not hold the calls that Claude Code makes for its own tools and features, for a conversation's summary and for a mod.
-  - **Relied on:** R94, T40, DR-172, DR-389
+  - **Relied on:** R94, T40, DR-401, DR-389
   - **Checked:** not yet: none will, since no test may reach Claude Code; no page said on 2027-01-01 which of them the transcript holds, and the walking skeleton's run on 2026-11-17 could not tell, since it ran no web fetch or web search
 - **Fact:** Every kind of call that Claude Code leaves out of the transcript is one that R94 names or an example of one.
   - **Relied on:** R94, T40, DR-389
   - **Checked:** not yet: none will, since no test may reach Claude Code; the page on monitoring, read on 2027-01-01, sorts its requests into those of the main conversation, of subagents, of a mod and auxiliary ones, and does not list the last
-
-## A39. Claude Code's hooks behave as its documentation describes.
-
-- **Rests on it:** R7, R9, R42, R49, R51, R75, R82, R87, R113, R116, R148, R351, T8, T10, T19, T38, T191, T414, T418, DR-013, DR-014, DR-030, DR-034, DR-138, DR-172
-- **If it is wrong:** Runs that came at other moments, or not at all, would leave calls waiting for a later run, so they could reach no commit (T8), and a ledger file staged for a commit that was refused at a permission prompt or by a permission rule, blocked, cancelled or failed could stay staged while the person's git commands meet it (T10). A condition that matched fewer git commands would miss commits and changes of branch, so calls would wait or go to the wrong branch (T19).
-- **Fact:** The input of a hook holds the fields that Claude Code's page gives for its event, some only at times, and Claude Code adds fields to it from one release to the next.
-  - **Relied on:** R7, R351, T414, T418
-  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2027-01-01
-- **Fact:** `Stop` runs when the main agent finishes responding, `SessionEnd` runs when a session ends, as when the person exits or runs `/clear`, and `PostToolUse` or `PostToolUseFailure` runs after each Bash call that ran.
-  - **Relied on:** R7, R87, T8, T10, T191, DR-014, DR-172
-  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2026-11-01
-- **Fact:** `SessionStart` runs when a session starts, is resumed or forked, and when it is cleared or compacted. At a session's start its hooks run in the background while the person can already type, Claude's first response waits for them, and a prompt sent meanwhile reaches Claude only once they have finished, what such a hook prints on standard output becomes context for Claude, and it cannot block the session.
-  - **Relied on:** R148, T38, DR-172
-  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2026-11-02
-- **Fact:** In an interactive session, the first prompt is written to the transcript after the start run has noted its time, unless the person sends it the moment the session starts, while a session whose first prompt is given before it starts, as with `claude -p`, the Agent SDK or a cloud session, may write it before.
-  - **Relied on:** R148, T38, DR-172
-  - **Checked:** not yet: none will, since no test may reach Claude Code
-- **Fact:** `StopFailure` runs instead of `Stop` when a turn ends in an API error.
-  - **Relied on:** R7, T8, DR-172
-  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2026-11-01
-- **Fact:** `SubagentStop` runs whenever a subagent finishes, including the agents Claude Code runs for its own features, and names the subagent's own transcript as `agent_transcript_path`, but for the built-in `web-fetch` subagent, for which only the hooks of managed settings run.
-  - **Relied on:** R42, R75, T8, DR-138, DR-172
-  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2027-01-01
-- **Fact:** `PreToolUse` runs, and finishes, before a Bash command starts and before any permission prompt.
-  - **Relied on:** R7, R49, T10, T19, DR-013
-  - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 saw `PreToolUse` and `PostToolUse` run before and after each Bash call that capture acted on, while whether `PreToolUse` comes before a permission prompt could not be told
-- **Fact:** A `Bash(git *)` condition is checked against each command a Bash input is made of, `$()` included, matches git only as Claude wrote it, and lets the hook run when Claude Code cannot tell what the input runs. On any other event, a hook with a condition never runs.
-  - **Relied on:** R7, T8, T19, DR-030
-  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2026-11-01
-- **Fact:** A Bash call refused at a permission prompt or by a rule, blocked by another hook, or cancelled while it runs gets no `PostToolUse` or `PostToolUseFailure` run, and an interrupt runs no `Stop`, but an event of its own, `Interrupt`, which the tool does not register.
-  - **Relied on:** R9, R87, T10, DR-014
-  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2027-01-01
-- **Fact:** Claude Code writes a result into the transcript for a Bash command that was refused at a permission prompt or by a permission rule, blocked or cancelled.
-  - **Relied on:** R87, T10, T414, DR-014
-  - **Checked:** not yet: none will, since no test may reach Claude Code; the page on hooks, read on 2027-01-01, says that a cancelled call's tool result carries the interruption message and that a blocked call's reason comes back as its error, and no page says what line the transcript gets, so the sample sessions hold each such command with a result line and without one; the walking skeleton's run on 2026-11-17 could not tell, since no call was refused, blocked or cancelled
-- **Fact:** A blocked call's reason comes back to Claude as the call's error, and a cancelled call's result carries the interruption message.
-  - **Relied on:** R87, T10, DR-014
-  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2026-11-01
-- **Fact:** A hook can defer a call only in a run with `-p`, or of the Agent SDK, whose turn then ends with the stop reason `tool_deferred` and leaves the call in the transcript, and at the resume `PreToolUse` runs again for the same call; where one response makes several calls, one at most stays deferred.
-  - **Relied on:** R51, T10, DR-013
-  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2027-01-01
-- **Fact:** A deferred call that is resumed keeps its `tool_use_id`.
-  - **Relied on:** R51, T10, DR-013
-  - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 could not tell, since no call was deferred
-- **Fact:** When another hook's deferral of a call ends the Claude Code process, a session-end run follows and can take back the ledger file staged for that call.
-  - **Relied on:** R87, T10, DR-014
-  - **Checked:** not yet: none will, since no test may reach Claude Code; no page said on 2027-01-01 whether `SessionEnd` runs as the process ends; the walking skeleton's run on 2026-11-17 could not tell, since no call was deferred
-- **Fact:** A Bash command that the agent runs in the background returns its result at once, while the command still runs.
-  - **Relied on:** R82, T8, DR-034
-  - **Checked:** not yet: none will, since no test may reach Claude Code
-- **Fact:** Claude Code moves a command that reaches its timeout to the background, and returns its result while the command still runs.
-  - **Relied on:** R113, R116, T10
-  - **Checked:** not yet: none will, since no test may reach Claude Code
 
 ## A62. A repository opened in Claude Code can already run any hook its own settings register, including one that changes a person's git configuration.
 

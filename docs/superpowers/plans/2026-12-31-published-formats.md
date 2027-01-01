@@ -85,7 +85,7 @@
 
 ### Task 6: The configuration's and the store's formats
 
-**Files:** Modify `docs/ledger-format.md` (DR-381 and DR-382) and `tests/test_ledger_format.py`. Create `docs/schemas/store-1.json` and `tests/test_store_format.py`.
+**Files:** Modify `docs/ledger-format.md` (DR-381 and DR-396) and `tests/test_ledger_format.py`. Create `docs/schemas/store-1.json` and `tests/test_store_format.py`.
 
 - [x] Write the failing tests: the page's table of the configuration names the three keys that R171, R296 and R320 give, with their values; the store's table names each field of the schema, and each has its purpose and how long it is kept; a store with every field at its fullest and one with none of its optional fields are accepted; a field that the table does not name, at each level, is refused; a waiting call's entry is accepted by the ledger's own schema; a path of another form than the step writes, one with a last line feed among them, is refused; `null` is refused where the page gives `false`.
 - [x] Run them, write the page and the schema, and run them again; commit.

@@ -44,6 +44,9 @@ VALUES = {
     "The longest name": 64,
     "The configuration's size bound": 4096,
     "The retention window": 30,
+    "The runs that a later release misses": 2,
+    "The time that a run may take": 60,
+    "The bytes that tell a place in a transcript": 4096,
 }
 
 

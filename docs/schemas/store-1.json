@@ -88,7 +88,7 @@
           }
         },
         "transcripts": {
-          "description": "How far runs read each transcript, by the hash of its path",
+          "description": "How far runs read each transcript, by the hash of its file's name",
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/transcript"
@@ -102,12 +102,24 @@
           "description": "The latest time that a run noted or a line gave",
           "$ref": "#/$defs/time"
         },
-        "latest_release": {
-          "description": "The latest release whose capture step has run in the session",
+        "release": {
+          "description": "The release whose copy the session is left to",
           "$ref": "#/$defs/release"
         },
+        "stood_aside": {
+          "description": "The runs of earlier releases since that one's last run, or false where none came",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/stood_aside"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ]
+        },
         "last_run": {
-          "description": "When the session's last run came",
+          "description": "When the session's last run came, of whichever release",
           "$ref": "#/$defs/time"
         }
       },
@@ -116,8 +128,62 @@
         "transcripts",
         "unknown_repository",
         "latest_time",
-        "latest_release",
+        "release",
+        "stood_aside",
         "last_run"
+      ],
+      "additionalProperties": false
+    },
+    "stood_aside": {
+      "description": "The runs of earlier releases since the last run of the one that the session is left to",
+      "type": "object",
+      "properties": {
+        "last_run": {
+          "description": "When the last run of the release that the session is left to came",
+          "$ref": "#/$defs/time"
+        },
+        "first_missed": {
+          "description": "When the first run that it missed should have come, or false where there is none",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/time"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ]
+        },
+        "second_missed": {
+          "description": "When the second run that it missed should have come, or false where there is none",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/time"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ]
+        },
+        "unread_from": {
+          "description": "When the last run came before the first that could not take the configuration file as valid, or false where none did",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/time"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "last_run",
+        "first_missed",
+        "second_missed",
+        "unread_from"
       ],
       "additionalProperties": false
     },
@@ -153,9 +219,33 @@
           "description": "The byte where the next run reads on",
           "$ref": "#/$defs/byte"
         },
+        "read_before": {
+          "description": "The hash of what stands right before read_to, or false at the file's start",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ]
+        },
         "open_from": {
           "description": "The byte where the earliest line begins that a call not yet recorded may answer",
           "$ref": "#/$defs/byte"
+        },
+        "decided_to": {
+          "description": "The latest time that a line before open_from gave, or false where none did",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/time"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ]
         },
         "long_lines": {
           "description": "The lines too long to read",
@@ -167,7 +257,9 @@
       },
       "required": [
         "read_to",
+        "read_before",
         "open_from",
+        "decided_to",
         "long_lines"
       ],
       "additionalProperties": false

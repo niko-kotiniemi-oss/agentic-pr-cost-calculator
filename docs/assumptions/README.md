@@ -35,6 +35,8 @@ The list puts first the assumptions behind the threats of highest impact, then, 
 - **A16.** Agents follow the repository's rules. Impact 3, risk 6. Page: [Adopters and people](adopters-and-people.md).
 - **A17.** People report bugs and vulnerabilities through the right channel. Impact 3, risk 6. Page: [Adopters and people](adopters-and-people.md).
 - **A34.** People review someone else's pull request without checking out its branch where a session runs. Impact 3, risk 6. Page: [Adopters and people](adopters-and-people.md).
+- **A37.** Claude Code only appends whole lines to a transcript, soon after each call, but for the last line that it can cut off and the history that it can remove. Impact 3, risk 6. Page: [Claude Code](claude-code.md).
+- **A39.** Claude Code's hooks behave as its documentation describes. Impact 3, risk 6. Page: [Claude Code](claude-code.md).
 - **A54.** The clock of the machine that runs a session agrees with its transcripts and with the runner's day. Impact 3, risk 6. Page: [Python, the development tools and prices](python-tools-and-prices.md).
 - **A69.** Claude Code loads the plugin into a project's cloud threads and a person's terminal sessions, runs its hooks there, and registers the hooks of one plugin of a given name. Impact 3, risk 6. Page: [Claude Code](claude-code.md).
 - **A73.** Claude Code runs a hook of a repository's `.claude/settings.json` before a subagent's tool calls too, with the subagent's type in the hook's input, and skips the hooks of a definition in `.claude/agents/` until a person has trusted the folder. Impact 3, risk 6. Page: [Claude Code](claude-code.md).
@@ -62,9 +64,7 @@ The list puts first the assumptions behind the threats of highest impact, then, 
 - **A61.** A session that starts in a repository's folder runs the hooks that the repository's settings register, once the folder is trusted, unless it is a cloud thread of a project or a cloud session with several repositories. Impact 3, risk 6. Page: [Claude Code](claude-code.md).
 - **A35.** GitHub enforces the permissions a workflow declares, gives runs from forks a read-only token, and gives a reusable workflow its caller's event, as its documentation says. Impact 3, risk 3. Page: [GitHub](github.md).
 - **A36.** Claude Code writes a call as lines that share one message id, with the call's final usage on each line that gives its stop reason. Impact 2, risk 6. Page: [Claude Code](claude-code.md).
-- **A37.** Claude Code only appends whole lines to a transcript, soon after each call. Impact 2, risk 6. Page: [Claude Code](claude-code.md).
 - **A38.** A subagent's calls are in a transcript of their own, and the transcripts leave out only calls that Claude Code makes outside the conversation. Impact 2, risk 6. Page: [Claude Code](claude-code.md).
-- **A39.** Claude Code's hooks behave as its documentation describes. Impact 2, risk 6. Page: [Claude Code](claude-code.md).
 - **A40.** The options of `git commit` mean what capture takes them to mean. Impact 2, risk 6. Page: [git](git.md).
 - **A41.** Only the attributes and settings that capture knows change what git commits of a ledger file. Impact 2, risk 6. Page: [git](git.md).
 - **A42.** git's index lock and staging behave as the design expects. Impact 2, risk 6. Page: [git](git.md).

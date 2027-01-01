@@ -54,9 +54,9 @@ The entries are read again at each assessment and before each release, and were 
 - **Implications:** Each assumption gives its kind and its check, a learning test runs the real tool where the tests can, as the test of git's lazy fetching does, and the walking skeleton observes the rest.
 - **Pattern:** Learning tests. Source: Robert C. Martin, Clean Code (2008), chapter 8, Boundaries.
 - **Anti-patterns:** Coupling to another tool's unspecified behaviour, recognised by a design that needs what a tool does today but does not promise; record it as an assumption with its check, and prefer what the tool documents.
-- **Held by:** `tests/test_assumptions.py`, `tests/test_git_lazy_fetch.py` and DR-172.
-- **Rests on:** DR-172, B-021
-- **Where we stand:** Knowingly accepted. DR-172 records why capture reads the transcripts through hooks while the session runs, relying on what Claude Code is seen to do, and the walking skeleton (B-021) observes those facts before the build.
+- **Held by:** `tests/test_assumptions.py`, `tests/test_git_lazy_fetch.py` and DR-401.
+- **Rests on:** DR-401, B-021
+- **Where we stand:** Knowingly accepted. DR-401 records why capture reads the transcripts through hooks while the session runs, relying on what Claude Code is seen to do, and the walking skeleton (B-021) observes those facts before the build.
 
 ## Security
 

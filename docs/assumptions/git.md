@@ -4,7 +4,7 @@ The assumptions about git: what its commands, options, attributes, locks and con
 
 ## A10. A repository's worktrees share one git common directory, which recording can use.
 
-- **Rests on it:** R3, R47, R54, R78, R147, R149, R169, R332, T2, T8, T10, T11, T19, T46, T108, T119, T122, T350, DR-011, DR-012, DR-057, DR-174, DR-188, DR-199, DR-341
+- **Rests on it:** R3, R47, R54, R78, R147, R149, R169, R332, T2, T8, T10, T11, T19, T46, T108, T119, T122, T350, DR-011, DR-012, DR-057, DR-398, DR-188, DR-199, DR-341
 - **If it is wrong:** A nested repository's calls, or those of another repository that the session's environment points git at this one for, could be published here (T2), and the environment could move the store or a staged ledger file into another repository (T119), a worktree's calls could be staged in the main worktree's index and carried to its branch (T19, T8), a git command could trip over the store, so that calls are lost or recorded twice (T10, T11), a test could write to a person's own repository (T350), a take-back could not find a worktree that was moved, so that its staged ledger file waits (T10), a git in a linked worktree outside the repository's folder could be the one that runs (T46), or a clone that another user owns would record after all, which the README's section on adopting the tool that task 4.4 writes says it does not (T122).
 - **Fact:** A repository's worktrees share one git common directory, which `git rev-parse --git-common-dir` names, while a repository nested inside its folder has its own.
   - **Relied on:** R3, R47, R147, T2, T11, T108, DR-011, DR-057, DR-199
@@ -16,7 +16,7 @@ The assumptions about git: what its commands, options, attributes, locks and con
   - **Relied on:** R47, T10, DR-011
   - **Checked:** not yet: `add-pr-cost-calculator` task 2.1 checks it
 - **Fact:** `git worktree move` keeps a linked worktree's folder in the git common directory, so the worktree keeps its name, and refuses to move the main worktree, which has no such folder.
-  - **Relied on:** R149, T10, DR-174
+  - **Relied on:** R149, T10, DR-398
   - **Checked:** not yet: `add-pr-cost-calculator` task 2.1 checks it
 - **Fact:** With every variable whose name begins with `GIT_` removed from its environment, among them `GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE` and `GIT_CEILING_DIRECTORIES`, git finds a directory's repository, worktree and index from that directory alone.
   - **Relied on:** R147, R169, R332, T2, T119, T350, DR-188, DR-199, DR-341

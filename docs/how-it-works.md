@@ -75,8 +75,8 @@ Everything that crosses the tool's boundary, in three tables, each row with how 
 
 | What | What crosses | How it is pinned | Records |
 |---|---|---|---|
-| Claude Code's transcripts | Each call's model, token counts, attributes, working directory and, where its lines name it, provider, read while the session runs | Not pinned: Claude Code writes them, and capture reads them tolerantly, counting what it cannot read | DR-003, DR-007, DR-032, DR-033, DR-044, DR-057, DR-128, DR-135, DR-172, DR-178, DR-199, DR-309, DR-378, DR-391, DR-392 |
-| Claude Code's hook input | The event, the session's id, the transcript's path and the directory | Not pinned: Claude Code gives it | DR-044, DR-172 |
+| Claude Code's transcripts | Each call's model, token counts, attributes, working directory and, where its lines name it, provider, read while the session runs | Not pinned: Claude Code writes them, and capture reads them tolerantly, counting what it cannot read | DR-003, DR-007, DR-399, DR-033, DR-044, DR-057, DR-128, DR-135, DR-401, DR-178, DR-199, DR-309, DR-378, DR-391, DR-392, DR-397, DR-400, DR-403 |
+| Claude Code's hook input | The event, the session's id, the paths of its transcript and of a finished subagent's, the directory, the command, and the types of the background tasks at work | Not pinned: Claude Code gives it | DR-044, DR-399, DR-401 |
 | The switch and the opt-in | `.pr-cost.json`, and `pr-cost.capture` in the person's git configuration | The repository's own file and the person's own setting, read strictly | DR-169, DR-021, DR-183 |
 | The price table | Dated rates and modifiers in one currency, by provider and model, with a default provider for a model listed under more than one and a model with no price among them, each row added a few days after its price changes, and the day the table was last checked | Pinned with the tool's own commit | DR-020, DR-298, DR-299, DR-300, DR-306 |
 | GitHub | The push event, the pull request, its runs and job attempts, and the report's earlier comment | Not pinned: GitHub's API, read within a call budget and a time limit | DR-006, DR-008, DR-019, DR-038, DR-039, DR-051, DR-060, DR-061, DR-160, DR-217 |
@@ -104,15 +104,15 @@ Everything that crosses the tool's boundary, in three tables, each row with how 
 
 | What | What crosses | How it is pinned | Records |
 |---|---|---|---|
-| The hook file | The capture step that adopters copy and register | The commit that a release names | DR-022, DR-025, DR-027, DR-030, DR-031, DR-065, DR-125, DR-134, DR-156, DR-314, DR-387 |
+| The hook file | The capture step that adopters copy and register | The commit that a release names | DR-022, DR-025, DR-027, DR-030, DR-031, DR-065, DR-125, DR-134, DR-156, DR-314, DR-387, DR-402 |
 | The plugin | The capture step, its manifest and its hooks | A release's zip, checked against its README; or this repository as a marketplace, which Claude Code clones from the default branch, whose plugin folder CI holds to a release's build | DR-197, DR-203, DR-204, DR-205, DR-288, DR-314 |
 | The report | A reusable workflow that adopters call | The commit that a release names | DR-005, DR-016, DR-018, DR-063, DR-132, DR-133, DR-139, DR-186, DR-191, DR-216 |
 | Ledger files | Token counts per call, committed with the agent's work in the adopter's repository | Written once by the release that names itself in them, in the format of `docs/ledger-format.md`, whose JSON Schemas in `docs/schemas/` anyone can check them with | DR-015, DR-037, DR-045, DR-052, DR-054, DR-127, DR-136, DR-138, DR-181, DR-200, DR-208, DR-301, DR-313, DR-316, DR-376, DR-377, DR-378, DR-379, DR-385, DR-386 |
 | The switch and the opt-in | What adopters and people set to turn the tool and capture on | Their form, which `docs/ledger-format.md` gives, read strictly by each release | DR-021, DR-049, DR-050, DR-183, DR-185, DR-190, DR-192, DR-201, DR-202, DR-235, DR-307, DR-381 |
-| The store | Notes on the person's machine, in the git common directory | Its format's version, which a later release upgrades | DR-171, DR-173, DR-382 |
+| The store | Notes on the person's machine, in the git common directory | Its format's version, which a later release upgrades | DR-171, DR-173, DR-395, DR-396 |
 | The comment | The pull request's figure and what it is made of, with a block of its figures for programs | The report's commit and the price table at it, and the block by the form that `docs/comment-block.md` gives | DR-002, DR-004, DR-110, DR-124, DR-155, DR-294, DR-295, DR-296, DR-297, DR-303, DR-318, DR-383, DR-389 |
 | Releases | A tag, the release, its bill of materials and its changelog entry | Immutable, from a tag on the default branch | DR-074, DR-096, DR-097, DR-098, DR-122, DR-123, DR-148, DR-149, DR-154, DR-167, DR-209, DR-311, DR-317, DR-319 |
-| The repository and its pages | The README, the documentation, the licence and every tracked file | The default branch, and the commit that a release names | DR-069, DR-070, DR-116, DR-117, DR-118, DR-157, DR-182, DR-212, DR-213, DR-215, DR-220, DR-229, DR-325, DR-242, DR-243, DR-279, DR-282, DR-286 |
+| The repository and its pages | The README, the documentation, the licence and every tracked file | The default branch, and the commit that a release names | DR-069, DR-070, DR-116, DR-117, DR-118, DR-157, DR-182, DR-212, DR-213, DR-215, DR-220, DR-229, DR-325, DR-242, DR-243, DR-279, DR-282, DR-286, DR-404 |
 | What this version leaves out | The uses that later changes take up | Not pinned: each by a record that a later one replaces | DR-189, DR-222, DR-223, DR-234 |
 
 ## How a cost is computed
@@ -185,21 +185,21 @@ sequenceDiagram
   H-->>CC: 18) Exit 0, print nothing
 ```
 
-- 1) Claude Code runs the hook at `SessionStart`, `Stop`, `SubagentStop`, `StopFailure` or `SessionEnd`, with the session's id, the transcript's path and `cwd` (R2, R148).
+- 1) Claude Code runs the hook at `SessionStart`, `Stop`, `SubagentStop`, `StopFailure`, `PreCompact` or `SessionEnd`, with the session's id, the transcript's path and `cwd` (R2, R148, R362).
 - 2) A run of the plugin does what follows in each repository that it works on, as the next flow shows (R180).
 - 3) Outside the repository that holds the project directory, a run of the plugin starts a git command that can start a program that the repository's configuration names only before or after a git command of its session there, or to take back a file that its own session staged there (R197).
 - 4) It reads `.pr-cost.json` and the person's two global configuration files before it starts any program (R37, R91, R118).
 - 5) It reads the project directory's `.git`, the `commondir` file of the git folder that it names and each worktree's `gitdir` file before it starts any program, and stops, saying so, when one cannot be read, a worktree has no `gitdir` file, or this is a linked worktree whose git common directory is not named `.git` (R54).
 - 6) When both are on, it asks git twice, in the session's environment and without its `GIT_` variables, for each value of `pr-cost.capture` that git reads here, and takes capture to be off when either answer does not come within the time budget, or when its last value, or the last value of any file but the two global ones, is not true (R160).
 - 7) It finds the store, and stops, leaving it as it was, when this release does not know its version (R55).
-- 8) Unless the person's capture is off, it stops when the store notes that a later release has run in this session, leaving the session to that release's copy (R191).
+- 8) When the store notes that a later release has run in this session, and that release has not missed two runs, it leaves the session to that release's copy and stops (R191, R363), but for what every release acts on alike, such as an opt-out, as R191 gives it.
 - 9) With either switch off, it creates no store, removes one that does not parse, and in one that parses ends this session's interval, noting this run's time, empties it if the person's capture is off, takes back or puts back what is due, drops what is older than the retention window, removes it if it then holds nothing, and records nothing (R109, R110, R145, R150, R151).
 - 10) With both on, under the store's lock, it reads both switches again, then notes the run's time and the fingerprint of the files that hold the opt-in (R107).
 - 11) When the fingerprint is not the last one that the store notes, of whichever session, it does what an opt-out does (R162).
 - 12) When the clock reads earlier than the latest time that this session's runs noted or read, it ends the session's intervals and begins none (R166).
 - 13) When the session has no open interval, it begins a new one here (R108).
 - 14) It takes back or puts back what is due, and drops what is older than the retention window (R110, R150).
-- 15) Unless this is a start run, it reads the transcripts again from the earliest line that a call not yet recorded may answer, up to the time budget, and at a line whose time is later than the clock, ends the session's intervals (R148, R165, R90).
+- 15) Unless this is a start run, it reads the transcripts again from the earliest line that a call not yet recorded may answer, or, where one no longer holds what stood before the place that runs had read to, from its start (R359, R360), up to the time budget, and at a line whose time is later than the clock, ends the session's intervals (R148, R165, R90).
 - 16) It keeps the calls that are over, whose working directory is in this repository, and whose answered line falls inside an interval (R3, R42, R144, R147).
 - 17) It records each new call once, by the hash of its message id, with hashes of its session, worktree and branch, and notes a flag for calls left out (R41, R149, R155).
 - 18) It exits with success and prints nothing (R13).
@@ -325,7 +325,7 @@ flowchart TD
 - 2) Only a push that sends the checked-out branch to a branch of its own name, with calls recorded on that branch that no commit carries, gets the step's commit (R305, R311).
 - 3) Any other push, or one that the next answer stops, gets no commit, and its calls wait (R305).
 - 4) The index must be free and hold nothing staged, no rebase, merge, cherry-pick or bisect may be in progress, and the configuration file must not turn the commit off (R305, R320).
-- 5) The step writes the calls into a ledger file, notes its commit before the branch moves to it, so that a run that is killed leaves nothing that a later one cannot take back (R170, DR-382), and commits only that file, running no hook and no program that git's configuration names but the person's own signer, guessing no identity, and signing with the person's global or system signer where git asks for signatures (R312, R320).
+- 5) The step writes the calls into a ledger file, notes its commit before the branch moves to it, so that a run that is killed leaves nothing that a later one cannot take back (R170, DR-396), and commits only that file, running no hook and no program that git's configuration names but the person's own signer, guessing no identity, and signing with the person's global or system signer where git asks for signatures (R312, R320).
 - 6) The push sends that commit with the agent's own (R305).
 - 7) Whether the push ran (R313).
 - 8) Where it did not and the branch's tip is still that commit, the next run takes the commit back, leaving HEAD, the index and the working tree as they were where it cannot (R313).
@@ -528,7 +528,7 @@ As designed, the hook reads `CLAUDE_PROJECT_DIR`, `HOME`, `XDG_CONFIG_HOME` and 
 
 ## What it never does
 
-- Put a prompt, a response, code, a file's contents, a tool's name, input or output, a path, a working directory, a branch name, a user name, a session identifier, a transcript's path, a `tool_use_id` or a time of day, or a hash of any of them, in a ledger file or in anything it publishes. For its own use, the person's store in the git common directory of their clone keeps, for no longer than 30 days, the window that DR-175 sets, the worktree and branch that each waiting call goes to, a session's id, a transcript's path, a `tool_use_id` and the fingerprint of the files that hold the opt-in, each as a hash, and, only until a run resolves a staged or taken-back ledger file, that file's path and its worktree's name, and for a staged one its transcript's path, which carries the session's id, and nothing in the store leaves that directory (R4, R47, R149, R150, R170).
+- Put a prompt, a response, code, a file's contents, a tool's name, input or output, a path, a working directory, a branch name, a user name, a session identifier, a transcript's path, a `tool_use_id` or a time of day, or a hash of any of them, in a ledger file or in anything it publishes. For its own use, the person's store in the git common directory of their clone keeps, for no longer than 30 days, the window that DR-175 sets, the worktree and branch that each waiting call goes to, a session's id, a transcript's file name, the bytes of it before the place where runs read on, a `tool_use_id` and the fingerprint of the files that hold the opt-in, each as a hash, and, only until a run resolves a staged or taken-back ledger file, that file's path and its worktree's name, and for a staged one its transcript's path, which carries the session's id, and nothing in the store leaves that directory (R4, R47, R149, R150, R170, R365).
 - Record the usage of anyone whose opt-in is not on, as they set it themselves, or as the cloud environment that they use or their organization's managed settings set it for them, or a call that it cannot show was made while both switches were on. The plugin, however it came to a session, opts no one in. A run that finds a switch off creates no store and adds nothing of its session to one, so someone who has never opted in leaves nothing in the git common directory, and an opt-out empties the store of everything but what a take-back or a put-back still needs, at a run of a release that knows the store's version (R1, R40, R109, R145, R182).
 - Keep a copy of a transcript, or of any line of one, in any file (R154).
 - Look for repositories below a session's project directory deeper than directly inside it: a run of the plugin meets a repository only through the project directory, Claude's current directory or a git command run there (R180).

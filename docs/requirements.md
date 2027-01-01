@@ -367,6 +367,18 @@ The capability names the spec that holds the requirement. Each capability is one
 | R353 | non-functional | `project-standards` | Every text of a transcript fixture says that it is made up |
 | R354 | behavioural | `usage-capture` | The usage fields that the step knows and does not read are listed |
 | R355 | behavioural | `usage-capture` | A line that the step cannot read as a call's is counted and holds nothing back |
+| R356 | behavioural | `usage-capture` | An agent counts as stopped only by a hook's input |
+| R357 | functional | `usage-capture` | A waiting call that was read without its stop reason is read again once a line gives one |
+| R358 | behavioural | `usage-capture` | A line is read however deep a value in it nests |
+| R359 | behavioural | `usage-capture` | A transcript is read on only where it still holds what was read |
+| R360 | behavioural | `usage-capture` | A transcript that is read from its start again has no earlier call decided again |
+| R361 | behavioural | `usage-capture` | An empty value of a call's usage is none |
+| R362 | functional | `usage-capture` | The step is registered at its own events and at no other |
+| R363 | behavioural | `usage-capture` | An earlier release takes a session over once the later one has missed two runs |
+| R364 | non-functional | `usage-capture` | Every release that writes a store version runs at the events of the earlier ones |
+| R365 | non-functional | `usage-capture` | The store keeps of a session only what its next run needs |
+| R366 | non-functional | `releases-and-compatibility` | The hook file, the plugin and the bill of materials name the tool's licence alike |
+| R367 | non-functional | `project-standards` | The README names the oldest Claude Code to use the tool with |
 
 IDs are stable: a requirement keeps its ID while it exists, and a new one takes the next free number, so the rows follow the order in which requirements were added rather than the order of the specs. A requirement that a later change removes leaves the table, and its ID is listed below with the change that removed it, never to be used again.
 

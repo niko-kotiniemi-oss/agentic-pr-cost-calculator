@@ -1018,7 +1018,7 @@ The README SHALL say that removing the setup script's line, or using another env
 #### Scenario: The README says how to turn capture off in a running session
 
 - **WHEN** the README's section on turning capture off is read
-- **THEN** it says that removing the setup script's line, or using another environment, reaches only sessions that start, or whose machines are rebuilt, afterwards, gives `git config --global pr-cost.capture false` for a running session and the three `GIT_CONFIG_` variables for an environment, which each of its sessions reads at its next restore, says that the first holds until something writes the opt-in again, as the setup script does on a machine that is rebuilt and an organization's hook can at a session's start or resume, or after `/clear` or a compaction, and the variables unless a settings file that the session loads sets `GIT_CONFIG_COUNT` itself, says that the three are for an environment that sets no other `GIT_CONFIG_` variable and how one that does adds the pair, gives `git config --show-origin --get-all pr-cost.capture` to see each value of a session's opt-in and where it comes from, says that `git config --global --get pr-cost.capture` shows only the global file's value, gives `/hooks` to see the hooks that run, and says that a repository whose `.claude/settings.json` sets `remote.defaultEnvironmentId` chooses the environment of the cloud sessions that `claude --cloud` starts from its clone, over the person's own pick, which the person keeps with the same key in the clone's `.claude/settings.local.json`
+- **THEN** it says that removing the setup script's line, or using another environment, reaches only sessions that start, or whose machines are rebuilt, afterwards, gives `git config --global pr-cost.capture false` for a running session and the three `GIT_CONFIG_` variables for an environment, which each of its sessions reads at its next restore, says that the first holds until something writes the opt-in again, as the setup script does on a machine that is rebuilt and an organization's hook can at a session's start or resume, or after `/clear` or a compaction, and the variables unless a settings file that the session loads sets `GIT_CONFIG_COUNT` itself, says that the three are for an environment that sets no other `GIT_CONFIG_` variable and how one that does adds the pair, gives `git config --show-origin --get-all pr-cost.capture` to see each value of a session's opt-in and where it comes from, says that `git config --global --get pr-cost.capture` shows only the global file's value, gives `/hooks` to see the hooks that run, says that turning the plugin off, or removing it, turns capture off in no repository that registers the hook file, and says that a repository whose `.claude/settings.json` sets `remote.defaultEnvironmentId` chooses the environment of the cloud sessions that `claude --cloud` starts from its clone, over the person's own pick, which the person keeps with the same key in the clone's `.claude/settings.local.json`
 
 ### Requirement: The documentation says how an organization turns capture on for its members
 
@@ -1040,12 +1040,12 @@ The README SHALL give the release's zip first, with the command that checks its 
 
 ### Requirement: The documentation says which release of the plugin runs, and what that changes
 
-The README SHALL say that the release of the plugin that a session runs, not the repository's pinned report, writes that session's ledger files, what a later or an earlier plugin then does, as an earlier copy leaving a session or a store to a later one, that a repository keeps its pin current and a person keeps their plugin current, that one copy of a plugin's name runs its hooks, how to see which, and that a tag with no published release is not a version.
+The README SHALL say that the release of the plugin that a session runs, not the repository's pinned report, writes that session's ledger files, what a later or an earlier plugin then does, as an earlier copy leaving a session to a later one that runs, or a later version's store, that a repository keeps its pin current and a person keeps their plugin current, that one copy of a plugin's name runs its hooks, how to see which, and that a tag with no published release is not a version.
 
 #### Scenario: The README says which release of the plugin runs
 
 - **WHEN** the README's section on installing the plugin is read
-- **THEN** it says that the plugin's release, not the repository's pinned report, writes the ledger files of the sessions that run it, what a later plugin's ledger files do to an earlier report and what an earlier plugin does beside a later copy or store, that a repository keeps its pin current and a person keeps their plugin current, that only one copy of a plugin's name runs its hooks, how to see which one in a terminal session and what a cloud session shows, and that a tag with no published release is not a version to pin or install
+- **THEN** it says that the plugin's release, not the repository's pinned report, writes the ledger files of the sessions that run it, what a later plugin's ledger files do to an earlier report, what an earlier plugin does beside a later copy or store, and that an earlier copy records again in a session once the later one has missed two runs, that a repository keeps its pin current and a person keeps their plugin current, that only one copy of a plugin's name runs its hooks, how to see which one in a terminal session and what a cloud session shows, and that a tag with no published release is not a version to pin or install
 
 ### Requirement: The documentation says where the plugin leaves a staged ledger file
 
@@ -1055,6 +1055,15 @@ The README SHALL say that a plugin run meets a repository only through the proje
 
 - **WHEN** the README's section on installing the plugin is read
 - **THEN** it says that a ledger file that a refused commit staged in a repository that the session then left stays staged until a later run of that session meets that repository, or a session runs git there, and how to look for one with `git status` and take it back
+
+### Requirement: The README names the oldest Claude Code to use the tool with
+
+The README's sections on adopting the tool and on installing the plugin SHALL say that everyone who works with either needs Claude Code 2.1.101 or later, and why: an earlier one can ignore a whole settings file, its permission rules among it, where that file names a hook event which it does not know.
+
+#### Scenario: The README names the oldest Claude Code
+
+- **WHEN** the README's sections on adopting the tool and on installing the plugin are read
+- **THEN** each says that everyone who works there needs Claude Code 2.1.101 or later, and that an earlier one can ignore the whole settings file that registers the hook
 
 ### Requirement: The README opens with a short start
 

@@ -117,7 +117,7 @@ The version SHALL raise its major number for a change that existing adopters mus
 
 ### Requirement: The public surface is kept in a manifest
 
-The public surface SHALL be the hook file's path and registration, the plugin's name and hooks, each by its events, matchers and command's form, not its checksum; the marketplace's name, the opt-in's key, files, values and agents, the ledger's path, the ledger, store and comment block formats, schemas and limits, the activity types, the store's fingerprint, the configuration file, keys and values, the reusable workflow's path, inputs and permissions, and the Python and git floors, in a manifest.
+The public surface SHALL be the hook file's path and registration, the plugin's name and hooks, each by event, matcher, condition and command form, not checksum; the marketplace's name, the opt-in's key, files, values and agents, the ledger's path, the ledger, store and comment block formats, schemas and limits, the activity types, the store's fingerprint, the configuration file, keys and values, the reusable workflow's path, inputs and permissions, and the Python and git floors, in a manifest.
 
 #### Scenario: The surface manifest names the whole public surface
 
@@ -127,12 +127,12 @@ The public surface SHALL be the hook file's path and registration, the plugin's 
 #### Scenario: The surface manifest names the hook's registration whole
 
 - **WHEN** the surface manifest in the repository is read
-- **THEN** it names each hook event and matcher that the hook file's registration names, and its command's form
+- **THEN** it names each hook event, matcher and condition that the hook file's registration names, and its command's form
 
 #### Scenario: The surface manifest names the plugin whole
 
 - **WHEN** the surface manifest in the repository is read
-- **THEN** it names the plugin's name, each hook event and matcher that the plugin's hooks name, and their command's form, and the marketplace's name
+- **THEN** it names the plugin's name, each hook event, matcher and condition that the plugin's hooks name, and their command's form, and the marketplace's name
 
 #### Scenario: The surface manifest names the configuration's keys
 
@@ -185,12 +185,31 @@ Each release SHALL carry a CycloneDX JSON software bill of materials, written by
 #### Scenario: The bill of materials describes the release
 
 - **WHEN** a release is published
-- **THEN** a CycloneDX JSON file is attached that names the tool, the release's version and commit, the tool's licence, FCL-1.0-MIT, the oldest supported Python, the hook file's checksum, the plugin zip's checksum, each action the reusable workflow uses, and the development-only components
+- **THEN** a CycloneDX JSON file is attached that names the tool, the release's version and commit, the tool's licence by the expression that `pyproject.toml` gives, the oldest supported Python, the hook file's checksum, the plugin zip's checksum, each action the reusable workflow uses, and the development-only components
 
 #### Scenario: The bill of materials is written from the tagged tree
 
 - **WHEN** the bill of materials is written for a tag while the working tree holds a file that the tagged tree does not, and a hook file that differs from the tagged one
 - **THEN** the bill of materials names nothing of that file and no path of the working tree, and gives the SHA-256 of the hook file as the tagged tree holds it
+
+### Requirement: The hook file, the plugin and the bill of materials name the tool's licence alike
+
+The lines right after the hook file's first line SHALL give `SPDX-License-Identifier:` with the licence expression that `pyproject.toml` gives, and the address of this repository's `LICENSE` at the tag of the release that the first line names, so that a copy of the file says on what terms it was given. The plugin's manifest and the bill of materials SHALL give the same expression.
+
+#### Scenario: The hook file says on what terms it is given
+
+- **WHEN** the hook file is read
+- **THEN** the lines right after its first give `SPDX-License-Identifier:` with the licence expression that `pyproject.toml` gives, and the address of this repository's `LICENSE` at the tag of the release that the first line names
+
+#### Scenario: The plugin's manifest and the bill of materials give the hook file's licence
+
+- **WHEN** the plugin and the bill of materials that a commit builds are read
+- **THEN** the manifest's licence and the bill's licence for the tool are the expression that the hook file gives
+
+#### Scenario: A licence that the hook file does not follow fails CI
+
+- **WHEN** a pull request changes the licence expression in `pyproject.toml`, and leaves the hook file's lines as they were
+- **THEN** CI fails and names the file
 
 ### Requirement: A release is not published when its bill of materials is missing or fails a check
 

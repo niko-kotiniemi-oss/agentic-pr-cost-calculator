@@ -28,7 +28,7 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A52. Python's JSON reader and digit matching behave at their edges as the step and the checks expect.
 
-- **Rests on it:** R5, R35, R92, R102, R124, R202, R355, T6, T17, T79, T157, DR-108, DR-109, DR-216
+- **Rests on it:** R5, R35, R92, R102, R124, R202, R355, R358, T6, T17, T79, T157, DR-108, DR-109, DR-216, DR-403
 - **If it is wrong:** A value that is not finite, a boolean read as a count or a line nested too deep could get past the step, or stop the report, where R35 and R102 require a refusal (T17, T6), or stop the capture step's run, where R355 requires the calls around the line to be recorded, and a configuration or a settings file nested too deep could stop the report, where R92 and R202 require it to go on (T157, DR-216). A decision record numbered in digits from other scripts could pass where only ASCII digits are meant (T79).
 - **Fact:** Python's JSON reader turns `NaN`, `Infinity`, `-Infinity` and `1e999` into numbers that are not finite, and turns `true` and `false` into values that pass a check for a whole number.
   - **Relied on:** R5, R35, T6, T17, DR-109
@@ -40,8 +40,8 @@ The assumptions about Python, about the development tools of this repository, an
   - **Relied on:** R35, T17
   - **Checked:** not yet: `add-pr-cost-calculator` task 4.2 checks it
 - **Fact:** Python's JSON reader raises a RecursionError on nesting deeper than it goes, and a RecursionError is not a ValueError. How deep it goes differs from one release to another and, from 3.14 on, with the size of the stack that the system gives, so a value that it reads can nest deeper than Python code can recurse.
-  - **Relied on:** R35, R92, R102, R202, R355, T17, T157, DR-216
-  - **Checked:** not yet: `add-pr-cost-calculator` task 2.1, `add-pr-cost-calculator` task 4.1 and `add-pr-cost-calculator` task 4.2 check it; on 2027-01-01, 3.11, 3.12 and 3.13 refused a line of 100000 nested lists, and CI's 3.15.3 read such a line, and raised the error on 200000 lists that nothing closes; CPython's page `InternalDocs/stack_protection.md`, read that day, says that the check of recursion in C code, which the reader calls, goes by the stack's actual depth since 3.14
+  - **Relied on:** R35, R92, R102, R202, R355, R358, T17, T157, DR-216, DR-403
+  - **Checked:** not yet: `add-pr-cost-calculator` task 2.1, `add-pr-cost-calculator` task 4.1 and `add-pr-cost-calculator` task 4.2 check it; on 2027-01-01, 3.11.18 refused a line of 5000 nested lists, which 3.12.3 and 3.13.18 read, all three refused one of 100000, and CI's 3.15.3 read such a line, and raised the error on 200000 lists that nothing closes; CPython's page `InternalDocs/stack_protection.md`, read that day, says that the check of recursion in C code, which the reader calls, goes by the stack's actual depth since 3.14
 - **Fact:** Python's digit matching accepts digits from other scripts as well as ASCII ones: `\d`, `int()` and `str.isdigit()` all do.
   - **Relied on:** R124, T79, DR-108
   - **Checked:** not yet: none will, since were it wrong the check of decision records would only be more careful than it needs to be
@@ -49,17 +49,20 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A53. Files, locks and random names behave alike on every system where a repository's git common directory lives.
 
-- **Rests on it:** R8, R10, R11, R58, R107, R108, R119, R151, R152, R162, T11, T13, T42, T47, T105, T109, T112, T117, T120, DR-017, DR-036, DR-127, DR-169, DR-176, DR-382
+- **Rests on it:** R8, R10, R11, R58, R107, R108, R119, R151, R152, R162, T11, T13, T42, T47, T105, T109, T112, T117, T120, T424, DR-017, DR-036, DR-127, DR-169, DR-176, DR-396, DR-397
 - **If it is wrong:** Two runs could interleave their notes or both record one call, and a killed run could leave a torn store or a lock that stops later runs (T13, T42). A ledger write could leave the repository through a directory junction (T11), and two branches could add one ledger path, so that their merge conflicts or one pull request's usage is read as another's (T13, T47), and a file system that gives an unchanged file other numbers would end every interval at each run that sees it, with a flag for consent (T120).
 - **Fact:** The operating system releases a file lock when the process holding it ends, even when that process is killed, on every system and filesystem where a repository's git common directory lives.
   - **Relied on:** R11, T13, T42, DR-036
   - **Checked:** not yet: `add-pr-cost-calculator` task 2.1 and `add-pr-cost-calculator` task 2.2 check it
 - **Fact:** A lock taken by `flock` and one taken by `lockf` on the same file do not exclude each other on Linux, so every release locks the store in one way.
-  - **Relied on:** R11, T13, DR-382
+  - **Relied on:** R11, T13, DR-396
   - **Checked:** not yet: `add-pr-cost-calculator` task 2.1 checks it; a trial of both on 2026-12-31 saw each taken while the other was held
 - **Fact:** Windows removes no file that is in use, and Python's `os.remove` raises an exception there, while Linux and macOS remove its name at once.
-  - **Relied on:** R151, DR-382
+  - **Relied on:** R151, DR-396
   - **Checked:** not yet: `add-pr-cost-calculator` task 2.1 checks it; Python's documentation of `os.remove`, read 2026-12-31, says so
+- **Fact:** Windows neither moves nor shortens a file that another program has open as Python's `open` opens it, while Linux and macOS do both.
+  - **Relied on:** T424, DR-397
+  - **Checked:** not yet: `add-pr-cost-calculator` task 2.1 checks it on a Windows runner
 - **Fact:** Replacing a file whole with a new one is a single step, so a run killed during the write leaves either the old file or the new one.
   - **Relied on:** R11, T42, DR-036
   - **Checked:** not yet: `add-pr-cost-calculator` task 2.1 checks it
@@ -79,7 +82,7 @@ The assumptions about Python, about the development tools of this repository, an
   - **Relied on:** R107, T120, DR-169
   - **Checked:** not yet: `add-pr-cost-calculator` task 2.4 checks it in part, on the file systems that CI runs on
 - **Fact:** On Linux and macOS, on a file system that keeps modes, a folder created with mode 0700 and a file with mode 0600 can be read only by their owner and an administrator, and Python's standard library can create them so, whatever the umask, without following a symbolic link.
-  - **Relied on:** R152, T109, T112, DR-176, DR-382
+  - **Relied on:** R152, T109, T112, DR-176, DR-396
   - **Checked:** not yet: `add-pr-cost-calculator` task 2.1 checks it
 - **Fact:** On Windows, `os.lstat` follows neither a symbolic link nor a directory junction, and sets the reparse-point bit of `st_file_attributes` for each.
   - **Relied on:** R152, T112, DR-176

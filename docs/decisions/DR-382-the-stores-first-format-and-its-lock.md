@@ -3,12 +3,12 @@
 - **Type:** technical
 - **Boundary:** inside
 - **Reversibility:** reversible with work
-- **Status:** accepted
+- **Status:** closed
 - **Decided by:** the change `add-pr-cost-calculator`
 - **Requirements:** R5, R11, R44, R55, R109, R149, R150, R151, R152, R153, R170, R192, R313
 - **Threats:** T13, T44, T109, T110, T112, T114, T314, T405, T410
 - **Replaces:** none
-- **Closed by:** none
+- **Closed by:** DR-396
 
 ## Context
 

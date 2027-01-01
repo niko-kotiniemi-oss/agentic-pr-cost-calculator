@@ -3,12 +3,12 @@
 - **Type:** architecture
 - **Boundary:** incoming
 - **Reversibility:** reversible with work
-- **Status:** accepted
+- **Status:** closed
 - **Decided by:** the change `add-pr-cost-calculator`, as the owner asked on 2026-10-17 and 2026-11-02
 - **Requirements:** R7, R13, R44, R90, R148
 - **Threats:** T8, T14, T38, T40, T42
 - **Replaces:** DR-009
-- **Closed by:** none
+- **Closed by:** DR-401
 
 ## Context
 
