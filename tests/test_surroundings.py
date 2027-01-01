@@ -878,7 +878,13 @@ def test_a_diff_that_quotes_names_already_comes_through_the_surroundings_as_it_w
 
 @pytest.mark.parametrize(
     ("written", "bare"),
-    [("Only in a b: f", True), ("Only in 'a b': f", False), ('Only in "a b": f', False)],
+    [
+        ("Only in a b: f", True),
+        ("Only in 'a b': f", False),
+        ('Only in "a b": f', False),
+        # A diff in another language is left as it writes.
+        ("Nur in a b: f", False),
+    ],
 )
 def test_a_diff_is_known_to_write_names_bare_by_how_it_writes_one(
     tmp_path: Path, written: str, bare: bool

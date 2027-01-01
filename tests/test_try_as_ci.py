@@ -1167,12 +1167,20 @@ def test_a_second_signal_as_the_group_is_first_signalled_still_ends_it(
 
     monkeypatch.setattr(os, "killpg", killpg)
     try:
-        try_as_ci.ended(process)
+        try:
+            try_as_ci.ended(process)
+        finally:
+            for number, handler in before.items():
+                signal.signal(number, handler)
+        # Whether the try ended it, read before anything here would.
+        ended_it = process.poll() is not None
+        left = subprocess.run(["pgrep", "-f", f"sleep {sleep}$"], capture_output=True, check=False)
     finally:
-        for number, handler in before.items():
-            signal.signal(number, handler)
-    assert process.returncode is not None
-    left = subprocess.run(["pgrep", "-f", f"sleep {sleep}$"], capture_output=True, check=False)
+        # A test that fails leaves no process for the next one to find.
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+    assert ended_it
     assert left.returncode == 1, left.stdout
 
 
