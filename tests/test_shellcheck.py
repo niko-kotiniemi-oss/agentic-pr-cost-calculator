@@ -600,6 +600,11 @@ def test_a_tracked_link_or_submodule_is_not_read_as_a_script(tmp_path: Path) -> 
             " code names",
         ),
         (
+            "# shellcheck extended-analysis=local",
+            "run.sh:2: a directive turns off ShellCheck's extended analysis, whose warnings no"
+            " code names",
+        ),
+        (
             "# shellcheck source=/dev/null extended-analysis=false",
             "run.sh:2: a directive turns off ShellCheck's extended analysis, whose warnings no"
             " code names",
