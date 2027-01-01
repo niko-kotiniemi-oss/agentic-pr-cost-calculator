@@ -21,7 +21,7 @@ The owner was asked on a card of 2027-01-01: "Drop the block after all? Reviewer
 The owner accepts these ten high risks. Two are of 2027-01-01:
 
 - T59, for adopters: checking out someone else's branch where a session runs can run that branch's commands. The owner's reason is that how people use their agents beyond the tool is not a cost reporting tool's to answer for.
-- T34, for this repository: a branch controls what a session that starts on it, or checks it out, loads, so the risk rests on no session doing either with an outside contributor's branch.
+- T34, for this repository: starting a session on someone else's branch, or checking it out where a session runs, can run that branch's commands. The card gave no reason of the owner's for this one. The risk rests on no session doing either with an outside contributor's branch, as `CLAUDE.md` says, since a branch controls what such a session loads.
 
 Eight stand as the owner accepted them on 2026-11-19:
 
@@ -44,6 +44,7 @@ Each of the ten cites this record in its Acceptance and its Held by.
 
 - Each of the ten threats carries an acceptance that cites this record, and the check of R249 passes them.
 - The changelog entry of each release names each of the ten while it stands (R251).
+- DR-318 (The comment names the attributes that can hide the ledger, as git reads them from the repository alone) and DR-377 (A ledger file can hold its first line alone, to say that calls were left out or refused) rest on DR-257 for the acceptances of T16 and of T128, which stand here unchanged, so both hold as they are. DR-266, DR-333 and DR-369 leave the high risks of DR-257 to that record, and now find them here.
 - A further answer found later for one of them replaces its acceptance, and a record that closes this one restates the acceptances that still hold.
 
 ## Scope

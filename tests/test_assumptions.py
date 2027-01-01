@@ -151,11 +151,14 @@ WEB_ADDRESS = re.compile(r"//|(?<![\w.-])www\.|(?:\]\(|<)\s*[a-z][a-z0-9+.-]*:",
 
 # Built from parts, so that this file does not match what it looks for.
 HOME_PATH = re.compile(
-    r"(?<![\w.~])(?:/" + "home/|/" + "Users/|/" + r"root/)|\b[A-Za-z]:\\" + r"Users\\"
+    r"(?<![\w.~])(?:/" + "home/|(?:/mnt)?(?:/[A-Za-z])?/" + "Users/|/" + r"root/)"
+    r"|\b[A-Za-z]:[\\/]+(?i:" + r"users)[\\/]"
 )
+# Whatever stands right before or after an id, and an underscore is a letter to `\b`. A name that
+# ends in `session` has words after it and no digit.
 SESSION_ID = re.compile(
-    r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
-    r"|\bsession" + r"_[0-9A-Za-z]{8,}"
+    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+    r"|\bsession" + r"_[0-9A-Za-z]{8,}|_session" + r"_(?=[A-Za-z]*[0-9])[0-9A-Za-z]{8,}"
 )
 
 
@@ -961,6 +964,15 @@ HOME = "/ho" + "me/someone/work"
 MAC_HOME = "/Us" + "ers/someone/work"
 ROOT_HOME = "/ro" + "ot/work"
 WINDOWS_HOME = "C:" + "\\Us" + "ers\\someone\\work"
+# The same folder as a program that ignores case gives it, as JSON holds it, with the other slash,
+# and as Git for Windows and Windows' Linux name it.
+WINDOWS_HOMES = (
+    WINDOWS_HOME.lower(),
+    WINDOWS_HOME.replace("\\", "\\\\"),
+    WINDOWS_HOME.replace("\\", "/"),
+    "/c" + MAC_HOME,
+    "/mnt/c" + MAC_HOME,
+)
 SESSION = "0123abcd-" + "4567-89ab-cdef-0123456789ab"
 SESSION_NAME = "sess" + "ion_0123456789abcdef"
 
@@ -1924,8 +1936,12 @@ def test_a_page_without_assumptions_or_unknown_to_the_test_is_reported(tmp_path:
         ("docs/assumptions/git.md", MAC_HOME, "a path under a home folder"),
         ("docs/assumptions/git.md", ROOT_HOME, "a path under a home folder"),
         ("docs/assumptions/git.md", WINDOWS_HOME, "a path under a home folder"),
+        *(("docs/assumptions/git.md", home, "a path under a home") for home in WINDOWS_HOMES),
         ("docs/assumptions/README.md", SESSION, "a session identifier"),
         ("docs/assumptions/git.md", SESSION_NAME, "a session identifier"),
+        ("docs/assumptions/git.md", f"notes_{SESSION}_later", "a session identifier"),
+        ("docs/assumptions/git.md", f"made{SESSION}0", "a session identifier"),
+        ("docs/assumptions/git.md", f"notes_{SESSION_NAME}", "a session identifier"),
         ("tests/test_example.py", HOME, "a path under a home folder"),
         ("tests/test_example.py", SESSION, "a session identifier"),
     ],
@@ -1938,7 +1954,7 @@ def test_a_private_source_is_reported_by_file_and_line_without_its_text(
     file.write_text(file.read_text() + f"# Seen in {private}.\n")
     number = len(file.read_text().splitlines())
     problems_found = found(root)
-    assert f"{path}:{number} holds {label}" in problems_found
+    assert any(told.startswith(f"{path}:{number} holds {label}") for told in problems_found)
     assert not any(private in problem for problem in problems_found)
 
 

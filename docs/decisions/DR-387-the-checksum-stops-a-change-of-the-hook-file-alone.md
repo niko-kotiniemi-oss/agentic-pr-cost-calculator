@@ -26,7 +26,7 @@ The pages say what the checksum does: it stops a change of the hook file alone, 
 
 The checksum is kept though a branch can get around it:
 
-- A branch that would have the hook file run its code has to change a settings file too, which its diff shows and which the report's comment names at the merge (R93).
+- A branch whose changed hook file is to run has to bring a registration with its checksum too, which its diff shows. Where that stands in one of the project's settings files, the report's comment names it at the merge (R93). Where it stands in the front matter of a skill or of a subagent, or in a script that a registration already runs, the comment does not.
 - A reader of an update's diff compares the hook file and its registration at each event with the README at the release's commit, and reads a change of any other setting as no part of an update (R315, R352, T416).
 - A file and a registration of two releases run nothing, where they could otherwise misread each other's store, and the comment says so (R202).
 - Where Claude Code applies no change, as to a plugin that it copied, the check holds as DR-211 meant it.

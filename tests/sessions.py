@@ -31,18 +31,20 @@ import os
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from copy import copy
 from dataclasses import KW_ONLY, dataclass, field
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 NOON = datetime(2026, 12, 31, 12, tzinfo=UTC)
 MODEL = "claude-opus-4-1-20250805"
+OTHER_MODEL = "claude-haiku-4-5-20251001"
 REPOSITORY = "made-up-owner/made-up-repository"
 # The value of a field that a line leaves out.
 ABSENT = object()
@@ -209,7 +211,7 @@ class Copy(Step):
 @dataclass(frozen=True)
 class Link(Step):
     """A symbolic link to a folder, or on Windows a directory junction, which elsewhere is one
-    too."""
+    too. Windows makes the first only for a user with that right (B-027)."""
 
     path: Path
     to: Path
@@ -248,6 +250,10 @@ def happen(step: Step, run: Callable[[Hook], object]) -> None:
             else:
                 step.path.symlink_to(step.to, target_is_directory=True)
         case Remove():
+            # Windows removes no file that is read-only, as git's objects are.
+            for path in step.path.rglob("*"):
+                if not path.is_symlink():
+                    path.chmod(path.stat().st_mode | stat.S_IWUSR)
             shutil.rmtree(step.path)
         case _:
             raise AssertionError(f"no way to make {step} happen")
@@ -343,20 +349,18 @@ def stamp(time: datetime) -> str:
 
 
 def usage(number: int, model: object = MODEL) -> dict[str, object]:
-    """The usage of a session's call of this number and model, in which no two of its counts are
-    equal, and whose one item of `iterations` gives the same again."""
-    counts = {
-        "input_tokens": 11 + number,
-        "cache_creation_input_tokens": 1700 + 20 * number,
-        "cache_read_input_tokens": 41000 + 30 * number,
-        "output_tokens": 230 + 40 * number,
-    }
-    five_minutes = 1000 + 5 * number
-    an_hour = 700 + 15 * number
-    assert five_minutes + an_hour == counts["cache_creation_input_tokens"]
+    """The usage of a session's call of this number and model, whose one item of `iterations` gives
+    the same again. No two of its counts are equal, nor is one equal to a count of another call:
+    each ends in a digit of its own, and grows with the number."""
     split = {
-        "ephemeral_5m_input_tokens": five_minutes,
-        "ephemeral_1h_input_tokens": an_hour,
+        "ephemeral_5m_input_tokens": 1003 + 10 * number,
+        "ephemeral_1h_input_tokens": 704 + 20 * number,
+    }
+    counts = {
+        "input_tokens": 1 + 10 * number,
+        "cache_creation_input_tokens": sum(split.values()),
+        "cache_read_input_tokens": 41005 + 10 * number,
+        "output_tokens": 232 + 40 * number,
     }
     return {
         **counts,
@@ -365,12 +369,17 @@ def usage(number: int, model: object = MODEL) -> dict[str, object]:
         "speed": "standard",
         "inference_geo": "global",
         "server_tool_use": {"web_search_requests": 2, "web_fetch_requests": 3},
-        "output_tokens_details": {"thinking_tokens": 90 + number},
+        "output_tokens_details": {"thinking_tokens": 96 + 10 * number},
         "fallback_credit": None,
         "iterations": [{"type": "message", "model": model, "cache_creation": split, **counts}],
     }
 
 
+# What a shell's tool gives for a command, as the page on hooks says of Bash, and what any other
+# tool of a sample gives, whose form no page is read for.
+SHELLS = ("Bash", "PowerShell")
+SHELL_RESULT = {"stdout": "made up result", "stderr": "", "interrupted": False, "isImage": False}
+OTHER_RESULT = {"made_up_field": "made up result"}
 # What the input of an event holds besides the fields of every event, and a tool's.
 TURN: dict[str, object] = {
     "permission_mode": "default",
@@ -394,6 +403,26 @@ EVENTS: dict[str, dict[str, object]] = {
     "StopFailure": {"error": "rate_limit", "error_details": "made up"},
     "SessionEnd": {"reason": "other"},
 }
+REPLIED: dict[str, object] = {"last_assistant_message": "made up reply"}
+LAST_MESSAGE: dict[str, dict[str, object]] = {
+    "Stop": REPLIED,
+    "SubagentStop": REPLIED,
+    "StopFailure": {"last_assistant_message": "API Error: made up"},
+}
+# What the start of a resumed or a branched session has too, where its transcript holds a reply.
+RESUMED: dict[str, object] = {
+    "seconds_since_last_response": 5400,
+    "context_tokens": 43000,
+    "prompt_cache_likely_expired": True,
+    "estimated_cache_write_usd": 1.5,
+}
+# What the page calls optional, or gives for some versions, models or sessions alone.
+OPTIONAL = frozenset(
+    """
+    scratchpad_dir effort model context_window duration_ms is_interrupt background_tasks
+    session_crons error_details
+    """.split()
+)
 
 
 @dataclass
@@ -430,6 +459,8 @@ class Builder:
         self.counted: Counter[str] = Counter()
         self.calls = 0
         self.tool: dict[str, Any] = {}
+        # Whether each run's input leaves out what it does not always have.
+        self.bare = False
 
     def fork(self, **fields: object) -> Builder:
         """The same sample as another agent, or another session, sees it."""
@@ -516,10 +547,12 @@ class Builder:
         *tools: tuple[str, Mapping[str, object]],
         call: int = 0,
     ) -> None:
-        """Add a line of a call: the next one's, or the one's of this number."""
+        """Add a line of a call: the next one's, or the one's of this number, whose text stands on
+        its first line where a later one gives a tool."""
+        text = not (tools and 0 < call <= self.calls)
         self.calls = max(self.calls, call) if call else self.calls + 1
         number = call or self.calls
-        content: list[dict[str, object]] = [{"type": "text", "text": "made up reply"}]
+        content: list[dict[str, object]] = [{"type": "text", "text": "made up reply"}] * text
         for name, given in tools:
             ident = self.numbered("toolu", "tool")
             content.append({"type": "tool_use", "id": ident, "name": name, "input": given})
@@ -549,13 +582,15 @@ class Builder:
         held: Mapping[str, object] | None = None,
     ) -> None:
         """Add the line that gives the result of the last tool call, as text or as an object."""
+        shell = self.tool["tool_name"] in SHELLS
         block = {
             "type": "tool_result",
             "tool_use_id": self.tool["tool_use_id"],
             "content": text,
             "is_error": failed,
         }
-        told = text if failed else held or {"stdout": text, "interrupted": False}
+        given = {**SHELL_RESULT, "stdout": text} if shell else OTHER_RESULT
+        told = text if failed else held or given
         message = {"role": "user", "content": [block]}
         self.line("user", {"message": message, "toolUseResult": told})
 
@@ -580,13 +615,14 @@ class Builder:
             "scratchpad_dir": str(self.places.home / "made_up_scratchpad"),
             "hook_event_name": event,
             **EVENTS[event],
+            **LAST_MESSAGE.get(event, {}),
         }
         if event.startswith(("PreTool", "PostTool")):
             given |= self.tool
         if event == "PostToolUse":
-            given["tool_response"] = {"stdout": "made up result", "interrupted": False}
-        if event in ("Stop", "SubagentStop", "StopFailure"):
-            given["last_assistant_message"] = "made up reply"
+            given["tool_response"] = SHELL_RESULT
+        if (changes or {}).get("source") in ("resume", "fork"):
+            given |= RESUMED
         if self.agent:
             given |= {"agent_id": self.agent, "agent_type": self.agent_type}
         if event == "SubagentStop":
@@ -595,6 +631,9 @@ class Builder:
         where = where or self.cwd
         at = self.moment(mark)
         given = changed(given, changes or {})
+        if self.bare:
+            gone = {*OPTIONAL, *(LAST_MESSAGE[event] if event == "StopFailure" else ())}
+            given = {name: value for name, value in given.items() if name not in gone}
         self.add(Hook(at, given, where, around, user, meanwhile, mark=mark))
 
     def start(self, **more: Any) -> None:
@@ -776,12 +815,13 @@ def each_tool_type(s: Builder) -> None:
 
 @sample()
 def tools_of_several_types(s: Builder) -> None:
-    """One call whose first tool runs a shell command and whose second edits a file, each on a
-    line of its own, as its content blocks come."""
+    """One call whose text, whose first tool, which runs a shell command, and whose second, which
+    writes a file, stand each on a line of its own, as its content blocks come."""
     file = file_in(s.places.repository)
     s.start()
     s.prompt()
-    s.reply(None, ("Bash", {"command": "git status"}))
+    s.reply({"message.stop_reason": "tool_use"})
+    s.reply(None, ("Bash", {"command": "git status"}), call=1)
     shell = s.tool
     s.reply(None, ("Write", {"file_path": file, "content": "made up"}), call=1)
     edit = s.tool
@@ -890,12 +930,23 @@ add(
     with_subagent(only_started(ABSENT, lines=3)),
     rests_on=TRANSCRIPT_FORM,
 )
+
+
+def fetching(s: Builder) -> None:
+    """Two calls with no stop reason of the model that the page on tools gives for this subagent,
+    of which the first fetches a page."""
+    started = {**STARTED, "message.stop_reason": ABSENT, "message.model": OTHER_MODEL}
+    s.reply(started, ("WebFetch", {"url": "https://example.com/made-up", "prompt": "made up"}))
+    s.result()
+    s.reply(started)
+
+
 add(
     "web_fetch_subagent_without_stop_hook",
     "The built-in subagent that fetches a page, for which Claude Code runs no SubagentStop hook"
     " but one of managed settings, so that nothing says that its last call, without a stop reason,"
     " is over.",
-    with_subagent(only_started(ABSENT), kind="web-fetch", stops=False),
+    with_subagent(fetching, kind="web-fetch", stops=False),
     rests_on=HOOKS_PAGE,
 )
 
@@ -940,12 +991,14 @@ def call_still_being_written(s: Builder) -> None:
 def reply_with(
     changes: Mapping[str, object], environment: Mapping[str, str] | None = None
 ) -> Build:
-    """The plain reply with the changes given."""
+    """The plain reply with the changes given, each a value or what gives it at the reply's own
+    time."""
 
     def build(s: Builder) -> None:
         s.start(environment=environment)
         s.prompt()
-        s.reply(changes)
+        time = s.clock.time + timedelta(seconds=10)
+        s.reply({path: held(time) if callable(held) else held for path, held in changes.items()})
         s.stop(environment=environment)
 
     return build
@@ -967,7 +1020,9 @@ add(
 )
 
 
-OTHER_MODEL = "claude-haiku-4-5-20251001"
+def of_the_call(kind: str, model: str | None) -> bool:
+    """Whether the call's own counts hold an item of this type and model."""
+    return kind in ("message", "fallback_message") and model in (None, MODEL)
 
 
 def iterations(*items: tuple[str, str | None]) -> dict[str, object]:
@@ -977,12 +1032,12 @@ def iterations(*items: tuple[str, str | None]) -> dict[str, object]:
     held: list[dict[str, object]] = []
     sums = Counter[str]()
     for number, (kind, model) in enumerate(items, start=1):
-        own = kind in ("message", "fallback_message") and model in (None, MODEL)
-        cached = own and not sums
+        own = of_the_call(kind, model)
+        cached = usage(1) if own and not sums else {}
         counts = {
             "input_tokens": 400 + 11 * number,
-            "cache_creation_input_tokens": 1720 if cached else 0,
-            "cache_read_input_tokens": 41030 if cached else 0,
+            "cache_creation_input_tokens": cached.get("cache_creation_input_tokens", 0),
+            "cache_read_input_tokens": cached.get("cache_read_input_tokens", 0),
             "output_tokens": 90 + 37 * number,
         }
         held.append({"type": kind, **({"model": model} if model else {}), **counts})
@@ -994,6 +1049,10 @@ def iterations(*items: tuple[str, str | None]) -> dict[str, object]:
 
 API_PAGES = "https://platform.claude.com/docs/en"
 SERVER_FALLBACK = "build-with-claude/refusals-and-fallback/server-side-fallback"
+LEFT_OUT = (
+    "usage-capture: An iteration that the call's own counts leave out is counted as an unknown"
+    " field"
+)
 for name, what, items, page in (
     (
         "known_usage_fields_not_read",
@@ -1028,12 +1087,25 @@ for name, what, items, page in (
         SERVER_FALLBACK,
     ),
 ):
+    basis = f"{API_PAGES}/{page}, read 2027-01-01"
+    leaves_out = {item for item in items if not of_the_call(*item)}
     add(
         name,
         f"A usage block that holds {what}.",
         reply_with(iterations(*items)),
-        rests_on=f"{API_PAGES}/{page}, read 2027-01-01",
+        departs=departs("message.usage.iterations", LEFT_OUT, basis) if leaves_out else {},
+        rests_on=basis,
     )
+add(
+    "usage_of_the_fields_that_are_read",
+    "A usage block of the fields that the capture step reads, and no other.",
+    reply_with(
+        {
+            f"message.usage.{name}": ABSENT
+            for name in ("output_tokens_details", "fallback_credit", "iterations")
+        }
+    ),
+)
 
 
 @sample(rests_on="https://code.claude.com/docs/en/sessions, read 2027-01-01")
@@ -1047,9 +1119,21 @@ def unknown_line_kind(s: Builder) -> None:
     s.stop()
 
 
+@sample(rests_on=TRANSCRIPT_FORM)
+def unknown_line_kind_that_repeats_a_call(s: Builder) -> None:
+    """A line of a kind that the capture step does not know, which gives the message and the usage
+    of a call that a line of the kind that it knows gives too."""
+    s.start()
+    s.prompt()
+    s.reply()
+    s.reply({"type": "made-up-kind"}, call=1)
+    s.stop()
+
+
 add(
     "unknown_line_kind_with_usage",
-    "A reply on a line of a kind that the capture step does not know, which is no call.",
+    "A reply on a line of a kind that the capture step does not know, and on no other, which gives"
+    " no entry and is counted as refused.",
     reply_with({"type": "made-up-kind"}),
     never="recorded",
     twin="plain_reply",
@@ -1136,16 +1220,20 @@ add(
 
 @sample()
 def provider_only_in_content(s: Builder) -> None:
-    """A call that names a provider in its reply, in its tool's input and in that tool's result,
-    which the hook's input holds too, and in no field of its lines' own."""
+    """Calls that name a provider in a reply, in a tool's input and in its result, and in a git
+    command and what that gives, which the hooks' inputs hold too, and in no field of their lines'
+    own. The capture step runs around no command but git's."""
     named = {"provider": "amazon-bedrock"}
+    said = "made up: amazon-bedrock"
     s.start()
     s.prompt()
     s.reply(None, ("mcp__made_up__tool", named))
-    s.run("PreToolUse")
-    s.run("PostToolUse", {"tool_response": named})
     s.result(held=named)
-    s.reply({"message.content": [{"type": "text", "text": "made up: amazon-bedrock"}]})
+    s.reply(None, ("Bash", {"command": f"git log --grep='{said}'"}))
+    s.run("PreToolUse")
+    s.run("PostToolUse", {"tool_response.stdout": said})
+    s.result(said)
+    s.reply({"message.content": [{"type": "text", "text": said}]})
     s.stop()
 
 
@@ -1245,18 +1333,8 @@ def bookkeeping_line_without_a_time(s: Builder) -> None:
     s.stop()
 
 
-@sample(
-    departs={
-        "subtype": Departure(SUMMARY, AGENTS_PAGE),
-        "compactMetadata": Departure(SUMMARY, AGENTS_PAGE),
-        "isCompactSummary": Departure(SUMMARY, TRANSCRIPT_FORM),
-    }
-)
-def answers_compaction_summary(s: Builder) -> None:
-    """A call that answers the summary of a compaction, which stands behind a line that says that
-    the session was compacted, in the form that the page gives for a subagent's transcript."""
-    plain_reply(s)
-    s.start(changes={"source": "compact"})
+def compacted(s: Builder) -> None:
+    """The line that says that a transcript was compacted, and the summary behind it."""
     s.last = None
     boundary = {
         "isMeta": False,
@@ -1266,6 +1344,25 @@ def answers_compaction_summary(s: Builder) -> None:
     s.line("system", boundary)
     summary = {"role": "user", "content": "made up summary"}
     s.line("user", {"message": summary, "isCompactSummary": True})
+
+
+def compacted_as(boundary: str) -> dict[str, Departure]:
+    """What a compaction's lines depart for, where the first of them has the form given there. No
+    page gives a mark of the summary's own."""
+    return {
+        "subtype": Departure(SUMMARY, boundary),
+        "compactMetadata": Departure(SUMMARY, boundary),
+        "isCompactSummary": Departure(SUMMARY, TRANSCRIPT_FORM),
+    }
+
+
+@sample(departs=compacted_as(TRANSCRIPT_FORM))
+def answers_compaction_summary(s: Builder) -> None:
+    """A call that answers the summary of a compaction, in the session's own transcript, for which
+    no page gives the form: it is taken to be that of a subagent's."""
+    plain_reply(s)
+    compacted(s)
+    s.start(changes={"source": "compact"})
     s.reply()
     s.stop()
 
@@ -1274,11 +1371,25 @@ def answers_compaction_summary(s: Builder) -> None:
 def answers_compaction_summary_without_a_mark(s: Builder) -> None:
     """The same, where nothing but its place tells the summary from a prompt."""
     plain_reply(s)
-    s.start(changes={"source": "compact"})
     s.last = None
     s.prompt({"message.content": "made up summary"})
+    s.start(changes={"source": "compact"})
     s.reply()
     s.stop()
+
+
+def reply_compact_reply(s: Builder) -> None:
+    s.reply()
+    compacted(s)
+    s.reply()
+
+
+add(
+    "subagent_compacted",
+    "A subagent whose transcript is compacted between its two calls.",
+    with_subagent(reply_compact_reply),
+    departs=compacted_as(AGENTS_PAGE),
+)
 
 
 def read_days_later(days: int) -> Build:
@@ -1912,8 +2023,95 @@ def start_run_on_resumed(s: Builder) -> None:
     s.start()
     s.prompt()
     s.reply()
-    s.start(changes={"source": "resume"})
+    s.start(changes={"source": "resume", "session_title": "made up title"})
     s.stop()
+
+
+@sample(rests_on=TRANSCRIPT_FORM)
+def branched_session(s: Builder) -> None:
+    """A session that is branched into one of its own, as by `/branch`, whose transcript starts
+    with a copy of the first one's lines. No page says what the copy keeps of them: here it is all
+    but the session's id and the lines' own."""
+    plain_reply(s)
+    branch = s.fork(session=f"{s.session}_branched", whose="branched_", calls=s.calls)
+    for step in [*s.steps]:
+        if isinstance(step, Append) and isinstance(step.line, dict):
+            line = {**step.line, "sessionId": branch.session}
+            for name in ("uuid", "parentUuid"):
+                line[name] = line[name] and f"{line[name]}_copied"
+            s.add(Append(branch.transcript, line))
+    branch.last = f"{s.last}_copied"
+    branch.start(changes={"source": "fork"})
+    branch.prompt()
+    branch.reply()
+    branch.stop()
+
+
+@sample(rests_on=HOOKS_PAGE)
+def cleared_session(s: Builder) -> None:
+    """A session that is cleared, which ends it and starts another, whose start gives no model."""
+    plain_reply(s)
+    s.run("SessionEnd", {"reason": "clear"})
+    after = s.another_session()
+    after.start(changes={"source": "clear", "model": ABSENT})
+    after.prompt()
+    after.reply()
+    after.stop()
+
+
+def last_line_lags(s: Builder) -> None:
+    """Claude Code writes the last line only once the run that comes after it has come."""
+    s.steps[-2:] = reversed(s.steps[-2:])
+
+
+@sample(rests_on=HOOKS_PAGE)
+def reply_written_after_the_run_before_its_command(s: Builder) -> None:
+    """A reply that asks for a commit, whose line stands in the transcript only after the run that
+    comes before that commit."""
+    s.start()
+    s.prompt()
+    s.reply()
+    s.about_to_commit(s.cwd)
+    last_line_lags(s)
+    s.git(s.cwd, *COMMITS)
+    s.run("PostToolUse")
+    s.result()
+    s.reply()
+    s.stop()
+
+
+@sample(rests_on=HOOKS_PAGE)
+def reply_written_after_the_stop(s: Builder) -> None:
+    """A session's last reply, whose line stands in the transcript only after the run at the turn's
+    end, and before the one at the session's."""
+    s.start()
+    s.prompt()
+    s.reply()
+    s.stop()
+    last_line_lags(s)
+    s.run("SessionEnd")
+
+
+@sample(rests_on=HOOKS_PAGE)
+def internal_agent_stops(s: Builder) -> None:
+    """The plain reply, and the run at the stop of an agent that Claude Code runs for a feature of
+    its own, such as a suggested prompt, which has no type and whose transcript is not there."""
+    plain_reply(s)
+    s.subagent(kind="").run("SubagentStop")
+    s.stop()
+
+
+@sample(rests_on=HOOKS_PAGE)
+def hook_inputs_of_what_is_always_there(s: Builder) -> None:
+    """Runs at each event whose inputs give no field that the page calls optional or gives for some
+    versions, models or sessions alone."""
+    s.bare = True
+    with_subagent(lambda helper: helper.reply())(s)
+    s.prompt()
+    s.shell("git status")
+    s.shell("git made-up", after="PostToolUseFailure")
+    s.run("StopFailure")
+    s.run("SessionEnd")
 
 
 SWITCHED = "the change of a switch"
@@ -2062,9 +2260,11 @@ def ledger_folder_link(s: Builder) -> None:
     committing(COMMIT)(s)
 
 
-def ledger_file(message: str, size: int) -> bytes:
-    """A ledger file that holds the call of this message id, made larger than a size by spaces
-    within the line, which JSON allows."""
+def ledger_file(message: str, day: date, size: int) -> bytes:
+    """A ledger file that holds a session's first call, of this message id and made on this day,
+    made larger than a size by spaces within the line, which JSON allows."""
+    call: Any = usage(1)
+    split, asked = call["cache_creation"], call["server_tool_use"]
     first = {
         "ledger_format": 1,
         "release": "1.0.0",
@@ -2075,23 +2275,23 @@ def ledger_file(message: str, size: int) -> bytes:
     }
     entry = {
         "call_id": hashlib.sha256(message.encode()).hexdigest(),
-        "utc_day": "2026-12-31",
+        "utc_day": day.isoformat(),
         "agent": "claude-code",
         "provider": "unknown",
         "model": MODEL,
         "subagent": False,
         "activity_type": "conversation",
-        "input_tokens": 12,
-        "output_tokens": 270,
-        "cache_read_tokens": 41030,
-        "cache_write_5m_tokens": 1005,
-        "cache_write_1h_tokens": 715,
+        "input_tokens": call["input_tokens"],
+        "output_tokens": call["output_tokens"],
+        "cache_read_tokens": call["cache_read_input_tokens"],
+        "cache_write_5m_tokens": split["ephemeral_5m_input_tokens"],
+        "cache_write_1h_tokens": split["ephemeral_1h_input_tokens"],
         "cache_write_unknown_lifetime_tokens": 0,
-        "service_tier": "standard",
-        "speed": "standard",
-        "inference_region": "global",
-        "web_search_requests": 2,
-        "web_fetch_requests": 3,
+        "service_tier": call["service_tier"],
+        "speed": call["speed"],
+        "inference_region": call["inference_geo"],
+        "web_search_requests": asked["web_search_requests"],
+        "web_fetch_requests": asked["web_fetch_requests"],
         "read_without_stop_reason": False,
         "unknown_usage_field": False,
     }
@@ -2105,8 +2305,9 @@ def ledger_folder_oversized_file(s: Builder) -> None:
     that holds the session's own first call, which a run that read it would take for carried."""
     repository = s.places.repository
     name = "0123456789abcdef" * 2 + ".jsonl"
-    held = ledger_file(s.made_up("msg", 1), SIZE_BOUND)
-    s.put(repository / LEDGER / "2026-12" / name, held)
+    day = s.clock.time.date()
+    held = ledger_file(s.made_up("msg", 1), day, SIZE_BOUND)
+    s.put(repository / LEDGER / f"{day:%Y-%m}" / name, held)
     s.git(repository, "add", ".pr-cost")
     s.git(repository, *COMMITS)
     committing(COMMIT)(s)
@@ -2224,8 +2425,10 @@ def hostile_folder_relative(s: Builder) -> None:
 WHOLE_NUMBER = "usage-capture: A count that is not a whole number is refused"
 NOT_A_NUMBER = "usage-capture: A count that is not a number or is `false` is refused"
 NO_FOLDER = "usage-capture: A call whose line gives no working directory is not recorded"
-NO_ANSWER = "switch-and-opt-in: A call that answers no line of its transcript is not recorded"
-NOT_READ = "usage-capture: A failure message quotes nothing from the transcript"
+NO_TIME = "switch-and-opt-in: A call whose time the step cannot read is not recorded"
+NO_USAGE = "usage-capture: A usage that is no object is refused"
+NO_ID = "usage-capture: A line whose message gives no id"
+NO_JSON = "usage-capture: A line that is no JSON object stands between two calls"
 LISTED_ALONE = "ledger: An attribute value the price table does not list is recorded as unknown"
 LISTED_MODEL = "ledger: An unexpected model name is recorded as unknown"
 TIER = "message.usage.service_tier"
@@ -2256,8 +2459,17 @@ def hostile(
     )
 
 
-# The name of each, the path of the value that it plants, that value, the value in words, and the
-# scenario for which it leaves the kept shape, where it does.
+def in_milliseconds(time: datetime) -> int:
+    return round(time.timestamp() * 1000)
+
+
+def without_zone(time: datetime) -> str:
+    return stamp(time).removesuffix("Z")
+
+
+# The name of each, the path of the value that it plants, that value or what gives it at the
+# reply's time, the value in words, and the scenario for which it leaves the kept shape, where it
+# does.
 Rows = tuple[tuple[str, str, object, str, str], ...]
 NOT_RECORDED: Rows = (
     ("count_as_text", OUTPUT, "230", "its output tokens as text", WHOLE_NUMBER),
@@ -2276,7 +2488,7 @@ NOT_RECORDED: Rows = (
         "",
     ),
     ("id_absent", "message.id", ABSENT, "no message id", ""),
-    ("id_not_text", "message.id", ["made up"], "a list for its message id", CONTENT),
+    ("id_not_text", "message.id", ["made up"], "a list for its message id", NO_ID),
     ("folder_option", "cwd", "--made-up", "a folder that reads as an option", ""),
     ("folder_line_break", "cwd", "/made_up\nmade_up", "a folder with a line break", ""),
     ("folder_null", "cwd", "/made_up\x00", "a folder with a null character", ""),
@@ -2287,9 +2499,9 @@ NOT_RECORDED: Rows = (
     ("time_as_words", "timestamp", "made up", "words for its time", ""),
     ("time_of_no_day", "timestamp", "2026-02-30T12:00:20.000Z", "a day that is none", ""),
     ("time_far_ahead", "timestamp", "9999-12-31T23:59:59.999Z", "a time in the year 9999", ""),
-    ("time_as_number", "timestamp", 1798718420000, "a number for its time", NO_ANSWER),
-    ("usage_not_an_object", "message.usage", ["made up"], "a list for its usage", WHOLE_NUMBER),
-    ("message_as_text", "message", "made up", "a text for its message", CONTENT),
+    ("time_as_number", "timestamp", in_milliseconds, "a number for its time", NO_TIME),
+    ("usage_not_an_object", "message.usage", ["made up"], "a list for its usage", NO_USAGE),
+    ("message_as_text", "message", "made up", "a text for its message", NO_ID),
 )
 RECORDED: Rows = (
     ("model_markup", "message.model", MARKUP, "markup for its model", ""),
@@ -2327,7 +2539,7 @@ RECORDED: Rows = (
     (
         "time_without_zone",
         "timestamp",
-        "2026-12-31T12:00:20.000",
+        without_zone,
         "a time of no zone, of which no spec says whether the call is recorded",
         "",
     ),
@@ -2338,9 +2550,7 @@ for row in RECORDED:
     hostile(*row, never=False)
 # Python's reader refuses so long a number, and with it the whole line.
 MANY_DIGITS = "made up digits: " + "9" * 5000
-hostile(
-    "count_of_many_digits", OUTPUT, MANY_DIGITS, "a count of 5000 digits", WHOLE_NUMBER, at=WHOLE
-)
+hostile("count_of_many_digits", OUTPUT, MANY_DIGITS, "a count of 5000 digits", NO_JSON, at=WHOLE)
 
 
 def with_bytes_between(line: bytes) -> Build:
@@ -2366,7 +2576,7 @@ for name, line, what in (
         f"A line between two others that {what}.",
         with_bytes_between(line),
         plants=WHOLE,
-        departs=departs(WHOLE, NOT_READ, PLANTED),
+        departs=departs(WHOLE, NO_JSON, PLANTED),
     )
 
 

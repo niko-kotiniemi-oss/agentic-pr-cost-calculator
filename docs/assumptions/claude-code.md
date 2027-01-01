@@ -27,7 +27,7 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
 
 ## A2. A transcript line gives its call's model, usage, time and current directory, in fields whose meaning stays put.
 
-- **Rests on it:** R2, R3, R6, R14, R15, R16, R40, R41, R43, R61, R76, R77, R78, R94, R95, R108, R109, R144, R147, R165, R289, R290, R349, R350, T1, T2, T5, T6, T7, T9, T10, T17, T27, T38, T39, T82, T104, T108, T128, T293, T404, T414, DR-002, DR-003, DR-012, DR-029, DR-032, DR-033, DR-052, DR-057, DR-092, DR-110, DR-135, DR-155, DR-168, DR-172, DR-199, DR-378
+- **Rests on it:** R2, R3, R6, R14, R15, R16, R40, R41, R43, R61, R76, R77, R78, R94, R95, R108, R109, R144, R147, R165, R289, R290, R349, R350, R354, R355, T1, T2, T5, T6, T7, T9, T10, T17, T27, T38, T39, T82, T104, T108, T128, T293, T404, T414, DR-002, DR-003, DR-012, DR-029, DR-032, DR-033, DR-052, DR-057, DR-092, DR-110, DR-135, DR-155, DR-168, DR-172, DR-199, DR-378, DR-391, DR-392
 - **If it is wrong:** Calls would be refused, priced wrongly or under-counted, and the comment would show it only as a count, if at all (T39, T9, T27). A line's time out of step with the step's clock would place calls in or out of an interval when both switches were on (T38), and a line that named another directory, or none, would sort calls to the wrong repository, so work in another one could be published here (T2, T82).
 - **Fact:** Each assistant line in a transcript carries the model's name and a usage block with input, output, cache-write and cache-read token counts.
   - **Relied on:** R2, R15, T6, T39, DR-003, DR-033, DR-110, DR-172
@@ -51,11 +51,14 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
   - **Relied on:** R43, R95, T39, DR-135
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 saw usage fields that the specs do not name, `output_tokens_details`, `iterations` and `fallback_credit`, which `tests/fixtures/transcript-shape.json` keeps
 - **Fact:** `output_tokens` is the whole of a call's billed output, which `output_tokens_details` only breaks down; `fallback_credit` says whether tokens were moved from the cache writes to the cache reads, which the counts of those already show; and the counts at the top of a usage block add up the items of `iterations` that are a `message` or a `fallback_message` of the call's model, the second being the message of a model that answered in another's place, and leave out those of an advisor, a compaction or a model that declined the call, which are billed too.
-  - **Relied on:** R349, T39
+  - **Relied on:** R349, R354, T39, DR-391
   - **Checked:** documented: <https://platform.claude.com/docs/en/api/beta/messages>, <https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool>, <https://platform.claude.com/docs/en/build-with-claude/compaction-threshold>, <https://platform.claude.com/docs/en/build-with-claude/fallback-credit/pricing>, <https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/server-side-fallback/pricing>, <https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/server-side-fallback/responses>, read 2027-01-01
 - **Fact:** The form of a transcript's lines is internal to Claude Code and changes between its versions, and a line can be a message, a tool's use or result, a record of a request or a metadata entry.
-  - **Relied on:** R350, T39, T414
+  - **Relied on:** R350, R355, T39, T414, DR-392
   - **Checked:** documented: <https://code.claude.com/docs/en/sessions>, read 2027-01-01
+- **Fact:** Each line that holds a part of a call is of the kind `assistant`, and the prompt, the tool's result or the compaction's summary that a call answers stands on a line of the kind `user`.
+  - **Relied on:** R350, R355, T39, DR-392
+  - **Checked:** not yet: none will, since no test may reach Claude Code; the kept transcript shape holds no kind of a line, and Claude Code's documentation, read on 2027-01-01, names none
 - **Fact:** The usage fields the capture step knows keep their meaning in later versions, and a field it does not know can only add to a call's cost.
   - **Relied on:** R43, R95, T39, DR-135
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 could not tell, from one run

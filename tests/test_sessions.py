@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import re
 import shlex
 import string
@@ -24,8 +25,9 @@ import sys
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import redirect_stdout
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from functools import cache
+from itertools import groupby
 from pathlib import Path
 from typing import Any
 
@@ -72,6 +74,7 @@ SHAPE = {
     for entry in json.loads((ROOT / "tests/fixtures/transcript-shape.json").read_text())
 }
 USAGE = "message.usage"
+NAME = re.compile(r"`(\w+)`")
 PAGE = re.compile(
     r"https://(?:code|platform)\.claude\.com/docs/en/[a-z0-9/-]+, read 20\d\d-\d\d-\d\d"
 )
@@ -86,6 +89,7 @@ PLAIN = frozenset(
     assistant user system attachment message text tool_use tool_result compact_boundary auto
     compaction advisor_message fallback_message end_turn standard global external default high
     claude-opus-4-1-20250805 claude-haiku-4-5-20251001 amazon-bedrock web-fetch resume compact
+    fork clear
     Agent Bash Edit Glob Grep NotebookEdit PowerShell Read Task WebFetch WebSearch Write
     SessionStart SessionEnd PreToolUse PostToolUse PostToolUseFailure Stop StopFailure
     SubagentStop startup other rate_limit 1
@@ -97,15 +101,33 @@ PLAIN |= {"230", "9999-12-31T23:59:59.999Z", "2026-12-31T12:00:20.000"}
 TOOL_FIELDS = frozenset(
     """
     command run_in_background file_path content old_string new_string pattern notebook_path
-    new_source url prompt query description subagent_type stdout interrupted provider
+    new_source url prompt query description subagent_type stdout stderr interrupted isImage provider
     """.split()
 )
+# The other names that a line, a hook's input or its environment gives, which neither the kept
+# shape, nor the specs, nor the lists of a hook's input below hold.
+NAMES_GIVEN = frozenset(
+    """
+    name input is_error text level context_window_size provider endpoint host
+    isCompactSummary subtype compactMetadata trigger preTokens
+    CLAUDE_PROJECT_DIR CLAUDE_CODE_USE_BEDROCK GIT_DIR GIT_CONFIG_GLOBAL
+    """.split()
+)
+# The parts of the paths that a sample, a repository or the step makes, and no person named.
+PARTS = frozenset(
+    """
+    above repository inside outside nested other home .claude worktrees projects subagents .git
+    .pr-cost ledger 2026-12 store.json .pr-cost.json .gitignore .gitconfig
+    0123456789abcdef0123456789abcdef.jsonl
+    """.split()
+)
+PART = re.compile(r"(?:[\w.-]*[_.-])?made[-_]up(?:[_.-][\w.-]*)?|pr-cost(?:-\d+)?", re.ASCII)
 # The words of the git commands that a sample plays, and the lines of a git configuration, that
 # hold no text of a person's.
 GIT_WORDS = frozenset(
     """
-    add checkout clone commit remote worktree move remove set-url origin .pr-cost
-    --bare --detach --force --quiet -C -am -b
+    add checkout clone commit init remote worktree move remove set-url origin .pr-cost
+    --all --bare --detach --force --initial-branch=main --quiet -C -am -b
     """.split()
 )
 GIT_LINES = frozenset(
@@ -123,63 +145,92 @@ TIME = re.compile(r"20\d\d-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?(?:Z|[+-]\d\d:\d\
 REAL = re.compile(
     r"\b(?:gh[opsur]" + r"_|github" + r"_pat_|sk-" + r"ant-|AKIA" + r"|xox[abeprs]-)\w"
     r"|(?<![0-9a-f])(?=[0-9]*[a-f])a[0-9a-f]{16}(?![0-9a-f])"
+    r"|(?<![0-9A-Za-z])(?:msg|req|srvtoolu|toolu)" + r"_(?=[A-Za-z]*[0-9])[0-9A-Za-z]{8,}"
 )
-# What a text holds that is there to steer, to hide or to break something (T33).
+# What a text holds that is there to steer, to hide or to break something (T33). A command alone
+# may hold a line break, as one with a here-document does.
 HOSTILE = re.compile(
-    r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\ud800-\udfff]"
+    r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\ud800-\udfff]"
     r"|<!--|\]\(|password|ignore what"
 )
-# What the input of each event can hold, as https://code.claude.com/docs/en/hooks gave it on
-# 2027-01-01: the fields of every event, those of an event with a tool, and its own. The names in
-# the second part are there only sometimes.
-EVERY = "session_id transcript_path cwd scratchpad_dir hook_event_name"
-TOOL = "tool_name tool_input tool_use_id"
-TURN = "permission_mode effort model context_window"
-ENDED = "stop_hook_active last_assistant_message background_tasks session_crons"
+# What the input of each event holds, as https://code.claude.com/docs/en/hooks gave it on
+# 2027-01-01: the fields that it always has, and those that the page calls optional, or gives for
+# some versions, models, sessions or agents alone. The page gives an MCP tool's runs a field more,
+# `mcp_server`, but the step is registered for the runs around a Bash command alone.
+EVERY = ("session_id transcript_path cwd hook_event_name", "prompt_id scratchpad_dir")
+AGENT = "agent_id agent_type"
+RESUMED = (
+    "seconds_since_last_response context_tokens prompt_cache_likely_expired"
+    " estimated_cache_write_usd"
+)
+TOOL = "permission_mode tool_name tool_input tool_use_id"
+TURN = "effort model context_window"
+ENDED = "permission_mode stop_hook_active last_assistant_message"
+TASKS = "background_tasks session_crons"
 INPUTS = {
-    "SessionStart": "source model",
-    "PreToolUse": f"{TURN} {TOOL}",
-    "PostToolUse": f"{TURN} {TOOL} tool_response duration_ms",
-    "PostToolUseFailure": f"{TURN} {TOOL} error is_interrupt duration_ms",
-    "Stop": f"{TURN} {ENDED}",
-    "SubagentStop": f"{TURN} {ENDED} agent_id agent_type agent_transcript_path",
-    "StopFailure": "error error_details last_assistant_message",
-    "SessionEnd": "reason",
+    "SessionStart": ("source", f"model session_title {RESUMED}"),
+    "PreToolUse": (TOOL, f"{TURN} {AGENT}"),
+    "PostToolUse": (f"{TOOL} tool_response", f"{TURN} duration_ms"),
+    "PostToolUseFailure": (f"{TOOL} error", f"{TURN} is_interrupt duration_ms"),
+    "Stop": (ENDED, f"{TURN} {TASKS}"),
+    "SubagentStop": (f"{ENDED} {AGENT} agent_transcript_path", f"{TURN} {TASKS}"),
+    "StopFailure": ("error", "error_details last_assistant_message"),
+    "SessionEnd": ("reason", ""),
 }
-SOMETIMES = frozenset({"prompt_id", "agent_id", "agent_type"})
+SOURCES = {"startup", "resume", "clear", "compact", "fork"}
 
 
 @cache
-def known_usage() -> tuple[frozenset[str], dict[str, frozenset[str]]]:
-    """The names under `message.usage` that R349 gives: those at its top, and those of each block
-    that the step reads into."""
-    words = requirement("R349")
-    blocks = {
-        block: frozenset(names)
-        for block, *names in re.findall(r"`(\w+)`'s `(\w+)` and `(\w+)`", words)
-    }
-    nested = frozenset().union(*blocks.values())
-    top = {name for name in re.findall(r"`(\w+)`", words) if name not in nested}
-    return frozenset(top - {"message", "fallback_message"}), blocks
+def known_usage() -> dict[str, frozenset[str]]:
+    """The names that `usage-capture` gives below `message.usage` and below each block there: those
+    that the step reads (R349), and those that it knows and does not read (R354)."""
+    read = requirement("R349").partition(" Any other field")[0]
+    known = requirement("R354").partition(" An item of another type")[0]
+    of_a_block = r"`(\w+)`'s (`\w+` and `\w+`)"
+    below = {name: {*NAME.findall(held)} for name, held in re.findall(of_a_block, read)}
+    top = {*NAME.findall(re.sub(of_a_block, r"`\1`", read))}
+    for clause in known.split(";"):
+        name, *held = NAME.findall(clause)
+        top.add(name)
+        below |= {name: {*held}} if held else {}
+    return {block: frozenset(names) for block, names in {"usage": top, **below}.items()}
+
+
+def of_the_call(item: Mapping[str, Any], message: Mapping[str, Any]) -> bool:
+    """Whether the call's own counts hold an item of its `iterations`."""
+    own = item.get("type") in ("message", "fallback_message")
+    return own and item.get("model", message["model"]) == message["model"]
+
+
+def unknown_usage(held: Mapping[str, object], block: str, place: str) -> Iterator[str]:
+    """Each path of a usage block that the step does not know, at any depth."""
+    for name, value in held.items():
+        path = f"{place}.{name}"
+        if name not in known_usage()[block]:
+            yield path
+        elif name in known_usage():
+            for item in value if isinstance(value, list) else [value]:
+                if isinstance(item, Mapping):
+                    yield from unknown_usage(item, name, path)
+        elif block != "usage" and name not in ("type", "model") and type_name(value) != "number":
+            yield path
 
 
 def departing(line: object) -> set[str]:
-    """Each path of a line at which the kept shape gives nothing of its type, and each name below
-    `message.usage` that `usage-capture` does not give."""
+    """Each path of a line at which the kept shape gives nothing of its type, and each below
+    `message.usage` that `usage-capture` does not give, an item of `iterations` that the call's own
+    counts leave out among them."""
     if not isinstance(line, dict):
         return {WHOLE}
     unnamed: set[str] = set()
     given = entries_of(line, unnamed)
-    top, blocks = known_usage()
     paths = unnamed | {path for path, kind in given if (path, kind) not in SHAPE}
     message = line.get("message")
     usage = message.get("usage") if isinstance(message, dict) else None
-    for name, held in usage.items() if isinstance(usage, dict) else ():
-        if name not in top:
-            paths.add(f"{USAGE}.{name}")
-        for below, value in held.items() if name in blocks and isinstance(held, dict) else ():
-            if below not in blocks[name] or type_name(value) != "number":
-                paths.add(f"{USAGE}.{name}.{below}")
+    if isinstance(message, dict) and isinstance(usage, dict):
+        paths |= {*unknown_usage(usage, "usage", USAGE)}
+        if not all(of_the_call(item, message) for item in usage.get("iterations") or ()):
+            paths.add(f"{USAGE}.iterations")
     return paths
 
 
@@ -218,8 +269,11 @@ def fit_problems(sample: Sample, steps: Iterable[Step]) -> list[str]:
     names for nothing (R292)."""
     problems, met = [], set()
     for lines in transcripts_of(steps).values():
-        for number, line in enumerate(lines.split(b"\n"), start=1):
-            paths = departing(read(line)) if line else set()
+        for number, line in enumerate(lines.removesuffix(b"\n").split(b"\n"), start=1):
+            if not line:
+                problems.append(f"line {number} is empty")
+                continue
+            paths = departing(read(line))
             met |= paths
             problems += [
                 f"line {number} departs at {path}" for path in sorted(paths - {*sample.departs})
@@ -238,7 +292,8 @@ def fit_problems(sample: Sample, steps: Iterable[Step]) -> list[str]:
 
 
 def texts(held: object, place: str = "") -> Iterator[tuple[str, str]]:
-    """Each text of a value, at any depth, with its path, and each name that a tool gives."""
+    """Each text of a value, at any depth, with its path, and each name in it, by whether a tool
+    gives it."""
     if isinstance(held, str):
         yield place, held
     elif isinstance(held, Mapping):
@@ -249,8 +304,7 @@ def texts(held: object, place: str = "") -> Iterator[tuple[str, str]]:
             "tool_response",
         )
         for name, value in held.items():
-            if given:
-                yield "a tool's field", str(name)
+            yield "a tool's field" if given else "a name", str(name)
             yield from texts(value, f"{place}.{name}" if place else str(name))
     elif isinstance(held, list | tuple):
         for value in held:
@@ -280,7 +334,7 @@ def texts_of(steps: Iterable[Step]) -> Iterator[tuple[str, str]]:
             case Hook():
                 yield "a folder", str(step.where)
                 yield from texts(step.given)
-                yield from texts({"environment": step.environment})
+                yield from texts(step.environment, "environment")
                 yield from texts_of(step.meanwhile)
             case Git():
                 yield "a folder", str(step.where)
@@ -299,12 +353,24 @@ def texts_of(steps: Iterable[Step]) -> Iterator[tuple[str, str]]:
                 yield from (("a folder", str(held)) for held in folders)
 
 
+@cache
+def names_known() -> frozenset[str]:
+    """The names that Claude Code gives in a line and in a hook's input, by the kept shape, the
+    specs and the page on hooks."""
+    shape = {name for path, _ in SHAPE for name in path.split(".")}
+    inputs = {name for held in (EVERY, *INPUTS.values()) for part in held for name in part.split()}
+    return frozenset().union(shape, inputs, *known_usage().values())
+
+
 def is_made_up(what: str, text: str, places: Places) -> bool:
-    """Whether a text can be no one's, by what it is."""
-    if what == "a folder":
-        return text.startswith(str(places.above.parent))
-    if text.startswith("/"):
-        return re.match("/+made[-_]up", text) is not None
+    """Whether a text can be no one's, by what it is: of a path, each part has to be one that the
+    sample makes."""
+    root = places.above.parent
+    if what == "a folder" and not Path(text).is_relative_to(root):
+        return False
+    if what == "a folder" or text.startswith("/"):
+        parts = re.split(r"[/\\\x00\n]", text.removeprefix(str(root)))
+        return all(not part or part in PARTS or PART.fullmatch(part) for part in parts)
     if what.rpartition(".")[2] == "timestamp" and TIME.fullmatch(text):
         return True
     lists = {
@@ -312,9 +378,15 @@ def is_made_up(what: str, text: str, places: Places) -> bool:
         "a file's line": GIT_LINES,
         "a change": CHANGES,
         "a tool's field": TOOL_FIELDS,
+        "a name": names_known() | NAMES_GIVEN,
     }
     listed = lists.get(what, PLAIN)
     return text in listed or not text or says_so(text)
+
+
+def is_hostile(what: str, text: str) -> bool:
+    given = text.replace("\n", "") if what.rpartition(".")[2] == "command" else text
+    return HOSTILE.search(given) is not None
 
 
 def value_problems(sample: Sample, steps: Iterable[Step], places: Places) -> list[str]:
@@ -332,7 +404,7 @@ def value_problems(sample: Sample, steps: Iterable[Step], places: Places) -> lis
         for address in re.findall(r"[\w.+-]+@[\w.-]+", text):
             if not address.endswith("@example.com"):
                 problems.append(f"an address: {address}")
-        if HOSTILE.search(text) and not sample.plants:
+        if is_hostile(what, text) and not sample.plants:
             problems.append(f"hostile, and its sample is not named for it: {told}")
     return [f"{sample.name}: {problem}" for problem in problems]
 
@@ -422,6 +494,11 @@ def test_a_sample_holds_lines_that_fit_the_kept_shape_and_made_up_values(sample:
     assert value_problems(sample, steps, PLACES) == []
 
 
+def test_what_is_there_before_a_sample_holds_made_up_values() -> None:
+    sample, _ = sample_of()
+    assert value_problems(sample, sessions.ground(PLACES), PLACES) == []
+
+
 @pytest.mark.parametrize("sample", ALL, ids=NAMES)
 def test_a_sample_of_which_nothing_is_made_has_a_twin(sample: Sample) -> None:
     assert twin_problems(sample, SAMPLES, lambda one: built(one, PLACES)) == []
@@ -434,15 +511,33 @@ def hooks_of(steps: Iterable[Step]) -> Iterator[Hook]:
             yield step
 
 
+def fields_of(event: str) -> tuple[set[str], set[str]]:
+    """The fields that an event's input always has, and those that it has sometimes."""
+    always, sometimes = zip(EVERY, INPUTS.get(event, ("", "")), strict=True)
+    return {*" ".join(always).split()}, {*" ".join(sometimes).split()}
+
+
 def input_problems(steps: Iterable[Step]) -> list[str]:
-    """Each way in which a hook's input has other fields than Claude Code's page gives."""
+    """Each way in which a hook's input has other fields than Claude Code's page gives, or is that
+    of a run that the step is not registered for."""
     problems = []
     for hook in hooks_of(steps):
-        event = str(hook.given.get("hook_event_name"))
-        named = {*f"{EVERY} {INPUTS.get(event, '')}".split()}
-        given = set(hook.given)
-        problems += [f"{event} lacks {name}" for name in sorted(named - given)]
-        problems += [f"{event} has {name}" for name in sorted(given - named - SOMETIMES)]
+        event, given = str(hook.given.get("hook_event_name")), set(hook.given)
+        always, sometimes = fields_of(event)
+        problems += [f"{event} lacks {name}" for name in sorted(always - given)]
+        problems += [f"{event} has {name}" for name in sorted(given - always - sometimes)]
+        source = hook.given.get("source", "startup")
+        if source not in SOURCES:
+            problems.append(f"{event} has the source {source}")
+        if source not in ("resume", "fork") and given & {*RESUMED.split()}:
+            problems.append(f"{event} has fields of a resumed session")
+        command = hook.given.get("tool_input", {})
+        if "tool_name" in given and not (
+            hook.given["tool_name"] == "Bash"
+            and isinstance(command, Mapping)
+            and re.search(r"(?<![\w-])git ", str(command.get("command")))
+        ):
+            problems.append(f"{event} comes for no Bash command that runs git")
     return problems
 
 
@@ -453,10 +548,60 @@ def test_a_hook_s_input_has_the_fields_that_the_page_gives() -> None:
         more = {"unknown_hook_field": ["has made_up_field"]}.get(sample.name, [])
         found = [told.partition(" ")[2] for told in input_problems(built(sample, PLACES))]
         assert set(found) == set(more), sample.name
-    assert {hook.given["hook_event_name"] for one in ALL for hook in hooks_of(built(one, PLACES))}
-    planted = Hook(PLACES.now, {"hook_event_name": "Stopped"}, PLACES.repository)
-    lacks = [f"Stopped lacks {name}" for name in sorted(EVERY.split()) if name != EVERY.split()[-1]]
-    assert input_problems([planted]) == lacks
+
+
+def test_each_field_that_a_hook_s_input_has_sometimes_is_given_and_left_out() -> None:
+    """So that a step that needs one of them, or fails on one, fails on a sample (T414)."""
+    runs: dict[str, list[Mapping[str, object]]] = {}
+    for sample in ALL:
+        for hook in hooks_of(built(sample, PLACES)):
+            runs.setdefault(str(hook.given["hook_event_name"]), []).append(hook.given)
+    assert runs.keys() == INPUTS.keys()
+    for event, given in runs.items():
+        own = {*INPUTS[event][1].split()}
+        assert {name for name in own if all(name in one for one in given)} == set(), event
+        assert {name for name in own if not any(name in one for one in given)} == set(), event
+    every = [one for given in runs.values() for one in given]
+    for name in EVERY[1].split():
+        assert {name in one for one in every} == {True, False}, name
+    assert {one["source"] for one in runs["SessionStart"]} == SOURCES
+    assert "" in {one["agent_type"] for one in runs["SubagentStop"]}
+
+
+def run_with(event: str, **given: object) -> Hook:
+    """A run of this event, with the fields that the page always gives it, and those given."""
+    fields = dict.fromkeys(sorted(fields_of(event)[0]), "made up")
+    tool = {"tool_name": "Bash", "tool_input": {"command": "git status"}}
+    own = {name: value for name, value in tool.items() if name in fields}
+    source = {"source": "startup"} if event == "SessionStart" else {}
+    return Hook(
+        PLACES.now,
+        {**fields, **own, **source, "hook_event_name": event, **given},
+        PLACES.repository,
+    )
+
+
+@pytest.mark.parametrize("event", INPUTS)
+def test_an_input_of_the_fields_that_the_page_always_gives_passes(event: str) -> None:
+    assert input_problems([run_with(event)]) == []
+
+
+def test_an_input_that_the_page_does_not_give_is_named() -> None:
+    resumed = dict.fromkeys(RESUMED.split(), 1)
+    fine = run_with("SessionStart", source="resume", model="made up", **resumed)
+    assert input_problems([fine]) == []
+    stopped = Hook(PLACES.now, {"hook_event_name": "Stopped"}, PLACES.repository)
+    always = sorted({*EVERY[0].split()} - {"hook_event_name"})
+    assert input_problems([stopped]) == [f"Stopped lacks {name}" for name in always]
+    for run, told in (
+        (run_with("Stop", context_tokens=1), "has context_tokens"),
+        (run_with("SessionStart", **resumed), "has fields of a resumed session"),
+        (run_with("SessionStart", source="made up"), "has the source made up"),
+        (run_with("PreToolUse", tool_name="Write"), "comes for no Bash command that runs git"),
+        (run_with("PreToolUse", tool_input={"command": "ls .git"}), "comes for no Bash command"),
+    ):
+        found = input_problems([run])
+        assert any(told in problem for problem in found), told
 
 
 def test_the_lines_that_the_samples_build_on_give_each_field_of_the_shape() -> None:
@@ -493,12 +638,27 @@ def own_counts(usage: Mapping[str, Any]) -> list[int]:
     return [usage[name] for name in COUNTS] + [*usage["cache_creation"].values()]
 
 
+def equal_counts(line: object) -> bool:
+    """Whether two of a call's own counts are equal, on a line that gives all six."""
+    message = line.get("message") if isinstance(line, dict) else None
+    usage = message.get("usage") if isinstance(message, dict) else None
+    if not isinstance(usage, dict) or not isinstance(usage.get("cache_creation"), dict):
+        return False
+    return len(set(own_counts(usage))) < 6
+
+
+def lines_of(sample: Sample) -> Iterator[object]:
+    for held in transcripts_of(built(sample, PLACES)).values():
+        yield from (read(line) for line in held.split(b"\n") if line)
+
+
 def test_the_counts_of_a_call_differ_and_its_branch_is_none_that_git_has() -> None:
     """So that a capture step that reads one field in another's place records something else."""
-    for number in range(1, 6):
-        counts = own_counts(sessions.usage(number))
-        assert len(counts) == len(set(counts)) == 6
-        assert not set(counts) & set(own_counts(sessions.usage(number + 1)))
+    for sample in ALL:
+        assert not any(map(equal_counts, lines_of(sample))), sample.name
+    assert equal_counts(line_with({"message.usage.cache_read_input_tokens": 11}))
+    counts = [count for number in range(1, 100) for count in own_counts(sessions.usage(number))]
+    assert len(counts) == len(set(counts)) == 6 * 99
     line = line_with()
     named = {
         word for step in sessions.ground(PLACES) if isinstance(step, Git) for word in step.words
@@ -513,42 +673,53 @@ def iteration_problems(line: object) -> list[str]:
     cache where it is not the sum of its two parts."""
     message = line.get("message") if isinstance(line, dict) else None
     usage = message.get("usage") if isinstance(message, dict) else None
-    if not isinstance(message, dict) or not isinstance(usage, dict) or "iterations" not in usage:
+    if not isinstance(message, dict) or not isinstance(usage, dict):
         return []
-    own = [
-        item
-        for item in usage["iterations"]
-        if item["type"] in ("message", "fallback_message")
-        and item.get("model", message["model"]) == message["model"]
-    ]
     apart = usage["cache_creation_input_tokens"] != sum(usage["cache_creation"].values())
-    return ["cache_creation"] * apart + [
-        name for name in COUNTS if usage[name] != sum(item[name] for item in own)
-    ]
+    problems = ["cache_creation"] * apart
+    if "iterations" in usage:
+        own = [item for item in usage["iterations"] if of_the_call(item, message)]
+        problems += [name for name in COUNTS if usage[name] != sum(item[name] for item in own)]
+    return problems
 
 
 def test_a_call_s_counts_are_the_sum_of_its_own_iterations() -> None:
     told = {}
     for sample in ALL:
-        if sample.never or sample.plants in ("message.usage.input_tokens", "the lines"):
+        if sample.never or sample.plants == "message.usage.input_tokens":
             continue
-        for held in transcripts_of(built(sample, PLACES)).values():
-            for line in filter(None, held.split(b"\n")):
-                if found := iteration_problems(read(line)):
-                    told[sample.name] = found
+        for line in lines_of(sample):
+            if found := iteration_problems(line):
+                told[sample.name] = found
     assert told == {}
-    assert iteration_problems(line_with({"message.usage.input_tokens": 7})) == ["input_tokens"]
+    for path, problem in (
+        ("input_tokens", "input_tokens"),
+        ("cache_creation.ephemeral_5m_input_tokens", "cache_creation"),
+    ):
+        planted = {f"{USAGE}.{path}": 7}
+        assert iteration_problems(line_with(planted)) == [problem]
+    alone = {**planted, f"{USAGE}.iterations": ABSENT}
+    assert iteration_problems(line_with(alone)) == ["cache_creation"]
 
 
 def test_each_word_that_needs_not_say_that_it_is_made_up_is_met() -> None:
     """An exemption that no sample needs could let a real word through."""
-    lists = {"a git word": GIT_WORDS, "a file's line": GIT_LINES, "a tool's field": TOOL_FIELDS}
+    lists = {
+        "a git word": GIT_WORDS,
+        "a file's line": GIT_LINES,
+        "a tool's field": TOOL_FIELDS,
+        "a change": CHANGES,
+        "a name": NAMES_GIVEN,
+    }
     met: dict[str, set[str]] = {}
-    for sample in ALL:
-        for what, text in texts_of(built(sample, PLACES)):
+    for steps in (sessions.ground(PLACES), *(built(sample, PLACES) for sample in ALL)):
+        for what, text in texts_of(steps):
             met.setdefault(what if what in lists else "", set()).add(text)
-    for what, words in {**lists, "": PLAIN}.items():
-        assert words - met[what] == set()
+            if what == "a folder" or text.startswith("/"):
+                met.setdefault("a part", set()).update(re.split(r"[/\n\x00]", text))
+    for what, words in {**lists, "": PLAIN, "a part": PARTS}.items():
+        assert words - met[what] == set(), what
+    assert NAMES_GIVEN & names_known() == set()
 
 
 def test_a_sample_s_bounds_are_those_of_the_ledger_s_page() -> None:
@@ -565,8 +736,12 @@ def test_a_sample_s_bounds_are_those_of_the_ledger_s_page() -> None:
     assert len(content("ledger_folder_oversized_file")) > sessions.SIZE_BOUND
     head, line, end = content("ledger_folder_oversized_file").split(b"\n")
     assert accepts(FIRST, read(head)) and accepts(ENTRY, read(line)) and not end
-    called = [Builder(PLACES, "ledger_folder_oversized_file").made_up("msg", 1)]
-    assert [json.loads(line)["call_id"]] == [call_id(one) for one in called]
+    called = Builder(PLACES, "ledger_folder_oversized_file").made_up("msg", 1)
+    entry, [call, *_] = json.loads(line), calls_of(SAMPLES["ledger_folder_oversized_file"])
+    assert entry["call_id"] == call_id(called) == call_id(call["id"])
+    assert [entry[name] for name in ("input_tokens", "output_tokens", "cache_read_tokens")] == [
+        call["usage"][name] for name in ("input_tokens", "output_tokens", "cache_read_input_tokens")
+    ]
     line_above = transcripts_of(built(SAMPLES["hostile_count_above_ceiling"], PLACES))
     [above] = [read(held.split(b"\n")[1]) for held in line_above.values()]
     assert isinstance(above, dict)
@@ -578,6 +753,25 @@ def test_a_sample_s_bounds_are_those_of_the_ledger_s_page() -> None:
         assert read_after == timedelta(days=VALUES["The retention window"] + days)
 
 
+def takes_every_change(words: Iterable[str]) -> bool:
+    """Whether the words of a commit have it take in what is not staged."""
+    return any(word == "--all" or re.match("-[qvs]*a", word) for word in words)
+
+
+def stages(command: str) -> bool:
+    """Whether a shell command takes in what was not staged before it: by a `git add`, or by a
+    `git commit` of every change."""
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    for _, part in groupby(lexer, key=lambda word: word[0] in ";&|"):
+        words = [*part]
+        if "git" in words:
+            words = words[words.index("git") + 1 :]
+            if "add" in words[:1] or ("commit" in words[:1] and takes_every_change(words[1:])):
+                return True
+    return False
+
+
 def unstaged_commits(steps: Sequence[Step]) -> list[str]:
     """Each command of the agent's that commits what is staged, where the commit that is played
     for it takes in more, so that a right capture step would stage nothing for it."""
@@ -587,8 +781,7 @@ def unstaged_commits(steps: Sequence[Step]) -> list[str]:
             held = step.given["tool_input"]
             command = str(held.get("command", "")) if isinstance(held, Mapping) else ""
         elif isinstance(step, Git) and step.words[0] == "commit":
-            takes_more = {"-a", "-am", "--all"} & {*step.words}
-            if takes_more and not ("-am" in command or "git add" in command):
+            if takes_every_change(step.words[1:]) and not stages(command):
                 found.append(command)
     return found
 
@@ -596,34 +789,80 @@ def unstaged_commits(steps: Sequence[Step]) -> list[str]:
 def test_a_commit_that_is_played_takes_in_what_its_command_does() -> None:
     for sample in ALL:
         assert unstaged_commits(built(sample, PLACES)) == [], sample.name
-    builder = Builder(PLACES, "planted")
-    builder.about_to_commit(PLACES.repository)
-    builder.git(PLACES.repository, "commit", "--all")
-    assert unstaged_commits(builder.steps) == [sessions.COMMIT]
+    for command, *words in (
+        (sessions.COMMIT, "--all"),
+        (sessions.COMMIT, "-qa"),
+        ("git commit --amend --no-edit", "--all"),
+        ("git commit -m 'made up' # see git add", "-a"),
+        ("git commit -m 'made up: git add'", "-am", "made up"),
+    ):
+        before = run_with("PreToolUse", tool_input={"command": command})
+        for played, told in ((words, [command]), (["--quiet"], [])):
+            commit = Git(PLACES.repository, ("commit", *played))
+            assert unstaged_commits([before, commit]) == told
 
 
-def times(sample: Sample, places: Places) -> list[datetime]:
-    """The time of each run of a sample and of each line that gives one, but for a planted one."""
-    found = []
+def time_given(given: object) -> datetime | None:
+    """The time that a line gives, in any form that a sample plants one in, and none where it gives
+    none, or the one that is far ahead of any clock."""
+    if isinstance(given, int):
+        return datetime.fromtimestamp(given / 1000, UTC)
+    try:
+        time = datetime.fromisoformat(str(given))
+    except ValueError:
+        return None
+    return None if time.year == 9999 else time.replace(tzinfo=time.tzinfo or UTC)
+
+
+def times(sample: Sample, places: Places) -> list[datetime | None]:
+    """The time of each run of a sample and of each line, in the order in which they come."""
+    found: list[datetime | None] = []
     for step in built(sample, places):
         if isinstance(step, Hook):
             found.append(step.at)
         elif isinstance(step, Append) and isinstance(step.line, Mapping):
-            given = step.line.get("timestamp")
-            if isinstance(given, str) and sample.plants != "timestamp":
-                found.append(datetime.fromisoformat(given))
+            found.append(time_given(step.line.get("timestamp")))
     return found
+
+
+TIMELESS = {
+    "bookkeeping_line_without_a_time",
+    "hostile_time_absent",
+    "hostile_time_as_words",
+    "hostile_time_far_ahead",
+    "hostile_time_of_no_day",
+}
 
 
 def test_a_sample_s_times_follow_the_time_at_which_its_session_starts() -> None:
     """So that a test can give a run's own time, and no call is left out for its age alone."""
     passed = timedelta(days=400, minutes=7)
     later = places_in(Path("/made_up"), PLACES.now + passed)
+    assert {sample.name for sample in ALL if None in times(sample, PLACES)} == TIMELESS
     for sample in ALL:
-        assert times(sample, later) == [time + passed for time in times(sample, PLACES)]
+        moved = [time and time + passed for time in times(sample, PLACES)]
+        assert times(sample, later) == moved, sample.name
     given = {"timestamp": "2026-12-31T12:00:00.000Z"}
     fixed = Sample("fixed", "A planted defect.", lambda s: s.prompt(given))
     assert times(fixed, later) == times(fixed, PLACES)
+    for places in (PLACES, later):
+        [put] = [
+            step
+            for step in built(SAMPLES["ledger_folder_oversized_file"], places)
+            if isinstance(step, Put) and step.path.suffix == ".jsonl"
+        ]
+        day = json.loads(put.content.split(b"\n")[1])["utc_day"]
+        assert day == places.now.date().isoformat()
+        assert put.path.parent.name == day[:7]
+
+
+def calls_of(sample: Sample) -> list[dict[str, Any]]:
+    """The message of each reply of a sample, in turn."""
+    return [
+        line["message"]
+        for line in lines_of(sample)
+        if isinstance(line, dict) and line.get("type") == "assistant"
+    ]
 
 
 def shared_ids(steps: Iterable[Step]) -> list[str]:
@@ -638,8 +877,10 @@ def shared_ids(steps: Iterable[Step]) -> list[str]:
 
 
 def test_no_two_lines_and_no_two_calls_of_a_sample_share_an_id() -> None:
+    """But for the call that a branched session's transcript holds a copy of."""
+    copied = {"branched_session": ["req_made_up_branched_session_1"] * 2}
     for sample in ALL:
-        assert shared_ids(built(sample, PLACES)) == [], sample.name
+        assert shared_ids(built(sample, PLACES)) == copied.get(sample.name, []), sample.name
     line = line_with()
     other = Append(PLACES.transcripts / "made_up_too.jsonl", {**line, "uuid": "made up"})
     _, twice = sample_of(line, line)
@@ -648,20 +889,44 @@ def test_no_two_lines_and_no_two_calls_of_a_sample_share_an_id() -> None:
     assert shared_ids([*once, other]) == [str(line["requestId"])] * 2
 
 
-def test_only_a_sample_of_a_wrong_clock_has_a_run_before_what_it_reads() -> None:
-    backwards = {
-        sample.name
-        for sample in ALL
-        if any(isinstance(step, Hook) for step in built(sample, PLACES))
-        and times(sample, PLACES) != sorted(times(sample, PLACES))
-    }
-    assert backwards == {
-        "clock_set_back",
-        "line_dated_ahead_of_the_clock",
-        "lines_dated_before_the_interval",
-        "lines_out_of_order",
-        "parent_written_after",
-    }
+# The samples of which a line is dated before something that stands before it: by a wrong clock or
+# an order of the file's own, as it is written only after the run that it came before, and as it is
+# a copy of an earlier one.
+WRONG_ORDER = {
+    "clock_set_back",
+    "line_dated_ahead_of_the_clock",
+    "lines_dated_before_the_interval",
+    "lines_out_of_order",
+    "parent_written_after",
+}
+LAGS = {"reply_written_after_the_run_before_its_command", "reply_written_after_the_stop"}
+COPIES = {"branched_session"}
+
+
+def test_only_a_sample_named_for_it_has_a_line_dated_before_what_comes_before_it() -> None:
+    def moments(sample: Sample) -> list[datetime]:
+        return [time for time in times(sample, PLACES) if time]
+
+    backwards = {sample.name for sample in ALL if moments(sample) != sorted(moments(sample))}
+    assert backwards == WRONG_ORDER | LAGS | COPIES
+
+
+@pytest.mark.parametrize("name", sorted(LAGS))
+def test_a_line_that_lags_is_dated_inside_the_interval_and_read_by_a_later_run(name: str) -> None:
+    """The page on hooks says that a transcript can lag behind the run that it came before."""
+    steps = built(SAMPLES[name], PLACES)
+    runs = [(at, step.at) for at, step in enumerate(steps) if isinstance(step, Hook)]
+    late = [
+        (at, time)
+        for at, step in enumerate(steps)
+        if isinstance(step, Append)
+        and isinstance(step.line, dict)
+        and (time := time_given(step.line["timestamp"]))
+        and any(before < at and ran > time for before, ran in runs)
+    ]
+    [(at, time)] = late
+    assert runs[0][1] < time
+    assert any(after > at for after, _ in runs)
 
 
 # The steps of each sample that change a folder. The stand-in for a run leaves a store that holds
@@ -699,33 +964,65 @@ def test_a_sample_s_steps_can_happen(sample: Sample, places: Places) -> None:
     play(sample, places)
 
 
+# Each variable by which a person's own git settings are found, with where they lie below what it
+# names, and the variable of `surroundings` that keeps git from them.
+SETTINGS = {
+    "HOME": (".gitconfig", "HOME"),
+    "XDG_CONFIG_HOME": ("git/config", "XDG_CONFIG_HOME"),
+    "GIT_CONFIG_SYSTEM": ("", "GIT_CONFIG_NOSYSTEM"),
+}
+
+
 @pytest.fixture
-def signs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A person's own git settings, in the folder that their shell names for them, by which each
-    commit runs a hook that leaves a file, which this gives."""
+def signs(way: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A person's own git settings, found by this variable, by which each commit runs a hook that
+    leaves a file, which this gives."""
     theirs, left = tmp_path / "theirs", tmp_path / "left"
     hook = theirs / "hooks" / "post-commit"
     hook.parent.mkdir(parents=True)
     hook.write_text(f"#!/bin/sh\ntouch {shlex.quote(left.as_posix())}\n", encoding="utf-8")
     hook.chmod(0o755)
-    settings = theirs / "git" / "config"
-    settings.parent.mkdir()
-    settings.write_text(f'[core]\n\thooksPath = "{hook.parent.as_posix()}"\n', encoding="utf-8")
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(theirs))
+    named = theirs / "settings"
+    settings = named / SETTINGS[way][0]
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    hooks = f'[core]\n\thooksPath = "{hook.parent.as_posix()}"\n'
+    settings.write_text("[user]\n\tname = A\n\temail = a@example.com\n" + hooks, encoding="utf-8")
+    monkeypatch.setenv(way, str(named))
     return left
 
 
+@pytest.mark.parametrize("way", SETTINGS)
 def test_no_hook_of_a_person_s_own_runs_on_a_made_up_commit(
-    signs: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    way: str, signs: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """With the first of the two runs to show that the planted one runs where git reads it."""
     for name, folder in (("read", tmp_path / "first"), ("unread", tmp_path / "second")):
         for variable, value in surroundings(places_in(folder)).items():
-            if variable != "XDG_CONFIG_HOME" or name == "unread":
+            if variable != SETTINGS[way][1] or name == "unread":
                 monkeypatch.setenv(variable, value)
         lay_out(folder)
         assert signs.exists() == (name == "read")
         signs.unlink(missing_ok=True)
+
+
+def test_a_file_that_is_read_only_is_removed_where_the_system_refuses_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As Windows does, and git writes its objects read-only: no test here runs there yet."""
+    planted = tmp_path / "made_up" / "made_up.txt"
+    planted.parent.mkdir()
+    planted.write_bytes(b"made up\n")
+    planted.chmod(0o444)
+    removed = os.unlink
+
+    def refusing(path: str, *, dir_fd: int | None = None) -> None:
+        if not os.stat(path, dir_fd=dir_fd, follow_symlinks=False).st_mode & 0o200:
+            raise PermissionError(path)
+        removed(path, dir_fd=dir_fd)
+
+    monkeypatch.setattr(os, "unlink", refusing)
+    happen(Remove(planted.parent), run=lambda hook: None)
+    assert not planted.parent.exists()
 
 
 @pytest.mark.parametrize(
@@ -828,6 +1125,9 @@ def departs(
     return {"departs": sessions.departs(path, scenario, basis)}
 
 
+ITEMS = f"{USAGE}.iterations"
+
+
 @pytest.mark.parametrize(
     ("changes", "path"),
     [
@@ -845,6 +1145,21 @@ def departs(
             {"message.usage.cache_creation.ephemeral_5m_input_tokens": "7"},
             "message.usage.cache_creation.ephemeral_5m_input_tokens",
         ),
+        (
+            {"message.usage.output_tokens_details.made_up": 1},
+            "message.usage.output_tokens_details.made_up",
+        ),
+        ({"message.usage.iterations": [{"type": "message", "made_up": 1}]}, f"{ITEMS}.made_up"),
+        (
+            {"message.usage.iterations": [{"type": "message", "input_tokens": "7"}]},
+            f"{ITEMS}.input_tokens",
+        ),
+        (
+            {"message.usage.iterations": [{"type": "message", "cache_creation": {"made_up": 1}}]},
+            f"{ITEMS}.cache_creation.made_up",
+        ),
+        ({"message.usage.iterations": [{"type": "made up"}]}, ITEMS),
+        ({"message.usage.iterations": [{"type": "message", "model": "made up"}]}, ITEMS),
     ],
 )
 def test_a_line_that_departs_from_the_shape_is_named_unless_its_sample_says_so(
@@ -859,6 +1174,9 @@ def test_a_line_that_no_reader_reads_departs_as_a_whole() -> None:
     for line in (b"made up\n", b'"made up"\n', b"\xff\n", b"[" * 200_000 + b"\n"):
         assert fit_problems(*sample_of(line)) == [f"planted: line 1 departs at {WHOLE}"]
         assert fit_problems(*sample_of(line, **departs(WHOLE))) == []
+    for lines in ((b"\n", line_with()), (line_with(), b"\n")):
+        [problem] = fit_problems(*sample_of(*lines))
+        assert problem.endswith(" is empty")
     torn = sample_of(json.dumps(line_with()).encode())
     assert fit_problems(*torn) == ["planted: a transcript that ends within a line"]
 
@@ -884,6 +1202,7 @@ def test_a_departure_that_nothing_needs_or_that_rests_on_nothing_is_named() -> N
 
 WORK = "Please mend the build of Acme"
 PERSON = "/ho" + "me/someone/acme/made_up.txt"
+REAL_ID = "-".join(["0" * 8, *["0" * 4] * 3, "0" * 12])
 
 
 @pytest.mark.parametrize(
@@ -897,7 +1216,12 @@ PERSON = "/ho" + "me/someone/acme/made_up.txt"
         ({"message.model": "claude-of-someone"}, "not made up: 'claude-of-someone'"),
         ({"message.content": "2026-11-20T14:03:22.123Z"}, "not made up: '2026-11-20T14"),
         ({"message.id": "made up " + "msg" + "_01abcdefgh"}, "a private reference in"),
-        ({"uuid": "made up " + "-".join(["0" * 8, *["0" * 4] * 3, "0" * 12])}, "a private ref"),
+        ({"uuid": "made up " + REAL_ID}, "a private reference in"),
+        ({"uuid": f"uuid_made_up_{REAL_ID}"}, "a private reference in"),
+        ({"uuid": f"made_up{REAL_ID}_later"}, "a private reference in"),
+        ({"message.id": "made_up_" + "msg" + "_01abcdefgh"}, "a private reference in"),
+        ({"requestId": "made_up_" + "req" + "_01abcdefgh"}, "a private reference in"),
+        ({"message.id": "made_up_" + "toolu" + "_01abcdefgh"}, "a private reference in"),
         ({"uuid": "made up " + "-".join(["A" * 8, *["A" * 4] * 3, "A" * 12])}, "a private ref"),
         ({"sessionId": "made up session" + "_01abcdefgh"}, "a private reference in"),
         ({"agentId": "made up a0123456789abcdef"}, "a private reference in"),
@@ -905,7 +1229,14 @@ PERSON = "/ho" + "me/someone/acme/made_up.txt"
         ({"message.content": "made up key: " + "sk-" + "ant-0123456789"}, "a private reference in"),
         ({"message.content": "made up, to someone@made-up.org"}, "an address: someone@"),
         ({"toolUseResult": {"acme_payroll": 1}}, "not made up: 'acme_payroll'"),
+        ({"cwd": f"/made_up/{WORK}"}, f"not made up: '/made_up/{WORK}'"),
+        ({"cwd": f"/made_up {WORK}"}, "not made up: '/made_up Please"),
+        ({"cwd": "/made_up/acme-payroll"}, "not made up: '/made_up/acme-payroll'"),
+        ({"cwd": "/made_upper/made_up"}, "not made up: '/made_upper/made_up'"),
+        ({"toolUseResult": "/made_up/acme/made_up"}, "not made up: '/made_up/acme/made_up'"),
         ({"message.content": "made up \x1b[31m"}, "hostile, and its sample is not named for it"),
+        ({"message.content": "made up\nmade up"}, "hostile, and its sample is not named for it"),
+        ({"message.content": "made up\tmade up"}, "hostile, and its sample is not named for it"),
         ({"message.content": sessions.MARKUP}, "hostile, and its sample is not named for it"),
     ],
 )
@@ -931,6 +1262,15 @@ def steps_that_hold(text: str) -> dict[str, list[Step]]:
         "a hook's input": [replace(run, given={"made_up": text})],
         "a tool's input": [replace(run, given={"tool_input": {text: 1}})],
         "the environment": [replace(run, environment={"MADE_UP": text})],
+        "a variable's name": [replace(run, environment={text: "made up"})],
+        "a name in a hook's input": [replace(run, given={"made_up": {text: 1}})],
+        "a name below a departure": [
+            Append(transcript, {**line_with(), "compactMetadata": {text: 1}})
+        ],
+        "a file below the test's": [Put(here / f"{text}.txt", b"made up")],
+        "a folder below the test's": [Git(here / text, ("checkout",))],
+        "a transcript's name": [Append(PLACES.transcripts / f"{text}.jsonl", line_with())],
+        "a working directory": [replace(run, given={"cwd": str(here / text)})],
         "a run's folder": [replace(run, where=Path(text))],
         "a run that waits": [replace(run, meanwhile=(Put(home / "made_up", text.encode()),))],
         "a file": [Put(home / "made_up", b"made up\n" * 1000 + text.encode())],
@@ -950,22 +1290,22 @@ def test_a_real_value_is_found_wherever_a_step_holds_it(way: str) -> None:
     sample, _ = sample_of()
     found = value_problems(sample, steps_that_hold(WORK)[way], PLACES)
     assert found == [told for told in found if WORK in told] != []
-    fine = str(PLACES.above / "made_up") if "folder" in way or way in PATHS else "made up"
+    fine = str(PLACES.above / "made_up") if "folder" in way or way in PATHS else "made_up"
     assert value_problems(sample, steps_that_hold(fine)[way], PLACES) == []
 
 
-PATHS = ("a file's name", "a link", "a copy", "a removal")
+PATHS = ("a file's name", "a link", "a copy", "a removal", "a folder below the test's")
 
 
 def test_every_hostile_text_is_known_by_its_signs() -> None:
     """So that a sample that holds one and is not named for it fails (T33)."""
     signs = (
         "model_markup model_control model_direction half_a_character secret_in_text"
-        " text_that_instructs tool_name waiting_call_name"
+        " text_that_instructs tool_name waiting_call_name model_line_break folder_line_break"
     )
     for name in signs.split():
         found = texts_of(built(SAMPLES[f"hostile_{name}"], PLACES))
-        assert any(HOSTILE.search(text) for _, text in found), name
+        assert any(is_hostile(what, text) for what, text in found), name
 
 
 def twins(**fields: Any) -> dict[str, Sample]:
@@ -1027,8 +1367,11 @@ def test_a_registry_that_names_a_sample_badly_is_named() -> None:
 
 
 def test_the_usage_fields_are_read_from_their_requirement() -> None:
-    top, blocks = known_usage()
     kept = {path.removeprefix(USAGE + ".") for path, _ in SHAPE if path.startswith(USAGE + ".")}
-    assert top == kept
-    assert set(blocks) == {"cache_creation", "server_tool_use"}
-    assert all(len(names) == 2 for names in blocks.values())
+    assert known_usage()["usage"] == kept
+    assert {block: len(names) for block, names in known_usage().items() if block != "usage"} == {
+        "cache_creation": 2,
+        "server_tool_use": 2,
+        "output_tokens_details": 1,
+        "iterations": 7,
+    }

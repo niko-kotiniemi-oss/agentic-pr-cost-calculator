@@ -2803,7 +2803,7 @@ Each capability's acceptance test SHALL drive its capability's own entry point, 
 
 ### Requirement: Every transcript fixture fits the kept shape, and every recorded response is dated
 
-Each transcript fixture under `tests/` SHALL hold only the fields, paths and JSON types that the kept transcript shape gives for any line, and under `message.usage` only those that `usage-capture` names, but for paths that the fixture names, each with an existing scenario it departs for. Each recorded API response under `tests/` SHALL have a file beside it giving the UTC day it was recorded or written, which of the two, and its page, on a host that the test lists.
+Each transcript fixture under `tests/` SHALL hold only the fields, paths and JSON types that the kept transcript shape gives for any line, and under `message.usage` only those that `usage-capture` names, but for paths it names, each with an existing scenario it departs for. Each recorded API response under `tests/` SHALL have a file beside it giving the UTC day it was recorded or written, which of the two, whether fields were left out, and its page, of a form that the test gives for its host.
 
 #### Scenario: A fixture with a field that the kept shape does not hold fails a test
 
@@ -2829,6 +2829,11 @@ Each transcript fixture under `tests/` SHALL hold only the fields, paths and JSO
 
 - **WHEN** the file beside a recorded response gives a page on a host that the test does not list
 - **THEN** a test fails and names the file and the host
+
+#### Scenario: A page of another form than its host's fails a test
+
+- **WHEN** the file beside a recorded response gives a page on a listed host that is not in the form in which that host's responses are asked for, with its query, or does not say whether fields were left out
+- **THEN** a test fails and names the file
 
 ### Requirement: Every text of a transcript fixture says that it is made up
 
@@ -2893,12 +2898,12 @@ The README SHALL tell people to review someone else's pull request from its diff
 
 #### Scenario: A README that gives the setting without its limits fails a test
 
-- **WHEN** the README does not name `claude --setting-sources user` with a link to Claude Code's page, or does not say that the project's own protections are left out too, or that a resume from the command line needs it again
+- **WHEN** the README does not name `claude --setting-sources user` with a link to Claude Code's page on permissions, which gives it, or does not say that the project's own protections are left out too, or that a resume from the command line needs it again
 - **THEN** a test fails and names what is missing
 
 ### Requirement: The README says what an update of the tool changes
 
-The README SHALL say that an update of the tool changes, in an adopter's repository, the copied hook file, the hook's registration at each event and the workflow's pin, and nothing else in a settings file or a workflow, so that a pull request that is called an update and also changes another hook, an environment variable or any other setting is read as any other change. A test SHALL fail when the README does not say so.
+The README SHALL say that an update of the tool changes, in an adopter's repository, those that it has of the copied hook file, the hook's registration at each event and the workflow's pin, and nothing else in a settings file or a workflow, so that a pull request that is called an update and also changes another hook, an environment variable or any other setting is read as any other change. A test SHALL fail when the README does not say so.
 
 #### Scenario: A README that does not bound an update fails a test
 

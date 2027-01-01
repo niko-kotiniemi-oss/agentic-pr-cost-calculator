@@ -5,7 +5,7 @@
 - **Reversibility:** reversible
 - **Status:** accepted
 - **Decided by:** the change `add-pr-cost-calculator`
-- **Requirements:** none
+- **Requirements:** R261
 - **Threats:** T34, T35, T66
 - **Replaces:** DR-145
 - **Closed by:** none
@@ -18,7 +18,7 @@ It took the start to be the only moment at which a branch's files reach a sessio
 
 ## Decision
 
-Before the owner has read a dependency-update branch's diff as refreshed, no session starts on it, and no session checks it out in the folder in which it runs, a worktree that it enters included. The branch's vendored or generated files are refreshed only in a working tree outside that folder, as DR-332 has it.
+Before the owner has read a dependency-update branch's diff as refreshed, no session starts on it, and it is checked out in no folder where a session works, a worktree that a session enters included. The branch's vendored or generated files are refreshed only in a working tree outside those folders, as DR-332 has it.
 
 ## Alternatives
 
@@ -29,7 +29,8 @@ Before the owner has read a dependency-update branch's diff as refreshed, no ses
 
 - A dependency update is read by the owner before any session here runs it, whichever way its files would reach the session, on top of the pins, hashes and CI checks that answer T35 and T66.
 - Only `CLAUDE.md` holds the rule, and no check sees a session that breaks it.
-- What DR-126 (Development dependencies are locked with hashes) and DR-332 rest on DR-145 for holds as before, and reaches a checkout too.
+- What DR-126 (Development dependencies are locked with hashes) and DR-332 rest on DR-145 for holds as before, and reaches a checkout too. The note that DR-332 has Renovate put on an update of OpenSpec or Superpowers says so as well (R261).
+- DR-345 (Vulnerabilities are found through Renovate's two feeds, GitHub's alerts, private reporting, the threat model and a security review of each pull request) rests on DR-145 for the owner's reading of an update of Superpowers, which holds as before. DR-028, DR-080 and DR-081 leave sessions on an update branch to DR-145, and now find the rule here.
 
 ## Scope
 
@@ -37,4 +38,4 @@ This covers when a session may start on, or check out, a branch that updates a d
 
 ## What reversing it would change
 
-How hard it is to reverse: reversible. The sentence on dependency-update branches in `CLAUDE.md`'s section "What an agent never does here" would change, with the answers of T34, T35 and T66 and a fact of A16. No requirement and no part of the public surface is involved.
+How hard it is to reverse: reversible. The sentence on dependency-update branches in `CLAUDE.md`'s section "What an agent never does here" would change, with the answers of T34, T35 and T66, R261's scenario and the note that Renovate writes, and the facts of A5, A15, A16, A25 and A30 that name this record. No part of the public surface is involved.

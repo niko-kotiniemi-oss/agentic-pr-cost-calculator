@@ -28,23 +28,29 @@ NO_RESPONSE = {
     "tests/fixtures/transcript-shape.json": "the shape that the walking skeleton's run kept",
     "tests/spec_form_openspec.json": "what OpenSpec's own program prints, with its version",
 }
-# What the address of a response begins with, so that none names a page of another kind there.
-PAGES = ("https://api.github.com/repos/", "https://registry.npmjs.org/", "https://pypi.org/pypi/")
+# The form of a response's address on each host whose responses the tests hold, so that none names
+# a page of another kind there, or carries words of its own.
+NAME = r"(?!\.)[\w.-]+"
+PAGES = {
+    "api.github.com": (
+        rf"/repos/{NAME}/{NAME}/(?:commits/[0-9a-f]{{40}}|(?:issues|pulls)(?:\?[\w=&%.-]+)?)"
+    ),
+    "registry.npmjs.org": rf"/(?:@{NAME}(?:/|%2F))?{NAME}",
+    "pypi.org": rf"/pypi/{NAME}/json",
+}
 FIELDS = {"utc_day": str, "recorded_or_written": str, "page": str, "fields_left_out": bool}
 
 
 def page_problem(page: str) -> str:
-    """What is wrong with a response's address, and nothing where it is one that a service whose
-    responses the tests hold gives."""
+    """What is wrong with a response's address, and nothing where it is of the form in which its
+    host is asked for one. That it is this response's own, only whoever reads the two can tell."""
     try:
-        parts = urlsplit(page)
-        host, more = parts.hostname, parts.username is not None or parts.port is not None
+        host = urlsplit(page).hostname
     except ValueError:
         return f"its page is no address: {page}"
-    if host not in {urlsplit(known).hostname for known in PAGES}:
+    if host is None or host not in PAGES:
         return f"its page is on {host}, which this test does not list"
-    plain = re.fullmatch(r"https://[\w./@-]+", page, re.ASCII) and ".." not in page
-    if more or not plain or not page.startswith(PAGES):
+    if not re.fullmatch(f"https://{re.escape(host)}{PAGES[host]}", page, re.ASCII):
         return f"its page is none that a response comes from: {page}"
     return ""
 
@@ -92,13 +98,14 @@ def response_problems(root: Path, files: Iterable[str], today: date) -> list[str
         except ValueError:
             given = None
         problems += [f"{path}: {problem}" for problem in source_problems(given, today)]
+    gone = NO_RESPONSE.keys() - data
+    problems += [f"{path}: is listed as no response, and is not there" for path in sorted(gone)]
     of_none = beside - {source_of(path) for path in responses}
     return problems + [f"{path}: lies beside no response" for path in sorted(of_none)]
 
 
 def test_each_recorded_response_gives_its_day_and_its_page() -> None:
     assert response_problems(ROOT, tracked_files(), datetime.now(UTC).date()) == []
-    assert NO_RESPONSE.keys() <= {*tracked_files()}
 
 
 TODAY = date(2026, 12, 31)
@@ -108,6 +115,7 @@ GOOD = {
     "page": "https://pypi.org/pypi/made-up/json",
     "fields_left_out": True,
 }
+PULLS = "tests/fixtures/renovate-watch/github-pulls.json"
 LISTED = "which this test does not list"
 NO_PAGE = "its page is none that a response comes from"
 
@@ -121,9 +129,21 @@ def found(root: Path, source: object, *others: str) -> list[str]:
     return response_problems(root, [*files, *NO_RESPONSE, *others], TODAY)
 
 
-def test_a_response_whose_file_says_all_passes(tmp_path: Path) -> None:
-    assert found(tmp_path, GOOD) == []
-    assert found(tmp_path, {**GOOD, "recorded_or_written": "written"}) == []
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {},
+        {"recorded_or_written": "written"},
+        {"page": "https://registry.npmjs.org/made-up"},
+        {"page": "https://registry.npmjs.org/@made-up/x"},
+        {"page": "https://registry.npmjs.org/@made-up%2Fx"},
+        {"page": "https://api.github.com/repos/made-up/x/pulls?state=all&per_page=100"},
+        {"page": "https://api.github.com/repos/made-up/x/issues?creator=renovate%5Bbot%5D"},
+        {"page": f"https://api.github.com/repos/made-up/x/commits/{'0a' * 20}"},
+    ],
+)
+def test_a_response_whose_file_says_all_passes(changes: dict[str, object], tmp_path: Path) -> None:
+    assert found(tmp_path, {**GOOD, **changes}) == []
 
 
 @pytest.mark.parametrize(
@@ -140,15 +160,27 @@ def test_a_response_whose_file_says_all_passes(tmp_path: Path) -> None:
         ({"page": "https://pypi.org.example.com/pypi/x"}, f"on pypi.org.example.com, {LISTED}"),
         ({"page": "https://pypi.org@example.com/pypi/x"}, f"on example.com, {LISTED}"),
         ({"page": "pypi.org/pypi/x"}, f"its page is on None, {LISTED}"),
-        ({"page": "http://pypi.org/pypi/x"}, NO_PAGE),
-        ({"page": "https://someone@pypi.org/pypi/x"}, NO_PAGE),
-        ({"page": "https://pypi.org:444/pypi/x"}, NO_PAGE),
-        ({"page": "https://pypi.org/project/x"}, NO_PAGE),
-        ({"page": "https://pypi.org:x/pypi/x"}, "its page is no address"),
-        ({"page": "https://pypi.org/pypi/../project/x"}, NO_PAGE),
-        ({"page": "https://pypi.org/pypi/x and more"}, NO_PAGE),
-        ({"page": "https://pypi.org/pypi/x](https://pypi.org/pypi/y"}, NO_PAGE),
-        ({"page": "https://pypi.org/pypi/x\n"}, NO_PAGE),
+        ({"page": "http://pypi.org/pypi/x/json"}, NO_PAGE),
+        ({"page": "https://someone@pypi.org/pypi/x/json"}, NO_PAGE),
+        ({"page": "https://pypi.org:444/pypi/x/json"}, NO_PAGE),
+        ({"page": "https://pypi.org/project/x/json"}, NO_PAGE),
+        ({"page": "https://pypi.org:x/pypi/x/json"}, NO_PAGE),
+        ({"page": "https://[pypi.org/pypi/x/json"}, "its page is no address"),
+        ({"page": "https://pypi.org/pypi/../json"}, NO_PAGE),
+        ({"page": "https://pypi.org/pypi/x/json and more"}, NO_PAGE),
+        ({"page": "https://pypi.org/pypi/x](https://pypi.org/pypi/y/json"}, NO_PAGE),
+        ({"page": "https://pypi.org/pypi/x/json\n"}, NO_PAGE),
+        ({"page": "https://pypi.org/pypi/\u1e8b/json"}, NO_PAGE),
+        ({"page": "https://pypi.org/pypi/"}, NO_PAGE),
+        ({"page": "https://pypi.org/pypi/./json"}, NO_PAGE),
+        ({"page": "https://pypi.org/pypi//json"}, NO_PAGE),
+        ({"page": "https://pypi.org/pypi/x/json#made-up"}, NO_PAGE),
+        ({"page": "https://pypi.org/pypi/x/json?made-up=1"}, NO_PAGE),
+        ({"page": "https://registry.npmjs.org/"}, NO_PAGE),
+        ({"page": "https://registry.npmjs.org/@made-up/../x"}, NO_PAGE),
+        ({"page": "https://api.github.com/repos/made-up/x"}, NO_PAGE),
+        ({"page": "https://api.github.com/repos/made-up/x/commits/main"}, NO_PAGE),
+        ({"page": "https://api.github.com/repos/made-up/x/pulls?state=all and more"}, NO_PAGE),
     ],
 )
 def test_a_response_whose_file_says_it_wrong_is_named(
@@ -179,6 +211,16 @@ def test_a_response_without_its_file_and_a_file_without_its_response_are_named(
     assert found(tmp_path, GOOD, "tests/gone.source.json") == [
         "tests/gone.source.json: lies beside no response"
     ]
+    gone = [f"{path}: is listed as no response, and is not there" for path in sorted(NO_RESPONSE)]
     assert response_problems(tmp_path, ["tests/test_x.py"], TODAY) == [
-        "there is no recorded response"
+        "there is no recorded response",
+        *gone,
     ]
+
+
+def test_the_list_of_pulls_is_of_an_address_that_gives_closed_ones() -> None:
+    """GitHub's page on pull requests says that it lists the open ones alone unless asked."""
+    response = json.loads((ROOT / PULLS).read_text(encoding="utf-8"))
+    source = json.loads((ROOT / source_of(PULLS)).read_text(encoding="utf-8"))
+    assert {pull["state"] for pull in response} == {"open", "closed"}
+    assert source["page"].endswith("/pulls?state=all")

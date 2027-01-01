@@ -365,6 +365,8 @@ The capability names the spec that holds the requirement. Each capability is one
 | R351 | behavioural | `usage-capture` | A field of a hook's input that the step does not know changes nothing |
 | R352 | non-functional | `project-standards` | The README says what an update of the tool changes |
 | R353 | non-functional | `project-standards` | Every text of a transcript fixture says that it is made up |
+| R354 | behavioural | `usage-capture` | The usage fields that the step knows and does not read are listed |
+| R355 | behavioural | `usage-capture` | A line that the step cannot read as a call's is counted and holds nothing back |
 
 IDs are stable: a requirement keeps its ID while it exists, and a new one takes the next free number, so the rows follow the order in which requirements were added rather than the order of the specs. A requirement that a later change removes leaves the table, and its ID is listed below with the change that removed it, never to be used again.
 

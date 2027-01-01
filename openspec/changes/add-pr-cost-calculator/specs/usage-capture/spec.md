@@ -73,6 +73,11 @@ A call SHALL be identified by its message id, so that a call the transcript writ
 - **WHEN** two transcript lines of one model call both give a stop reason, and give different usage
 - **THEN** no entry is recorded for that call, and the ledger counts one refused call
 
+#### Scenario: A call that a branched session's transcript holds too is recorded once
+
+- **WHEN** a run has recorded a session's call, and the session is then branched into one of its own, as by `/branch` or `--fork-session`, whose transcript starts with a copy of that call's lines and whose runs read them
+- **THEN** the call has one entry in all, and no ledger file says that it was left out
+
 ### Requirement: A call with no stop reason is read from its last line once it is over
 
 A call none of whose lines gives a stop reason SHALL be read from its last line once the call is over: when a later call follows it in the same transcript, or when the agent that made it has stopped. The ledger SHALL count the calls read that way, because such lines give the usage of the call's start, with fewer output tokens and server-side tool requests than the call made. A call that is not over yet SHALL be left for a later run.
@@ -103,7 +108,16 @@ A call whose usage, or a block nested in it, holds a field that the step does no
 
 ### Requirement: The usage fields that the step knows are listed
 
-The step SHALL read under `message.usage` only `input_tokens`, `output_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`, `service_tier`, `speed`, `inference_geo`, `cache_creation`'s `ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens`, and `server_tool_use`'s `web_search_requests` and `web_fetch_requests`. It SHALL know but not read `output_tokens_details`, `fallback_credit` and `iterations`, whose only known items are `message` and `fallback_message` of the call's model.
+The step SHALL read under `message.usage` only `input_tokens`, `output_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`, `service_tier`, `speed`, `inference_geo`, `cache_creation`'s `ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens`, and `server_tool_use`'s `web_search_requests` and `web_fetch_requests`. Any other field there is unknown to it, but for those that it knows and does not read (see "The usage fields that the step knows and does not read are listed").
+
+#### Scenario: A usage block of the fields that the step reads is not counted
+
+- **WHEN** a call's usage holds each field that the step reads, and no other
+- **THEN** its entry is recorded, and the ledger counts no call whose usage held a field that the step does not know
+
+### Requirement: The usage fields that the step knows and does not read are listed
+
+The step SHALL know, and not read, `fallback_credit`; `output_tokens_details`, whose `thinking_tokens` is a part of the output tokens; and `iterations`, each of whose items gives its `type`, its `model`, and its own `input_tokens`, `output_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens` and `cache_creation`. An item of another type than `message` and `fallback_message`, or that names another model than the call's, SHALL count as a field that it does not know.
 
 #### Scenario: A known field that the step does not read is not counted
 
@@ -151,17 +165,36 @@ The step SHALL read only the transcript lines that end in a line break, leaving 
 
 ### Requirement: A line of a kind that the step does not know records nothing and hides no call
 
-The step SHALL pass over a transcript line of a kind that it does not know, recording nothing from it and counting nothing for it, SHALL record the calls before and after it, and SHALL follow a call's chain of parents through it to the line that the call answers, since Claude Code adds kinds of lines over time.
+The step SHALL read a call from lines of the kind `assistant` alone, and the line that it answers from those of the kind `user` alone. It SHALL pass over a line of any other kind, recording nothing from it, SHALL record the calls before and after it, and SHALL follow a call's chain of parents through it, since Claude Code adds kinds of lines. Where such a line gives usage and a message id that no `assistant` line that the step has read gives, the ledger SHALL count one refused call.
 
 #### Scenario: A line of an unknown kind between a call and the line that it answers
 
 - **WHEN** a transcript holds a line of a kind that the step does not know, whose parent is the person's prompt, and a call whose first line names that line as its parent
 - **THEN** the call is recorded as one that answers the prompt, and the ledger counts nothing for the line of the unknown kind
 
-#### Scenario: A line of an unknown kind that holds a usage block records no call
+#### Scenario: A line of an unknown kind that holds a call's usage is counted as a refused call
 
-- **WHEN** a line of a kind that the step does not know holds a message with an id, a model and a usage block
-- **THEN** no entry is recorded from that line, and the ledger counts nothing for it
+- **WHEN** a line of a kind that the step does not know holds a message with an id, a model and a usage block, and no line of the kind `assistant` gives that id
+- **THEN** no entry is recorded from that line, and the ledger counts one refused call
+
+#### Scenario: A line of an unknown kind that repeats a recorded call is not counted
+
+- **WHEN** a line of a kind that the step does not know holds the message id and the usage of a call that stands on a line of the kind `assistant` too
+- **THEN** the call has one entry, and the ledger counts no refused call
+
+### Requirement: A line that the step cannot read as a call's is counted and holds nothing back
+
+A line that the step reads whole but that is no JSON object in UTF-8, or that Python's JSON reader refuses, and a line of the kind `assistant` whose message is no object or gives no id that is text, SHALL give no entry and SHALL count as one refused call, once, in the session's next ledger file here, as a line too long to read does, since it may have held a call. The calls before and after it SHALL be recorded, and nothing of it SHALL reach the ledger or standard error.
+
+#### Scenario: A line that is no JSON object stands between two calls
+
+- **WHEN** a transcript holds, between two calls, a line that is no JSON, is no UTF-8, is a list, holds null bytes alone, nests 100000 lists or holds a count of 5000 digits, which Python's JSON reader refuses
+- **THEN** both calls are recorded, the ledger counts one refused call, and nothing of the line is in the ledger or in standard error
+
+#### Scenario: A line whose message gives no id
+
+- **WHEN** a line of the kind `assistant` gives a text in place of its message, a list in place of its message's id, or no id
+- **THEN** no entry is recorded from that line, and the ledger counts one refused call
 
 ### Requirement: A field of a hook's input that the step does not know changes nothing
 
@@ -380,6 +413,11 @@ Every token count and request count SHALL be a whole number from zero up to a ce
 #### Scenario: A count that is not a whole number is refused
 
 - **WHEN** a call's output tokens are given as text, as a fraction, or as `true`
+- **THEN** no entry is recorded for that call, and the ledger counts one refused call
+
+#### Scenario: A usage that is no object is refused
+
+- **WHEN** a call's line gives a list in place of its usage
 - **THEN** no entry is recorded for that call, and the ledger counts one refused call
 
 #### Scenario: A negative count is refused
