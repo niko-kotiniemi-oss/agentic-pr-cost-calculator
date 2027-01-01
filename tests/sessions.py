@@ -1136,6 +1136,34 @@ def subagent_s_final_line_after_the_turn_s_end(s: Builder) -> None:
 
 
 @sample(
+    rests_on=TRANSCRIPT_FORM,
+    plays="usage-capture: A call that is recorded again stays on its branch",
+)
+def final_line_after_another_branch_is_checked_out(s: Builder) -> None:
+    """A subagent's call that the run at the turn's end takes for over, another branch that is then
+    checked out, the call's final line, and a commit on that branch and on the first."""
+    repository = s.places.repository
+    has_branch(s, "made_up_other")
+    s.start()
+    s.prompt()
+    s.reply(None, ("Agent", TASK))
+    helper = s.subagent()
+    helper.prompt({"message.content": "made up task"})
+    helper.reply({**STARTED, "message.stop_reason": ABSENT}, call=1)
+    s.result()
+    s.reply()
+    s.stop()
+    s.git(repository, "checkout", "--quiet", "made_up_other")
+    helper.reply(call=1)
+    helper.run("SubagentStop")
+    s.prompt()
+    s.commit(repository)
+    s.git(repository, "checkout", "--quiet", "main")
+    s.prompt()
+    s.commit(repository)
+
+
+@sample(
     rests_on=GUESS + "A39",
     plays="usage-capture: A turn's end takes back what a stopped subagent left staged",
 )
@@ -1178,7 +1206,7 @@ def commit_of_a_subagent_still_at_work(s: Builder) -> None:
 def subagent_as_its_session_moves(moves: bool, begins: bool) -> Build:
     """A subagent at work while its session enters a worktree: its transcript moves too, or the
     lines that it makes from then on, of which a tool's result is the first, begin one of the same
-    name there, or it stays."""
+    name there, and a run comes late that is given the session's old path, or it stays."""
 
     def build(s: Builder) -> None:
         s.start()
@@ -1189,7 +1217,7 @@ def subagent_as_its_session_moves(moves: bool, begins: bool) -> Build:
         helper.reply(None, ("Bash", {"command": "git status"}))
         helper.run("PreToolUse")
         s.result()
-        before = helper.transcript
+        before, left = helper.transcript, s.transcript
         s.enter(s.places.inside)
         helper.kept = s.kept
         if moves or begins:
@@ -1199,6 +1227,9 @@ def subagent_as_its_session_moves(moves: bool, begins: bool) -> Build:
         helper.run("PostToolUse")
         helper.result()
         helper.reply()
+        if begins:
+            s.background()
+            s.background(transcript_path=str(left))
         helper.run("SubagentStop")
         s.reply()
         s.stop()
@@ -1208,7 +1239,13 @@ def subagent_as_its_session_moves(moves: bool, begins: bool) -> Build:
 
 for name, moves, begins, what in (
     ("moves_too", True, False, "moves to the new folder too"),
-    ("begins_anew", False, True, "goes on in a file of the same name in the new folder"),
+    (
+        "begins_anew",
+        False,
+        True,
+        "goes on in a file of the same name in the new folder, and a run is given the session's old"
+        " path",
+    ),
     ("stays", False, False, "stays in the old folder"),
 ):
     add(
@@ -2522,6 +2559,48 @@ def compaction_that_trims_the_transcript(s: Builder) -> None:
 
 
 @sample(
+    departs=compacted_as(TRANSCRIPT_FORM),
+    rests_on=GUESS + "A37",
+    plays="usage-capture: An agent's last call before a compaction is recorded",
+)
+def last_call_before_a_compaction(s: Builder) -> None:
+    """A call with no stop reason, a compaction that removes its line from the transcript, and a
+    commit."""
+    s.start()
+    s.prompt()
+    s.reply(None, ("Read", {"file_path": file_in(s.cwd)}))
+    s.result()
+    s.reply({**STARTED, "message.stop_reason": ABSENT})
+    compacted(s, trims=True)
+    s.start(changes={"source": "compact"})
+    s.commit(s.cwd)
+
+
+@sample(
+    departs=compacted_as(AGENTS_PAGE),
+    rests_on=GUESS + "A39",
+    plays="usage-capture: A subagent's compaction stops no other agent",
+)
+def subagent_compacted_while_its_session_makes_a_call(s: Builder) -> None:
+    """A subagent in the background whose conversation is compacted between two lines of a call of
+    the agent that started it, of which the second alone gives a stop reason."""
+    s.start()
+    s.prompt()
+    s.reply(None, ("Agent", TASK))
+    helper = s.subagent()
+    helper.prompt({"message.content": "made up task"})
+    helper.reply()
+    s.result()
+    s.reply({**STARTED, "message.stop_reason": ABSENT}, call=2)
+    compacted(helper)
+    s.reply(call=2)
+    s.stop(changes=at_work("subagent"))
+    helper.reply()
+    helper.run("SubagentStop")
+    s.run("SessionEnd")
+
+
+@sample(
     rests_on=NOT_RUN,
     plays="usage-capture: An interrupted turn's calls are recorded by a later run",
 )
@@ -2570,6 +2649,94 @@ def last_line_cut_off(s: Builder) -> None:
     s.stop()
     s.prompt()
     s.commit(s.places.repository)
+
+
+@sample(
+    rests_on=GUESS + "A37",
+    plays="usage-capture: A line as long as the one that was cut off is read",
+)
+def last_line_cut_off_and_one_as_long(s: Builder) -> None:
+    """An answer that breaks off with an error, whose line Claude Code cuts off once a run has read
+    it, and in its place the line of the answer that comes then, in just as many bytes, a run, a
+    later call, and a commit."""
+    s.start()
+    s.prompt()
+    s.reply()
+    s.stop()
+    s.prompt()
+    told = [{"type": "text", "text": "made up reply " * 50}]
+    s.reply({**STARTED, "message.stop_reason": ABSENT, "message.content": told})
+    cut = s.steps[-1]
+    s.background()
+    s.lose_last_line()
+    s.reply()
+    last = s.steps.pop()
+    assert isinstance(cut, Append) and isinstance(last, Append) and isinstance(last.line, dict)
+    text = "made up reply" + "." * (len(cut.data) - len(last.data))
+    s.add(
+        Append(s.transcript, changed(last.line, {"message.content": [{**told[0], "text": text}]}))
+    )
+    s.stop()
+    s.prompt()
+    s.reply()
+    s.stop()
+    s.prompt()
+    s.commit(s.places.repository)
+
+
+@sample(
+    rests_on=GUESS + "A37",
+    plays="usage-capture: A call that was not over when its transcript was cut is recorded once",
+)
+def answer_cut_off_after_its_first_line(s: Builder) -> None:
+    """A call over two lines that breaks off with an error before either gives a stop reason, whose
+    second line Claude Code cuts off once a run has read both, a later call, and a commit."""
+    s.start()
+    s.prompt()
+    for _ in range(2):
+        s.reply({**STARTED, "message.stop_reason": ABSENT}, call=1)
+    s.background()
+    s.lose_last_line()
+    s.reply()
+    s.stop()
+    s.prompt()
+    s.commit(s.places.repository)
+
+
+@sample(
+    rests_on=GUESS + "A37",
+    plays="usage-capture: The store holds no text of a transcript",
+)
+def marker_on_each_line(s: Builder) -> None:
+    """A session whose every line holds a text that no other holds, and whose last line is cut off
+    once a run has read it, so that the next run reads the transcript from its start again."""
+    number = 0
+
+    def marked() -> str:
+        nonlocal number
+        number += 1
+        return f"made up marker {number}."
+
+    def reply() -> None:
+        s.reply({"message.content": [{"type": "text", "text": marked()}]})
+
+    s.start()
+    for _ in range(2):
+        s.prompt({"message.content": marked()})
+        reply()
+        s.stop()
+    s.lose_last_line()
+    reply()
+    s.reply(None, ("Bash", {"command": "git status"}))
+    last = s.steps.pop()
+    assert isinstance(last, Append) and isinstance(last.line, dict)
+    text = {"type": "text", "text": marked()}
+    content = [text, *last.line["message"]["content"][1:]]
+    s.add(Append(s.transcript, changed(last.line, {"message.content": content})))
+    s.run("PreToolUse")
+    s.run("PostToolUse")
+    s.result(marked())
+    s.stop()
 
 
 def at_once(s: Builder, *given: tuple[str, Mapping[str, object]]) -> list[dict[str, Any]]:
@@ -2725,11 +2892,11 @@ def copies_run(s: Builder, event: str, releases: Sequence[str], *tools: dict[str
             s.run(event)
 
 
-def checks_out(s: Builder, branch: str, *after: str) -> None:
-    """The agent checks out a branch, and these releases' copies run after the command, where the
-    branch's own hook file is the first one's."""
+def checks_out(s: Builder, branch: str, *after: str, before: Sequence[str] = ()) -> None:
+    """The agent checks out a branch, and these releases' copies run before the command, or the one
+    that ran last, and after it, where the branch's own hook file is the first one's."""
     s.reply(None, ("Bash", {"command": f"git checkout {branch}"}))
-    s.run("PreToolUse")
+    copies_run(s, "PreToolUse", before or (s.release,))
     s.git(s.cwd, "checkout", "--quiet", branch)
     copies_run(s, "PostToolUse", after)
     s.result()
@@ -2896,17 +3063,17 @@ add(
 
 def of_two_earlier_copies(key: str) -> Build:
     """A session of a later release that checks out a branch whose hook file is the earliest
-    release's, with a run of another earlier release's copy after each of that one's, and a commit
-    there at whose first run the session is handed over, with this key in the branch's
+    release's, with a run of another earlier release's copy before each of that one's but at the
+    commit there, at whose first run the session is handed over, with this key in the branch's
     configuration file where one is given."""
 
     def build(s: Builder) -> None:
         both = (EARLIEST, EARLIER)
         has_branch(s, OLDER, with_key(key) if key else b"")
         starts_on(s, LATER)
-        checks_out(s, OLDER, *both)
+        checks_out(s, OLDER, *both[::-1])
         s.reply()
-        misses_two(s, *both)
+        misses_two(s, *both[::-1])
         s.prompt()
         commits(s, both)
 
@@ -2974,6 +3141,105 @@ add(
     plays="usage-capture: An earlier copy that could not read the configuration file begins a new"
     " interval",
 )
+
+
+@sample(
+    plays="usage-capture: An earlier copy records no call from a branch that it could not read,"
+    " though another release's ran before it",
+)
+def earliest_copy_after_another_has_stopped(s: Builder) -> None:
+    """A session of a later release that checks out a branch of the earliest one, where another
+    earlier release's copy runs once more and then no more, makes calls on a branch whose
+    configuration file the earliest one cannot read, and commits on the first of the two once that
+    one has taken the session over."""
+    alone = (EARLIEST,)
+    has_branch(s, "made_up_changed", with_key("made_up_key_of_two"))
+    has_branch(s, OLDER)
+    starts_on(s, LATER)
+    checks_out(s, OLDER, EARLIEST, EARLIER)
+    s.reply()
+    s.prompt()
+    checks_out(s, "made_up_changed", *alone, before=alone)
+    turn(s, *alone)
+    s.prompt()
+    checks_out(s, OLDER, *alone)
+    misses_two(s, *alone)
+    turn(s, *alone)
+    s.prompt()
+    commits(s, alone)
+
+
+@sample(
+    plays="usage-capture: A later copy that can no longer read the configuration file after a"
+    " checkout leaves the session to the earlier copy",
+)
+def later_copy_that_cannot_read_the_file_after_a_checkout(s: Builder) -> None:
+    """Copies of two releases at each event of a session that checks out a branch whose
+    configuration file holds a key that only the earlier one still knows, and a commit there once
+    that one has taken the session over."""
+    both = (EARLIER, MAJOR)
+    has_branch(s, "made_up_changed", with_key("made_up_key_until_then"))
+    copies_run(s, "SessionStart", both)
+    turn(s, *both)
+    s.prompt()
+    checks_out(s, "made_up_changed", *both, before=both)
+    s.reply()
+    misses_two(s, *both)
+    s.prompt()
+    commits(s, both)
+
+
+def checked_out_from_a_terminal(first: str, then: str) -> Build:
+    """A session in which the person checks out another release's branch while the agent answers a
+    command's result, and a commit there once that release's copy has the session."""
+
+    def build(s: Builder) -> None:
+        has_branch(s, "made_up_changed")
+        starts_on(s, first)
+        s.shell("git status")
+        s.git(s.places.repository, "checkout", "--quiet", "made_up_changed")
+        s.release = then
+        s.shell("git status")
+        s.reply()
+        if then == EARLIER:
+            takes_over(s)
+        s.prompt()
+        commits(s, (then,))
+
+    return build
+
+
+for name, first, then in (("a_later", EARLIER, LATER), ("an_earlier", LATER, EARLIER)):
+    add(
+        f"checked_out_from_a_terminal_to_{name}_release",
+        f"A call under way as the person checks out {name.replace('_', ' ')} release's branch in a"
+        " terminal, and a commit there once that release's copy has the session.",
+        checked_out_from_a_terminal(first, then),
+        plays="usage-capture: A session goes from one release's copy to another's with no call"
+        " left out",
+    )
+
+
+@sample(
+    plays="usage-capture: A session that comes back from a branch whose configuration file no run"
+    " could read begins a new interval",
+)
+def configuration_that_no_copy_on_its_branch_can_read(s: Builder) -> None:
+    """Calls on an earlier release's branch whose configuration file holds a key that only the
+    later release knows, which the session then goes back to, and a commit there."""
+    has_branch(s, "made_up_changed", with_key("made_up_key_of_one"))
+    starts_on(s, LATER)
+    checks_out(s, "made_up_changed", EARLIER)
+    s.reply()
+    for _ in range(2):
+        s.wait(minutes=2)
+        turn(s, EARLIER)
+    s.wait(minutes=2)
+    s.prompt()
+    checks_out(s, "main", LATER)
+    turn(s, LATER)
+    s.prompt()
+    commits(s, (LATER,))
 
 
 # ---- The runs, the switches and the store ----
@@ -3744,6 +4010,20 @@ for name, field_name, value, what in (
         f"A store in which someone has given the entry of a call that waits {what}.",
         waiting_call_with(field_name, value),
         plants="the store's waiting call",
+    )
+
+
+for name, field_name, value, what in (
+    ("model", "model", "made-up-model-of-a-later-release", "a model"),
+    ("provider", "provider", "made-up-provider", "a provider"),
+    ("attribute", "service_tier", "made-up-tier", "a service tier"),
+):
+    add(
+        f"waiting_call_of_{name}_of_a_later_release",
+        f"A store in which the entry of a call that waits gives {what} that the release which"
+        " stages it does not list, of a form that the capture step records.",
+        waiting_call_with(field_name, value),
+        plays="ledger: A waiting call whose model only a later release lists is kept",
     )
 
 

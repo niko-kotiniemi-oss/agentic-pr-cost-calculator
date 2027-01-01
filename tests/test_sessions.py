@@ -1003,9 +1003,9 @@ def astray(sample: Sample) -> set[str]:
 
 
 def test_a_run_is_given_the_path_at_which_its_transcript_stands() -> None:
-    """But in the sample of a run that comes late, with the path that a move has left (R359)."""
+    """But in the samples of a run that comes late, with the path that a move has left (R359)."""
     found = {sample.name for sample in ALL if astray(sample)}
-    assert found == {"run_given_the_path_that_a_move_left"}
+    assert found == {"run_given_the_path_that_a_move_left", "subagent_s_transcript_begins_anew"}
 
 
 def moved(sample: Sample) -> list[str]:
@@ -1055,6 +1055,10 @@ def test_a_transcript_loses_what_a_run_had_read_only_in_a_sample_named_for_it() 
         "transcript_trimmed_and_grown_again": {"grown"},
         "compaction_that_trims_the_transcript": {"shorter"},
         "last_line_cut_off": {"grown"},
+        "last_line_cut_off_and_one_as_long": {"grown"},
+        "answer_cut_off_after_its_first_line": {"grown"},
+        "marker_on_each_line": {"grown"},
+        "last_call_before_a_compaction": {"shorter"},
         "left_out_calls_before_a_cut": {"grown"},
         "second_reading_over_several_runs": {"grown"},
         "unreadable_line_before_a_cut": {"grown"},
@@ -1102,6 +1106,9 @@ LEFT_OUT = "NNNraccx"
         ("second_reading_over_several_runs", f"aLarrr{LEFT_OUT}hr!arrrac.*"),
         ("unreadable_line_before_a_cut", "aabc.*hr!aac.*"),
         ("last_line_cut_off", "arhr!abarac.*"),
+        ("last_line_cut_off_and_one_as_long", "arhr!ararac.*"),
+        ("answer_cut_off_after_its_first_line", "hhr!arac.*"),
+        ("transcript_moves_and_comes_back", "aba.*>.*c.*>.*c.*"),
         ("run_given_the_path_that_a_move_left", "baac>rr.*rac.*"),
         ("subagent_s_final_line_after_the_turn_s_end", "ahar" + "az" + "ac.*"),
         ("commit_of_a_subagent_still_at_work", "aaaac" + "r" + "c.*z.*"),
@@ -1125,6 +1132,150 @@ def test_what_a_cut_leaves_and_what_follows_it_hide_the_line_that_cannot_be_read
     ]
     [(before, after)] = [pair for pair in pairwise(read) if not pair[1].startswith(pair[0])]
     assert after.index(b"\n" + sessions.NO_LINE) < len(before) < len(after)
+
+
+def test_a_line_as_long_as_the_one_cut_off_is_told_by_the_bytes_that_the_store_keeps() -> None:
+    """A run that looked at one byte, at the line break or at the file's length would read on
+    behind that line (R359)."""
+    sample = SAMPLES["last_line_cut_off_and_one_as_long"]
+    read = [
+        held[Builder(PLACES, sample.name).transcript]
+        for hook, held in at_each_run(built(sample, PLACES))
+        if hook.given["hook_event_name"] != "SessionStart"
+    ]
+    [(before, after)] = [pair for pair in pairwise(read) if not pair[1].startswith(pair[0])]
+    assert len(before) == len(after) and before[-1:] == after[-1:] == b"\n"
+    unlike = [at for at, pair in enumerate(zip(before, after, strict=True)) if len({*pair}) > 1]
+    nearest, kept = len(before) - unlike[-1], VALUES["The bytes that tell a place in a transcript"]
+    assert 1 < nearest <= kept
+
+
+def story(sample: Sample) -> str:
+    """A word for each step of a sample that the scenarios on a stopped agent turn on: each line of
+    a call, `s` for the session's own agent's and `h` for a subagent's, with the call's number and
+    `?` where it gives no stop reason; each run, with the subagent that its input names and the
+    tasks that it is told of; and what is removed, committed and checked out."""
+    words = []
+    for step in built(sample, PLACES):
+        match step:
+            case Append(line=dict() as line) if line["type"] == "assistant":
+                message, who = line["message"], "h" if line["isSidechain"] else "s"
+                over = "" if message.get("stop_reason") else "?"
+                words.append(f"{who}{message['id'].rpartition('_')[2]}{over}")
+            case Hook():
+                word = str(step.given["hook_event_name"]) + "@h" * ("agent_id" in step.given)
+                tasks = step.given.get("background_tasks")
+                if word == "Stop":
+                    kinds = (
+                        [one["type"] for one in tasks] if isinstance(tasks, list) else ["no list"]
+                    )
+                    word += f"({', '.join(kinds)})"
+                words.append(word)
+            case Change():
+                words.append("cut")
+            case Git(words=("checkout", *_, name)):
+                words.append(f"checkout-{name}")
+            case Git() if step.words == sessions.COMMITS:
+                words.append("commit")
+    return " ".join(words)
+
+
+# What happens in each sample of these requirements, as the scenario that it is played for has it.
+TOLD_OF = ("R87", "R356", "R357")
+STORIES = {
+    "web_fetch_subagent_without_stop_hook": "SessionStart s1 h1? h2? s2 Stop()",
+    "unreported_subagent_beside_other_tasks": (
+        "SessionStart s1 h1? h2? s2 Stop(shell, monitor, MCP task, cloud session)"
+    ),
+    "subagent_may_still_work_subagent": "SessionStart s1 h1? h2? s2 Stop(subagent) SessionEnd",
+    "subagent_may_still_work_workflow": (
+        "SessionStart s1 h1? h2? s2 Stop(shell, workflow) SessionEnd"
+    ),
+    "subagent_may_still_work_teammate": "SessionStart s1 h1? h2? s2 Stop(teammate) SessionEnd",
+    "subagent_may_still_work_unknown_task": (
+        "SessionStart s1 h1? h2? s2 Stop(made up task) SessionEnd"
+    ),
+    "subagent_may_still_work_no_list": "SessionStart s1 h1? h2? s2 Stop(no list) SessionEnd",
+    "subagent_s_final_line_after_the_turn_s_end": (
+        "SessionStart s1 h1? s2 Stop() h1 SubagentStop@h s3 PreToolUse commit PostToolUse"
+    ),
+    "final_line_after_another_branch_is_checked_out": (
+        "checkout-made_up_other checkout-main SessionStart s1 h1? s2 Stop() "
+        "checkout-made_up_other h1 SubagentStop@h s3 PreToolUse commit PostToolUse "
+        "checkout-main s4 PreToolUse commit PostToolUse"
+    ),
+    "commit_of_a_subagent_that_is_interrupted": "SessionStart s1 h1 h2 PreToolUse@h s2 Stop()",
+    "commit_of_a_subagent_still_at_work": (
+        "SessionStart s1 h1 s2 h2 PreToolUse@h Stop(subagent) commit PostToolUse@h h3 "
+        "SubagentStop@h SessionEnd"
+    ),
+    "last_call_before_a_compaction": (
+        "SessionStart s1 s2? PreCompact cut SessionStart s3 PreToolUse commit PostToolUse"
+    ),
+    "subagent_compacted_while_its_session_makes_a_call": (
+        "SessionStart s1 h1 s2? PreCompact@h s2 Stop(subagent) h2 SubagentStop@h SessionEnd"
+    ),
+}
+
+
+def test_a_sample_of_a_stopped_agent_tells_what_its_scenario_says() -> None:
+    """A subagent's run as it finishes that should not come, a stop reason too many or a task of
+    another type would leave its scenario unplayed, and the sample would pass whatever a capture
+    step does."""
+    rules = requirements(ROOT)
+    asked = {scenario.name for ident in TOLD_OF for scenario in rules[ident].scenarios}
+    played = {one.name: story(one) for one in ALL if one.plays.partition(": ")[2] in asked}
+    assert played == STORIES
+
+
+# The fields of its usage that each line of a call gives as `null`, but for one that the samples
+# give so everywhere, in each sample of R361's scenarios.
+NOTHING = set[str]()
+EMPTY = {
+    "empty_counts": [
+        {
+            "cache_read_input_tokens",
+            "cache_creation_input_tokens",
+            "cache_creation.ephemeral_5m_input_tokens",
+            "cache_creation.ephemeral_1h_input_tokens",
+            "server_tool_use.web_search_requests",
+            "server_tool_use.web_fetch_requests",
+        }
+    ],
+    "empty_blocks_and_attributes": [
+        {
+            *("cache_creation", "server_tool_use", "service_tier", "speed", "inference_geo"),
+            *("output_tokens_details", "iterations"),
+        }
+    ],
+    "empty_count_beside_zero": [{"cache_read_input_tokens"}, NOTHING],
+    "empty_count_beside_none": [{"cache_read_input_tokens"}, NOTHING],
+    "hostile_input_count_null": [{"input_tokens"}],
+    "hostile_output_count_null": [{"output_tokens"}],
+    "hostile_empty_count_beside_its_part": [{"cache_creation_input_tokens"}],
+}
+
+
+def test_a_sample_of_empty_values_gives_those_that_its_scenario_names() -> None:
+    rules = requirements(ROOT)
+    asked = {scenario.name for scenario in rules["R361"].scenarios}
+    found: dict[str, list[set[str]]] = {}
+    for sample in ALL:
+        named = {one.scenario for one in sample.departs.values()} | {sample.plays}
+        if not asked & {one.partition(": ")[2] for one in named}:
+            continue
+        for message in calls_of(sample):
+            assert message["stop_reason"], sample.name
+            held = message["usage"]
+            blocks = [(f"{name}.", part) for name, part in held.items() if isinstance(part, dict)]
+            empty = {
+                f"{of}{name}"
+                for of, part in [("", held), *blocks]
+                for name in part
+                if part[name] is None
+            }
+            found.setdefault(sample.name, []).append(empty - {"fallback_credit"})
+    assert found == EMPTY
 
 
 # The samples in which the chain of parents from a call's first line leads to no line of the same
@@ -1205,25 +1356,146 @@ def valid_to(held: bytes, release: str) -> bool:
 
 @dataclass(frozen=True)
 class Rule:
-    """R191, R368 and R363, by the values of the ledger format's page, or a rule that they are not:
-    how many runs the later release misses, how long after its last run one counts, how long after
-    the second the session is handed over, from which missed run that is counted, and to whom."""
+    """R191, R363, R368 and R369, by the values of the ledger format's page, or a rule that they
+    are not: how many runs the later release misses, how long after its last run one counts, how
+    long after the second the session is handed over, from which missed run that is counted, and to
+    whom; whether a run of the later release that cannot read the configuration file clears the
+    count; and whether each release has intervals of its own, goes on from another's, and begins
+    another where a release noted that it could not read the file."""
 
     missed: int = VALUES["The runs that a later release misses"]
     late: float = VALUES["The time that a run may take"]
     wait: float = VALUES["The time that a run may take"]
     counted_from: int = -1
-    to_the_latest: bool = True
+    to: str = "the latest that still runs"
+    unread_clears: bool = False
+    of_its_own: bool = True
+    goes_on: bool = True
+    notes_unread: bool = True
 
 
-def written_by(sample: Sample, rule: Rule) -> list[str]:
-    """The release whose run stages the ledger file of each commit of a sample, or "" where none
-    does, by this rule."""
-    branches = {"main": b"{}"}
-    branch, owner, last = "main", "", datetime.min.replace(tzinfo=UTC)
-    missed: list[datetime] = []
-    stood_by = ""
-    found: dict[str, str] = {}
+@dataclass
+class Interval:
+    release: str
+    began: datetime
+    last_run: datetime
+    ended: bool = False
+    unread: datetime | None = None
+
+
+class Copies:
+    """What the store holds of a session in which copies of several releases run, by a rule."""
+
+    def __init__(self, rule: Rule) -> None:
+        self.rule = rule
+        self.release = ""
+        self.missed: list[datetime] = []
+        self.intervals: list[Interval] = []
+        self.last_run: datetime | None = None
+        self.left_by = ""
+        self.noted = datetime.min.replace(tzinfo=UTC)
+
+    def acts(self, release: str, at: datetime, held: bytes) -> bool:
+        """Whether this run records, with this configuration file, and what it leaves noted."""
+        mine, last_run = release if self.rule.of_its_own else "", self.last_run
+        still_open = [one for one in self.intervals if not one.ended]
+        own = next((one for one in still_open if one.release == mine), None)
+        self.last_run = at
+        if not valid_to(held, release):
+            if own and self.rule.of_its_own:
+                own.ended = True
+            for one in still_open:
+                if one.release != mine and one.unread is None and self.late(at, one.last_run):
+                    one.unread = at if self.rule.notes_unread else None
+            if self.rule.unread_clears and release == self.release:
+                self.missed = []
+            return False
+        if not json.loads(held).get("enabled", True):
+            for one in still_open:
+                one.ended = True
+            return False
+        if own and own.unread and self.late(at, own.unread):
+            own.ended, own = True, None
+        if own:
+            own.last_run, own.unread = at, None
+        else:
+            before = [one.last_run for one in still_open if one.release != mine]
+            on = self.rule.goes_on and last_run in before
+            self.intervals.append(Interval(mine, last_run if on and last_run else at, at))
+        return self.has_the_session(release, at)
+
+    def late(self, at: datetime, since: datetime) -> bool:
+        return (at - since).total_seconds() > self.rule.late
+
+    def has_the_session(self, release: str, at: datetime) -> bool:
+        """What a run that finds both switches on counts, and to whom it hands the session."""
+        before, self.left_by = self.left_by or release, release
+        if number(release) >= number(self.release or release):
+            self.release, self.missed, self.noted = release, [], at
+            return True
+        if len(self.missed) < self.rule.missed:
+            if self.late(at, self.noted):
+                self.missed.append(at)
+            return False
+        if (at - self.missed[self.rule.counted_from]).total_seconds() <= self.rule.wait:
+            return False
+        earlier = [
+            one
+            for one in self.intervals
+            if one.release and number(one.release) < number(self.release)
+        ]
+        running = [
+            one.release for one in earlier if not one.ended and self.late(one.last_run, self.noted)
+        ]
+        self.release = {
+            "the latest that still runs": max(running, key=number, default=release),
+            "the latest that ever ran": max(
+                [one.release for one in earlier], key=number, default=release
+            ),
+            "the one that ran last before": before,
+            "the one whose run it is": release,
+        }[self.rule.to]
+        self.missed = []
+        self.noted = max(
+            one.last_run for one in self.intervals if one.release in ("", self.release)
+        )
+        return release == self.release
+
+
+@dataclass(frozen=True)
+class Made:
+    """A call of a sample: its number, the times of the line that it answers and of its first
+    line, and the configuration file that lay there then."""
+
+    number: str
+    answered: datetime
+    first: datetime
+    held: bytes
+
+
+@dataclass(frozen=True)
+class Taken:
+    """What a commit's ledger file holds, or nothing where no release stages one: the release that
+    wrote it, its calls, and whether it says that calls were left out for consent."""
+
+    release: str
+    calls: tuple[Made, ...]
+    left_out: bool
+
+    def __str__(self) -> str:
+        said = ["left out"] * self.left_out
+        return " ".join([self.release, *(call.number for call in self.calls), *said])
+
+
+def taken_by(sample: Sample, rule: Rule) -> list[Taken]:
+    """What each commit of a sample of several releases takes by this rule, where each of its
+    calls gives its stop reason."""
+    branches, branch, copies = {"main": b"{}"}, "main", Copies(rule)
+    lines: dict[str, dict[str, Any]] = {}
+    unread: dict[str, Made] = {}
+    waiting: dict[str, list[Made]] = {}
+    left_out: set[str] = set()
+    found: dict[str, Taken] = {}
     for step in built(sample, PLACES):
         match step:
             case Put() if step.path == PLACES.repository / ".pr-cost.json":
@@ -1231,50 +1503,73 @@ def written_by(sample: Sample, rule: Rule) -> list[str]:
             case Git(words=("checkout", *_, name)) if step.where == PLACES.repository:
                 branches.setdefault(name, branches[branch])
                 branch = name
+            case Append(line=dict() as line):
+                lines[line["uuid"]] = answers = line
+                while answers["type"] != "user":
+                    answers = lines[answers["parentUuid"]]
+                if line["type"] == "assistant":
+                    assert line["message"]["stop_reason"]
+                    ident = line["message"]["id"]
+                    at = [datetime.fromisoformat(one["timestamp"]) for one in (answers, line)]
+                    made = Made(ident.rpartition("_")[2], at[0], at[1], branches[branch])
+                    unread.setdefault(ident, made)
             case Hook() if step.release:
-                valid, acts = valid_to(branches[branch], step.release), False
-                if number(step.release) < number(owner or step.release):
-                    stood_by = max(stood_by, step.release, key=lambda one: number(one or "0"))
-                    since = missed[rule.counted_from] if missed else step.at
-                    if valid and len(missed) >= rule.missed:
-                        if (step.at - since).total_seconds() > rule.wait:
-                            owner = stood_by if rule.to_the_latest else step.release
-                            acts = owner == step.release
-                            missed, stood_by = [], ""
-                    elif valid and (step.at - last).total_seconds() > rule.late:
-                        missed.append(step.at)
-                elif valid:
-                    owner, last, missed, stood_by, acts = step.release, step.at, [], "", True
+                acts = copies.acts(step.release, step.at, branches[branch])
+                for call in unread.values() if acts else ():
+                    if any(
+                        one.began <= call.answered <= call.first <= one.last_run
+                        for one in copies.intervals
+                    ):
+                        waiting.setdefault(branch, []).append(call)
+                    else:
+                        left_out.add(branch)
+                unread = {} if acts else unread
                 if step.given["hook_event_name"] == "PreToolUse" and (
                     step.given["tool_input"] == {"command": sessions.COMMIT}
                 ):
                     ident = str(step.given["tool_use_id"])
-                    found[ident] = found.get(ident) or (step.release if acts else "")
+                    if acts and not (ident in found and found[ident].release):
+                        calls = tuple(waiting.pop(branch, ()))
+                        found[ident] = Taken(step.release, calls, branch in left_out)
+                        left_out -= {branch}
+                    found.setdefault(ident, Taken("", (), False))
     return list(found.values())
 
 
+# What each commit of a sample of several releases takes: who writes its ledger file, and the
+# calls in it by their numbers.
 WRITERS = {
-    "older_branch_s_copy_records_again": ["1.9.0"],
-    "own_branch_s_copy_records_again": ["1.9.0"],
-    "commit_before_the_session_is_taken_over": ["", "1.9.0"],
-    "copies_of_two_releases_side_by_side": ["1.10.0", "1.10.0"],
-    "key_that_an_earlier_copy_does_not_know": ["1.10.0"],
-    "key_that_a_later_copy_no_longer_knows": ["1.9.0"],
-    "of_two_earlier_copies": ["1.9.0"],
-    "of_two_earlier_copies_one_cannot_read": ["1.9.0"],
-    "tool_off_on_an_older_branch": ["1.10.0"],
-    "tool_off_on_an_older_branch_then_taken_over": ["1.9.0"],
-    "configuration_that_an_older_branch_s_copy_cannot_read": ["1.9.0"],
+    "older_branch_s_copy_records_again": ["1.9.0 3 4 5 6 7"],
+    "own_branch_s_copy_records_again": ["1.9.0 1 2 4 5 6 7 8"],
+    "commit_before_the_session_is_taken_over": ["", "1.9.0 3 4 5 6 7 8 9"],
+    "copies_of_two_releases_side_by_side": ["1.10.0 1 2", "1.10.0 3"],
+    "key_that_an_earlier_copy_does_not_know": ["1.10.0 1 2 3"],
+    "key_that_a_later_copy_no_longer_knows": ["1.9.0 1 2 3"],
+    "of_two_earlier_copies": ["1.9.0 3 4 5 6"],
+    "of_two_earlier_copies_one_cannot_read": ["1.9.0 3 4 5 6"],
+    "tool_off_on_an_older_branch": ["1.10.0 1 2 5 6 left out"],
+    "tool_off_on_an_older_branch_then_taken_over": ["1.9.0 5 6 7 8 9 left out"],
+    "configuration_that_an_older_branch_s_copy_cannot_read": ["1.9.0 5 6 7 8 9 left out"],
+    "earliest_copy_after_another_has_stopped": ["1.8.0 3 4 7 8 9 10 left out"],
+    "later_copy_that_cannot_read_the_file_after_a_checkout": ["1.9.0 3 4 5 6"],
+    "checked_out_from_a_terminal_to_a_later_release": ["1.10.0 3 4 5"],
+    "checked_out_from_a_terminal_to_an_earlier_release": ["1.9.0 3 4 5 6 7 8"],
+    "configuration_that_no_copy_on_its_branch_can_read": ["1.10.0 1 2 7 8 left out"],
 }
 
 
-def test_each_commit_of_several_releases_is_written_by_the_one_that_the_specs_give() -> None:
-    found = {
-        sample.name: written_by(sample, Rule())
+def test_each_commit_of_several_releases_takes_what_the_specs_give() -> None:
+    taken = {
+        sample.name: taken_by(sample, Rule())
         for sample in ALL
         if any(isinstance(step, Hook) and step.release for step in built(sample, PLACES))
     }
-    assert found == WRITERS
+    assert {name: [str(one) for one in commits] for name, commits in taken.items()} == WRITERS
+    for name, commits in taken.items():
+        for commit in commits:
+            for call in commit.calls:
+                on = json.loads(call.held).get("enabled", True)
+                assert on and valid_to(call.held, commit.release), (name, call)
 
 
 @pytest.mark.parametrize(
@@ -1286,26 +1581,30 @@ def test_each_commit_of_several_releases_is_written_by_the_one_that_the_specs_gi
         (Rule(late=0, counted_from=0), "copies_of_two_releases_side_by_side"),
         (Rule(wait=0), "commit_before_the_session_is_taken_over"),
         (Rule(missed=1000), "older_branch_s_copy_records_again"),
-        (Rule(to_the_latest=False), "of_two_earlier_copies"),
+        (Rule(to="the one whose run it is"), "of_two_earlier_copies"),
+        (Rule(to="the one that ran last before"), "of_two_earlier_copies"),
+        (Rule(to="the latest that ever ran"), "earliest_copy_after_another_has_stopped"),
+        (Rule(unread_clears=True), "later_copy_that_cannot_read_the_file_after_a_checkout"),
+        (Rule(of_its_own=False), "earliest_copy_after_another_has_stopped"),
+        (Rule(of_its_own=False), "configuration_that_an_older_branch_s_copy_cannot_read"),
+        (Rule(goes_on=False), "checked_out_from_a_terminal_to_a_later_release"),
+        (Rule(goes_on=False), "checked_out_from_a_terminal_to_an_earlier_release"),
+        (Rule(notes_unread=False), "configuration_that_no_copy_on_its_branch_can_read"),
     ],
     ids=str,
 )
-def test_a_rule_that_hands_a_session_over_otherwise_fails_on_a_sample(
-    rule: Rule, shown: str
-) -> None:
-    """So that a capture step which follows that rule writes another ledger file there (T429): one
-    missed run that is enough, a third run that need not wait, a run that counts right after the
-    later copy's own, the first draft of the rule, the rule that DR-206 had, and a session that
-    goes to whichever earlier copy comes first."""
-    [sample] = (sample for sample in ALL if sample.name == shown)
-    assert written_by(sample, rule) != WRITERS[shown]
+def test_a_rule_that_the_specs_do_not_give_fails_on_a_sample(rule: Rule, shown: str) -> None:
+    """So that a capture step which follows that rule writes another ledger file there (T429)."""
+    assert [str(one) for one in taken_by(SAMPLES[shown], rule)] != WRITERS[shown]
 
 
-@pytest.mark.parametrize("name", [name for name in WRITERS if name.startswith("key_that")])
+@pytest.mark.parametrize(
+    "name", ["key_that_an_earlier_copy_does_not_know", "key_that_a_later_copy_no_longer_knows"]
+)
 def test_a_copy_that_cannot_read_the_file_runs_between_a_prompt_and_its_call_s_first_run(
     name: str,
 ) -> None:
-    """So that a copy which ends the session's interval there costs the call (R368)."""
+    """So that a copy which ends the other's interval there costs the call (R368)."""
     [held] = [
         step.content
         for step in built(SAMPLES[name], PLACES)
@@ -1323,12 +1622,18 @@ def test_a_copy_that_cannot_read_the_file_runs_between_a_prompt_and_its_call_s_f
 
 # The requirements that the owner's answers of 2027-01-01 brought or changed, each of whose
 # scenarios a played session can show, and those of whose scenarios a session shows these.
-PLAYED_WHOLE = ("R356", "R357", "R358", "R359", "R360", "R361", "R363", "R368")
+PLAYED_WHOLE = ("R356", "R357", "R358", "R359", "R360", "R361", "R363", "R368", "R369")
+# Those that no list of steps can play, with what shows them instead.
+NOT_PLAYED = {
+    "On Windows, a run keeps no transcript from being moved": "what happens inside a run, which the"
+    " capture step's own tests show on Windows (task 2.1)",
+}
 PLAYED_ALONE = {
     "R7": (
         "A compaction that shortens the transcript loses no call",
         "An interrupted turn's calls are recorded by a later run",
     ),
+    "R4": ("A waiting call whose model only a later release lists is kept",),
     "R75": ("A subagent at work while its session's transcript moves",),
     "R78": ("A call whose line names another branch goes to the branch checked out",),
     "R87": (
@@ -1337,12 +1642,15 @@ PLAYED_ALONE = {
     ),
     "R165": ("A call that was left out is not decided again when its lines are read again",),
     "R191": ("An earlier copy ends the interval where the tool is off",),
+    "R365": ("The store holds no text of a transcript",),
 }
 
 
 def test_each_scenario_that_a_session_can_show_has_a_sample() -> None:
     rules = requirements(ROOT)
     asked = {scenario.name for ident in PLAYED_WHOLE for scenario in rules[ident].scenarios}
+    assert {*NOT_PLAYED} <= asked
+    asked -= {*NOT_PLAYED}
     for ident, named in PLAYED_ALONE.items():
         assert {*named} <= {scenario.name for scenario in rules[ident].scenarios}, ident
         asked |= {*named}

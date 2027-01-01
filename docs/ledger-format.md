@@ -18,7 +18,7 @@ The block of figures that the report's comment carries for programs has a page o
 | The retention window | `30` | The days that the store keeps a call, a flag or a note | R150 |
 | The runs that a later release misses | `2` | How many runs a later release misses before the session goes to an earlier one's copy | R363 |
 | The time that a run may take | `60` | The seconds that each hook's timeout stays below, after which a run that has not come is missed | R362, R363 |
-| The bytes that tell a place in a transcript | `4096` | How many bytes before a place the store keeps a hash of, or all where there are fewer | R359 |
+| The bytes that tell a place in a transcript | `4096` | How many bytes before a place the store keeps a hash of, or all where there are fewer | R359, DR-396 |
 
 ### The forms of a text
 
@@ -222,7 +222,7 @@ A hash is the SHA-256 of these bytes and no others, with no line feed and no nam
 | What | The bytes |
 |---|---|
 | A session's id, an agent's id, a message's id and a `tool_use_id` | The text as the agent gives it, in UTF-8 |
-| A transcript's file name | The name of its file without the folder that holds it, such as `<session id>.jsonl`, in UTF-8, with its case as it stands |
+| A transcript's file name | The name of its file without the folder that holds it, such as `<session id>.jsonl`, in the bytes that the file system gives, or in UTF-8 on Windows, with its case as it stands |
 | What stands before a place in a transcript | As many bytes right before that place as the limits above give, or every byte from the file's start where there are fewer, as the file holds them |
 | A worktree's name | The name of its folder in `worktrees/` of the git common directory, in the bytes that the file system gives, or in UTF-8 on Windows |
 | A branch's name | The whole name of its ref, such as `refs/heads/main`, in the bytes that git gives, on every system |
@@ -240,26 +240,19 @@ A run reads the version from a store of any version, so every version is one JSO
 | `transcripts` | transcripts, by their hashes | always | How far runs read each transcript, by the hash of its file's name, which it keeps where Claude Code moves it (R359) | No call is recorded twice, and each is placed by the line it answers (R165) | With the session |
 | `unknown_repository` | `true` or `false` | always | Whether calls whose repository could not be told wait to be flagged | The session's next ledger file here says so (R155) | Until that file is staged |
 | `latest_time` | time | always | The latest time that a run noted or that a line gave | A clock that moved back is seen (R166) | With the session |
-| `release` | release | always | The release whose copy the session is left to: the latest that has run in it, or an earlier one that took it over since | A copy of an earlier release leaves the session to that one (R191) | With the session |
-| `stood_aside` | runs that stood aside or `false` | always | The runs of earlier releases since the last run of the release that the session is left to, or `false` where none came | The session goes to an earlier release once the later one has missed two runs (R363) | Until a run of that release comes, or the session is handed over |
+| `release` | release | always | The release whose copy the session is left to: the latest that has run in it with both switches on, or an earlier one that it was handed to since | A copy of an earlier release leaves the session to that one (R191) | With the session |
+| `missed` | `true`, `false` or time | always | `false` where that release has missed no run, `true` where it has missed one, and where it has missed two the time of the run that showed the second | The session goes to an earlier release over a minute after the second (R363) | Until a run of that release finds both switches on, or the session is handed over |
 | `last_run` | time | always | When the session's last run came, of whichever release | The retention window is counted from it (R150) | With the session |
-
-### The runs that stood aside
-
-| Field | Type | Given | What it holds | Why |
-|---|---|---|---|---|
-| `last_run` | time | always | When the last run came of the release that the session is left to | A run counts as missed only more than a minute after it (R363) |
-| `release` | release | always | The latest release that left the session to that one since then | The session is handed to it (R363) |
-| `missed` | `true`, `false` or time | always | `false` where no run is missed, `true` where one is, and where two are the time of the run that showed the second | The session is handed over more than a minute after the second (R363) |
-| `unread_from` | time or `false` | always | When the last run came before the first of this `release` that found the configuration file not valid to it, or `false` where none did | The run that hands the session over ends the interval there, since the tool may have been off after it (R363) |
 
 ### An interval
 
 | Field | Type | Given | What it holds | Why |
 |---|---|---|---|---|
-| `began` | time | always | When the run that began it came | A call that answers an earlier line is outside it (R40, R144) |
-| `last_run` | time | always | When its last run came | An interval that ends does so there (R108) |
-| `ended` | `true` or `false` | always | Whether it has ended | A later run that finds both switches on begins another (R108) |
+| `release` | release | always | The release whose runs keep it | No run of another release carries it on, or ends it for a configuration file that it cannot read (R368) |
+| `began` | time | always | When the run that began it came, or the last run of another release's interval that it goes on from | A call that answers an earlier line is outside it (R40, R144, R368) |
+| `last_run` | time | always | When its last run came | An interval that ends does so there (R108), and a run of an earlier release that comes over a minute after it counts as missed (R363) |
+| `ended` | `true` or `false` | always | Whether it has ended | A later run of its release that finds both switches on begins another (R108) |
+| `unread` | time or `false` | always | When the first run of another release since `last_run` came, over a minute after it, that found the configuration file not valid to it, or `false` where none did | The interval's own release goes on with it only where its next run comes within a minute after that (R369) |
 
 ### A transcript
 
@@ -270,6 +263,7 @@ A run reads the version from a store of any version, so every version is one JSO
 | `open_from` | byte | always | Where the earliest line begins that a call not yet recorded may answer | The next run reads again from there (R165) |
 | `latest_line` | time or `false` | always | The latest time that a line gave that a run read, or `false` where none gave one. It never goes back | A run that reads the transcript from its start again knows what runs had read (R360) |
 | `decided_to` | time or `false` | always | What `latest_line` was when a run last read the transcript from its start again, or `false` where none did | No run decides again what the lines up to then hold, however many runs the second reading takes (R360) |
+| `not_over` | hash or `false` | always | The id of the message of the call that runs had read and left as not over yet, or `false` where there is none. It stays as it is while a run reads again what was decided, until that call is decided or the file has been read to its end without it | That call is decided where its transcript is read from its start again (R360) |
 | `long_lines` | lines too long to read | always | The lines that no run could finish within its time budget | No one line holds capture back, and each is counted once (R44). They go where the transcript is read from its start again, since each is a place in what it held (R360) |
 
 ### A line too long to read
@@ -344,6 +338,6 @@ A store that departs from one of these, but for the last, is not of the form eit
 - **The keys of an object by hashes.** Each key of `sessions`, of `transcripts` and of `taken` is a hash.
 - **A worktree without its branch.** A refused call due gives both or neither.
 - **A day that the calendar does not have.** The pattern takes `2026-02-30`.
-- **Values that contradict each other.** An interval whose last run came before it began, an `open_from` after its `read_to`, a `decided_to` later than the `latest_line` beside it, a second missed run no more than a minute after the `last_run` beside it, an `unread_from` before that `last_run`, a line too long to read that ends before it begins or begins after `read_to`, and a call that waits twice.
+- **Values that contradict each other.** An interval whose last run came before it began, an `open_from` after its `read_to`, a `decided_to` later than the `latest_line` beside it, a `latest_line`, an interval's last run or a second missed run later than the last that its session holds of the kind, two open intervals of one release, a session's `release` with no interval, a second missed run no more than a minute after the last run of that release's last interval, an `unread` no more than a minute after the `last_run` beside it or in an interval that has ended, a line too long to read that ends before it begins or begins after `read_to`, and a call that waits twice.
 - **A field given twice, and how a whole number is written.** As for a ledger file.
 - **A transcript's path and a worktree's name.** The person's machine gives them, in characters of any alphabet, so the schema takes any text there. A worktree's name is still that of a folder in this repository's `worktrees/`, with no separator in it, and a note that gives another is dropped (R152). They are the plain texts that name the person's own things, beside a ledger file's path and a commit's id, and each goes with its note (R170).

@@ -12,11 +12,13 @@
 
 ## Context
 
-A line that Python's JSON reader refuses counts as a refused call (DR-392). How deep a value may nest before the reader refuses it differs between releases of Python: 3.11 to 3.13 refuse a value of 100000 nested lists, and 3.15 reads it (A52). Nothing said what the step does with an object that it has read and that nests deeply, and a step that walked one by recursion would stop there at every run (issue 164). The owner chose on 2027-01-01 that such a line is read where Python reads it, and counted as refused where it does not.
+A line that Python's JSON reader refuses counts as a refused call (DR-392). How deep a value may nest before the reader refuses it differs between releases of Python: 3.11 to 3.13 refuse a value of 100000 nested lists, and 3.15 reads it (A52). Nothing said what the step does with an object that it has read and that nests deeply, and a step that walked one by recursion would stop there at every run (issue 164). The owner picked on 2027-01-01 that such a line is read where Python can, and counted as refused where it can't.
 
 ## Decision
 
 The step reads each line that the JSON reader of the Python that runs it reads, as it reads any other, and no value's depth stops a run. So it never walks a value of a line by recursion, and it looks only at the fields that it uses. A line that the reader refuses counts as DR-392 says.
+
+Which lines are read is the owner's pick. That the step walks no value by recursion is the change's.
 
 ## Alternatives
 
@@ -26,7 +28,7 @@ The step reads each line that the JSON reader of the Python that runs it reads, 
 ## Consequences
 
 - The same transcript can give one call more on one machine than on another, where the two run different releases of Python. The refused call is counted, so the comment says that one may be missing.
-- A test that plants a deep value has to say what each release of Python does with it. In a trial on 2027-01-01, 3.12 and 3.13 read one of 5000 lists, and 3.11 refused it.
+- A test that plants a deep value has to say what each release of Python does with it. In a trial on 2027-01-01, 3.12 and 3.13 read one of 5000 lists, and 3.11 refused it. On 3.11 the depth that the reader takes also falls as the stack of the code that calls it grows, so the same line can be read in one place of the step and refused in another: the step reads each line in one place.
 
 ## Scope
 

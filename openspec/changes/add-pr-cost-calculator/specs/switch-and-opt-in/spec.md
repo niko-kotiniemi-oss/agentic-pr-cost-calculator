@@ -293,7 +293,7 @@ Each run of the capture step that finds both switches on, and no store whose ver
 
 ### Requirement: A run that finds a switch off creates no store and notes no session
 
-A run that finds either switch off SHALL create no store, and add no note of its session to one but where "An earlier release takes a session over once the later one has missed two runs" in `usage-capture` says. It SHALL remove a store that does not parse, and in one whose version it knows do no more than end its session's interval, noting its time, empty the store after an opt-out, take back and put back ledger files, drop what the retention window ends, and remove a store that holds nothing.
+A run that finds either switch off SHALL create no store and add no note of its session to one. It SHALL remove a store that does not parse, and in one whose version it knows do no more than end its session's intervals, as "Each release keeps intervals of its own in a session" in `usage-capture` says, noting its time, empty the store after an opt-out, take back and put back ledger files, drop what the retention window ends, and remove a store that holds nothing.
 
 #### Scenario: A person who has not opted in leaves no store
 
@@ -317,7 +317,7 @@ A run that finds either switch off SHALL create no store, and add no note of its
 
 ### Requirement: An interval when both switches were on begins and ends at a run
 
-A session's interval when both switches were on (see "Consent holds for each recorded call") SHALL begin only at a run that finds both on while the session has no open interval, never at the session's start, and SHALL end at its last run before one that finds either off or a fingerprint other than the last one that its store notes, which then begins the next interval if it finds both on and its clock has not moved back (see "A clock that moves back ends the session's intervals").
+A session's interval when both switches were on (see "Consent holds for each recorded call") SHALL begin only at a run that finds both on while its release has none open there, never at the session's start, and SHALL end at its last run before one that finds either off or a fingerprint other than the last one that its store notes, which then begins the next interval if it finds both on and its clock has not moved back (see "A clock that moves back ends the session's intervals").
 
 #### Scenario: Calls made while capture was off are not recorded when it is on again
 

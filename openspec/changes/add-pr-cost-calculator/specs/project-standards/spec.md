@@ -1045,7 +1045,7 @@ The README SHALL say that the release of the plugin that a session runs, not the
 #### Scenario: The README says which release of the plugin runs
 
 - **WHEN** the README's section on installing the plugin is read
-- **THEN** it says that the plugin's release, not the repository's pinned report, writes the ledger files of the sessions that run it, what a later plugin's ledger files do to an earlier report, what an earlier plugin does beside a later copy or store, and that an earlier copy records again in a session once the later one has missed two runs, that a repository keeps its pin current and a person keeps their plugin current, that only one copy of a plugin's name runs its hooks, how to see which one in a terminal session and what a cloud session shows, and that a tag with no published release is not a version to pin or install
+- **THEN** it says that the plugin's release, not the repository's pinned report, writes the ledger files of the sessions that run it, what a later plugin's ledger files do to an earlier report, what an earlier plugin does beside a later copy or store, and that an earlier copy records again in a session a few git commands or turns, and a few minutes, after the later one's last run, that a repository keeps its pin current and a person keeps their plugin current, that only one copy of a plugin's name runs its hooks, how to see which one in a terminal session and what a cloud session shows, and that a tag with no published release is not a version to pin or install
 
 ### Requirement: The documentation says where the plugin leaves a staged ledger file
 

@@ -12,11 +12,13 @@
 
 ## Context
 
-The tool is under the Fair Core License, with MIT as its future licence (DR-242). Its clause on redistribution asks whoever passes a copy on to include the terms or a link to them, and to remove no copyright notice. Adopters copy the hook file alone into their repositories (DR-022), many of them public, and the file said nothing of its licence (issue 34). The owner chose on 2027-01-01 to put the licence's identifier and a link at the top of the file.
+The tool is under the Fair Core License, with MIT as its future licence (DR-242). Its clause on redistribution asks whoever passes a copy on to include the terms or a link to them, and to remove no copyright notice. Adopters copy the hook file alone into their repositories (DR-022), many of them public, and the file said nothing of its licence (issue 34). The owner picked on 2027-01-01 to put the licence's ID and a link at the top of the file, held by a test, with the same ID in the plugin and the bill of materials.
 
 ## Decision
 
 The lines right after the hook file's first line, which names its release, give `SPDX-License-Identifier:` with the licence expression that `pyproject.toml` declares, and the address of `LICENSE` in this repository at that release's tag. The plugin runs the same file, so it carries them too. The plugin's manifest and the bill of materials give the same expression. A test holds the hook file's lines to `pyproject.toml` on every pull request.
+
+That is the owner's pick. That the link leads to the release's tag, and the form of the two lines, are the change's.
 
 ## Alternatives
 

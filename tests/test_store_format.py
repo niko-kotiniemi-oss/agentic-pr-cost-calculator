@@ -40,7 +40,6 @@ STORE = "store-1.json"
 TABLES = {
     "The store": (),
     "A session": ("$defs", "session"),
-    "The runs that stood aside": ("$defs", "stood_aside"),
     "An interval": ("$defs", "interval"),
     "A transcript": ("$defs", "transcript"),
     "A line too long to read": ("$defs", "long_line"),
@@ -93,7 +92,6 @@ TYPES: dict[str, dict[str, Any]] = EVERYWHERE | {
     "commit's id": ref("commit"),
     "time": ref("time"),
     "time or `false`": {"anyOf": [ref("time"), FALSE]},
-    "runs that stood aside or `false`": {"anyOf": [ref("stood_aside"), FALSE]},
     "byte": ref("byte"),
     "entry": ref("entry"),
     "sessions, by their hashes": {"type": "object", "additionalProperties": ref("session")},
@@ -117,7 +115,8 @@ NOON = 1_798_718_400_000
 END_OF_9999 = 253_402_300_799_999
 PLACE = {"session": SESSION, "worktree": WORKTREE, "branch": BRANCH}
 TRANSCRIPT = ("sessions", SESSION, "transcripts", call_id("made up name.jsonl"))
-ASIDE = ("sessions", SESSION, "stood_aside")
+INTERVAL = ("sessions", SESSION, "intervals", 0)
+MISSED = ("sessions", SESSION, "missed")
 
 
 def full() -> dict[str, Any]:
@@ -129,7 +128,15 @@ def full() -> dict[str, Any]:
         "fingerprint": call_id("made up fingerprint"),
         "sessions": {
             SESSION: {
-                "intervals": [{"began": NOON, "last_run": NOON + 1, "ended": False}],
+                "intervals": [
+                    {
+                        "release": "1.10.0",
+                        "began": NOON - 200_000,
+                        "last_run": NOON - 130_000,
+                        "ended": False,
+                        "unread": NOON - 65_000,
+                    }
+                ],
                 "transcripts": {
                     call_id("made up name.jsonl"): {
                         "read_to": 2048,
@@ -137,18 +144,14 @@ def full() -> dict[str, Any]:
                         "open_from": 1024,
                         "latest_line": NOON - 1,
                         "decided_to": NOON - 2,
+                        "not_over": call_id("msg_made_up_later"),
                         "long_lines": [{"begins": 0, "ends": 1024}],
                     }
                 },
                 "unknown_repository": True,
                 "latest_time": NOON,
                 "release": "1.10.0",
-                "stood_aside": {
-                    "last_run": NOON - 130_000,
-                    "release": "1.9.0",
-                    "missed": NOON,
-                    "unread_from": NOON - 130_000,
-                },
+                "missed": NOON,
                 "last_run": NOON,
             }
         },
@@ -291,8 +294,9 @@ def test_false_says_that_there_is_none() -> None:
     main = [("waiting", 0, "worktree"), ("staged", 0, "worktree_name"), ("flags", 0, "worktree")]
     none = [("waiting", 0, "branch"), ("staged", 0, "branch"), ("taken_back", 0, "worktree_name")]
     lines: list[Place] = [(*TRANSCRIPT, "latest_line"), (*TRANSCRIPT, "decided_to")]
-    times: list[Place] = [(*ASIDE, "unread_from"), *lines]
-    other: list[Place] = [ASIDE, ("staged", 0, "agent"), ("refused", 0, "worktree")]
+    times: list[Place] = [(*INTERVAL, "unread"), *lines]
+    other: list[Place] = [(*TRANSCRIPT, "not_over"), ("staged", 0, "agent")]
+    other += [("refused", 0, "worktree")]
     for place in [*main, *none, *other, ("refused", 0, "branch"), *times]:
         assert accepts(STORE, planted(place, False)), place
         others: tuple[object, ...] = (True, [], {})
@@ -304,10 +308,10 @@ def test_false_says_that_there_is_none() -> None:
 
 def test_a_missed_run_is_none_or_one_or_the_time_of_the_second() -> None:
     for given in (False, True, NOON):
-        assert accepts(STORE, planted((*ASIDE, "missed"), given))
+        assert accepts(STORE, planted(MISSED, given))
     others: tuple[object, ...] = (-1, 1.5, "1", [], {}, None)
     for other in others:
-        assert not accepts(STORE, planted((*ASIDE, "missed"), other))
+        assert not accepts(STORE, planted(MISSED, other))
 
 
 @pytest.mark.parametrize(
@@ -365,12 +369,18 @@ NOT_HELD: dict[str, list[dict[str, Any] | str]] = {
         planted(("taken", CALL), "0000-01-01"),
     ],
     "Values that contradict each other": [
-        planted(("sessions", SESSION, "intervals", 0, "last_run"), NOON - 1),
+        planted((*INTERVAL, "began"), NOON - 129_999),
+        planted((*INTERVAL, "last_run"), NOON + 1),
+        planted((*INTERVAL, "ended"), True),
+        planted((*INTERVAL, "unread"), NOON - 70_000),
+        planted(INTERVAL[:-1], full()["sessions"][SESSION]["intervals"] * 2),
+        planted(INTERVAL[:-1], []),
         planted((*TRANSCRIPT, "open_from"), 4096),
         planted((*TRANSCRIPT, "latest_line"), False),
+        planted((*TRANSCRIPT, "latest_line"), NOON + 1),
         planted((*TRANSCRIPT, "decided_to"), NOON),
-        planted((*ASIDE, "missed"), NOON - 70_000),
-        planted((*ASIDE, "unread_from"), NOON - 130_001),
+        planted(MISSED, NOON - 70_000),
+        planted(MISSED, NOON + 1),
         planted((*TRANSCRIPT, "long_lines", 0), {"begins": 1024, "ends": 0}),
         planted((*TRANSCRIPT, "long_lines", 0), {"begins": 2049}),
         planted(("waiting",), full()["waiting"] * 2),
@@ -418,13 +428,13 @@ def test_what_it_takes_to_take_a_session_over_is_what_the_specs_give() -> None:
     """A copy of an earlier release holds these two for the later ones, so a release that changes
     either writes another version of the store (R363, R364)."""
     words = requirement("R363")
-    assert "Once two are counted" in words and "more than a minute after the second" in words
+    assert "Once two are counted" in words and "over a minute after the second" in words
     [missed] = [
         row["What it holds"]
-        for row in table(page_text(), "The runs that stood aside")
+        for row in table(page_text(), "A session")
         if row["Field"] == "`missed`"
     ]
-    assert "where two are the time of the run that showed the second" in missed
+    assert "where it has missed two the time of the run that showed the second" in missed
     assert VALUES["The runs that a later release misses"] == 2
     assert VALUES["The time that a run may take"] == 60
     assert "a timeout below one minute" in requirement("R362")
@@ -449,4 +459,5 @@ def test_the_page_says_of_which_bytes_each_hash_is_taken() -> None:
     assert in_the_store - {"commit", "call_id"} == {
         *("fingerprint", "session", "agent", "worktree", "branch", "call", "tool_use_id"),
         "read_before",
+        "not_over",
     }

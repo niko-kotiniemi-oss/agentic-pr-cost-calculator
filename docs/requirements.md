@@ -379,7 +379,8 @@ The capability names the spec that holds the requirement. Each capability is one
 | R365 | non-functional | `usage-capture` | The store keeps of a session only what its next run needs |
 | R366 | non-functional | `releases-and-compatibility` | The hook file, the plugin and the bill of materials name the tool's licence alike |
 | R367 | non-functional | `project-standards` | The README names the oldest Claude Code to use the tool with |
-| R368 | behavioural | `usage-capture` | A run ends no interval of another release's session for a configuration file that it cannot read |
+| R368 | behavioural | `usage-capture` | Each release keeps intervals of its own in a session |
+| R369 | behavioural | `usage-capture` | An interval goes on past a configuration file that another release cannot read only where its own reads it within a minute |
 
 IDs are stable: a requirement keeps its ID while it exists, and a new one takes the next free number, so the rows follow the order in which requirements were added rather than the order of the specs. A requirement that a later change removes leaves the table, and its ID is listed below with the change that removed it, never to be used again.
 

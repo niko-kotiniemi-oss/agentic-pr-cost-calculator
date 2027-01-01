@@ -14,15 +14,17 @@
 
 A transcript does not always give a call's whole usage. In one shape of subagent transcript almost no call has a line that gives a stop reason, and such a call's lines give the usage of its start, with too few output tokens and server-side tool requests (T7). DR-032 had such a call read from its last line once a later call follows it or its agent has stopped.
 
-It did not say what tells that a subagent has stopped where no run comes as it finishes, so that the last call of such a subagent was never read, and a ledger file staged for its command stayed until the session's end. The built-in subagent that fetches a web page never gets such a run (issue 168). Claude Code gives the run as Claude finishes responding the list of the session's background tasks, with a type for each, and the session's end says that nothing of the session's runs on. The owner chose on 2027-01-01 that such a call is recorded once no subagent can still be running, or at the session's end.
+It did not say what tells that a subagent has stopped where no run comes as it finishes, so that the last call of such a subagent was never read, and a ledger file staged for its command stayed until the session's end. The built-in subagent that fetches a web page never gets such a run (issue 168). Claude Code gives the run as Claude finishes responding the list of the session's background tasks, with a type for each, and the session's end says that nothing of the session's runs on. The owner picked on 2027-01-01 that such a call is recorded once no subagent can still be running, which is when Claude's turn ends and Claude Code's list of background work names none, or when the session ends.
 
 ## Decision
 
 A call none of whose lines gives a stop reason is read from its last line once a later call follows it or its agent has stopped, and the comment then calls the token cost a lower bound. Capture counts such a call in the ledger, and the comment gives the count, rather than estimating what the line leaves out.
 
-An agent has stopped at a run that comes as it finishes, as its turn ends in an API error or as its session ends. A subagent has stopped too at a run as Claude finishes responding whose list of background tasks holds no task of another type than `shell`, `monitor`, `MCP task` and `cloud session`. Where the list is missing, or names any other type, the run takes no subagent for stopped. The same rule tells that a stopped agent's command is over, for taking its ledger file back, for which the file's note says which agent ran it.
+An agent has stopped at a run that comes as it finishes, before its conversation is compacted, as its turn ends in an API error or as its session ends. Claude Code compacts a conversation between two calls of its agent, and can then remove the last one's lines, so a run that left that call for later could leave it for good (DR-401). The input of a subagent's own compaction names the subagent, so such a run stops no other agent. A subagent has stopped too at a run as Claude finishes responding whose list of background tasks holds no task of another type than `shell`, `monitor`, `MCP task` and `cloud session`. Where the list is missing, or names any other type, the run takes no subagent for stopped. The same rule tells that a stopped agent's command is over, for taking its ledger file back, for which the file's note says which agent ran it.
 
-A call that was recorded so and still waits is recorded again from a line that gives a stop reason, once a run reads one.
+A call that was recorded so and still waits is recorded again from a line that gives a stop reason, once a run reads one, for the worktree and the branch that it was recorded for.
+
+When the last call of a subagent that no hook reports as finished is recorded is the owner's pick. That a list with a type that is not known tells nothing, that a compaction is a stop, that a command of a stopped agent is over by the same rule, and that a line read later takes the place of the first are the change's.
 
 ## Alternatives
 

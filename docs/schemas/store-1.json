@@ -106,15 +106,14 @@
           "description": "The release whose copy the session is left to",
           "$ref": "#/$defs/release"
         },
-        "stood_aside": {
-          "description": "The runs of earlier releases since that one's last run, or false where none came",
+        "missed": {
+          "description": "false where that release has missed no run, true where it has missed one, and where two the time of the run that showed the second",
           "anyOf": [
             {
-              "$ref": "#/$defs/stood_aside"
+              "type": "boolean"
             },
             {
-              "type": "boolean",
-              "const": false
+              "$ref": "#/$defs/time"
             }
           ]
         },
@@ -129,36 +128,33 @@
         "unknown_repository",
         "latest_time",
         "release",
-        "stood_aside",
+        "missed",
         "last_run"
       ],
       "additionalProperties": false
     },
-    "stood_aside": {
-      "description": "The runs of earlier releases since the last run of the one that the session is left to",
+    "interval": {
+      "description": "A time during which both switches were on",
       "type": "object",
       "properties": {
-        "last_run": {
-          "description": "When the last run of the release that the session is left to came",
-          "$ref": "#/$defs/time"
-        },
         "release": {
-          "description": "The latest release that left the session to that one since then",
+          "description": "The release whose runs keep it",
           "$ref": "#/$defs/release"
         },
-        "missed": {
-          "description": "false where no run is missed, true where one is, and where two are the time of the run that showed the second",
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "$ref": "#/$defs/time"
-            }
-          ]
+        "began": {
+          "description": "When the run that began it came, or the last run of another release's interval that it goes on from",
+          "$ref": "#/$defs/time"
         },
-        "unread_from": {
-          "description": "When the last run came before the first of this release's that could not take the configuration file as valid, or false where none did",
+        "last_run": {
+          "description": "When its last run came",
+          "$ref": "#/$defs/time"
+        },
+        "ended": {
+          "description": "Whether it has ended",
+          "type": "boolean"
+        },
+        "unread": {
+          "description": "When the first run of another release since last_run came, over a minute after it, that could not take the configuration file as valid, or false where none did",
           "anyOf": [
             {
               "$ref": "#/$defs/time"
@@ -171,34 +167,11 @@
         }
       },
       "required": [
-        "last_run",
         "release",
-        "missed",
-        "unread_from"
-      ],
-      "additionalProperties": false
-    },
-    "interval": {
-      "description": "A time during which both switches were on",
-      "type": "object",
-      "properties": {
-        "began": {
-          "description": "When the run that began it came",
-          "$ref": "#/$defs/time"
-        },
-        "last_run": {
-          "description": "When its last run came",
-          "$ref": "#/$defs/time"
-        },
-        "ended": {
-          "description": "Whether it has ended",
-          "type": "boolean"
-        }
-      },
-      "required": [
         "began",
         "last_run",
-        "ended"
+        "ended",
+        "unread"
       ],
       "additionalProperties": false
     },
@@ -242,6 +215,18 @@
             }
           ]
         },
+        "not_over": {
+          "description": "The hash of the message id of the call that runs had read and left as not over yet, or false where there is none",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ]
+        },
         "long_lines": {
           "description": "The lines too long to read",
           "type": "array",
@@ -256,6 +241,7 @@
         "open_from",
         "latest_line",
         "decided_to",
+        "not_over",
         "long_lines"
       ],
       "additionalProperties": false

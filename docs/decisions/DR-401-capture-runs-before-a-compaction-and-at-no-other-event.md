@@ -24,6 +24,8 @@ Capture is one script that Claude Code runs as a hook while the session runs, re
 
 Nothing runs at `Interrupt`. The next run does what one there would: it records the interrupted turn's calls, and takes back a ledger file that its command left staged.
 
+The owner picked both: to leave the event of an interruption out for now and say so on the feature page, and to add the run before a compaction. What the run does there, as at any other event, and the rest of the registration are the change's or stand as DR-172 had them.
+
 ## Alternatives
 
 - Registering `Interrupt` too: each person on an older Claude Code would get the warning at each start, for a gain that the next run brings anyway.

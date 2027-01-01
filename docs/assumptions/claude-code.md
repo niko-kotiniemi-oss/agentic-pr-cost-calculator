@@ -23,7 +23,7 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 could not tell, since it did not resume in a fresh clone
 - **Fact:** Claude Code moves a session's transcript when the session enters or leaves a worktree, or changes its folder with `/cd`, and keeps the file's name, so the path each run of that session receives is where the transcript is now.
   - **Relied on:** R87, R359, T10, T422, DR-014, DR-385, DR-397
-  - **Checked:** not yet: none will, since no test may reach Claude Code; the page on sessions, read on 2027-01-01, names a transcript's file by its session's id alone and says that a session can move with `/cd`, and the walking skeleton's run on 2026-11-17 used no worktree, so could not tell
+  - **Checked:** not yet: none will, since no test may reach Claude Code; the page on worktrees, read on 2027-01-01, says that the transcript follows when Claude enters or leaves a worktree that Claude Code made with git, as with `/cd`, and says nothing of one that a `WorktreeCreate` hook made, and the page on sessions names a transcript's file by its session's id alone, while the walking skeleton's run on 2026-11-17 used no worktree, so could not tell
 - **Fact:** A subagent's transcript stands beside its session's or in the folder that the session's has left, where the input of the run as the subagent finishes names it.
   - **Relied on:** R75, T422, DR-397
   - **Checked:** not yet: none will, since no test may reach Claude Code; the changelog, read on 2027-01-01, says that before 2.1.323 such transcripts could be saved apart from the session's after it entered some worktrees, and no page says what becomes of one whose subagent is at work as its session's transcript moves
@@ -347,6 +347,9 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
 - **Fact:** The input of a hook that runs inside a subagent gives that subagent's id as `agent_id`.
   - **Relied on:** R87, R170, T10, T423, DR-399
   - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2027-01-01
+- **Fact:** So does the input of the `PreCompact` hook for a subagent's own compaction, from 2.1.323 on, and before that it named no subagent.
+  - **Relied on:** R356, T421, T423, DR-399
+  - **Checked:** documented: <https://code.claude.com/docs/en/changelog>, read 2027-01-01
 - **Fact:** `PreToolUse` runs, and finishes, before a Bash command starts and before any permission prompt.
   - **Relied on:** R7, R49, T10, T19, DR-013
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 saw `PreToolUse` and `PostToolUse` run before and after each Bash call that capture acted on, while whether `PreToolUse` comes before a permission prompt could not be told
