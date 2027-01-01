@@ -4,7 +4,7 @@
 - **Boundary:** outgoing
 - **Reversibility:** reversible with work
 - **Status:** accepted
-- **Decided by:** the owner, 2026-12-31
+- **Decided by:** the change `add-pr-cost-calculator`, as the owner asked on 2026-12-31
 - **Requirements:** R81, R155, R157, R158, R305
 - **Threats:** T31, T106, T115, T128, T404
 - **Replaces:** none
@@ -16,7 +16,9 @@ Where a commit takes calls, its ledger file also says whether other calls were l
 
 ## Decision
 
-Where a commit would get a ledger file but no call waits for it, and a flag or a refused call is due there, the step stages a file that holds its first line alone, by the same rules as any other ledger file. Neither a flag nor a refused call makes the step commit before a push: each waits for the agent's next commit. The report reads such a file as any other, and the comment then says that calls were left out and that the figures are lower bounds. The owner was shown on 2026-12-31 what each choice gives and costs, and picked this one.
+Where a commit would get a ledger file but no call waits for it, and a flag or a refused call is due there, the step stages a file that holds its first line alone, by the same rules as any other ledger file. Neither a flag nor a refused call makes the step commit before a push: each waits for the agent's next commit. The report reads such a file as any other, and the comment then says that calls were left out and that the figures are lower bounds.
+
+The owner picked on 2026-12-31 that calls left out alone give such a file, over no such file and over a commit of the step's own. That a refused call alone gives one too, and that neither a flag nor a refused call makes the step commit before a push, are the change's. The review of the built format found the same day, after the owner had picked, that such a file can show that someone used Claude Code while their own capture was off, as the Consequences say.
 
 ## Alternatives
 

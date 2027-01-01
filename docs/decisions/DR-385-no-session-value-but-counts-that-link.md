@@ -12,11 +12,11 @@
 
 ## Context
 
-A transcript carries session ids and request ids, as well as the working directory, user names inside paths and the branch, and any of them in a public ledger would link it to a person or to a private session (T4). A call is told apart from every other by a SHA-256 hash of its message id (DR-033, DR-136), which keeps it from being recorded twice without any session value. DR-053 decided that an entry holds no session value, and said that nothing in the ledger lets a reader split the cost by session. The security review of the ledger's first format showed that this does not hold. With prompt caching, a call mostly reads from the cache what the call before it read and wrote, so the counts of one session's calls add up from one to the next. In a trial of 2026-12-31 on 36 made-up entries of three sessions, sorted by their hashes, following those sums linked 30 entries to the one before and none wrongly.
+A transcript carries session ids and request ids, as well as the working directory, user names inside paths and the branch, and any of them in a public ledger would link it to a person or to a private session (T4). A call is told apart from every other by a SHA-256 hash of its message id (DR-033, DR-136), which keeps it from being recorded twice without any session value. DR-053 decided that an entry holds no session value, and said that nothing in the ledger lets a reader split the cost by session. The security review of the ledger's first format showed that this does not hold. With prompt caching, a call mostly reads from the cache what the call before it read and wrote, so the counts of one session's calls add up from one to the next. In a trial of 2026-12-31 on 36 made-up entries, of three sessions of 12 calls with one pause in each that outlasted the cache, sorted by their hashes, following those sums linked 30 entries to the one before and none wrongly. The program of that trial is not kept: how many entries link depends on how they were made up, and the decision rests on that they do.
 
 ## Decision
 
-An entry holds no session value, such as the session's identifier. Each entry keeps its own exact counts, and the ledger format's page, the feature pages of the ledger and of the opt-in and the README say that those counts tell one session's calls from another's and show their order.
+An entry holds no session value, such as the session's identifier. Each entry keeps its own exact counts, and the ledger format's page and the feature pages of the ledger and of the opt-in say that those counts tell one session's calls from another's and show their order, as the README will once task 4.4 writes its section on the opt-in.
 
 ## Alternatives
 

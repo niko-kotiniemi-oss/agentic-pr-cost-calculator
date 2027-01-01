@@ -5,7 +5,7 @@
 - **Reversibility:** reversible with work
 - **Status:** accepted
 - **Decided by:** the change `add-pr-cost-calculator`
-- **Requirements:** R2, R5, R10, R23, R35, R45, R66, R67, R156, R191, R193, R290
+- **Requirements:** R2, R5, R10, R23, R35, R45, R66, R67, R156, R191, R193, R290, R347
 - **Threats:** T18, T406, T407, T411, T412
 - **Replaces:** none
 - **Closed by:** none
@@ -28,7 +28,7 @@ Format 1 is as `docs/ledger-format.md` gives it. A ledger file has a path of one
 
 ## Consequences
 
-- A model whose identifier is longer than 64 characters or holds a slash, as some gateways name one, is recorded as `unknown`, and a price row for it is refused (R289). A provider that needs such a name needs a new version of the format.
+- A model whose identifier is longer than 64 characters or holds a slash, as some gateways name one, is recorded as `unknown`, and a price row for it is refused (R347). A provider that needs such a name needs a new version of the format.
 - The form of a name does not make it safe to show: it can hold an at sign with an account's name after it. The report shows only names that it knows, as code (R21, R98).
 - A file of a UTF-16 editor or one that begins with a byte order mark is refused whole, since its first line breaks the format (R158, T407).
 - The bound holds about 60000 calls of a typical length, by a count made on 2026-12-31 from the format's own fields.

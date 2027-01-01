@@ -14,6 +14,8 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import string
+import sys
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -21,6 +23,8 @@ from typing import Any, NamedTuple
 import pytest
 from detect_secrets.core.secrets_collection import SecretsCollection
 from detect_secrets.settings import default_settings
+from hypothesis import given, settings
+from hypothesis import strategies as st
 from jsonschema import Draft202012Validator
 from ledger_lines import ABSENT, call_id, entry, first_line, with_text, written
 from schema_form import KEPT_EXACTLY, read
@@ -229,7 +233,7 @@ def test_the_page_gives_the_agent_and_the_activity_types_of_the_specs() -> None:
     given = [code(row["Activity type"]) for row in table(page, "The activity types")]
     assert given == [name.lower().replace(" ", "-") for name in named]
     given = [code(row["Agent"]) for row in table(page, "The agents")]
-    assert given == re.findall(r"in this version always `([^`]+)`", requirement("R290"))
+    assert given == re.findall(r"in the first release always `([^`]+)`", requirement("R290"))
 
 
 # What each scenario judges.
@@ -243,8 +247,9 @@ class Refused(NamedTuple):
 
 
 class Beyond(NamedTuple):
-    """Lines that the report refuses and no schema can: the schema takes each, or no JSON reader
-    gives a value of it to check. The name is that of an item of the page's list."""
+    """Lines that the report refuses and no schema can: the schema takes each, or a JSON reader
+    can fail to give a value of it to check, and the schema then refuses each that one gives.
+    The name is that of an item of the page's list."""
 
     item: str
     schema: str
@@ -444,6 +449,7 @@ PLACED: dict[str, list[Placement]] = {
             [BOM + written(first_line()).encode(), written(first_line()).encode("utf-16")],
         ),
     ],
+    "A ledger file of no bytes is refused": [Beyond(UNREAD, FIRST, [b""])],
     "A ledger file that holds only its first line is read": [
         Accepted(FIRST, [first_line(refused_calls=3), first_line(left_out_age=True)]),
     ],
@@ -533,6 +539,22 @@ def placement_problems(root: Path, placed: Mapping[str, object]) -> list[str]:
     ]
 
 
+def judged_otherwise(placement: Refused | Beyond | Accepted) -> list[object]:
+    """Each of a placement's lines that its schema judges otherwise than the placement says, as a
+    JSON reader gives it."""
+    unread = isinstance(placement, Beyond) and placement.item == UNREAD
+    found: list[object] = []
+    for line in placement.lines:
+        try:
+            held = value_of(line)
+        except (ValueError, RecursionError):
+            found += [] if unread else [line]
+            continue
+        taken = not (unread or isinstance(placement, Refused))
+        found += [] if accepts(placement.schema, held) is taken else [held]
+    return found
+
+
 def value_of(line: str | bytes | dict[str, object]) -> object:
     """What a JSON reader gives of a line, as Python's reads it from the file."""
     if isinstance(line, dict):
@@ -552,10 +574,15 @@ def test_a_scenario_that_is_placed_nowhere_is_named(tmp_path: Path) -> None:
             shutil.copytree(source, copy)
         else:
             shutil.copy(source, copy)
-    [spec] = tmp_path.glob("openspec/changes/*/specs/report-comment/spec.md")
-    text = spec.read_text(encoding="utf-8")
     heading = "#### Scenario: A ledger day that is not a date is refused\n"
     planted = "#### Scenario: A new rule\n\n- **WHEN** a line comes\n- **THEN** it is refused\n\n"
+    # In a change until it is archived, and in the main specs from then on.
+    found = {
+        path: path.read_text(encoding="utf-8")
+        for path in tmp_path.glob("openspec/**/specs/report-comment/spec.md")
+        if "archive" not in path.parts
+    }
+    [(spec, text)] = [(path, text) for path, text in found.items() if heading in text]
     assert text.count(heading) == 1
     spec.write_text(text.replace(heading, planted + heading), encoding="utf-8")
     old = "A name with markup is not shown as written"
@@ -575,17 +602,37 @@ def test_each_schema_judges_a_scenario_s_lines_as_the_report_does(name: str) -> 
         if isinstance(placement, Aside):
             continue
         assert placement.lines
-        for line in placement.lines:
-            try:
-                given = value_of(line)
-            except (ValueError, RecursionError):
-                assert isinstance(placement, Beyond) and placement.item == UNREAD, name
-                continue
-            expected = not isinstance(placement, Refused)
-            assert accepts(placement.schema, given) is expected, given
-            assert not (isinstance(placement, Beyond) and placement.item == UNREAD), given
+        assert judged_otherwise(placement) == []
         if isinstance(placement, Beyond):
             assert placement.item in listed
+
+
+@pytest.fixture
+def every_digit_read() -> Iterator[None]:
+    """A JSON reader with no limit on a number's digits, as one that is not Python's can be."""
+    limit = sys.get_int_max_str_digits()
+    sys.set_int_max_str_digits(0)
+    yield
+    sys.set_int_max_str_digits(limit)
+
+
+@pytest.mark.usefixtures("every_digit_read")
+def test_a_number_that_another_reader_reads_is_refused_by_the_schema_all_the_same() -> None:
+    line = with_text(entry(), input_tokens=DIGITS_BY_THE_THOUSAND)
+    assert value_of(line) == entry(input_tokens=int(DIGITS_BY_THE_THOUSAND))
+    names = ["A ledger count too large to hold is refused"]
+    names += ["A version is matched exactly, and chooses no code by its value"]
+    read = [held for name in names for held in PLACED[name] if isinstance(held, Beyond)]
+    assert [held.item for held in read] == [UNREAD, DIGITS, UNREAD]
+    assert [judged_otherwise(held) for held in read] == [[], [], []]
+
+
+def test_a_line_that_a_schema_judges_otherwise_than_its_placement_says_is_named() -> None:
+    good, bad, unreadable = entry(), entry(agent=1), "{\n"
+    assert judged_otherwise(Accepted(ENTRY, [good, bad])) == [bad]
+    assert judged_otherwise(Refused(ENTRY, [good, bad, unreadable])) == [good, unreadable]
+    assert judged_otherwise(Beyond(KNOWN, ENTRY, [good, bad, unreadable])) == [bad, unreadable]
+    assert judged_otherwise(Beyond(UNREAD, ENTRY, [good, bad, unreadable])) == [good]
 
 
 def test_each_item_that_no_schema_can_hold_is_what_a_scenario_decides() -> None:
@@ -605,12 +652,35 @@ def longest() -> str:
     return "a" * VALUES["The longest name"]
 
 
+def codes(page: str) -> dict[str, list[str]]:
+    """The names that the page lists for each field whose names capture's release gives."""
+    return {
+        "agent": [code(row["Agent"]) for row in table(page, "The agents")],
+        "activity_type": [code(row["Activity type"]) for row in table(page, "The activity types")],
+    }
+
+
+CODES = codes(page_text())
+
+
+def longest_of(listed: Mapping[str, Sequence[str]]) -> dict[str, str]:
+    """The longest name of each list."""
+    return {name: max(texts, key=len) for name, texts in listed.items()}
+
+
+def test_the_longest_name_of_a_field_is_taken_from_the_page() -> None:
+    row = "| `tooling` | A shell command |"
+    assert page_text().count(row) == 1
+    added = page_text().replace(row, f"{row}\n| `documentation-generation` | A new one |")
+    assert longest_of(codes(added))["activity_type"] == "documentation-generation"
+
+
 def largest_entry(number: int = 0, **changes: object) -> dict[str, object]:
     """The largest entry that capture writes."""
     counts = dict.fromkeys(COUNTS, VALUES["The count ceiling"])
     names = ("provider", "model", "service_tier", "speed", "inference_region")
     held = {"call_id": call_id(f"msg_{number}"), **counts, **dict.fromkeys(names, longest())}
-    return entry(**(held | changes))
+    return entry(**(held | longest_of(CODES) | changes))
 
 
 def largest_first_line() -> dict[str, object]:
@@ -720,18 +790,66 @@ def test_the_page_gives_the_size_of_a_line_and_how_many_the_size_bound_holds() -
     }
 
 
-def most_counted() -> int:
-    """The sum of the counts of the most entries that the size bound holds, each count at the
-    ceiling."""
-    line = smallest_entry(**dict.fromkeys(COUNTS, VALUES["The count ceiling"]))
+def sum_of_counts(count: int) -> int:
+    """The sum of the counts of the most entries that the size bound holds, each count the one
+    given."""
+    line = smallest_entry(**dict.fromkeys(COUNTS, count))
     assert accepts(ENTRY, line)
     entries = VALUES["A ledger file's size bound"] // len(written(line))
-    return entries * len(COUNTS) * VALUES["The count ceiling"]
+    return entries * len(COUNTS) * count
+
+
+def most_counted() -> int:
+    """The largest such sum, over the largest count of each number of digits: one digit less
+    makes each entry shorter, so that more of them fit."""
+    ceiling = VALUES["The count ceiling"]
+    digits = range(1, len(str(ceiling)) + 1)
+    return max(sum_of_counts(min(10**most - 1, ceiling)) for most in digits)
 
 
 def test_the_counts_of_the_largest_file_add_up_to_a_number_that_every_program_keeps() -> None:
+    ceiling = VALUES["The count ceiling"]
+    sums = [sum_of_counts(count) for count in (ceiling, ceiling - 1, ceiling // 10 - 1, 1)]
+    assert most_counted() == max(sums) == sum_of_counts(ceiling - 1)
     assert most_counted() <= KEPT_EXACTLY
     assert f"`{KEPT_EXACTLY}`" in page_text()
+
+
+# Lines of any values that the format allows.
+
+LETTERS_AND_DIGITS = string.ascii_letters + string.digits
+NAMED = st.builds(
+    str.__add__,
+    st.sampled_from(LETTERS_AND_DIGITS),
+    st.text(LETTERS_AND_DIGITS + "._:@-", max_size=VALUES["The longest name"] - 1),
+)
+HELD = {
+    "count": st.integers(0, VALUES["The count ceiling"]),
+    "hash": st.binary(min_size=32, max_size=32).map(bytes.hex),
+    "day": st.dates().map(str),
+    "`true` or `false`": st.booleans(),
+    "name": NAMED,
+}
+FIELDS = {
+    code(row["Field"]): (HELD[row["Type"]], row["Given"] == ALWAYS)
+    for row in table(page_text(), "An entry")
+}
+FIELDS |= {name: (st.sampled_from(listed), True) for name, listed in CODES.items()}
+SOMETIMES = {name: held for name, (held, always) in FIELDS.items() if not always}
+# Each entry that capture could write, its fields in the page's order, were every name known.
+ENTRIES = st.fixed_dictionaries(
+    {name: held for name, (held, always) in FIELDS.items() if always}, optional=SOMETIMES
+).map(lambda held: {name: held[name] for name in FIELDS if name in held})
+
+
+@given(ENTRIES)
+def test_an_entry_of_any_values_is_of_the_format_and_of_a_size_that_the_page_gives(
+    line: dict[str, object],
+) -> None:
+    assert accepts(ENTRY, line)
+    text = written(line)
+    assert text[:-1].isascii() and text[:-1].isprintable() and text[-1] == "\n"
+    assert len(written(smallest_entry())) <= len(text) <= len(written(largest_entry()))
 
 
 # What a secret scanner in an adopter's git hooks sees (T10, T43, DR-136, DR-380).
@@ -757,10 +875,82 @@ def test_a_secret_scanner_finds_nothing_in_a_ledger_file_of_the_largest_lines(
     assert found_secrets(tmp_path / "ledger.jsonl", lines) == []
 
 
+@settings(max_examples=20)
+@given(st.lists(ENTRIES, min_size=1, max_size=20))
+def test_a_secret_scanner_finds_nothing_in_entries_of_any_values_as_capture_writes_them(
+    tmp_path_factory: pytest.TempPathFactory, entries: list[dict[str, object]]
+) -> None:
+    file = tmp_path_factory.mktemp("scanned") / "ledger.jsonl"
+    assert found_secrets(file, [written(first_line()), *map(written, entries)]) == []
+
+
+def test_the_name_of_the_first_field_keeps_the_scanner_from_the_rest_of_the_line(
+    tmp_path: Path,
+) -> None:
+    """The scanner passes over what looks random wherever `_id` stands before it on the line, so
+    the hash's field comes first, and a line whose fields are in another order has no such
+    cover."""
+    assert next(iter(schema(ENTRY)["properties"])) == "call_id"
+    looks_random = entry(model=call_id("a model"))
+    assert accepts(ENTRY, looks_random)
+    assert found_secrets(tmp_path / "ledger.jsonl", [written(looks_random)]) == []
+    first = {"model": looks_random["model"]} | looks_random
+    assert accepts(ENTRY, first)
+    found = found_secrets(tmp_path / "ledger.jsonl", [written(first)])
+    assert found == [("Hex High Entropy String", 1)]
+
+
 def test_the_scanner_finds_a_hash_in_a_field_whose_name_does_not_end_in_id(tmp_path: Path) -> None:
     line = written(entry()).replace('"call_id"', '"call_hash"')
     found = found_secrets(tmp_path / "ledger.jsonl", [written(first_line()), line])
     assert found == [("Hex High Entropy String", 2)]
+
+
+# What the pages on an opt-in and on the ledger say that a pushed file shows (R159, T413).
+
+STAYS = "The opt-in's pages say what stays published"
+# The README's section on the opt-in joins them in task 4.4, which writes it.
+OPT_IN_PAGES = ("docs/features/ledger.md", "docs/features/switch-and-opt-in.md")
+# The words of the scenario, each with those in which a page says the same.
+SAID = {
+    "an opt-out, a removed ledger file or a removed store": None,
+    "leaves pushed ledger files in their branch's history, in clones, forks and posted comments": (
+        "in its branch's history, in every clone and fork that holds it, and in the report"
+        " comments already posted"
+    ),
+    "a later push publishes those in commits not yet pushed": (
+        "in a commit not yet pushed is published by that commit's push"
+    ),
+    "a force-push does not remove what GitHub keeps for the pull requests that referenced them": (
+        "a force-push that drops a commit does not remove what GitHub keeps for the pull requests"
+        " that referenced it"
+    ),
+    "a hashed id does not hide whose record it is": "that does not hide whose record it is",
+    "the counts of the calls tell one session's from another's": (
+        "(?:the calls of one session|one session's calls can be told) from another's"
+    ),
+    "show their order": "how many sessions ran, the order of their calls",
+    "no time of day": None,
+}
+
+
+def unsaid(page: str) -> list[str]:
+    """What the scenario has each page say and this one does not."""
+    return [said for said, words in SAID.items() if not re.search(words or said, page, re.I)]
+
+
+def test_each_page_on_an_opt_in_says_what_a_pushed_ledger_file_shows() -> None:
+    [stated] = [
+        scenario.text.replace("\n", " ")
+        for scenario in requirements(ROOT)["R159"].scenarios
+        if scenario.name == STAYS
+    ]
+    assert [said for said in SAID if said not in stated] == []
+    for path in OPT_IN_PAGES:
+        page = page_text(ROOT / path)
+        assert unsaid(page) == [], path
+        without = re.sub(r"(?m)^- \*\*What the counts tell together\.\*\*.*\n", "", page)
+        assert unsaid(without)[:2] == [*SAID][5:7], path
 
 
 # The configuration, whose form its own reader holds (tasks 2.1 and 4.1, DR-381).
@@ -774,6 +964,8 @@ def test_the_page_names_each_key_of_the_configuration_with_the_requirement_that_
         assert f"`{name}`" in requirement(ident), f"{ident} gives no key {name}"
 
 
+# The page's cells, kept here until task 2.1's reader of the file, and the report's of task 4.1,
+# give each key's values, and a test reads them from there.
 KEYS = {
     "enabled": ("`true` or `false`", "always"),
     "repository": (

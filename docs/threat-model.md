@@ -723,9 +723,9 @@ The trust boundaries:
 - **Raw likelihood:** 2 (possible)
 - **Raw risk:** 6
 - **What could happen:** a repository's own secret scanner takes a call's hash in the staged ledger file for a secret and fails the agent's commit. An agent shown that failure may retry with `--no-verify`, which skips the scanner for the agent's own changes too, so a real secret in the same commit is published.
-- **Answer:** the ledger names its hash field so that a common secret scanner reads the hash as an identifier, and the README tells adopters to exclude `.pr-cost/` from their own git hooks before they turn the tool on. The design's risks name this case as the worst one of T10.
+- **Answer:** the ledger names its hash field so that a common secret scanner reads the hash as an identifier, and capture writes that field first, which covers the names after it, each of which its price table lists (R77, R163), and the README tells adopters to exclude `.pr-cost/` from their own git hooks before they turn the tool on. The design's risks name this case as the worst one of T10.
 - **Residual:** it needs a scanner that still flags the file, an agent that bypasses the git hook rather than stopping, and a secret in that commit. Whether an agent may skip a repository's git hooks rests on the adopter's own rules for agents.
-- **Held by:** DR-136; `add-pr-cost-calculator` task 1.2; `add-pr-cost-calculator` task 4.4
+- **Held by:** DR-136; `add-pr-cost-calculator` task 1.2; `add-pr-cost-calculator` task 4.4; `ledger`: "A secret scanner takes no ledger file for a secret"
 - **Assumptions:** A13, A22
 
 ### T44. Two versions of the step share one store
@@ -6326,7 +6326,7 @@ T371 (Boundary 9) also concerns this boundary: a contributor may run the tests o
 - **Raw likelihood:** 2 (possible)
 - **Raw risk:** 2
 - **What could happen:** a call that capture refused leaves no entry by which a later run could tell that it was counted, so a run that reads its lines again, from another transcript or after a line that no run could finish, counts it once more, and the comment gives more refused calls than there were.
-- **Answer:** the store notes the hash of each call that a commit counted as refused, as it notes a taken one, and where each line too long to read begins and ends, so that each is counted once (R5, R44, R149). A refused call goes to one ledger file alone, the next one for its worktree and branch or, where its lines do not tell them, the session's next, and goes back with a file that is taken back (R5).
+- **Answer:** the store notes the hash of each call that a commit counted as refused, as it notes a taken one, and where each line too long to read begins and ends, so that each is counted once (R5, R44, R149). A refused call goes to one ledger file alone, the next one for its worktree and branch, and goes back with a file that is taken back (R5), and a line too long to read, which tells neither, goes to the session's next (R44).
 - **Residual:** a line too long to read gives no message id, so a transcript that a person moves, which is read again from its start, counts such a line again, and a call whose note the retention window dropped is refused for its age instead.
 - **Held by:** `usage-capture`: "A refused call that is read again is counted once"; `usage-capture`: "Two lines too long for a run are each counted once"; DR-382; `add-pr-cost-calculator` task 2.1; `usage-capture`: "A refused call is counted only on its own branch"; `usage-capture`: "A refused call goes back with a ledger file that is taken back"
 
@@ -6372,9 +6372,9 @@ T371 (Boundary 9) also concerns this boundary: a contributor may run the tests o
 - **Raw likelihood:** 2 (possible)
 - **Raw risk:** 4
 - **What could happen:** the comment's block gives a rate that is the price table's before a modifier, such as a region's multiplier, or with no word of what it prices, a million tokens, a search or a minute, or as a number that a program reads as a binary fraction, so a program that multiplies the block's counts by its rates reaches a figure that the comment does not show.
-- **Answer:** a rate in the block is the price of one unit after every modifier, as exact decimal text, with its unit beside it, and several rates are given as the lowest and the highest, which a program can see are not one (R285, DR-383).
+- **Answer:** a rate in the block is the price of one unit after every modifier, as exact decimal text, with its unit beside it, and several rates are given as the lowest and the highest, which a program can see are not one (R285, DR-383). A price table with a rate that this text has no room for, as it stands or after a modifier, fails the checks, so that none is rounded to fit (R347).
 - **Residual:** where a token type has several rates, the block does not say how many tokens each priced, so a program finds that only in the ledger files and the price table.
-- **Held by:** `report-comment`: "The block gives a rate with its unit"; `report-comment`: "The block validates against its published schema"; DR-383; `add-pr-cost-calculator` task 4.6
+- **Held by:** `report-comment`: "The block gives a rate with its unit"; `report-comment`: "The block validates against its published schema"; DR-383; `add-pr-cost-calculator` task 4.6; `pricing`: "A rate that the comment's block cannot hold fails the checks"
 
 ## Boundary 7, continued: found at the design of the formats' first versions and by its design-stage review
 
@@ -6453,7 +6453,7 @@ T371 (Boundary 9) also concerns this boundary: a contributor may run the tests o
 - **Raw impact:** 2 (medium)
 - **Raw likelihood:** 3 (likely)
 - **Raw risk:** 6
-- **What could happen:** with prompt caching a call mostly reads from the cache what the call before it read and wrote, so its cache-read tokens are the sum of two counts of that call. Whoever can read a repository's ledger, such as anyone at a public one or an employer at a private one, can follow those sums. They learn how many sessions and subagents a person ran, the order of each one's calls and activity types, and where one paused for longer than the cache lasts, though the ledger names no session and no time of day.
+- **What could happen:** with prompt caching a call mostly reads from the cache what the call before it read and wrote, so its cache-read tokens are the sum of the cache-read and the cache-write tokens of the call before it. Whoever can read a repository's ledger, such as anyone at a public one or an employer at a private one, can follow those sums. They learn how many sessions and subagents a person ran, the order of each one's calls and activity types, and where one paused for longer than the cache lasts, though the ledger names no session and no time of day.
 - **Answer:** `docs/ledger-format.md`, the feature pages of the ledger and of the opt-in and, with task 4.4, the README say so, before anyone relies on the opposite (R159, DR-385).
 - **Residual:** the link stays, since a cost that anyone can work out again needs each call's own counts, which rounding or adding up would take away (DR-385).
 - **Held by:** `project-standards`: "The opt-in's pages say what stays published"; DR-385; `add-pr-cost-calculator` task 4.4

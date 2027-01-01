@@ -103,7 +103,7 @@ A call whose usage, or a block nested in it, holds a field that the step does no
 
 ### Requirement: Capture reads only lines that end in a line break, and no one line holds it back
 
-The step SHALL read only the transcript lines that end in a line break, leaving a line that is still being written for a later run, and a line that a run began as the first line it read, or as the first that no earlier run read whole, and could not finish reading within its time budget, SHALL be skipped by the next run and counted in the ledger as one refused call, so that no one line can hold capture back for good.
+The step SHALL read only the transcript lines that end in a line break, leaving a line that is still being written for a later run, and a line that a run began as the first line it read, or as the first that no earlier run read whole, and could not finish reading within its time budget, SHALL be skipped by the next run and counted as one refused call in the session's next ledger file here, whatever its branch, since an unread line tells none, so that no one line can hold capture back for good.
 
 #### Scenario: A half-written last line waits for a later run
 
@@ -333,7 +333,7 @@ A plugin run SHALL start a git command that can start a program that a repositor
 
 ### Requirement: Counts are whole numbers
 
-Every token count and request count SHALL be a whole number from zero up to a ceiling that the ledger format documents. A value that is text, a fraction, negative, not a number, infinite, `true` or `false`, or above the ceiling SHALL be refused: no entry is recorded for the call, and the next ledger file staged for its worktree and branch, or, where its lines do not tell them, the session's next one here, counts it as refused, once, with nothing else about it.
+Every token count and request count SHALL be a whole number from zero up to a ceiling that the ledger format documents. A value that is text, a fraction, negative, not a number, infinite, `true` or `false`, or above the ceiling SHALL be refused: no entry is recorded for the call, and the next ledger file staged for its worktree and branch counts it as refused, once, with nothing else about it. A call whose working directory tells no worktree is left out, and not counted.
 
 #### Scenario: A count that is not a whole number is refused
 
@@ -369,6 +369,11 @@ Every token count and request count SHALL be a whole number from zero up to a ce
 
 - **WHEN** a run refuses a call made in one worktree on one branch, and the session's next commit here is made on another branch
 - **THEN** that commit's ledger file counts no refused call, and the next ledger file staged for the first branch in that worktree counts one
+
+#### Scenario: A refused call whose line gives no working directory is not counted
+
+- **WHEN** a call's output tokens are negative, and its line gives no working directory, and the session then commits here
+- **THEN** no ledger file counts that call as refused, and the commit's ledger file says that calls whose repository could not be told were left out
 
 #### Scenario: A refused call goes back with a ledger file that is taken back
 
@@ -876,7 +881,7 @@ Every release whose capture step writes a version of the store SHALL keep it at 
 
 #### Scenario: A store version's hashes are taken of the same bytes in every release
 
-- **WHEN** the capture step takes, for a version of the store that a release wrote, the hashes of a fixed session's id, message's id, `tool_use_id`, transcript's path, worktree's name and branch, a letter that is not ASCII in the path and a byte that is no UTF-8 in the branch's name among them
+- **WHEN** the capture step takes, for a version of the store that a release wrote, the hashes of a fixed session's id, message's id, `tool_use_id`, transcript's path, worktree's name and branch, among them a path with a letter that is not ASCII, a path of Windows with a drive's letter and backslashes, and a worktree's name and a branch's that hold a byte that is no UTF-8
 - **THEN** each hash is the one recorded for that store version, or a test fails and names the version
 
 #### Scenario: A released store version's recorded fingerprint does not change

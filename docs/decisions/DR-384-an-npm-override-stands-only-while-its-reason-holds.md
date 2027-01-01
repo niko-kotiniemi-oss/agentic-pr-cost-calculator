@@ -18,6 +18,8 @@ OpenSpec 2.4.1 brings the package `skills` 1.9.1, which asks for tar at `^7.5.22
 
 `package.json` overrides tar with one exact version, and no page repeats which: a page that needs it points to `package.json`, which Renovate updates. A test lists each override, with the package that brings the overridden one and the range that it asks for, and fails once an update changes either, when `package.json` overrides anything else, or when the lock holds another version of an overridden package. The daily check of Renovate's proposals reads overrides as it reads pins. The overriding version waits 14 days after its release as every other does (DR-028), unless an advisory calls for a fix sooner. Where the version that Renovate proposes still has an advisory open, the move goes by hand to the release that closes it, in a pull request that names the advisory and that release's day.
 
+The owner asked on 2026-12-25 for the move to OpenSpec 2, which needs the override, and on 2026-12-31 that the two pages be brought up to date, or point to a source that is kept so. That `package.json` is that source, the test, the wait of 14 days for the override and the move by hand are the change's.
+
 ## Alternatives
 
 - The new version written into the two pages: the next update would leave them behind again, as the first three did.

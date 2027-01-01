@@ -53,7 +53,7 @@ The comment SHALL end by saying that a subscription may include this usage, so t
 
 ### Requirement: The comment opens with a brief summary and keeps the detail in a collapsed section
 
-The comment SHALL open with a brief summary giving, for each model and provider, marked where taken from the table, its input, output and cached tokens (cache writes and reads together) and cost, or that it has none; then the CI cost and the total; that the figure is an estimate, not a bill; and whenever a figure is a lower bound or anything was not counted, that it is so. A collapsed section after it SHALL give every figure, with each model, provider and token type's tokens, rate and cost.
+The comment SHALL open with a brief summary giving, for each model and provider, marked where taken from the table, its input, output and cached tokens (cache writes and reads together) and cost, or that it has none; then the CI cost and the total; that the figure is an estimate, not a bill; and whenever a figure is a lower bound or anything was not counted, that it is so. A collapsed section after it SHALL give every figure, with each model, provider and token type's tokens, rates and cost.
 
 #### Scenario: The summary gives each model's tokens and cost
 
@@ -636,6 +636,11 @@ The report SHALL read each ledger file that the merge adds by the rules of the v
 
 - **WHEN** a ledger file that the pull request adds begins with a UTF-8 byte order mark, or is written in UTF-16
 - **THEN** none of its entries, counts or flags is used, and the comment counts it as a refused file
+
+#### Scenario: A ledger file of no bytes is refused
+
+- **WHEN** a ledger file that the pull request adds holds no byte at all
+- **THEN** the comment counts it as a refused file, as one whose first line states no version
 
 #### Scenario: A ledger file that holds only its first line is read
 

@@ -80,9 +80,9 @@ A version is fixed, and with it its schemas, from the first release that writes 
 | `read_without_stop_reason` | `true` or `false` | always | The mark for a call read from its last line, which gave no stop reason | R42, R95 |
 | `unknown_usage_field` | `true` or `false` | always | The mark for a call whose usage held a field that capture does not know | R43, R95 |
 
-This table is the whole of what a ledger file states of a call. A count that the call has none of is `0`. A field that the source gives only sometimes is left out where it does not, never written as `null`. The name of the hash's field ends in `_id`, so that a secret scanner reads the hash as an identifier (DR-136); [the ledger's page](features/ledger.md) says what a hash does not hide. No field records how a call was paid (DR-378), and none holds a time of day, a path, a branch, a session or any text of the call (R4).
+This table is the whole of what a ledger file states of a call. A count that the call has none of is `0`. A field that the source gives only sometimes is left out where it does not, never written as `null`. The name of the hash's field ends in `_id`, so that a secret scanner reads the hash as an identifier (DR-136), and capture writes that field first, since detect-secrets passes over whatever looks random after an `_id` on the same line, a long name among it. A reader takes the fields in any order, so a file that another program wrote in another order has no such cover, and a name in the form of a known key is found in any order: capture writes only names that its price table lists (R77). [The ledger's page](features/ledger.md) says what a hash does not hide. No field records how a call was paid (DR-378), and none holds a time of day, a path, a branch, a session or any text of the call (R4).
 
-**What the counts tell together.** The calls of one session can be told from another's all the same. With prompt caching, a call mostly reads from the cache what the call before it read and wrote, so its cache-read tokens are the sum of that call's cache-read and cache-write tokens. Whoever reads the ledger can follow those sums from call to call. They show how many sessions and subagents ran, the order of each one's calls and of their activity types, and, where a sum breaks off, often that the session paused for longer than the cache lasts, which is five minutes or an hour (T413, DR-385). They name no session and no time.
+**What the counts tell together.** The calls of one session can be told from another's all the same. With prompt caching, a call mostly reads from the cache what the call before it read and wrote, so its cache-read tokens are the sum of the cache-read and the cache-write tokens of the call before it. Whoever reads the ledger can follow those sums from call to call. They show how many sessions and subagents ran, the order of each one's calls and of their activity types, and, where a sum breaks off, often that the session paused for longer than the cache lasts, which is five minutes or an hour (T413, DR-385). They name no session and no time.
 
 **A name** begins with a letter or a digit, and holds ASCII letters, digits, `.`, `_`, `:`, `@` and `-` alone, up to the longest name above. That is room for each form that the providers' documentation gives a model's identifier, such as `us.anthropic.claude-sonnet-4-5-20250929-v1:0` and `claude-haiku-4-5@20251001`. The form does not make a name safe to show, since an at sign can be followed by an account's name, so the report shows only the names that it knows, as code (R21, R98). A model whose identifier has another form is recorded as `unknown`.
 
@@ -117,7 +117,7 @@ A later release can record another agent or activity type in this version of the
 | The largest entry that capture writes | `900` | `37282` |
 | The largest first line | `171` | one for each file |
 
-The bytes count the line feed at a line's end. A line of fewer than the smallest entry's is none, so a reader can refuse one before it parses it, which keeps a file of millions of blank or very short lines from costing it minutes (T18, T48).
+The bytes count the line feed at a line's end. A line after the first, of fewer bytes than the smallest entry, is none, so a reader can refuse one before it parses it, which keeps a file of millions of blank or very short lines from costing it minutes (T18, T48).
 
 The counts of the largest file that the size bound allows add up to less than `9007199254740991`, the largest whole number up to which a program that reads JSON's numbers as binary floating point, as JavaScript does, keeps each one. The number of files has no bound: capture and the report read them all through one git process (R23, R45).
 
@@ -145,7 +145,7 @@ A schema judges one value at a time, as a JSON reader gives it. These are for th
 - **A day that the calendar does not have.** The pattern takes `2026-02-30`, which the report refuses (R35), as it refuses a day after the one on which it runs (R14).
 - **How a whole number is written.** JSON Schema takes `5.0`, `5e0` and `-0` for whole numbers, and Python reads `4.0000000000000001` as 4, which a program that keeps exact decimals does not. The report refuses each (R35).
 - **Two entries of one call that differ.** The report refuses both (R59).
-- **A line that a JSON reader does not read.** One that is not JSON or not UTF-8, that begins with a byte order mark, that gives a number thousands of digits long, or that nests deeper than the reader goes (R35, R102).
+- **A line that a JSON reader does not read.** One that is not JSON or not UTF-8, that begins with a byte order mark, or that gives a number of more digits, or nests deeper, than the reader goes, which differs from one reader to another: Python's takes 4300 digits by default. Where a reader does give a value of such a number or nesting, the schema refuses it (R35, R102). A file of no bytes has no first line to read, and the report refuses it (R158).
 - **The file's bytes.** A carriage return anywhere in a line, a last line that no line feed ends, and the size bound (R66, R67, R306).
 
 ## The configuration file
@@ -196,7 +196,7 @@ The store is one file on the person's own machine, in the repository's git commo
 
 ## The store
 
-The store is one JSON object, in version 1 of its format, and [`docs/schemas/store-1.json`](schemas/store-1.json) is its schema. A hash is not anonymity: whoever holds the value can compute it. A time is in whole milliseconds since the start of 1970 in UTC, up to the end of the year 9999. A path is written with `/` on every system. A field that would be empty is `false` or an empty list, and `null` stands nowhere. The file is UTF-8 with no byte order mark and holds ASCII alone: any other character stands as JSON's escape for it, so that a name whose bytes are no UTF-8 is kept too.
+The store is one JSON object, in version 1 of its format, and [`docs/schemas/store-1.json`](schemas/store-1.json) is its schema. A hash is not anonymity: whoever holds the value can compute it. A time is in whole milliseconds since the start of 1970 in UTC, up to the end of the year 9999. A ledger file's path is written with `/` on every system, and a transcript's is the one by which the run opens it, as `C:\Users\...` on Windows. A field that would be empty is `false` or an empty list, and `null` stands nowhere. The file is UTF-8 with no byte order mark and holds ASCII alone: any other character stands as JSON's escape for it, so that a name whose bytes are no UTF-8 is kept too.
 
 The table says how long a run keeps each field while the person's own capture is on. The first run that finds it off removes all of it at once, but what a take-back or a put-back still needs (R109).
 
@@ -207,7 +207,7 @@ The table says how long a run keeps each field while the person's own capture is
 | `sessions` | sessions, by their hashes | always | The notes of each session, by the hash of its id | Consent holds for each call, and each call is placed (R40, R144) | Until no run of the session came within the retention window (R150) |
 | `waiting` | waiting calls | always | The recorded calls that no commit has taken | A call goes only to a commit in its worktree, on its branch (R78, R81) | Until a commit takes the call, or its day is past the window |
 | `flags` | flags due | always | The flags that no ledger file has given | The next ledger file for that worktree and branch gives the flag, and no other does (R155) | Until that file is staged, or the flag's day is past the window |
-| `refused` | refused calls due | always | The refused calls that no ledger file has counted | The next ledger file for that worktree and branch counts the call, once (R5, R41, R44) | Until that file is staged, or the call's day is past the window |
+| `refused` | refused calls due | always | The refused calls that no ledger file has counted | The next ledger file for that worktree and branch counts the call, once (R5, R41), and the session's next one a line too long to read (R44) | Until that file is staged, or the call's day is past the window |
 | `taken` | days, by their calls' hashes | always | The day of each call that a commit took or counted as refused, by the hash of its message id | A call is never staged or counted again (R5, R52) | Until its day is past the window |
 | `staged` | staged files | always | The ledger files that a run staged and no run has resolved | A later run takes back a file that no commit took (R9, R87) | Until a run finds a commit that holds the file or takes it back, or, for the step's own commit, finds its push over |
 | `taken_back` | take-backs | always | The ledger files that a run took back | The file is put back for a commit that holds it (R116, R170) | Until the file is put back or forgotten, or the note is past the window |
@@ -219,9 +219,9 @@ A hash is the SHA-256 of these bytes and no others, with no line feed and no nam
 | What | The bytes |
 |---|---|
 | A session's id, a message's id and a `tool_use_id` | The text as the agent gives it, in UTF-8 |
-| A transcript's path | The text by which the run opens it, in UTF-8, with neither its case nor its separators changed |
-| A worktree's name | The name of its folder in `worktrees/` of the git common directory, as the file system gives it |
-| A branch's name | The whole name of its ref, such as `refs/heads/main`, as git gives it |
+| A transcript's path | The path by which the run opens it, in UTF-8: the session's own as the hook gave it, with neither its case nor its separators changed, and a subagent's built on that one with the system's own separator |
+| A worktree's name | The name of its folder in `worktrees/` of the git common directory, in the bytes that the file system gives, or in UTF-8 on Windows |
+| A branch's name | The whole name of its ref, such as `refs/heads/main`, in the bytes that git gives, on every system |
 | The fingerprint | What R107 lists, as the capture step writes it, which a test holds for each version (R192) |
 
 ### What every later version of the store keeps
@@ -286,8 +286,8 @@ A run reads the version from a store of any version, so every version is one JSO
 | Field | Type | Given | What it holds | Why |
 |---|---|---|---|---|
 | `session` | hash | always | The session's id | A run tells whose it is (R149, DR-174) |
-| `worktree` | hash or `false` | where the call's directory told it | The worktree's name, or `false` for the main worktree | The count goes only to a ledger file for there, or, where neither is given, to the session's next one (R5) |
-| `branch` | hash or `false` | with `worktree`, and never without it | The branch's name, or `false` where none was checked out | The count goes only to a ledger file for there, or, where neither is given, to the session's next one (R5) |
+| `worktree` | hash or `false` | for a call, and not for a line too long to read | The worktree's name, or `false` for the main worktree | The count goes only to a ledger file for there (R5), or, for a line too long to read, to the session's next one (R44) |
+| `branch` | hash or `false` | with `worktree`, and never without it | The branch's name, or `false` where none was checked out | The count goes only to a ledger file for there (R5) |
 | `call` | hash | where a line gave a message id | The call's message id | The call is counted once, however often it is read (R5) |
 | `day` | day | always | The call's day, or the run's where the line gave none | The retention window (R150) |
 

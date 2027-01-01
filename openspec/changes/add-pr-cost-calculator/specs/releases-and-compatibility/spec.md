@@ -117,7 +117,7 @@ The version SHALL raise its major number for a change that existing adopters mus
 
 ### Requirement: The public surface is kept in a manifest
 
-The public surface SHALL be the hook file's path and registration, the plugin's name and hooks, each by its events, matchers and command's form, not its checksum; the marketplace's name, the opt-in's key, files, values and agents, the ledger's path, the ledger, store and comment block formats, schemas and limits, the store's fingerprint, the configuration file, keys and values, the reusable workflow's path, inputs and permissions, and the Python and git floors, in the repository's manifest.
+The public surface SHALL be the hook file's path and registration, the plugin's name and hooks, each by its events, matchers and command's form, not its checksum; the marketplace's name, the opt-in's key, files, values and agents, the ledger's path, the ledger, store and comment block formats, schemas and limits, the activity types, the store's fingerprint, the configuration file, keys and values, the reusable workflow's path, inputs and permissions, and the Python and git floors, in a manifest.
 
 #### Scenario: The surface manifest names the whole public surface
 

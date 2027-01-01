@@ -360,6 +360,8 @@ def test_the_page_lists_what_the_schema_takes_and_the_step_never_writes() -> Non
 
 
 def test_the_page_gives_the_store_s_folder_its_lock_and_its_modes() -> None:
+    """The values stand here until the capture step has them, which task 2.1 builds, and the
+    surface manifest, of task 6.1, which a test then reads them from."""
     given = {row["What"]: code(row["Value"]) for row in table(page_text(), "Where the store lies")}
     assert given == {
         "Its folder, where the system numbers users": "pr-cost-<uid>",

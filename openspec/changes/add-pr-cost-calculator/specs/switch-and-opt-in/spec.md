@@ -487,7 +487,7 @@ A configuration file that is missing at a commit, is not a regular file there, i
 
 ### Requirement: A configuration file with a key that the tool does not know, a key given twice or no `enabled` of `true` or `false` is not valid
 
-A configuration file SHALL count as not valid (see "A missing or unreadable configuration file neither turns the tool on nor stops the report") when it is not a JSON object whose `enabled` is `true` or `false`, as `{}` is not, or, whatever the keys' values and `enabled` say, when it holds a key that the configuration's format, in the version of the tool that reads it, does not document, or gives a key more than once.
+A configuration file SHALL be read as UTF-8, one byte order mark at its start passed over, and SHALL count as not valid (see "A missing or unreadable configuration file neither turns the tool on nor stops the report") when it is not a JSON object whose `enabled` is `true` or `false`, as `{}` is not, or, whatever the keys' values and `enabled` say, when it holds a key that the configuration's format, in the version of the tool that reads it, does not document, or gives a key more than once.
 
 #### Scenario: A key that the tool does not know turns capture off
 

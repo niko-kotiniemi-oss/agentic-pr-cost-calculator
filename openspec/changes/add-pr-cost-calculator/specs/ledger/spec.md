@@ -32,7 +32,7 @@ A ledger file SHALL contain no prompt text, response text, code, file contents, 
 
 ### Requirement: Each ledger file states its format's version, and each version is published with a schema
 
-Each ledger file SHALL state on its first line, in a place and form that every version of the ledger format keeps, the version of the format that it is written in and the release of the capture step that wrote it, and the ledger format SHALL be published for every version that a release's capture step wrote, with a JSON Schema for each kind of its lines, so that anyone can check a ledger file without the tool. A ledger file SHALL hold nothing that the schema of its version does not allow.
+Each ledger file SHALL state on its first line, in a place and form that every version keeps, its format's version and the release of the capture step that wrote it. The format SHALL be published for every version that a release wrote, with a JSON Schema for each kind of its lines, so that anyone can check a ledger file without the tool, and a ledger file SHALL hold nothing that its version's schema does not allow. Each published schema SHALL be one that every validator reads alike.
 
 #### Scenario: A ledger file names its format's version
 
@@ -61,7 +61,7 @@ Each ledger file SHALL state on its first line, in a place and form that every v
 
 ### Requirement: Every version of the ledger format names a call by the same id
 
-Every version of the ledger format SHALL name a call by the same id, the SHA-256 hash of its message id, so that capture stages, and the report counts, each call once, whichever versions its entries are written in.
+Every version of the ledger format SHALL name a call by the same id, the SHA-256 hash of its message id, so that capture stages, and the report counts, each call once, whichever versions its entries are written in. Capture SHALL write no ledger file in which a common secret scanner, with its default settings, finds a secret.
 
 #### Scenario: One call in two versions is counted once
 
@@ -70,12 +70,12 @@ Every version of the ledger format SHALL name a call by the same id, the SHA-256
 
 #### Scenario: A secret scanner takes no ledger file for a secret
 
-- **WHEN** a ledger file whose every field is as long as the ledger format allows is read by a common secret scanner with its default settings
+- **WHEN** a ledger file that capture writes, whose every field is as long as the ledger format allows, is read by a common secret scanner with its default settings
 - **THEN** the scanner reports nothing in it
 
 ### Requirement: Each entry names its UTC day, its agent and its provider
 
-Each ledger entry SHALL give its call's UTC day in `utc_day`, as a date with no time; its agent in `agent`, in this version always `claude-code`; and in `provider` the provider that a metadata field of the call's lines names, where the capture step's price table lists it, and `unknown` otherwise, never from message content, tool data, the environment, the hook's input or settings, so that a later agent or provider needs no new ledger format.
+Each ledger entry SHALL give its call's UTC day in `utc_day`, as a date with no time; its agent in `agent`, in the first release always `claude-code`; and in `provider` the provider that a metadata field of the call's lines names, where the capture step's price table lists it, and `unknown` otherwise, never from message content, tool data, the environment, the hook's input or settings, so that a later agent or provider needs no new ledger format.
 
 #### Scenario: An entry's day is named as UTC
 
@@ -174,7 +174,7 @@ The pull request's ledger SHALL remain on the default branch after merge, as its
 
 ### Requirement: Only the ledger files that the merge adds are counted
 
-The report SHALL count only the entries of ledger files that the merge adds: files in the ledger folder that the default branch holds after the merge and did not hold before it.
+The report SHALL count only the entries of ledger files that the merge adds: those, at a path that the ledger format gives, that the default branch holds after the merge and did not hold before it.
 
 #### Scenario: A reused branch name is not double-counted
 
