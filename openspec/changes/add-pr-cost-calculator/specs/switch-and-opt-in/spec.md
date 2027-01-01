@@ -247,6 +247,11 @@ A call SHALL count as made inside an interval of its session when both switches 
 - **WHEN** a run that finds both switches on begins its session's interval while a call is being made, and the chain of parents from that call's first line passes, before the tool's result that the call answers, a line written after that run that Claude Code marks as its own or that gives a hook's output
 - **THEN** that call is not recorded
 
+#### Scenario: A call that answers a compaction's summary is recorded
+
+- **WHEN** Claude Code compacts a session inside one of its intervals, and the chain of parents from the next call's first line reaches the line that gives the compaction's summary before any prompt or tool result
+- **THEN** that call is recorded
+
 #### Scenario: Lines are placed by their own times, not by their place in the file
 
 - **WHEN** a transcript's lines stand in the file out of the order of their times, and their times carry an offset from UTC

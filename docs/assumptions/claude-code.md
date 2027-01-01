@@ -61,7 +61,7 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 could not tell, from one run
 - **Fact:** The transcript shapes that the synthetic fixtures copy are the ones that Claude Code writes.
   - **Relied on:** DR-003, DR-092, DR-172
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.1 checks it in part; the walking skeleton's run on 2026-11-17 wrote transcripts whose field paths and types `tests/fixtures/transcript-shape.json` keeps, with Claude Code version `2.1.326`, read that day in the run's project but not in its own thread, whose version may differ
+  - **Checked:** not yet: none will, since no test may reach Claude Code; `tests/test_sessions.py` holds each sample session to the kept shape alone, and names what departs from it; the walking skeleton's run on 2026-11-17 wrote transcripts whose field paths and types `tests/fixtures/transcript-shape.json` keeps, with Claude Code version `2.1.326`, read that day in the run's project but not in its own thread, whose version may differ
 - **Fact:** Every transcript line carries a timestamp, with its offset, in a form the capture step can read, except some that Claude Code writes for its own bookkeeping.
   - **Relied on:** R2, R14, R40, R108, T5, T38, DR-052, DR-168
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 saw every timestamp given in UTC with a `Z` suffix, and some bookkeeping line types in the session's transcript with none, though which types could not be told from its observations

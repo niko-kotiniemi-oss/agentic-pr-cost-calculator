@@ -4,7 +4,7 @@
 
 **Goal:** Made-up sessions that hold every case that task 1.1 lists, each checked against what Claude Code is known to write, before any code reads a transcript. And pages that say what is true of hooks that change while a session runs.
 
-**Architecture:** `tests/sessions.py` builds each session from named parts and holds them in one registry. `tests/test_sessions.py` holds every line to the kept shape, to made-up values and to its named departures, and every recorded response to its day. The pages, threats and records of issue 146 change beside them.
+**Architecture:** `tests/sessions.py` builds each session from named parts and holds them in one registry. `tests/test_sessions.py` holds every line to the kept shape, to made-up values and to its named departures, and `tests/test_recorded_responses.py` every recorded response to its day. The pages, threats and records of issue 146 change beside them.
 
 **Tech stack:** Python 3.11 standard library and pytest. No new tool.
 
@@ -43,29 +43,29 @@
 ### Task 3: The parts and the registry
 **Files:** create `tests/sessions.py`, `tests/test_sessions.py`.
 **Interfaces, in `tests/sessions.py`:**
-- `Places(repository, inside, outside, nested, other, above: Path; now: datetime)`: this repository, its worktree inside and outside its folder, a repository nested in it, another one, the folder that holds it, and the run's time.
+- `Places`, with `repository`, `inside`, `outside`, `nested`, `other`, `above` and `now`, and the made-up home: this repository, its worktree inside and outside its folder, a repository nested in it, another one, the folder that holds it, and the run's time.
 - `Departure(scenario: str, basis: str)`: the basis is a page with its day, or `guess: A39`, the assumption that it rests on.
-- steps, in the order that they happen: `Hook(given: dict)`, `Git(where: Path, *words)`, `Put(path, content: bytes)`, `Link(path, to)`, `Remove(path)`, `Append(transcript, lines)`, `Later(seconds)`.
-- `Fixture(name, purpose, build: Callable[[Places], list[Step]], departs: Mapping[str, Departure], recorded: bool, twin: str | None)` and `FIXTURES: dict[str, Fixture]`.
-- line builders `prompt`, `reply`, `tool_result`, `system`, `summary`, `attachment`, each taking changes by dotted path, with `ABSENT` as in `tests/ledger_lines.py`.
-- [ ] Failing tests first: a line whose path or type the shape does not give, with no departure; a departure that no line needs; one that names no scenario of the specs; a basis of another form; a usage name that `usage-capture` does not give (read from the spec); a value that does not say it is made up; an id of a real form; an empty registry; a fixture with no line and no step; `recorded=False` with no twin, or a twin that differs in more than the named part; a tracked `.jsonl` under `tests/` but the ledger's golden set; a hostile fixture whose name does not begin with `hostile_`, and the reverse.
-- [ ] Then the builders and two fixtures, `plain_reply` and its twin `plain_reply_with_capture_off`.
-- [ ] `python3 -I tests/sessions.py <name>` prints one with made-up places, everything outside printable ASCII escaped. A test reads its output. Commit.
+- steps, in the order that they happen: `Append`, lines to a transcript; `Hook`, a run with its time, input, folder and environment; `Git`, `Put`, `Change`, `Copy`, `Link` and `Remove`, which change a folder. `happen` plays one.
+- `Sample`: what a sample is written with. It holds the steps, gives each line its parent, its time and its made-up ids, and takes changes by dotted path, with `ABSENT` for a field that is left out.
+- `Fixture`, with its name, what it is for, how it is built, its departures, the page or the assumption that its form rests on, what is never done with its calls, its twin with the parts that set the two apart, and what a hostile one plants; and `FIXTURES`, the registry.
+- [x] Failing tests first: a line whose path or type the shape does not give, with no departure; a departure that no line needs; one that names no scenario of the specs; a basis of another form; a usage name that `usage-capture` does not give (read from the spec); a value that does not say it is made up; an id of a real form; an empty registry; a fixture with no line and no step; `recorded=False` with no twin, or a twin that differs in more than the named part (built as `never`, `twin` and `apart`); a tracked `.jsonl` under `tests/` but the ledger's golden set; a hostile fixture whose name does not begin with `hostile_`, and the reverse.
+- [x] Then the builders and two fixtures, `plain_reply` and its twin `plain_reply_with_capture_off`.
+- [x] `python3 -I tests/sessions.py <name>` prints one with made-up places, everything outside printable ASCII escaped. A test reads its output. Commit.
 
-### Task 4: The fixtures, in five commits
-Each commit adds its group, and a run of the clause list below against the registry. Forms that are not documented come in both variants (T414).
+### Task 4: The fixtures, in groups
+The names below are the plan's: the registry holds each as built, with its twin. Forms that are not documented come in both variants (T414).
 - **Calls and lines:** `plain_reply`, `each_tool_type`, `tools_of_several_types`, `mcp_call`, `unknown_tool`, `subagent_partial_then_final`, `subagent_stop_reason_null`, `subagent_stop_reason_absent`, `web_fetch_subagent_without_stop_hook`, `call_over_several_lines`, `call_still_being_written`, `final_lines_disagree`, `unknown_usage_field`, `unknown_usage_field_nested`, `known_usage_fields_not_read`, `unknown_line_kind`, `last_line_without_break`, `line_too_long`, `call_without_working_directory`, `unlisted_model`, `unlisted_service_tier`, `unlisted_speed`, `unlisted_region`, `provider_listed`, `provider_unlisted`, `provider_only_in_environment`.
 - **Chains and times:** `parent_written_after`, `chain_reaches_no_prompt`, `chain_passes_bookkeeping`, `chain_passes_hook_output`, `chain_passes_system_line`, `answers_compaction_summary`, `call_made_as_interval_begins`, `calls_older_than_window`, `lines_out_of_order`, `times_with_offsets`, `clock_set_back`, `line_dated_ahead`.
 - **Places:** `call_in_other_repository`, `call_in_folder_above`, `call_in_nested_repository`, `call_in_worktree_inside`, `call_in_worktree_outside`, `works_elsewhere_by_absolute_path`, `works_elsewhere_by_cd`, `no_branch_checked_out`, `resumed_in_fresh_clone`, `current_directory_in_other_repository`, `hook_in_main_input_in_linked`, `worktree_removed`, `worktree_moved`, `path_now_other_repository`, `folder_gone_inside`, `folder_gone_outside`, `environment_git_dir`.
 - **Commands:** `add_and_commit_in_one`, `commit_after_another`, `commit_in_background`, `commit_with_ampersand`, `commit_heredoc_quoted`, `commit_heredoc_unquoted`, `commit_message_from_command`, `substitution_elsewhere`, `commit_am_nothing_staged`, `cd_to_worktree_then_commit`, `dash_c_before_commit`, `dash_c_after_commit`, `not_a_commit`, and each of refused at a prompt, refused by a rule, blocked by a hook, cancelled and interrupted, with and without a result line; `refused_known_by_later_call`, `same_commit_twice_first_refused`, `one_deferral`, `several_deferrals`.
 - **Runs, switches and the store:** `repeated_runs`, `no_run_in_a_stretch`, `session_end`, `with_start_run`, `without_start_run`, `start_run_on_resumed`, `tool_off_between_runs`, `opt_in_off_between_runs`, `configuration_change_leaves_switches`, `opt_out_in_include_that_holds`, `opt_out_in_include_that_does_not`, `opt_out_in_global_file_variable`, `run_waits_for_lock_during_opt_out`, `ledger_folder_link`, `ledger_folder_oversized_file`, `store_removed_while_staged`, `store_of_other_user`, `store_through_link`, `store_through_junction`, `store_cut_short`, `store_copy_after_opt_out`, `hostile_waiting_call`, `hostile_note_outside_ledger`, `hostile_note_of_other_form`, and the hostile strings and values of names, counts, ids, folders and times, each named for what it plants.
-- [ ] A test lays out each fixture's places and plays its `Git`, `Put`, `Link` and `Remove` steps in a temporary folder: a fixture whose steps cannot happen fails.
-- [ ] A script, run once and kept outside the repository, maps each clause of task 1.1 to names and lists each clause without one; its output goes in the pull request's index.
+- [x] A test lays out each fixture's places and plays its `Git`, `Put`, `Link` and `Remove` steps in a temporary folder: a fixture whose steps cannot happen fails.
+- [x] A script, run once and kept outside the repository, maps each clause of task 1.1 to names and lists each clause without one; its output goes in the pull request's index.
 
 ### Task 5: The recorded responses
-**Files:** `tests/fixtures/renovate-watch/<name>.source.json`, five of them; `tests/test_sessions.py`.
-- [ ] Failing tests first: no day file; a day file without its response; a day after today; `written_or_recorded` of another value; a page that is not `https`, names a user or a port, or begins with no address prefix on the test's list; a data file under `tests/` on neither list.
-- [ ] The five files: day 2026-11-20, and that fields were left out. Check the day against git's history first. Commit.
+**Files:** `tests/fixtures/renovate-watch/<name>.source.json`, five of them; `tests/test_recorded_responses.py`.
+- [x] Failing tests first: no day file; a day file without its response; a day after today; `recorded_or_written` of another value; a page that is not `https`, names a user or a port, or begins with no address prefix on the test's list; a data file under `tests/` on neither list.
+- [x] The five files: day 2026-11-20, and that fields were left out. Check the day against git's history first. Commit.
 
 ### Task 6: Gates, reviews, hand-over
 - [ ] The whole suite, ruff, mypy twice, `verify-openspec`, coverage. No script changes, so the mutation gate runs only if one does.
