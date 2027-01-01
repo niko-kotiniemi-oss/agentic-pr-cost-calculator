@@ -284,10 +284,10 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A30. Renovate proposes updates as it is configured to, and its wait catches bad releases.
 
-- **Rests on it:** R26, R263, T28, T35, T64, T66, T231, T245, T329, T332, T335, T338, T339, T344, T357, T403, DR-028, DR-041, DR-111, DR-145, DR-328, DR-331, DR-334, DR-345, DR-350, DR-375, DR-384
+- **Rests on it:** R26, R263, T28, T35, T64, T66, T231, T245, T329, T332, T335, T338, T339, T344, T357, T403, DR-028, DR-041, DR-111, DR-328, DR-331, DR-334, DR-345, DR-350, DR-375, DR-384, DR-390
 - **If it is wrong:** Updates and vulnerability fixes would stop, arrive before anyone could find a problem in them, or open without the owner's approval (T28, T64, T66), and a malicious release that stays unnoticed past the wait would be proposed like any other, with the owner's review of its diff as the last defence (T35). A configuration that the test reads as merging nothing, or a preset that the test lists, could still let Renovate merge its own pull requests (T231).
 - **Fact:** Renovate is installed on the repository and runs.
-  - **Relied on:** R26, T28, DR-028, DR-111, DR-145
+  - **Relied on:** R26, T28, DR-028, DR-111, DR-390
   - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach; the daily check of R263, outside the tests, warns the owner when it stops proposing updates, and on 2026-11-20 a run of it started by hand, as at 2026-12-20, failed and the owner confirmed that GitHub's notice of the failed run reached them
 - **Fact:** Renovate waits 14 days after a release before it proposes an update that it can date, holds one from the Python Package Index or npm that it cannot date until it can, and proposes at once any other that it cannot date.
   - **Relied on:** R26, T28, T66, T335, T344, DR-028, DR-331, DR-350
@@ -317,7 +317,7 @@ The assumptions about Python, about the development tools of this repository, an
   - **Relied on:** T245
   - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach; on 2026-11-20 its branch for ruff, at 0.17, was `renovate/ruff-0.x`, and the titles that `add-pr-cost-calculator` task 1.43 records are of that form
 - **Fact:** Each update arrives as a pull request on a branch of its own, and an update of the vendored Superpowers moves the lock's commit and tag together.
-  - **Relied on:** T35, T66, DR-041, DR-145
+  - **Relied on:** T35, T66, DR-041, DR-390
   - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach
   - **Handled by:** `tests/test_repository.py::test_renovate_reads_the_vendored_lock`
 - **Fact:** A compromised release is found, and withdrawn, within the 14 days that Renovate waits.

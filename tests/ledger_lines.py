@@ -10,8 +10,7 @@ import hashlib
 import json
 from collections.abc import Mapping
 
-# The value of a field that a line leaves out.
-ABSENT = object()
+from sessions import ABSENT as ABSENT
 
 
 def call_id(message: str) -> str:

@@ -20,7 +20,7 @@ The owner was asked on a card of 2027-01-01: "Drop the block after all? Reviewer
 
 The owner accepts these ten high risks. Two are of 2027-01-01:
 
-- T59, for adopters: checking out someone else's branch where a session runs can run that branch's commands. The tool neither opens nor closes that route, and how people use their agents beyond the tool is not the tool's to answer for.
+- T59, for adopters: checking out someone else's branch where a session runs can run that branch's commands. The owner's reason is that how people use their agents beyond the tool is not a cost reporting tool's to answer for.
 - T34, for this repository: a branch controls what a session that starts on it, or checks it out, loads, so the risk rests on no session doing either with an outside contributor's branch.
 
 Eight stand as the owner accepted them on 2026-11-19:

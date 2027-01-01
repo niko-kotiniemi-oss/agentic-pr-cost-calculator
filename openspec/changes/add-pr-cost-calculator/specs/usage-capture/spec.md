@@ -103,16 +103,16 @@ A call whose usage, or a block nested in it, holds a field that the step does no
 
 ### Requirement: The usage fields that the step knows are listed
 
-The step SHALL read under `message.usage` only `input_tokens`, `output_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`, `service_tier`, `speed`, `inference_geo`, `cache_creation`'s `ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens`, and `server_tool_use`'s `web_search_requests` and `web_fetch_requests`. It SHALL know, and not read, `output_tokens_details`, `fallback_credit` and `iterations`, where any item but a `message` of the call's model is an unknown field.
+The step SHALL read under `message.usage` only `input_tokens`, `output_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`, `service_tier`, `speed`, `inference_geo`, `cache_creation`'s `ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens`, and `server_tool_use`'s `web_search_requests` and `web_fetch_requests`. It SHALL know but not read `output_tokens_details`, `fallback_credit` and `iterations`, whose only known items are `message` and `fallback_message` of the call's model.
 
 #### Scenario: A known field that the step does not read is not counted
 
-- **WHEN** a call's usage holds `output_tokens_details`, `fallback_credit` and an `iterations` whose every item is of the type `message` and names no model but the call's
+- **WHEN** a call's usage holds `output_tokens_details`, `fallback_credit` and an `iterations` whose every item is of the type `message` or `fallback_message` and names no model but the call's
 - **THEN** the call's entry is recorded from the fields that the step reads, and the ledger counts no call whose usage held a field that the step does not know
 
 #### Scenario: An iteration that the call's own counts leave out is counted as an unknown field
 
-- **WHEN** the `iterations` of a call's usage holds an item of another type than `message`, as of an advisor's or a compaction's tokens, or one that names another model than the call's
+- **WHEN** the `iterations` of a call's usage holds an item of another type than `message` and `fallback_message`, as of an advisor's or a compaction's tokens, or one that names another model than the call's, as of a model that declined the call before another answered it
 - **THEN** the call's entry is recorded from the fields that the step reads, and the ledger counts one call whose usage held a field that the step does not know
 
 ### Requirement: Capture reads only lines that end in a line break, and no one line holds it back
@@ -162,6 +162,15 @@ The step SHALL pass over a transcript line of a kind that it does not know, reco
 
 - **WHEN** a line of a kind that the step does not know holds a message with an id, a model and a usage block
 - **THEN** no entry is recorded from that line, and the ledger counts nothing for it
+
+### Requirement: A field of a hook's input that the step does not know changes nothing
+
+The step SHALL read from a hook's input only the fields that it uses, and SHALL do on an input that holds any other field what it does on the same input without it, counting nothing for that field, since Claude Code adds fields to its hooks' inputs over time.
+
+#### Scenario: A hook's input with a field that the step does not know
+
+- **WHEN** the input of each run in a session holds a field that the step does not know, beside those of its event, and the agent makes a call and then commits
+- **THEN** the commit adds one ledger file that holds that call, with the same entry and the same first line as without that field
 
 ### Requirement: A call is placed by the line it answers, whichever run read that line
 
@@ -902,6 +911,11 @@ Each run that finds both switches on SHALL note in the store, for its session, t
 
 - **WHEN** the hook file of release `1.10.0` has run in a session, the session checks out a branch whose hook file and registration are both those of release `1.9.0`, which writes the same store version, and the agent makes calls there and commits
 - **THEN** the commit adds no ledger file, and no run of `1.9.0` ends the session's interval
+
+#### Scenario: A session that goes back from a later release's branch records nothing more
+
+- **WHEN** the hook file of release `1.9.0` has run in a session, the session checks out a branch whose hook file and registration are both those of release `1.10.0`, which writes the same store version, a run of `1.10.0` comes there, and the session checks out its own branch again, where the agent makes calls and commits
+- **THEN** the commit adds no ledger file, and a session that starts on that branch afterwards has its calls recorded by `1.9.0`
 
 #### Scenario: An earlier copy acts on an opt-out that the later copy no longer sees
 

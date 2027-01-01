@@ -50,9 +50,9 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
 - **Fact:** Claude Code adds fields to a call's usage over time, at its top level or nested in it, before the capture step knows them.
   - **Relied on:** R43, R95, T39, DR-135
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 saw usage fields that the specs do not name, `output_tokens_details`, `iterations` and `fallback_credit`, which `tests/fixtures/transcript-shape.json` keeps
-- **Fact:** `output_tokens` is the whole of a call's billed output, which `output_tokens_details` only breaks down; `fallback_credit` says whether tokens were moved from the cache writes to the cache reads, which the counts of those already show; and the counts at the top of a usage block add up the items of `iterations` that are a `message` of the call's model, and leave out those of an advisor, a compaction or a declined model, which are billed too.
+- **Fact:** `output_tokens` is the whole of a call's billed output, which `output_tokens_details` only breaks down; `fallback_credit` says whether tokens were moved from the cache writes to the cache reads, which the counts of those already show; and the counts at the top of a usage block add up the items of `iterations` that are a `message` or a `fallback_message` of the call's model, the second being the message of a model that answered in another's place, and leave out those of an advisor, a compaction or a model that declined the call, which are billed too.
   - **Relied on:** R349, T39
-  - **Checked:** documented: <https://platform.claude.com/docs/en/api/beta/messages>, <https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool>, <https://platform.claude.com/docs/en/build-with-claude/compaction-threshold>, <https://platform.claude.com/docs/en/build-with-claude/fallback-credit/pricing>, read 2027-01-01
+  - **Checked:** documented: <https://platform.claude.com/docs/en/api/beta/messages>, <https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool>, <https://platform.claude.com/docs/en/build-with-claude/compaction-threshold>, <https://platform.claude.com/docs/en/build-with-claude/fallback-credit/pricing>, <https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/server-side-fallback/pricing>, <https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/server-side-fallback/responses>, read 2027-01-01
 - **Fact:** The form of a transcript's lines is internal to Claude Code and changes between its versions, and a line can be a message, a tool's use or result, a record of a request or a metadata entry.
   - **Relied on:** R350, T39, T414
   - **Checked:** documented: <https://code.claude.com/docs/en/sessions>, read 2027-01-01
@@ -145,9 +145,9 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
   - **Relied on:** R307, T317, DR-314
   - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2026-11-24
 
-## A5. What a session loads comes from its settings and the branch it starts on, and a project's settings cannot set the variables that name a person's home folder or the `XDG_*` variables.
+## A5. What a session loads at its start comes from its settings and the branch it starts on, and a project's settings cannot set the variables that name a person's home folder or the `XDG_*` variables.
 
-- **Rests on it:** R1, R37, R93, R103, R104, R160, R169, R194, R334, R336, T3, T33, T34, T35, T36, T41, T60, T66, T119, T134, T156, T223, T225, T226, T230, T232, T233, T234, T235, T236, T237, T360, T361, T362, T386, T394, T401, DR-022, DR-041, DR-050, DR-071, DR-081, DR-093, DR-126, DR-142, DR-143, DR-145, DR-183, DR-186, DR-188, DR-201, DR-202, DR-244, DR-370, DR-259, DR-343, DR-346, DR-347, DR-373
+- **Rests on it:** R1, R37, R93, R103, R104, R160, R169, R194, R334, R336, T3, T33, T34, T35, T36, T41, T60, T66, T119, T134, T156, T223, T225, T226, T230, T232, T233, T234, T235, T236, T237, T360, T361, T362, T386, T394, T401, DR-022, DR-041, DR-050, DR-071, DR-081, DR-093, DR-126, DR-142, DR-143, DR-183, DR-186, DR-188, DR-201, DR-202, DR-244, DR-370, DR-259, DR-343, DR-346, DR-347, DR-373, DR-390
 - **If it is wrong:** If a person's own pick of an environment took precedence over a repository's, the README's advice to keep it with the clone's local settings would be more than needed, and if the local settings did not, a person could not keep a repository's choice of environment from opting them in (T156). If a project's settings could set `HOME`, the `XDG_*` variables, or on Windows `HOMEDRIVE`, `HOMEPATH` or `USERPROFILE`, a repository could point both the step's reading of the opt-in and git's at configuration files of its own, to opt every contributor in or to hide an opt-out, so their usage would be published without their consent (T3, T119), as a hook that its settings register already could by changing the person's own configuration (A62). On Windows, such a folder could lie on a network path, which the step's check that the folder exists would reach. If a session loaded more from its branch than the rules expect, the rules that keep sessions off untrusted branches would not be enough (T34, T35, T66), and if the vendored skills did not load, agents would build without them unless they read their files (T35). If a settings file's `env` could not replace the session's `GIT_CONFIG_` variables, the README would warn of an undoing that cannot happen, and nothing else would change (R194, T134). If a folder's `CLAUDE.md` loaded at other moments than these facts say, or a later release changed when, an agent could take a folder's rules as in front of it when they are not, which the root's rule to read a folder's file unless its text is in front of the agent answers (T223, T235, DR-259), and if a project's cloud thread loaded none, as the documentation of projects says, the folder files would reach the owner's sessions only when the agent reads them, and another repository's would not load beside these (T232). If a file that these facts leave out loaded as instructions, or a context file could hide text in a way that they do not name, it would steer without the review that the root's list of what steers asks for (T225, T226). If a setting, a variable or an agent's definition kept the context files from loading in more ways than these, more sessions and agents would work without the rules than the threat model names (T230, T233, T234), and if a memory or a project's instructions loaded at other moments, a moved rule's old wording would reach other sessions (T236). If a thread could not add a repository partway through its task, or listed fewer skills than these facts say, another repository's rules and skills would reach work here by fewer routes than T232 names, and if Claude could start Claude Code's own `/verify`, a review lane could run it without the person (T232). If Claude Code read a project's servers from more files than `.mcp.json`, or started them without asking in more kinds of session than these facts say, a server that a pull request adds could run with fewer checks than T237 names (T237).
 - **Fact:** Environment variables that a repository's `.claude/settings.json` sets reach every process Claude Code starts, hooks included.
   - **Relied on:** R37, R160, R169, T3, T36, T119, DR-071, DR-183, DR-188
@@ -167,11 +167,11 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
 - **Fact:** Claude Code does not let a project's settings set `HOMEDRIVE`, `HOMEPATH` or `USERPROFILE`, from which the step and git take the home folder on Windows when `HOME` is not set.
   - **Relied on:** R104, T3, T119, DR-183
   - **Checked:** not yet: none will, since no test may reach Claude Code, and its documentation, read 2026-11-08, names `HOME`, `TMPDIR`, `TMP`, `TEMP` and the `XDG_*` variables among the folder variables that a project's settings cannot set, but none of these three
-- **Fact:** `/clear` and compaction rerun the session-start hooks from the working tree, so a branch checked out during a session acts like one the session started on.
-  - **Relied on:** T34, T35, DR-081, DR-142
+- **Fact:** `/clear` and compaction rerun the session-start hooks from the working tree, so that what a branch checked out during a session had not yet changed, such as its start hooks' installs and its root `CLAUDE.md`, then acts as if the session had started on it; its settings, skills and subagents' definitions act at once (A25).
+  - **Relied on:** T34, T35, T66, DR-081, DR-142, DR-390
   - **Checked:** not yet: none will, since no test may reach Claude Code
 - **Fact:** A session loads `CLAUDE.md`, skills, settings and hooks from the branch it starts on, and its start-up hooks run with the session's credentials, in a cloud session installing the development tools with the owner's account.
-  - **Relied on:** T34, T35, T66, T386, T394, DR-081, DR-126, DR-145, DR-244
+  - **Relied on:** T34, T35, T66, T386, T394, DR-081, DR-126, DR-390, DR-244
   - **Checked:** not yet: none will, since no test may reach Claude Code
 - **Fact:** Claude Code loads at a session's start the `CLAUDE.md` and `CLAUDE.local.md` of the folder where the session starts and of each folder above it, and those of a folder below it once Claude reads, writes or edits a file in that folder, a read including a view of one such file by `cat`, `nl`, `bat`, `batcat`, `head`, `tail`, `sed -n`, `grep`, `egrep`, `fgrep` or `rg` with no pipe or redirect; after a compaction it loads the file at the project's root again, and a lower folder's only once a file there is opened again.
   - **Relied on:** T223, T233, T235, DR-259
@@ -335,26 +335,32 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
 
 ## A25. Claude Code applies most changes of a settings file that a session reads, its hooks among them, while the session runs.
 
-- **Rests on it:** R88, R348, T34, T44, T59, T130, T393, T397, T415, DR-022, DR-387, DR-388
+- **Rests on it:** R88, R191, R348, T34, T35, T44, T59, T66, T130, T386, T393, T397, T415, T419, DR-022, DR-387, DR-388, DR-390
 - **If it is wrong:** If Claude Code kept the registrations that it read at a session's start, a branch checked out during the session could change no command that a hook runs, so T34 and T59 would be less likely than they are rated, the checksum would hold a changed hook file off in every case, and a session that went back to its branch would need a resume before capture went on (T415). If it came to take in only some of what a branch brings, as its hooks and not the scripts that they name, capture could run a registration beside a hook file of another release, which then runs nothing (R88).
 - **Fact:** Claude Code watches the user's, the project's, the local and the managed settings files, and applies most edits of them, those to hooks and permissions among them, to the running session, but for a few keys that it reads once, such as `model`; it also loads a settings file that appears in the project's `.claude/` folder during the session.
-  - **Relied on:** R88, R348, T34, T44, T59, T130, T393, T397, T415, DR-022, DR-387, DR-388
+  - **Relied on:** R88, R191, R348, T34, T35, T44, T59, T66, T130, T386, T393, T397, T415, T419, DR-022, DR-387, DR-388, DR-390
   - **Checked:** documented: <https://code.claude.com/docs/en/settings>, <https://code.claude.com/docs/en/hooks>, read 2027-01-01
-- **Fact:** Claude Code watches the project's `.claude/skills/` too, and picks up a skill that is added, changed or removed there within the running session.
-  - **Relied on:** T34, T59, DR-387
-  - **Checked:** documented: <https://code.claude.com/docs/en/skills>, read 2027-01-01
+- **Fact:** Claude Code watches the project's `.claude/skills/` and `.claude/agents/` too, and picks up a skill or a subagent's definition that is added, changed or removed there within the running session.
+  - **Relied on:** T34, T35, T59, T386, T393, T397, DR-387, DR-390
+  - **Checked:** documented: <https://code.claude.com/docs/en/skills>, <https://code.claude.com/docs/en/sub-agents>, read 2027-01-01
+- **Fact:** The front matter of a skill or of a subagent can register hooks, and Claude Code runs the commands of a skill's `!` lines before Claude reads the skill, so a branch can have commands run with no change of a settings file.
+  - **Relied on:** R348, T59, DR-387
+  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, <https://code.claude.com/docs/en/skills>, read 2027-01-01
 - **Fact:** A git command that writes other settings files, as a checkout does, has the same effect as an edit, at once: the hooks that a checkout brings run for the `PostToolUse` event of the checkout's own command already.
-  - **Relied on:** R88, R348, T34, T59, T415, DR-387
+  - **Relied on:** R88, R348, T34, T59, T415, T419, DR-387, DR-390
   - **Checked:** not yet: none will, since no test may reach Claude Code; in trials on 2027-01-01, with Claude Code 2.1.358 on Linux and a made-up model in place of a real one, a checkout's hooks ran so each time, in a run with `-p` and in an interactive session, and going back stopped them at once, while Windows, macOS and a cloud session were not tried, but for a fast-forward in the owner's cloud session of 2026-12-30, whose hook then ran
 - **Fact:** Claude Code says nothing to the person when it applies such a change, so a checkout gives no sign that other hooks now run.
   - **Relied on:** T59
   - **Checked:** not yet: none will, since no test may reach Claude Code; the trials of 2027-01-01 showed no message, and no page says that there is one
-- **Fact:** A session that enters another worktree, as with the tool `EnterWorktree`, takes that worktree's settings.
-  - **Relied on:** R348, T59, DR-387
-  - **Checked:** documented: <https://code.claude.com/docs/en/worktrees>, read 2027-01-01
+- **Fact:** A session that enters another worktree, as with the tool `EnterWorktree`, takes that worktree's settings, while `${CLAUDE_PROJECT_DIR}` stays the folder where the session started, so the worktree's registration meets the hook file of that folder.
+  - **Relied on:** R348, T59, T415, DR-387, DR-390
+  - **Checked:** documented: <https://code.claude.com/docs/en/worktrees>, <https://code.claude.com/docs/en/hooks>, read 2027-01-01
 - **Fact:** A session started with `claude --setting-sources user` reads neither the project's settings files nor its `.mcp.json`.
   - **Relied on:** R348, T59
   - **Checked:** documented: <https://code.claude.com/docs/en/permissions>, read 2027-01-01
+- **Fact:** `claude --continue` and `claude --resume` do not bring back a flag of the start, such as `--settings`, so that `--setting-sources` is given again at each, but for a background session, which keeps its flags.
+  - **Relied on:** R348, T59
+  - **Checked:** not yet: none will, since no test may reach Claude Code; the page on sessions, read on 2027-01-01, says that flags such as those that it lists are given again at a resume, but for a background session, and does not list this one
 
 ## A72. A person adds the plugin on claude.ai by uploading a zip or by adding a GitHub repository as a marketplace, whose plugins then update from its default branch when the person checks for updates or turns on syncing, with nothing to accept.
 
@@ -549,20 +555,23 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
 - **Fact:** In auto mode, where the server does not check an action itself, Claude Code makes requests of its own to a classifier, which count as token usage and are not in the session's transcript.
   - **Relied on:** R94, T40, DR-389
   - **Checked:** documented: <https://code.claude.com/docs/en/auto-mode-classifier-billing>, read 2027-01-01
-- **Fact:** Claude Code makes model calls outside the conversation for its own tools, such as WebFetch, for which a separate call reads the page, for the summary of a long conversation, and for a mod.
+- **Fact:** Claude Code makes model calls outside the conversation for its own tools, such as WebFetch, for which a separate call reads the page, for features of its own, among them a session's title, a recap, a suggested prompt, a side question with `/btw`, a subagent's progress summary, the check of a goal and a hook of the type `prompt`, for the summary of a long conversation, and for a mod.
   - **Relied on:** R94, T40, DR-172, DR-389
-  - **Checked:** documented: <https://code.claude.com/docs/en/tools-reference>, <https://code.claude.com/docs/en/monitoring-usage>, read 2027-01-01
-- **Fact:** The transcript may or may not hold the calls that Claude Code makes for its own tools, for a conversation's summary and for a mod.
+  - **Checked:** documented: <https://code.claude.com/docs/en/tools-reference>, <https://code.claude.com/docs/en/monitoring-usage>, <https://code.claude.com/docs/en/costs>, <https://code.claude.com/docs/en/interactive-mode>, <https://code.claude.com/docs/en/sessions>, <https://code.claude.com/docs/en/env-vars>, <https://code.claude.com/docs/en/goal>, <https://code.claude.com/docs/en/hooks>, read 2027-01-01
+- **Fact:** The transcript may or may not hold the calls that Claude Code makes for its own tools and features, for a conversation's summary and for a mod.
   - **Relied on:** R94, T40, DR-172, DR-389
   - **Checked:** not yet: none will, since no test may reach Claude Code; no page said on 2027-01-01 which of them the transcript holds, and the walking skeleton's run on 2026-11-17 could not tell, since it ran no web fetch or web search
-- **Fact:** The kinds of calls that R94 names are all that Claude Code leaves out of the transcript.
+- **Fact:** Every kind of call that Claude Code leaves out of the transcript is one that R94 names or an example of one.
   - **Relied on:** R94, T40, DR-389
   - **Checked:** not yet: none will, since no test may reach Claude Code; the page on monitoring, read on 2027-01-01, sorts its requests into those of the main conversation, of subagents, of a mod and auxiliary ones, and does not list the last
 
 ## A39. Claude Code's hooks behave as its documentation describes.
 
-- **Rests on it:** R7, R9, R42, R49, R51, R75, R82, R87, R113, R116, R148, T8, T10, T19, T38, T191, T414, DR-013, DR-014, DR-030, DR-034, DR-138, DR-172
+- **Rests on it:** R7, R9, R42, R49, R51, R75, R82, R87, R113, R116, R148, R351, T8, T10, T19, T38, T191, T414, T418, DR-013, DR-014, DR-030, DR-034, DR-138, DR-172
 - **If it is wrong:** Runs that came at other moments, or not at all, would leave calls waiting for a later run, so they could reach no commit (T8), and a ledger file staged for a commit that was refused at a permission prompt or by a permission rule, blocked, cancelled or failed could stay staged while the person's git commands meet it (T10). A condition that matched fewer git commands would miss commits and changes of branch, so calls would wait or go to the wrong branch (T19).
+- **Fact:** The input of a hook holds the fields that Claude Code's page gives for its event, some only at times, and Claude Code adds fields to it from one release to the next.
+  - **Relied on:** R7, R351, T414, T418
+  - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2027-01-01
 - **Fact:** `Stop` runs when the main agent finishes responding, `SessionEnd` runs when a session ends, as when the person exits or runs `/clear`, and `PostToolUse` or `PostToolUseFailure` runs after each Bash call that ran.
   - **Relied on:** R7, R87, T8, T10, T191, DR-014, DR-172
   - **Checked:** documented: <https://code.claude.com/docs/en/hooks>, read 2026-11-01

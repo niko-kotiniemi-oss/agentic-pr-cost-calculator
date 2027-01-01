@@ -5,7 +5,7 @@
 - **Reversibility:** reversible with work
 - **Status:** accepted
 - **Decided by:** the change `add-pr-cost-calculator`, as the owner asked on 2026-12-31 and 2027-01-01
-- **Requirements:** R88, R122, R179, R315, R348
+- **Requirements:** R88, R122, R179, R315, R348, R352
 - **Threats:** T59, T143, T415, T416
 - **Replaces:** DR-211
 - **Closed by:** none
@@ -14,7 +14,7 @@
 
 The registered command runs the hook file in the working tree around every git command and at every stop, and any pull request to an adopting repository can change that file (T59). DR-211 had the command run what it read only when that matches the checksum that the command carries, with each CRLF taken as LF, and rested on Claude Code keeping, for a whole session, the registrations that it read at the start, so that a branch checked out meanwhile could not change the command along with the file.
 
-Claude Code does not keep them. Its documentation says that it reloads a settings file that changes and applies most edits, those to hooks among them, to the running session. In trials on 2027-01-01, with version 2.1.358 on Linux, a checkout that brought other hooks had them run at once, for the checkout's own `PostToolUse` event already, and so did the skills that it brought (A25). So a branch can register any command, and a session that checks it out runs that command, whether or not the repository uses the tool.
+Claude Code does not keep them. Its documentation says that it reloads a settings file that changes and applies most edits, those to hooks among them, to the running session. In trials on 2027-01-01, with version 2.1.358 on Linux, a checkout that brought other hooks had them run at once, for the checkout's own `PostToolUse` event already, and so did the skills that it brought (A25). So a branch can register any command, and a session that checks it out runs that command, whether or not the repository uses the tool. It needs no settings file for that either: the front matter of a skill or a subagent can register hooks, Claude Code runs some lines of a skill before Claude reads it, and a script that the repository's own registration runs can change with the branch.
 
 The owner was asked on 2026-12-31 what to do, and had the facts recorded and the remaining risk rated. On 2027-01-01 the owner first asked for a block, then, with the trials and the reviews of its design at hand, chose to have none (DR-388).
 
@@ -22,12 +22,12 @@ The owner was asked on 2026-12-31 what to do, and had the facts recorded and the
 
 The checksum stays as DR-211 had it. The registered command carries the SHA-256 of the hook file that the adopter copied, reads the file in the working tree once, and runs what it read only when that, with each CRLF taken as LF, matches. The plugin's command does the same with the plugin's capture step, in the plugin's own folder. A file that differs in any other byte, a lone carriage return among them, runs none of its code, and the command still exits with success.
 
-The pages say what the checksum does: it stops a change of the hook file alone, and compares the file with its registration without judging either. What answers a branch that changes the registration is advice: the README tells people to review someone else's pull request from its diff, and not to check its branch out where a Claude Code session runs or starts (R348).
+The pages say what the checksum does: it stops a change of the hook file alone, and compares the file with its registration without judging either. What answers a branch that changes the registration is advice: the README tells people to review someone else's pull request from its diff, and not to check its branch out, in a worktree or not, where a Claude Code session runs or starts (R348).
 
 The checksum is kept though a branch can get around it:
 
 - A branch that would have the hook file run its code has to change a settings file too, which its diff shows and which the report's comment names at the merge (R93).
-- A reader of an update's diff compares one line, the registered command, with the README at the release's commit (R315, T416).
+- A reader of an update's diff compares the hook file and its registration at each event with the README at the release's commit, and reads a change of any other setting as no part of an update (R315, R352, T416).
 - A file and a registration of two releases run nothing, where they could otherwise misread each other's store, and the comment says so (R202).
 - Where Claude Code applies no change, as to a plugin that it copied, the check holds as DR-211 meant it.
 
@@ -40,10 +40,10 @@ The checksum is kept though a branch can get around it:
 
 ## Consequences
 
-- R88, R122 and R179 hold as they were but for R88's reason, which speaks now of a change of the file alone. R315 has the README compare the whole registered command, and R348 is new.
+- R88, R122 and R179 hold as they were but for R88's reason, which speaks now of a change of the file alone. R315 has the README compare the hook's registration at each event, and R348 and R352 are new.
 - T59 is rated 6, and is accepted by the owner with T34, whose route by a checkout is as quick as its route by a session's start (DR-388).
 - A hook file that changes alone stops capture until the file and its registration agree again, with no resume needed. The calls made meanwhile are recorded on the branch checked out then (T415).
-- DR-022 (Adopters copy the hook file from a pinned commit), DR-197 (The capture step also comes as a Claude Code plugin, beside the hook file that adopters copy) and DR-216, whose command and checksum these are, hold as they stand, and so does DR-281, which cites DR-211 for the rule on CRLF. DR-081's rule holds too: its context has a checkout take effect at `/clear` or a compaction, and it is at once.
+- DR-022 (Adopters copy the hook file from a pinned commit), DR-197 (The capture step also comes as a Claude Code plugin, beside the hook file that adopters copy) and DR-216, whose command and checksum these are, hold as they stand, and so does DR-281, which cites DR-211 for the rule on CRLF. DR-081's rule holds too, though its context has a checkout take effect at `/clear` or a compaction, and it is at once, and its scope has the hook's checksum answer T59, and the checksum answers only the part of it that changes the hook file alone.
 
 ## Scope
 

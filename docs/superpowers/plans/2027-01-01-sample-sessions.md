@@ -4,11 +4,11 @@
 
 **Goal:** Made-up sessions that hold every case that task 1.1 lists, each checked against what Claude Code is known to write, before any code reads a transcript. And pages that say what is true of hooks that change while a session runs.
 
-**Architecture:** `tests/sessions.py` builds each session from named parts and holds them in one registry. `tests/test_sessions.py` holds every line to the kept shape, to made-up values and to its named departures, and `tests/test_recorded_responses.py` every recorded response to its day. The pages, threats and records of issue 146 change beside them.
+**Architecture:** `tests/sessions.py` builds each session from named parts and holds them in one registry. `tests/test_sessions.py` holds every line to the kept shape and to its named departures, and every text of every step to made-up values, and `tests/test_recorded_responses.py` every recorded response to its day. The pages, threats and records of issue 146 change beside them.
 
 **Tech stack:** Python 3.11 standard library and pytest. No new tool.
 
-**Spec:** R292 and DR-305; R88, R94, R191, R315, and the new R348, R349 and R350; the records DR-387 to DR-389; threats T414 to T417. The design went through five threat reviews before it was approved. The owner approved the design with the two new rules on what the step knows, accepted T40, and chose no block for T59 and T34, all on 2027-01-01.
+**Spec:** R292 and DR-305; R88, R94, R191, R315, and the new R348 to R353; the records DR-387 to DR-390; threats T414 to T419. The design went through five threat reviews before it was approved. The owner approved the design with the two new rules on what the step knows, accepted T40, and chose no block for T59 and T34, all on 2027-01-01.
 
 ## Global constraints
 - Printable ASCII and line feeds (R269). A requirement's text has at most 500 characters.
@@ -46,8 +46,9 @@
 - `Places`, with `repository`, `inside`, `outside`, `nested`, `other`, `above` and `now`, and the made-up home: this repository, its worktree inside and outside its folder, a repository nested in it, another one, the folder that holds it, and the run's time.
 - `Departure(scenario: str, basis: str)`: the basis is a page with its day, or `guess: A39`, the assumption that it rests on.
 - steps, in the order that they happen: `Append`, lines to a transcript; `Hook`, a run with its time, input, folder and environment; `Git`, `Put`, `Change`, `Copy`, `Link` and `Remove`, which change a folder. `happen` plays one.
-- `Sample`: what a sample is written with. It holds the steps, gives each line its parent, its time and its made-up ids, and takes changes by dotted path, with `ABSENT` for a field that is left out.
-- `Fixture`, with its name, what it is for, how it is built, its departures, the page or the assumption that its form rests on, what is never done with its calls, its twin with the parts that set the two apart, and what a hostile one plants; and `FIXTURES`, the registry.
+- `Builder`: what a sample is written with. It holds the steps, gives each line its parent, its time and its made-up ids, and takes changes by dotted path, with `ABSENT` for a field that is left out.
+- `Sample`, with its name, what it is for, how it is built, its departures, the page or the assumption that its form rests on, what is never done with its calls, its twin with the parts that set the two apart, and what a hostile one plants; and `SAMPLES`, the registry.
+- `surroundings`: the variables that a test which plays a sample sets first, so that git reads none of the person's own settings.
 - [x] Failing tests first: a line whose path or type the shape does not give, with no departure; a departure that no line needs; one that names no scenario of the specs; a basis of another form; a usage name that `usage-capture` does not give (read from the spec); a value that does not say it is made up; an id of a real form; an empty registry; a fixture with no line and no step; `recorded=False` with no twin, or a twin that differs in more than the named part (built as `never`, `twin` and `apart`); a tracked `.jsonl` under `tests/` but the ledger's golden set; a hostile fixture whose name does not begin with `hostile_`, and the reverse.
 - [x] Then the builders and two fixtures, `plain_reply` and its twin `plain_reply_with_capture_off`.
 - [x] `python3 -I tests/sessions.py <name>` prints one with made-up places, everything outside printable ASCII escaped. A test reads its output. Commit.
@@ -67,8 +68,15 @@ The names below are the plan's: the registry holds each as built, with its twin.
 - [x] Failing tests first: no day file; a day file without its response; a day after today; `recorded_or_written` of another value; a page that is not `https`, names a user or a port, or begins with no address prefix on the test's list; a data file under `tests/` on neither list.
 - [x] The five files: day 2026-11-20, and that fields were left out. Check the day against git's history first. Commit.
 
-### Task 6: Gates, reviews, hand-over
+### Task 6: What the first eight reviews found
+Five readers of the threats, `/simplify`, `/security-review` and the review that runs the change, each on the head of Task 5. The pull request holds their findings and what became of each.
+- [x] The samples: twins that are recorded after all, times that tell a right reading from a wrong one, `iterations` in the documented orders, hook inputs with the fields of the hooks page, commits whose command does what is played, and hostile values one at a time.
+- [x] The checks: every text of every step is read (R353), git runs apart from the settings of whoever runs the tests, each event's fields, each count and each copied bound is held to its page, and each commit to its command.
+- [x] What must hold: R351 to R353, R349 with `fallback_message`, R94 with its kinds as examples, R315 and R348 as the reviews had them, and R191's scenario of the way back from a later release.
+- [x] The threats, the assumptions and the records: T418 and T419, DR-390 in place of the record on dependency-update branches, and what a checkout brings at once.
+
+### Task 7: Gates, full review, hand-over
 - [ ] The whole suite, ruff, mypy twice, `verify-openspec`, coverage. No script changes, so the mutation gate runs only if one does.
-- [ ] Threat review of what was built, one reader for each of boundaries 1, 2, 6, 7 and 9. `/simplify`, `/security-review`, and the review that runs the change. `/code-review max` in full from a thread of its own, since requirements and `CLAUDE.md` change (DR-364).
+- [ ] `/code-review max` in full from a thread of its own, since requirements and `CLAUDE.md` change (DR-364), and a narrow review of each later commit.
 - [ ] One push, the pull request as a draft, CI, the index, the hand-over. Issue 146 is closed by the merge.
-- [ ] Four issues, offered to the owner before they are opened: a call's own branch on its line (T415), a subagent that no hook reports as stopped (T8), a transcript that got shorter (A37), the `Interrupt` event (A39).
+- [ ] Five issues, offered to the owner before they are opened: a call's own branch on its line (T415), a subagent that no hook reports as stopped (T8), a transcript that got shorter (A37), the `Interrupt` event (A39), and a session that goes back from a later release's branch (T419).

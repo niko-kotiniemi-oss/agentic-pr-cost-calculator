@@ -11,6 +11,7 @@ not taken for one of them.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -42,7 +43,8 @@ def page_problem(page: str) -> str:
         return f"its page is no address: {page}"
     if host not in {urlsplit(known).hostname for known in PAGES}:
         return f"its page is on {host}, which this test does not list"
-    if more or parts.scheme != "https" or not page.startswith(PAGES):
+    plain = re.fullmatch(r"https://[\w./@-]+", page, re.ASCII) and ".." not in page
+    if more or not plain or not page.startswith(PAGES):
         return f"its page is none that a response comes from: {page}"
     return ""
 
@@ -67,6 +69,10 @@ def source_problems(source: Any, today: date) -> list[str]:
     return [*problems, wrong] if wrong else problems
 
 
+def source_of(response: str) -> str:
+    return response.removesuffix(".json") + BESIDE
+
+
 def response_problems(root: Path, files: Iterable[str], today: date) -> list[str]:
     """What is wrong with the data files among these, each named."""
     data = {path for path in files if path.startswith("tests/") and not path.endswith(".py")}
@@ -74,7 +80,10 @@ def response_problems(root: Path, files: Iterable[str], today: date) -> list[str
     responses = data - beside - NO_RESPONSE.keys()
     problems = [] if responses else ["there is no recorded response"]
     for path in sorted(responses):
-        source = path.removesuffix(".json") + BESIDE
+        source = source_of(path)
+        if [source_of(other) for other in responses].count(source) > 1:
+            problems.append(f"{path}: the file beside it would be another response's too")
+            continue
         if source not in beside:
             problems.append(f"{path}: no file beside it gives its day")
             continue
@@ -83,7 +92,7 @@ def response_problems(root: Path, files: Iterable[str], today: date) -> list[str
         except ValueError:
             given = None
         problems += [f"{path}: {problem}" for problem in source_problems(given, today)]
-    of_none = beside - {path.removesuffix(".json") + BESIDE for path in responses}
+    of_none = beside - {source_of(path) for path in responses}
     return problems + [f"{path}: lies beside no response" for path in sorted(of_none)]
 
 
@@ -136,6 +145,10 @@ def test_a_response_whose_file_says_all_passes(tmp_path: Path) -> None:
         ({"page": "https://pypi.org:444/pypi/x"}, NO_PAGE),
         ({"page": "https://pypi.org/project/x"}, NO_PAGE),
         ({"page": "https://pypi.org:x/pypi/x"}, "its page is no address"),
+        ({"page": "https://pypi.org/pypi/../project/x"}, NO_PAGE),
+        ({"page": "https://pypi.org/pypi/x and more"}, NO_PAGE),
+        ({"page": "https://pypi.org/pypi/x](https://pypi.org/pypi/y"}, NO_PAGE),
+        ({"page": "https://pypi.org/pypi/x\n"}, NO_PAGE),
     ],
 )
 def test_a_response_whose_file_says_it_wrong_is_named(
@@ -157,6 +170,11 @@ def test_a_response_without_its_file_and_a_file_without_its_response_are_named(
     assert found(tmp_path, GOOD, "tests/fixtures/new.json", "tests/new.txt") == [
         f"tests/fixtures/new.json: {undated}",
         f"tests/new.txt: {undated}",
+    ]
+    both = "the file beside it would be another response's too"
+    assert found(tmp_path, GOOD, "tests/made_up") == [
+        f"tests/made_up: {both}",
+        f"tests/made_up.json: {both}",
     ]
     assert found(tmp_path, GOOD, "tests/gone.source.json") == [
         "tests/gone.source.json: lies beside no response"

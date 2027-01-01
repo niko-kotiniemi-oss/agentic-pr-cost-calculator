@@ -3,12 +3,12 @@
 - **Type:** security and privacy
 - **Boundary:** incoming
 - **Reversibility:** reversible
-- **Status:** accepted
+- **Status:** closed
 - **Decided by:** the change `add-pr-cost-calculator`
 - **Requirements:** none
 - **Threats:** T35, T66
 - **Replaces:** none
-- **Closed by:** none
+- **Closed by:** DR-390
 
 ## Context
 

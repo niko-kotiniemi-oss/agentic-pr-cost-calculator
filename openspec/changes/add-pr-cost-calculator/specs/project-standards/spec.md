@@ -2830,6 +2830,25 @@ Each transcript fixture under `tests/` SHALL hold only the fields, paths and JSO
 - **WHEN** the file beside a recorded response gives a page on a host that the test does not list
 - **THEN** a test fails and names the file and the host
 
+### Requirement: Every text of a transcript fixture says that it is made up
+
+Each text that a transcript fixture under `tests/` gives, in a line, a hook's input, a file or a git command, SHALL say that it is made up, be a folder that the test makes, or stand on the test's list of the words that Claude Code, a provider, a tool or git gives. None SHALL hold a person's folder, a token or an id of a form that Claude Code or a provider writes, whatever it says, and one that steers, hides or breaks something SHALL stand only in a fixture named for it.
+
+#### Scenario: A fixture's text that could be a real one fails a test
+
+- **WHEN** a transcript fixture gives, in a line, a hook's input, a file or a git command, a text that does not say that it is made up, is no folder that the test makes and does not stand on the test's list
+- **THEN** a test fails and names the fixture and the text
+
+#### Scenario: A made-up text that holds a person's folder, a token or an id fails a test
+
+- **WHEN** a text of a transcript fixture says that it is made up and holds a folder below a home folder, a token of a form that a provider writes, or an id of a form that Claude Code writes
+- **THEN** a test fails and names the fixture and the text
+
+#### Scenario: A hostile text in a fixture that is not named for it fails a test
+
+- **WHEN** a transcript fixture that is not named as hostile gives a text with a control character, an unseen character, markup, a planted secret or words that instruct
+- **THEN** a test fails and names the fixture and the text
+
 ### Requirement: The README gives the commands that verify a release
 
 The README's section on adopting the tool SHALL give the commands that check a release before it is used, `gh release verify` and `gh release verify-asset`, each with the release's tag and with `--repo` naming this repository, the second with each file that it tells an adopter to download, and SHALL say to use no file whose check fails. A test SHALL fail when the README lacks either command, gives one without the tag or `--repo`, or names a file that the release workflow does not attach.
@@ -2851,11 +2870,11 @@ The README's section on adopting the tool SHALL give the commands that check a r
 
 ### Requirement: The README says how to check what runs from a release
 
-The README SHALL tell an adopter to compare the commit that `gh release verify` gives with the commit that they pin, to check the bill of materials with `gh release verify-asset`, and to compare, at each update too, the copied hook file's SHA-256 and the whole registered command with the README's at that commit; SHALL name the oldest gh that has both commands; and SHALL give a check with git and a SHA-256 tool alone, saying that it checks no attestation. A test SHALL fail when any is missing.
+The README SHALL tell an adopter to compare the commit that `gh release verify` gives with the commit that they pin, to check the bill of materials with `gh release verify-asset`, and to compare, at each update too, the copied hook file's SHA-256 and the hook's registration at each event with the README's at that commit; SHALL name the oldest gh that has both; and SHALL give a check with git and a SHA-256 tool alone, saying that it checks no attestation. A test SHALL fail when any is missing.
 
 #### Scenario: A README that checks the release but not the pin or the hook fails a test
 
-- **WHEN** the README's section on adopting the tool does not compare the release's attested commit with the pin, does not check the bill of materials, or does not compare the copied hook file's SHA-256 and the whole registered command, at each update too, with those of the README at the release's commit
+- **WHEN** the README's section on adopting the tool does not compare the release's attested commit with the pin, does not check the bill of materials, or does not compare the copied hook file's SHA-256 and the hook's registration at each event, at each update too, with those of the README at the release's commit
 - **THEN** a test fails and names the missing step
 
 #### Scenario: A README without the oldest gh or the fallback fails a test
@@ -2865,16 +2884,25 @@ The README SHALL tell an adopter to compare the commit that `gh release verify` 
 
 ### Requirement: The README says how to review someone else's pull request
 
-The README SHALL tell people to review someone else's pull request from its diff, and not to check its branch out where a Claude Code session runs or starts, since Claude Code can run the commands that the branch registers at once, with or without the tool; and SHALL say that `claude --setting-sources user` starts a session without a project's settings, its protections among them, and is given again at each resume, with a link to Claude Code's page. A test SHALL fail otherwise.
+The README SHALL tell people to review someone else's pull request from its diff, and not to check it out, in a worktree or not, where a Claude Code session runs or starts, since that can run the branch's commands at once, with or without the tool; and SHALL say, with a link to Claude Code's page, that `claude --setting-sources user` starts a session without a project's settings, its protections among them, and is given again at each resume from the command line. A test SHALL fail otherwise.
 
 #### Scenario: A README without the advice on a pull request's branch fails a test
 
-- **WHEN** the README does not tell people to review someone else's pull request from its diff, or does not say that a checkout of its branch can run the commands that it registers at once, with or without the tool
+- **WHEN** the README does not tell people to review someone else's pull request from its diff, does not tell them not to check its branch out, in a worktree or not, where a Claude Code session runs or starts, or does not say that a checkout can run the commands that the branch brings at once, with or without the tool
 - **THEN** a test fails and names what is missing
 
 #### Scenario: A README that gives the setting without its limits fails a test
 
-- **WHEN** the README gives `claude --setting-sources user` and does not say that the project's own protections are left out too, or that a resumed session needs it again
+- **WHEN** the README does not name `claude --setting-sources user` with a link to Claude Code's page, or does not say that the project's own protections are left out too, or that a resume from the command line needs it again
+- **THEN** a test fails and names what is missing
+
+### Requirement: The README says what an update of the tool changes
+
+The README SHALL say that an update of the tool changes, in an adopter's repository, the copied hook file, the hook's registration at each event and the workflow's pin, and nothing else in a settings file or a workflow, so that a pull request that is called an update and also changes another hook, an environment variable or any other setting is read as any other change. A test SHALL fail when the README does not say so.
+
+#### Scenario: A README that does not bound an update fails a test
+
+- **WHEN** the README's section on updates does not name the hook file, its registration at each event and the workflow's pin as all that an update changes, or does not say that one that changes any other setting is read as any other change
 - **THEN** a test fails and names what is missing
 
 ### Requirement: An agent's text for GitHub is checked for private references before it is posted
