@@ -419,7 +419,7 @@ RESUMED: dict[str, object] = {
 # What the page calls optional, or gives for some versions, models or sessions alone.
 OPTIONAL = frozenset(
     """
-    scratchpad_dir effort model context_window duration_ms is_interrupt background_tasks
+    prompt_id scratchpad_dir effort model context_window duration_ms is_interrupt background_tasks
     session_crons error_details
     """.split()
 )
@@ -762,7 +762,6 @@ def plain_reply_with_capture_off(s: Builder) -> None:
 
 # ---- The lines of a call ----
 
-CONTENT = "ledger: A planted string never reaches the ledger"
 PARTIAL = "usage-capture: A call's partial lines are not used"
 NO_STOP_REASON = "usage-capture: A call followed by a later one is read without its stop reason"
 UNKNOWN_USAGE = "usage-capture: A usage field the step does not know is counted"
@@ -1130,6 +1129,40 @@ def unknown_line_kind_that_repeats_a_call(s: Builder) -> None:
     s.stop()
 
 
+def made_apart(
+    changes: Mapping[str, object], folder: str = "repository", earlier: bool = False
+) -> Build:
+    """The plain reply with the changes given, whose lines name another folder, or are dated before
+    the session's first run."""
+
+    def build(s: Builder) -> None:
+        s.start()
+        s.cwd = getattr(s.places, folder)
+        for line, own in ((s.prompt, {}), (s.reply, changes)):
+            before = {"timestamp": stamp(s.clock.time - timedelta(seconds=20))}
+            line({**own, **(before if earlier else {})})
+        s.cwd = s.places.repository
+        s.stop()
+
+    return build
+
+
+@sample(rests_on=TRANSCRIPT_FORM)
+def unknown_line_kind_before_its_call(s: Builder) -> None:
+    """The same, where the line of the unknown kind comes first, and a run comes before the line of
+    the kind that the step knows is written."""
+    s.start()
+    s.prompt()
+    s.reply({"type": "made-up-kind", "message.stop_reason": "tool_use"})
+    s.reply(None, ("Bash", {"command": "git status"}), call=1)
+    s.run("PreToolUse")
+    last_line_lags(s)
+    s.run("PostToolUse")
+    s.result()
+    s.reply()
+    s.stop()
+
+
 add(
     "unknown_line_kind_with_usage",
     "A reply on a line of a kind that the capture step does not know, and on no other, which gives"
@@ -1139,6 +1172,31 @@ add(
     twin="plain_reply",
     apart=("type",),
 )
+for name, path, value, what in (
+    (
+        "unknown_line_kind_with_usage",
+        "type",
+        "made-up-kind",
+        "a line of a kind that the capture step does not know",
+    ),
+    ("line_without_an_id", "message.id", ABSENT, "a line that gives no message id"),
+):
+    add(
+        f"{name}_elsewhere",
+        f"A reply on {what}, made in another repository, which is not counted either.",
+        made_apart({path: value}, folder="other"),
+        never="recorded",
+        twin="plain_reply",
+        apart=(path, "cwd"),
+    )
+    add(
+        f"{name}_before_the_interval",
+        f"A reply on {what}, dated before the session's first run, which is not counted either.",
+        made_apart({path: value}, earlier=True),
+        never="recorded",
+        twin="plain_reply",
+        apart=(path, "timestamp"),
+    )
 
 
 @sample()
@@ -1389,6 +1447,21 @@ add(
     "A subagent whose transcript is compacted between its two calls.",
     with_subagent(reply_compact_reply),
     departs=compacted_as(AGENTS_PAGE),
+)
+
+
+def runs_git(s: Builder) -> None:
+    s.shell("git status")
+    s.shell("git made-up", after="PostToolUseFailure")
+    s.reply()
+
+
+add(
+    "subagent_runs_git",
+    "A subagent that runs a git command that works and one that fails, with a run before and after"
+    " each.",
+    with_subagent(runs_git),
+    rests_on=HOOKS_PAGE,
 )
 
 
@@ -2094,11 +2167,13 @@ def reply_written_after_the_stop(s: Builder) -> None:
 
 @sample(rests_on=HOOKS_PAGE)
 def internal_agent_stops(s: Builder) -> None:
-    """The plain reply, and the run at the stop of an agent that Claude Code runs for a feature of
-    its own, such as a suggested prompt, which has no type and whose transcript is not there."""
-    plain_reply(s)
+    """A reply, and as the one run after it that of the stop of an agent that Claude Code runs for
+    a feature of its own, such as a suggested prompt, which has no type and whose transcript is not
+    there."""
+    s.start()
+    s.prompt()
+    s.reply()
     s.subagent(kind="").run("SubagentStop")
-    s.stop()
 
 
 @sample(rests_on=HOOKS_PAGE)
@@ -2429,6 +2504,8 @@ NO_TIME = "switch-and-opt-in: A call whose time the step cannot read is not reco
 NO_USAGE = "usage-capture: A usage that is no object is refused"
 NO_ID = "usage-capture: A line whose message gives no id"
 NO_JSON = "usage-capture: A line that is no JSON object stands between two calls"
+NO_PROMPT = "usage-capture: A call that answers a line that cannot be read is not recorded"
+BLANK = "usage-capture: A blank line is not counted"
 LISTED_ALONE = "ledger: An attribute value the price table does not list is recorded as unknown"
 LISTED_MODEL = "ledger: An unexpected model name is recorded as unknown"
 TIER = "message.usage.service_tier"
@@ -2550,33 +2627,85 @@ for row in RECORDED:
     hostile(*row, never=False)
 # Python's reader refuses so long a number, and with it the whole line.
 MANY_DIGITS = "made up digits: " + "9" * 5000
-hostile("count_of_many_digits", OUTPUT, MANY_DIGITS, "a count of 5000 digits", NO_JSON, at=WHOLE)
 
 
-def with_bytes_between(line: bytes) -> Build:
+def reply_to(changes: Mapping[str, object]) -> Build:
+    """The plain reply, to a prompt with the changes given."""
+
     def build(s: Builder) -> None:
         s.start()
-        s.prompt()
-        s.add(Append(s.transcript, line))
+        s.prompt(changes)
         s.reply()
         s.stop()
 
     return build
 
 
-for name, line, what in (
-    ("line_not_json", b"made up\n", "is no JSON"),
-    ("line_not_utf8", b'{"type":"made up \xff"}\n', "is no UTF-8"),
-    ("line_of_null_bytes", b"\x00" * 64 + b"\n", "holds null bytes alone, as after a power loss"),
-    ("line_not_an_object", b'["made up"]\n', "is a list"),
-    ("line_nested_deeply", b"[" * 100_000 + b"]" * 100_000 + b"\n", "nests 100000 lists"),
+for name, path, planted, what, unread in (
+    ("prompt_of_many_digits", "message.content", MANY_DIGITS, "a number of 5000 digits", True),
+    ("prompt_time_as_words", "timestamp", "made up", "words for its time", False),
 ):
     add(
         f"hostile_{name}",
-        f"A line between two others that {what}.",
-        with_bytes_between(line),
+        f"A call that answers a prompt whose line gives {what}.",
+        reply_to({path: planted}),
+        plants=path,
+        departs=departs(WHOLE, NO_PROMPT, PLANTED) if unread else {},
+        never="recorded",
+        twin="plain_reply",
+        apart=(path,),
+    )
+
+
+def between_two_calls(plant: Build) -> Build:
+    """Two calls that each answer a prompt of their own, and what `plant` adds between them."""
+
+    def build(s: Builder) -> None:
+        s.start()
+        s.prompt()
+        s.reply()
+        plant(s)
+        s.prompt()
+        s.reply()
+        s.stop()
+
+    return build
+
+
+def bytes_of(line: bytes) -> Build:
+    return lambda s: s.add(Append(s.transcript, line))
+
+
+for name, plant, what, scenario in (
+    ("line_not_json", bytes_of(b"made up\n"), "is no JSON", NO_JSON),
+    ("line_not_utf8", bytes_of(b'{"type":"made up \xff"}\n'), "is no UTF-8", NO_JSON),
+    (
+        "line_of_null_bytes",
+        bytes_of(b"\x00" * 64 + b"\n"),
+        "holds null bytes alone, as after a power loss",
+        NO_JSON,
+    ),
+    ("line_not_an_object", bytes_of(b'["made up"]\n'), "is a list", NO_JSON),
+    (
+        "line_nested_deeply",
+        bytes_of(b"[" * 100_000 + b"]" * 100_000 + b"\n"),
+        "nests 100000 lists",
+        NO_JSON,
+    ),
+    (
+        "line_with_a_count_of_many_digits",
+        lambda s: s.reply({OUTPUT: MANY_DIGITS}),
+        "gives a count of 5000 digits",
+        NO_JSON,
+    ),
+    ("line_blank", bytes_of(b"\n"), "is blank", BLANK),
+):
+    add(
+        f"hostile_{name}",
+        f"A line between two calls that {what}.",
+        between_two_calls(plant),
         plants=WHOLE,
-        departs=departs(WHOLE, NO_JSON, PLANTED),
+        departs=departs(WHOLE, scenario, PLANTED),
     )
 
 

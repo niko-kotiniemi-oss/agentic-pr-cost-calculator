@@ -22,13 +22,13 @@ Capture takes no counts from `iterations`. A usage that holds a step which the c
 
 ## Alternatives
 
-- Record each such step as an entry of its own, with its model and its counts, and price it. The figure would be truer where someone uses these features. It needs an entry that says which call it belongs to, a rule for a step that a later line repeats, and a model for a compaction's step, which by the documentation names none. All of it would be built on forms that only the provider's pages on features in beta give, and that no run here has shown in a transcript. The first real ledger files show how often such calls come (task 7.1), which tells whether it is worth building.
+- Record each such step as an entry of its own, with its model and its counts, and price it. The figure would be truer where someone uses these features. It needs an entry that says which call it belongs to, a rule for a step that a later line repeats, and a model for a compaction's step, which by the documentation names none. All of it would be built on forms that only the provider's pages on features in beta give, and that no run here has shown in a transcript. The first real ledger files show at most how many calls held any field that capture does not know, which bounds how often such calls come.
 - Read `iterations` as a known field and say nothing. A charge would be left out without a word, which is what T39 is about.
 - A count of its own in the ledger, so that the comment can name the cause. The ledger's format and the comment would grow for a case that may never come up.
 
 ## Consequences
 
-- The figure of a pull request whose session used an advisor, such a compaction or a fallback model is lower than what was billed. The comment says that it may be low, not by how much or why.
+- The figure of a pull request whose session used an advisor or such a compaction, or a model that declined a call before another answered it, is lower than what was billed. The comment says that it may be low, not by how much or why.
 - DR-135 (A call with an unknown usage field is counted from the fields capture knows) holds as it stands. Its first consequence, a charge left out while capture does not know a field, covers these steps too, which capture knows and leaves out.
 - DR-389 is about calls that the transcript does not hold at all. These steps are in the transcript, so its acceptance does not cover them.
 

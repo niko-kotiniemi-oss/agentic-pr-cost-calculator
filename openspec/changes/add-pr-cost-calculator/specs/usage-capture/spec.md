@@ -165,7 +165,7 @@ The step SHALL read only the transcript lines that end in a line break, leaving 
 
 ### Requirement: A line of a kind that the step does not know records nothing and hides no call
 
-The step SHALL read a call from lines of the kind `assistant` alone, and the line that it answers from those of the kind `user` alone. It SHALL pass over a line of any other kind, recording nothing from it, SHALL record the calls before and after it, and SHALL follow a call's chain of parents through it, since Claude Code adds kinds of lines. Where such a line gives usage and a message id that no `assistant` line that the step has read gives, the ledger SHALL count one refused call.
+The step SHALL read a call from lines of the kind `assistant` alone, and the line that it answers from `user` lines alone. It SHALL pass over a line of any other kind, record the calls before and after it, and follow a call's chain of parents through it, since Claude Code adds kinds of lines. A call whose message id and usage such a line gives, and no `assistant` line gives once the call is over, SHALL be refused, as a call of that line's folder and time (see "Counts are whole numbers").
 
 #### Scenario: A line of an unknown kind between a call and the line that it answers
 
@@ -174,27 +174,47 @@ The step SHALL read a call from lines of the kind `assistant` alone, and the lin
 
 #### Scenario: A line of an unknown kind that holds a call's usage is counted as a refused call
 
-- **WHEN** a line of a kind that the step does not know holds a message with an id, a model and a usage block, and no line of the kind `assistant` gives that id
-- **THEN** no entry is recorded from that line, and the ledger counts one refused call
+- **WHEN** a line of a kind that the step does not know holds a message with an id, a model and a usage block, the call is over, and no line of the kind `assistant` gives that id
+- **THEN** no entry is recorded from that line, and the next ledger file for its worktree and branch counts one refused call
 
 #### Scenario: A line of an unknown kind that repeats a recorded call is not counted
 
-- **WHEN** a line of a kind that the step does not know holds the message id and the usage of a call that stands on a line of the kind `assistant` too
-- **THEN** the call has one entry, and the ledger counts no refused call
+- **WHEN** a line of a kind that the step does not know holds the message id and the usage of a call that stands on a line of the kind `assistant` too, before or after it, and a run reads the first of the two lines before the other is written
+- **THEN** the call has one entry, and no ledger file counts it as refused
+
+#### Scenario: A line of an unknown kind with a call's usage is left out where a call of its own would be
+
+- **WHEN** a line of a kind that the step does not know holds a call's message id and usage, and its working directory is in another repository, or it was written before its session's interval began
+- **THEN** no ledger file here counts a refused call for it
 
 ### Requirement: A line that the step cannot read as a call's is counted and holds nothing back
 
-A line that the step reads whole but that is no JSON object in UTF-8, or that Python's JSON reader refuses, and a line of the kind `assistant` whose message is no object or gives no id that is text, SHALL give no entry and SHALL count as one refused call, once, in the session's next ledger file here, as a line too long to read does, since it may have held a call. The calls before and after it SHALL be recorded, and nothing of it SHALL reach the ledger or standard error.
+A line that is no JSON object in UTF-8, or that Python's JSON reader refuses, SHALL count as one refused call, as a line too long to read does, since it may have held a call, and a blank one SHALL count nothing. A line of the kind `assistant` whose message is no object, or gives no id that is text, SHALL be refused, as a call of its own folder and time. Neither SHALL hold back a call, but for one whose chain of parents it breaks, and nothing of either SHALL reach the ledger or standard error.
 
 #### Scenario: A line that is no JSON object stands between two calls
 
-- **WHEN** a transcript holds, between two calls, a line that is no JSON, is no UTF-8, is a list, holds null bytes alone, nests 100000 lists or holds a count of 5000 digits, which Python's JSON reader refuses
-- **THEN** both calls are recorded, the ledger counts one refused call, and nothing of the line is in the ledger or in standard error
+- **WHEN** a transcript holds, between two calls that each answer a prompt of their own, a line that is no JSON, is no UTF-8, is a list, holds null bytes alone, nests 100000 lists or holds a count of 5000 digits, which Python's JSON reader refuses
+- **THEN** both calls are recorded, the session's next ledger file here counts one refused call, and nothing of the line is in the ledger or in standard error
+
+#### Scenario: A call that answers a line that cannot be read is not recorded
+
+- **WHEN** the line that gives the person's prompt is no JSON that Python reads, as one that was cut short or that holds a number of 5000 digits, and the first line of the call that answers it names it as its parent
+- **THEN** that call is not recorded, and the next ledger file staged for its worktree and branch counts one refused call, for the prompt's line, and says that calls were left out for consent
+
+#### Scenario: A blank line is not counted
+
+- **WHEN** a transcript holds a line of nothing but white space between two calls
+- **THEN** both calls are recorded, and the ledger counts no refused call
 
 #### Scenario: A line whose message gives no id
 
 - **WHEN** a line of the kind `assistant` gives a text in place of its message, a list in place of its message's id, or no id
-- **THEN** no entry is recorded from that line, and the ledger counts one refused call
+- **THEN** no entry is recorded from that line, and the next ledger file for its worktree and branch counts one refused call
+
+#### Scenario: A line with no id is left out where a call of its own would be
+
+- **WHEN** a line of the kind `assistant` gives no message id, and its working directory is in another repository, or it was written before its session's interval began
+- **THEN** no ledger file here counts a refused call for it
 
 ### Requirement: A field of a hook's input that the step does not know changes nothing
 

@@ -1,11 +1,11 @@
 """Each recorded response of an API says when it was recorded (R292, DR-305, task 1.1 of
 `add-pr-cost-calculator`).
 
-A response lies as the service gave it, but for fields that were left out, so what is known of it
-stands in a file beside it, `<name>.source.json`: the day in UTC on which it was recorded or
-written, which of the two, the address that gives it, and whether fields were left out. Every
-other data file under `tests/` stands on a short list here, so that a response without its day is
-not taken for one of them.
+A response lies as the service gave it, but for fields and items that were left out, so what is
+known of it stands in a file beside it, `<name>.source.json`: the day in UTC on which it was
+recorded or written, which of the two, the address that gives it, and whether parts were left out.
+Every other data file under `tests/` stands on a short list here, so that a response without its
+day is not taken for one of them.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from test_repository import tracked_files
@@ -38,7 +38,7 @@ PAGES = {
     "registry.npmjs.org": rf"/(?:@{NAME}(?:/|%2F))?{NAME}",
     "pypi.org": rf"/pypi/{NAME}/json",
 }
-FIELDS = {"utc_day": str, "recorded_or_written": str, "page": str, "fields_left_out": bool}
+FIELDS = {"utc_day": str, "recorded_or_written": str, "page": str, "parts_left_out": bool}
 
 
 def page_problem(page: str) -> str:
@@ -113,7 +113,7 @@ GOOD = {
     "utc_day": "2026-12-31",
     "recorded_or_written": "recorded",
     "page": "https://pypi.org/pypi/made-up/json",
-    "fields_left_out": True,
+    "parts_left_out": True,
 }
 PULLS = "tests/fixtures/renovate-watch/github-pulls.json"
 LISTED = "which this test does not list"
@@ -153,7 +153,7 @@ def test_a_response_whose_file_says_all_passes(changes: dict[str, object], tmp_p
         ({"utc_day": "2026-02-30"}, "its day is none: 2026-02-30"),
         ({"utc_day": "20261231"}, "its day is not written as 2026-12-31"),
         ({"utc_day": None}, "does not give"),
-        ({"fields_left_out": "yes"}, "does not give"),
+        ({"parts_left_out": "yes"}, "does not give"),
         ({"more": 1}, "does not give"),
         ({"recorded_or_written": "both"}, "neither that it was recorded nor that it was written"),
         ({"page": "https://example.com/pypi/x"}, f"its page is on example.com, {LISTED}"),
@@ -196,7 +196,7 @@ def test_a_response_without_its_file_and_a_file_without_its_response_are_named(
 ) -> None:
     assert found(tmp_path, "made up") == [
         "tests/made_up.json: the file beside it does not give utc_day, recorded_or_written, page,"
-        " fields_left_out alone"
+        " parts_left_out alone"
     ]
     undated = "no file beside it gives its day"
     assert found(tmp_path, GOOD, "tests/fixtures/new.json", "tests/new.txt") == [
@@ -223,4 +223,4 @@ def test_the_list_of_pulls_is_of_an_address_that_gives_closed_ones() -> None:
     response = json.loads((ROOT / PULLS).read_text(encoding="utf-8"))
     source = json.loads((ROOT / source_of(PULLS)).read_text(encoding="utf-8"))
     assert {pull["state"] for pull in response} == {"open", "closed"}
-    assert source["page"].endswith("/pulls?state=all")
+    assert parse_qs(urlsplit(source["page"]).query)["state"] == ["all"]

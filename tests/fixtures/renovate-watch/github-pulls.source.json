@@ -2,5 +2,5 @@
  "utc_day": "2026-11-20",
  "recorded_or_written": "recorded",
  "page": "https://api.github.com/repos/niko-kotiniemi-oss/agentic-pr-cost-calculator/pulls?state=all",
- "fields_left_out": true
+ "parts_left_out": true
 }

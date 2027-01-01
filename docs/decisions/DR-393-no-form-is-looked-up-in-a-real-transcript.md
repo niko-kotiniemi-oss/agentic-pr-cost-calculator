@@ -27,7 +27,7 @@ The form of a sample session comes from the kept shape, from Claude Code's docum
 
 ## Consequences
 
-- A sample can have a form that Claude Code does not write, and every test would still pass (T414). Each guess is marked as one, and task 7.1 explains what the first real ledger files count as refused or unknown, and takes no sample from a real transcript either.
+- A sample can have a form that Claude Code does not write, and every test would still pass (T414). Each guess is marked as one, and task 7.1 explains what the first real ledger files count as refused or unknown from those files alone, and tells the owner of what they do not explain.
 - Only `tests/CLAUDE.md` holds the rule, and no check sees someone break it.
 
 ## Scope

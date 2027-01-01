@@ -143,7 +143,11 @@ TIME = re.compile(r"20\d\d-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?(?:Z|[+-]\d\d:\d\
 # What gives a text away as a real one even where it says that it is made up: a token of one of the
 # forms that GitHub, Anthropic, Amazon and Slack write, and an agent's id.
 REAL = re.compile(
-    r"\b(?:gh[opsur]" + r"_|github" + r"_pat_|sk-" + r"ant-|AKIA" + r"|xox[abeprs]-)\w"
+    r"(?<![0-9A-Za-z])(?:gh[opsur]"
+    + r"_|github"
+    + r"_pat_|sk-"
+    + r"ant-|AKIA"
+    + r"|xox[abeprs]-)\w"
     r"|(?<![0-9a-f])(?=[0-9]*[a-f])a[0-9a-f]{16}(?![0-9a-f])"
     r"|(?<![0-9A-Za-z])(?:msg|req|srvtoolu|toolu)" + r"_(?=[A-Za-z]*[0-9])[0-9A-Za-z]{8,}"
 )
@@ -170,8 +174,8 @@ TASKS = "background_tasks session_crons"
 INPUTS = {
     "SessionStart": ("source", f"model session_title {RESUMED}"),
     "PreToolUse": (TOOL, f"{TURN} {AGENT}"),
-    "PostToolUse": (f"{TOOL} tool_response", f"{TURN} duration_ms"),
-    "PostToolUseFailure": (f"{TOOL} error", f"{TURN} is_interrupt duration_ms"),
+    "PostToolUse": (f"{TOOL} tool_response", f"{TURN} {AGENT} duration_ms"),
+    "PostToolUseFailure": (f"{TOOL} error", f"{TURN} {AGENT} is_interrupt duration_ms"),
     "Stop": (ENDED, f"{TURN} {TASKS}"),
     "SubagentStop": (f"{ENDED} {AGENT} agent_transcript_path", f"{TURN} {TASKS}"),
     "StopFailure": ("error", "error_details last_assistant_message"),
@@ -270,9 +274,6 @@ def fit_problems(sample: Sample, steps: Iterable[Step]) -> list[str]:
     problems, met = [], set()
     for lines in transcripts_of(steps).values():
         for number, line in enumerate(lines.removesuffix(b"\n").split(b"\n"), start=1):
-            if not line:
-                problems.append(f"line {number} is empty")
-                continue
             paths = departing(read(line))
             met |= paths
             problems += [
@@ -559,11 +560,12 @@ def test_each_field_that_a_hook_s_input_has_sometimes_is_given_and_left_out() ->
     assert runs.keys() == INPUTS.keys()
     for event, given in runs.items():
         own = {*INPUTS[event][1].split()}
-        assert {name for name in own if all(name in one for one in given)} == set(), event
+        sometimes = own | {*EVERY[1].split()}
+        assert {name for name in sometimes if all(name in one for one in given)} == set(), event
         assert {name for name in own if not any(name in one for one in given)} == set(), event
     every = [one for given in runs.values() for one in given]
     for name in EVERY[1].split():
-        assert {name in one for one in every} == {True, False}, name
+        assert any(name in one for one in every), name
     assert {one["source"] for one in runs["SessionStart"]} == SOURCES
     assert "" in {one["agent_type"] for one in runs["SubagentStop"]}
 
@@ -649,7 +651,7 @@ def equal_counts(line: object) -> bool:
 
 def lines_of(sample: Sample) -> Iterator[object]:
     for held in transcripts_of(built(sample, PLACES)).values():
-        yield from (read(line) for line in held.split(b"\n") if line)
+        yield from map(read, held.removesuffix(b"\n").split(b"\n"))
 
 
 def test_the_counts_of_a_call_differ_and_its_branch_is_none_that_git_has() -> None:
@@ -827,6 +829,7 @@ def times(sample: Sample, places: Places) -> list[datetime | None]:
 
 TIMELESS = {
     "bookkeeping_line_without_a_time",
+    "hostile_prompt_time_as_words",
     "hostile_time_absent",
     "hostile_time_as_words",
     "hostile_time_far_ahead",
@@ -876,6 +879,20 @@ def shared_ids(steps: Iterable[Step]) -> list[str]:
     return [ident for held in (lines, calls) for ident in held if held.count(ident) > 1]
 
 
+def test_a_line_that_cannot_be_read_stands_between_two_calls_that_can() -> None:
+    """So that a step which loses the one before it, or the one after it, fails (R355)."""
+    between = "stands between two calls", "A blank line"
+    found = [
+        sample
+        for sample in ALL
+        if any(way in one.scenario for one in sample.departs.values() for way in between)
+    ]
+    assert len(found) > 1
+    for sample in found:
+        kinds = [line.get("type") if isinstance(line, dict) else "" for line in lines_of(sample)]
+        assert kinds == ["user", "assistant", "", "user", "assistant"], sample.name
+
+
 def test_no_two_lines_and_no_two_calls_of_a_sample_share_an_id() -> None:
     """But for the call that a branched session's transcript holds a copy of."""
     copied = {"branched_session": ["req_made_up_branched_session_1"] * 2}
@@ -895,11 +912,17 @@ def test_no_two_lines_and_no_two_calls_of_a_sample_share_an_id() -> None:
 WRONG_ORDER = {
     "clock_set_back",
     "line_dated_ahead_of_the_clock",
+    "line_without_an_id_before_the_interval",
     "lines_dated_before_the_interval",
     "lines_out_of_order",
     "parent_written_after",
+    "unknown_line_kind_with_usage_before_the_interval",
 }
-LAGS = {"reply_written_after_the_run_before_its_command", "reply_written_after_the_stop"}
+LAGS = {
+    "reply_written_after_the_run_before_its_command",
+    "reply_written_after_the_stop",
+    "unknown_line_kind_before_its_call",
+}
 COPIES = {"branched_session"}
 
 
@@ -1174,9 +1197,8 @@ def test_a_line_that_no_reader_reads_departs_as_a_whole() -> None:
     for line in (b"made up\n", b'"made up"\n', b"\xff\n", b"[" * 200_000 + b"\n"):
         assert fit_problems(*sample_of(line)) == [f"planted: line 1 departs at {WHOLE}"]
         assert fit_problems(*sample_of(line, **departs(WHOLE))) == []
-    for lines in ((b"\n", line_with()), (line_with(), b"\n")):
-        [problem] = fit_problems(*sample_of(*lines))
-        assert problem.endswith(" is empty")
+    for at, lines in enumerate(((b"\n", line_with()), (line_with(), b"\n")), start=1):
+        assert fit_problems(*sample_of(*lines)) == [f"planted: line {at} departs at {WHOLE}"]
     torn = sample_of(json.dumps(line_with()).encode())
     assert fit_problems(*torn) == ["planted: a transcript that ends within a line"]
 
@@ -1227,6 +1249,10 @@ REAL_ID = "-".join(["0" * 8, *["0" * 4] * 3, "0" * 12])
         ({"agentId": "made up a0123456789abcdef"}, "a private reference in"),
         ({"message.content": "made up key: " + "ghp" + "_0123456789"}, "a private reference in"),
         ({"message.content": "made up key: " + "sk-" + "ant-0123456789"}, "a private reference in"),
+        ({"message.content": "made_up_" + "ghp" + "_0123456789"}, "a private reference in"),
+        ({"message.content": "made_up_" + "sk-" + "ant-0123456789"}, "a private reference in"),
+        ({"message.content": "made_up_" + "AKIA" + "0123456789"}, "a private reference in"),
+        ({"message.content": "made_up_" + "xoxb" + "-0123456789"}, "a private reference in"),
         ({"message.content": "made up, to someone@made-up.org"}, "an address: someone@"),
         ({"toolUseResult": {"acme_payroll": 1}}, "not made up: 'acme_payroll'"),
         ({"cwd": f"/made_up/{WORK}"}, f"not made up: '/made_up/{WORK}'"),

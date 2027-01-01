@@ -2803,7 +2803,7 @@ Each capability's acceptance test SHALL drive its capability's own entry point, 
 
 ### Requirement: Every transcript fixture fits the kept shape, and every recorded response is dated
 
-Each transcript fixture under `tests/` SHALL hold only the fields, paths and JSON types that the kept transcript shape gives for any line, and under `message.usage` only those that `usage-capture` names, but for paths it names, each with an existing scenario it departs for. Each recorded API response under `tests/` SHALL have a file beside it giving the UTC day it was recorded or written, which of the two, whether fields were left out, and its page, of a form that the test gives for its host.
+Each transcript fixture under `tests/` SHALL hold only the fields, paths and JSON types that the kept transcript shape gives for any line, and under `message.usage` only those that `usage-capture` names, but for paths it names, each with an existing scenario it departs for. Each recorded API response under `tests/` SHALL have a file beside it giving the UTC day it was recorded or written, which of the two, whether parts were left out, and its page, of a form that the test gives for its host.
 
 #### Scenario: A fixture with a field that the kept shape does not hold fails a test
 
@@ -2832,7 +2832,7 @@ Each transcript fixture under `tests/` SHALL hold only the fields, paths and JSO
 
 #### Scenario: A page of another form than its host's fails a test
 
-- **WHEN** the file beside a recorded response gives a page on a listed host that is not in the form in which that host's responses are asked for, with its query, or does not say whether fields were left out
+- **WHEN** the file beside a recorded response gives a page on a listed host that is not in the form in which that host's responses are asked for, with its query, or does not say whether parts were left out
 - **THEN** a test fails and names the file
 
 ### Requirement: Every text of a transcript fixture says that it is made up

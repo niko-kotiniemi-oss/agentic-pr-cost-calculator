@@ -18,17 +18,20 @@ The review before the merge showed what that leaves open. Where a later version 
 
 ## Decision
 
-Capture reads a call from lines of the kind `assistant` alone, and passes over every other kind but `user`, whose lines a call answers. The ledger counts one refused call for each of these:
+Capture reads a call from lines of the kind `assistant` alone, and passes over every other kind but `user`, whose lines a call answers. Each of these counts as one refused call and gives no entry:
 
-- a line of another kind that gives a usage and a message id which no assistant's line that capture has read gives (R350);
-- a line that is no JSON object, or that Python's JSON reader refuses (R355);
-- an assistant's line whose message is no object, or gives no id that is text (R355).
+- a call whose message id and usage a line of another kind gives, and which no assistant's line gives once the call is over (R350);
+- an assistant's line whose message is no object, or gives no id that is text (R355);
+- a line that is no JSON object, or that Python's JSON reader refuses (R355).
 
-None of them gives an entry, and the calls before and after each are recorded.
+The first two name a folder and a time, so each is refused as a call of that folder and time. One made in another repository, or outside the intervals when both switches were on, is left out without a count, as any other call is, since a count would tell how much was done there (DR-200). The third tells neither, so it goes the way of a line too long to read, into the session's next ledger file here (R44). A blank line counts nothing.
+
+The other calls are recorded, but for one that answers such a line, or reaches the line that it answers only through one: nothing shows when that call was asked for (R144).
 
 ## Alternatives
 
 - Count nothing for a line of an unknown kind, whatever it holds, as the first form of the rule had it: a call could vanish without a trace.
+- Count such a line as soon as it is read: where the call's own line came later, the call would be counted as refused already, and would never be recorded.
 - Count every line of an unknown kind: the lines that hold no call would be counted too, so the number would say nothing.
 - Record a call from a line of any kind that gives a usage: what the other kinds mean is not known, so a summary or a repeat could be counted as a call.
 - A list of the kinds that capture knows and passes over: it would have to follow Claude Code's versions, and the rule needs none.
@@ -36,7 +39,7 @@ None of them gives an entry, and the calls before and after each are recorded.
 ## Consequences
 
 - The comment's count of refused calls can hold a line that held no call, such as one that a fault of the disk cut, so it says what may be missing, not what is.
-- The rule that the owner approved still holds in both its halves: such a line gives no entry, and hides no call.
+- The rule that the owner approved still holds in both its halves: a line of an unknown kind gives no entry, and hides no call.
 - DR-135 holds as it stands, for a usage field in a line that capture reads.
 
 ## Scope

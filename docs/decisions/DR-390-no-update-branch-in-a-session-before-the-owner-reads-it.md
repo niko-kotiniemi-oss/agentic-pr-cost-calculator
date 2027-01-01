@@ -18,7 +18,7 @@ It took the start to be the only moment at which a branch's files reach a sessio
 
 ## Decision
 
-Before the owner has read a dependency-update branch's diff as refreshed, no session starts on it, and it is checked out in no folder where a session works, a worktree that a session enters included. The branch's vendored or generated files are refreshed only in a working tree outside those folders, as DR-332 has it.
+Before the owner has read a dependency-update branch's diff as refreshed, no session starts on it, and it is checked out in no session's folder, a worktree that a session enters included. The branch's vendored or generated files are refreshed, before that and after, only in a working tree outside those folders, as DR-332 has it.
 
 ## Alternatives
 
