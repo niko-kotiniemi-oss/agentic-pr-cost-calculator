@@ -36,7 +36,7 @@ from typing import NamedTuple
 
 # The release, which Renovate proposes a newer one of after its wait; the hashes below are
 # written by hand for each release, since the release gives none (DR-331).
-VERSION = "0.11.0"
+VERSION = "0.12.0"
 RELEASE = f"https://github.com/koalaman/shellcheck/releases/download/v{VERSION}/"
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / ".tools"
