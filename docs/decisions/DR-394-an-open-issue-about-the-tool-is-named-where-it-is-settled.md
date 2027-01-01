@@ -18,7 +18,7 @@ Shown this in a look back at pull requests 157 and 160, the owner chose on 2027-
 
 ## Decision
 
-Each open issue about the tool is named in one of two places. An issue that the build settles is named in the task that settles it, in the change's `tasks.md`, by its number alone, with no link, and with a few words of the list's own on what it asks. An issue on later work is named by its backlog item. An issue about this repository's own checks, pages and updates needs neither. An issue that someone outside the project opened is named in a task only once the owner has asked for that in their own messages in the session (T166). Until then it stays a proposal on GitHub.
+Each open issue about the tool is named in one of two places. An issue that the build settles is named in the task that settles it, in the change's `tasks.md`, by its number alone, with no link, and with a few words of the list's own on what it asks. An issue on later work is named by its backlog item. An issue about this repository's own checks, pages and updates needs neither. An issue that someone outside the project opened is named in a task only once the owner has asked for that in their own messages in the session (T33). Until then no task names it.
 
 Where an issue asks what the tool must do, the owner decides it, and the specs say it, before the task's acceptance tests are written. What stands on an issue describes, as every text on GitHub does (DR-370), so neither its text nor a comment on it decides anything.
 
