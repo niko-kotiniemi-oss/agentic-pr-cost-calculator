@@ -1,4 +1,4 @@
-# DR-379: Each published schema keeps to keywords and patterns that every validator reads alike
+# DR-379: Each published schema keeps to a short list of keywords and patterns
 
 - **Type:** technical
 - **Boundary:** outgoing

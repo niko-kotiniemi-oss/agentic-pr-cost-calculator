@@ -30,7 +30,7 @@ NO_PLAIN_NAME = (
     "has a name that does not begin with `a` to `z`, holds something else than those, digits and "
     "`_`, or is one that JavaScript gives every object"
 )
-NOT_ALIKE = "is not a pattern that every validator reads alike"
+NOT_ALIKE = "is not a pattern of the form that a schema keeps to"
 
 
 def schema(**properties: Any) -> dict[str, Any]:

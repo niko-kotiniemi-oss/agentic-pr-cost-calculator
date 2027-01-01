@@ -1,8 +1,8 @@
 """The small language that each published JSON Schema keeps to, and where one departs from it.
 
 Someone who checks a file with a schema of `docs/schemas/` runs a validator of their own, in a
-language of their own. So a schema uses only the keywords and the patterns that every validator
-reads alike, wherever in it they stand, lets no field in that it does not name, holds every
+language of their own, and those differ. So a schema uses only the keywords and the form of
+pattern given here, wherever in it they stand, lets no field in that it does not name, holds every
 text and every whole number at both ends, and names no address to fetch (R156, DR-379, T118,
 T409). `tests/test_schema_form.py` describes the language and holds it, and
 `tests/test_schemas.py` holds every published schema to it, and lists the texts left free and
@@ -207,7 +207,7 @@ def departures_of_a_text(
         if not (isinstance(texts, list) and texts and all(is_printable(text) for text in texts)):
             yield (*place, keyword), "gives no text, or one that is not printable ASCII alone"
     if "pattern" in schema and not is_read_alike(schema["pattern"]):
-        yield (*place, "pattern"), "is not a pattern that every validator reads alike"
+        yield (*place, "pattern"), "is not a pattern of the form that a schema keeps to"
 
 
 def is_printable(text: object) -> bool:
@@ -216,7 +216,7 @@ def is_printable(text: object) -> bool:
 
 
 def is_read_alike(pattern: object) -> bool:
-    """Whether every validator reads the pattern alike: it is of the form above and compiles."""
+    """Whether the pattern is of the form above, which trials found read alike, and compiles."""
     if not isinstance(pattern, str):
         return False
     rest = pattern

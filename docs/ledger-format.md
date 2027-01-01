@@ -123,7 +123,7 @@ The counts of the largest file that the size bound allows add up to less than `9
 
 ### The schemas
 
-[`docs/schemas/ledger-1-first-line.json`](schemas/ledger-1-first-line.json) judges a file's first line, and [`docs/schemas/ledger-1-entry.json`](schemas/ledger-1-entry.json) each line after it, both by JSON Schema 2020-12. Each keeps to the keywords and patterns that validators read alike, by what the tests and the trials behind A74 tried (DR-379). The tests run one validator, and others can still differ on how a whole number is written, as the list below says.
+[`docs/schemas/ledger-1-first-line.json`](schemas/ledger-1-first-line.json) judges a file's first line, and [`docs/schemas/ledger-1-entry.json`](schemas/ledger-1-entry.json) each line after it, both by JSON Schema 2020-12. Each keeps to the keywords and patterns that the tests list, and trials of the patterns in six languages found no difference (DR-379, A74). The tests run one validator, and others can still differ on how a whole number is written, as the list below says.
 
 ### An example
 

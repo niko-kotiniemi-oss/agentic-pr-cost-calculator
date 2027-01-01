@@ -14,9 +14,11 @@
 
 With prompt caching a call mostly reads from the cache what the call before it read and wrote, so the counts of one session's calls add up from one to the next (DR-385). The full review of pull request 157 found that T413 was rated as a low impact though its answer, which is what the pages say, publishes nothing less. At a medium impact the risk is high, and a high risk needs a further answer or the owner's acceptance (R249).
 
+The owner was asked on a card of 2027-01-01: "Accept that a public ledger shows how many AI sessions someone ran, and their order?" The card said that readers can see session counts, their order and pauses over 5 minutes, but no names or times. It did not say that subagents can be told apart as sessions can, that the order is also that of the activity types, or that whoever can read a private repository, such as an employer, reads the same there, all of which T413 says.
+
 ## Decision
 
-The owner accepts T413's high risk: whoever can read a repository's ledger can tell how many sessions and subagents someone ran, the order of their calls and activity types and where one paused for longer than the cache lasts, with no name and no time of day. The format's page and the pages on the ledger and on the opt-in say so before anyone opts in, and the README says so from task 4.4 on. The owner chose it on 2027-01-01, on a card that gave the two choices.
+The owner accepts T413's high risk, by the choice "Accept it, and say so plainly". The reason is the one that the card gave: an exact cost needs each call's own token counts, and those counts are what link the calls. The pages say what the counts tell before anyone opts in: the format's page and the feature pages of the ledger and of the opt-in now, and the README from task 4.4 on.
 
 T413 cites this record in its Acceptance and its Held by.
 
@@ -27,7 +29,7 @@ T413 cites this record in its Acceptance and its Held by.
 ## Consequences
 
 - T413 carries an acceptance that cites this record, so the check of R249 passes it.
-- A person who does not want this known has to leave their capture off in a public repository, which the pages let them decide before they opt in.
+- A person who does not want this known by those who can read a repository, which is anyone at a public one and an employer or a team at a private one, has to leave their capture off there, which the pages let them decide before they opt in.
 
 ## Scope
 

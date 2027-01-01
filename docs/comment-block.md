@@ -319,7 +319,7 @@ The figures and the names are made up, and the lines are broken for a reader.
 
 ## The schema
 
-[`docs/schemas/comment-block-1.json`](schemas/comment-block-1.json) judges a block, by JSON Schema 2020-12, and keeps to the keywords and patterns that validators read alike, by what the tests and the trials behind A74 tried (DR-379). A program chooses the schema by `form`, and reads no block of a form that it does not know. The block has no `$schema` field, so that no program is led to fetch one from an address that a comment gives. The schema of a form that a release wrote does not change (R285).
+[`docs/schemas/comment-block-1.json`](schemas/comment-block-1.json) judges a block, by JSON Schema 2020-12, and keeps to the keywords and patterns that the tests list, whose patterns trials in six languages found to be read alike (DR-379, A74). A program chooses the schema by `form`, and reads no block of a form that it does not know. The block has no `$schema` field, so that no program is led to fetch one from an address that a comment gives. The schema of a form that a release wrote does not change (R285).
 
 ### What the schema does not hold
 

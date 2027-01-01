@@ -107,7 +107,7 @@ Everything that crosses the tool's boundary, in three tables, each row with how 
 | The hook file | The capture step that adopters copy and register | The commit that a release names | DR-022, DR-025, DR-027, DR-030, DR-031, DR-065, DR-125, DR-134, DR-156, DR-211, DR-314 |
 | The plugin | The capture step, its manifest and its hooks | A release's zip, checked against its README; or this repository as a marketplace, which Claude Code clones from the default branch, whose plugin folder CI holds to a release's build | DR-197, DR-203, DR-204, DR-205, DR-288, DR-314 |
 | The report | A reusable workflow that adopters call | The commit that a release names | DR-005, DR-016, DR-018, DR-063, DR-132, DR-133, DR-139, DR-186, DR-191, DR-216 |
-| Ledger files | Token counts per call, committed with the agent's work in the adopter's repository | Written once by the release that names itself in them, in the format of `docs/ledger-format.md`, whose JSON Schemas in `docs/schemas/` anyone can check them with | DR-015, DR-037, DR-045, DR-052, DR-054, DR-127, DR-136, DR-138, DR-181, DR-200, DR-208, DR-301, DR-313, DR-316, DR-376, DR-377, DR-378, DR-379, DR-385 |
+| Ledger files | Token counts per call, committed with the agent's work in the adopter's repository | Written once by the release that names itself in them, in the format of `docs/ledger-format.md`, whose JSON Schemas in `docs/schemas/` anyone can check them with | DR-015, DR-037, DR-045, DR-052, DR-054, DR-127, DR-136, DR-138, DR-181, DR-200, DR-208, DR-301, DR-313, DR-316, DR-376, DR-377, DR-378, DR-379, DR-385, DR-386 |
 | The switch and the opt-in | What adopters and people set to turn the tool and capture on | Their form, which `docs/ledger-format.md` gives, read strictly by each release | DR-021, DR-049, DR-050, DR-183, DR-185, DR-190, DR-192, DR-201, DR-202, DR-235, DR-307, DR-381 |
 | The store | Notes on the person's machine, in the git common directory | Its format's version, which a later release upgrades | DR-171, DR-173, DR-382 |
 | The comment | The pull request's figure and what it is made of, with a block of its figures for programs | The report's commit and the price table at it, and the block by the form that `docs/comment-block.md` gives | DR-002, DR-004, DR-110, DR-124, DR-155, DR-294, DR-295, DR-296, DR-297, DR-303, DR-318, DR-383 |
@@ -280,7 +280,7 @@ sequenceDiagram
 
 - 1) Claude Code runs the hook at `PreToolUse` for a Bash command matching `Bash(git *)` (R7).
 - 2) The hook records the calls that are over, as in capture (R7, R42).
-- 3) For a git commit whose branch and contents the hook can tell, it writes `.pr-cost/ledger/YYYY-MM/<random>.jsonl`, with the flags and the count of refused calls due for that worktree and branch and, for a line too long to read, for the session (R44), and stages it alone. Where only those are due and no call waits, the file holds its first line alone (R5, R8, R56, R78, R81).
+- 3) For a git commit whose branch and contents the hook can tell, it writes `.pr-cost/ledger/YYYY-MM/<random>.jsonl`, with the flags and the count of refused calls due for that worktree and branch and, for a call whose repository could not be told (R155) or a line too long to read (R44), for the session, and stages it alone. Where only those are due and no call waits, the file holds its first line alone (R5, R8, R56, R78, R81).
 - 4) For anything else it stages nothing, and the calls wait (R8, R82).
 - 5) Claude Code runs the command (R7).
 - 6) Claude Code runs the hook again at `PostToolUse` or `PostToolUseFailure` (R9).
