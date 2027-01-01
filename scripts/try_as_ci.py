@@ -385,14 +385,14 @@ def ended(process: subprocess.Popen[bytes]) -> None:
     if sys.platform == "win32":  # pragma: no mutate - Windows # pragma: no branch - Windows
         process.kill()  # pragma: no cover - Windows
     else:
-        try:
-            os.killpg(process.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            process.wait()
-            return
         # A second signal to stop, as a second Ctrl-C, waits until the group has ended.
         held = {number: signal.signal(number, signal.SIG_IGN) for number in CAUGHT}
         try:
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                process.wait()
+                return
             with contextlib.suppress(subprocess.TimeoutExpired):
                 process.wait(GRACE)
             deadline = time.monotonic() + GRACE

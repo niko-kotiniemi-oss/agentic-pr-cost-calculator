@@ -545,9 +545,10 @@ def test_a_file_from_elsewhere_than_the_maker_s_release_is_named(target: str) ->
     assert address_problems({("Linux", "x86_64"): build}) != []
 
 
-def test_the_hashes_are_those_of_the_build_that_the_script_names() -> None:
-    """Renovate's pull request moves BUILD alone, which fails here until the hashes are
-    written, and HASHED with them (DR-395)."""
+def test_hashed_names_the_build_that_the_script_names() -> None:
+    """Renovate's pull request moves BUILD alone, which fails here until HASHED is moved by hand
+    beside the new build's hashes. It holds the name alone: no test ties the hashes themselves to
+    a build without the network (DR-395)."""
     assert try_as_ci.HASHED == try_as_ci.BUILD
 
 

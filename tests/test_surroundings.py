@@ -858,6 +858,24 @@ def test_diff_gets_the_rest_of_the_path(tmp_path: Path) -> None:
     assert done.stdout == b"/a:/b"
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the planted diff is a shell script")
+def test_a_diff_that_quotes_names_already_comes_through_the_surroundings_as_it_writes(
+    tmp_path: Path,
+) -> None:
+    quoting = tmp_path / "quoting"
+    path = with_programs(quoting, diff="printf \"Only in 'a b': f\\n\"; exit 1")
+    planted = (
+        "import shutil, subprocess\n\n"
+        "def test_diff():\n"
+        f"    assert shutil.which('diff') == {str(quoting / 'diff')!r}\n"
+        "    done = subprocess.run(['diff', '-r', 'x', 'y'], capture_output=True, text=True)\n"
+        "    assert done.stdout == \"Only in 'a b': f\\n\"\n"
+    )
+    (tmp_path / "run").mkdir()
+    done = run(tmp_path / "run", planted, PATH=path)
+    assert done.returncode == 0, done.stdout
+
+
 @pytest.mark.parametrize(
     ("written", "bare"),
     [("Only in a b: f", True), ("Only in 'a b': f", False), ('Only in "a b": f', False)],
@@ -869,16 +887,17 @@ def test_a_diff_is_known_to_write_names_bare_by_how_it_writes_one(
     assert conftest.writes_names_bare(str(tmp_path / "own" / "diff")) is bare
 
 
-def test_the_machine_s_diff_is_known_to_write_names_bare_or_not() -> None:
-    # GNU diffutils 3.10 writes them bare; CI's newer diff quotes them.
-    assert conftest.writes_names_bare(str(plain_diff())) in (True, False)
-
-
-def test_the_surroundings_give_a_stand_in_for_diff_only_where_diff_writes_names_bare() -> None:
+def test_the_surroundings_give_a_stand_in_for_diff_only_where_diff_writes_names_bare(
+    request: pytest.FixtureRequest,
+) -> None:
     """A diff that quotes names already, as CI's does, is left as it is: a stand-in over it
     would quote each name twice."""
     if sys.platform == "win32":
         pytest.skip("Windows runs no shell script as a program, and gets no stand-in for diff")
+    if request.config.getoption(PLAIN):
+        pytest.skip(
+            "a run with none of the surroundings gives no stand-in, which its own test holds"
+        )
     found = shutil.which("diff")
     assert found is not None
     first = os.environ["PATH"].split(os.pathsep)[0]
