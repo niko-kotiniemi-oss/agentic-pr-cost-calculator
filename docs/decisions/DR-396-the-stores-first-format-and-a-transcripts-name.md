@@ -5,7 +5,7 @@
 - **Reversibility:** reversible with work
 - **Status:** accepted
 - **Decided by:** the change `add-pr-cost-calculator`, as the owner asked on 2027-01-01
-- **Requirements:** R5, R11, R44, R55, R109, R149, R150, R151, R152, R153, R170, R192, R313, R359, R360, R363, R365, R368, R369
+- **Requirements:** R5, R11, R44, R55, R109, R149, R150, R151, R152, R153, R166, R170, R191, R192, R313, R359, R360, R363, R365, R368, R369
 - **Threats:** T13, T44, T107, T109, T110, T112, T114, T314, T405, T410, T420
 - **Replaces:** DR-382
 - **Closed by:** none
@@ -22,8 +22,8 @@ Version 1 of the store is as `docs/ledger-format.md` gives it, field by field, w
 
 - a session's transcripts are keyed by the hash of each file's name, in place of its path;
 - each gives `read_before`, a hash of up to 4096 bytes right before the place where runs read on, `latest_line`, the latest time that a line gave, `decided_to`, what that time was when a run last read the transcript from its start again, and `not_over`, the hash of the id of the call that runs had read and left as not over yet;
-- an interval gives the `release` whose runs keep it, and `unread`, when a run of another release first could not read the configuration file after that one's last run (R368, R369);
-- a session gives `release`, the release that it is left to, in place of the latest that ran there, and `missed`, whether that one has missed one run or when it missed the second;
+- an interval gives the `release` whose runs keep it, and `unread`, when a run of another release first could not read the configuration file after that one's last run (R368, R369), and its `ended` is `clock` once a run has found its clock behind, since a call that is read later is placed in no such interval (R166), which `true` does not say;
+- a session gives `release`, the release that it is left to, in place of the latest that ran there, or `false` while no run has begun an interval in it (R191), and `missed`, whether that one has missed one run or when it missed the second;
 - the note of a staged file gives `agent`, the subagent that ran its command, since a turn's end stops the session's own agent and not every subagent (DR-399).
 
 The rest is as DR-382 had it. The store holds `refused`, the refused calls due, with the hash of the call where a line gave one, the calls counted as refused in `taken`, and `commit` in the note of a staged file, for the step's own commit before a push, whose id the run notes before it moves the branch to it. The notes of a staged file and of a take-back give their time. A waiting call's entry, or a note's path, that is of another form costs that call or note alone, and any other departure from the form costs the whole store. A field that would be empty says so with `false`, or is left out, and `null` stands nowhere. The page gives the bytes that each hash is taken of, since two releases find each other's notes by it: a name is hashed in the bytes that the system gives for it, so that one that is no UTF-8 has a hash too, and in UTF-8 on Windows. The lock is `store.lock` in the store's folder, held by `flock` for the whole file where the system has it, and by `msvcrt.locking` on the first byte on Windows. A run that waited for the lock checks that the file that it locked is still the one in the folder, and otherwise starts again. On Windows, which removes no file that a run holds open, the run lets go of the lock first, and where another run has it open by then, that run removes it. A file system that keeps no modes, such as a Windows drive under the Windows Subsystem for Linux, is treated as Windows is.

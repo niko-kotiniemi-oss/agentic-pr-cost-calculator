@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
@@ -93,6 +94,7 @@ TYPES: dict[str, dict[str, Any]] = EVERYWHERE | {
     "plain text or `false`": {"anyOf": [ref("plain"), FALSE]},
     "ledger file's path": ref("path"),
     "commit's id": ref("commit"),
+    "release or `false`": {"anyOf": [ref("release"), FALSE]},
     "time": ref("time"),
     "time or `false`": {"anyOf": [ref("time"), FALSE]},
     "byte": ref("byte"),
@@ -359,6 +361,46 @@ def test_a_time_and_a_byte_are_whole_numbers_that_every_program_keeps() -> None:
             assert not accepts(STORE, planted(place, given)), place
 
 
+def with_all(*given: tuple[Place, object]) -> dict[str, Any]:
+    """The full store with each of these values at its place."""
+    store = full()
+    for place, value in given:
+        store = planted_in(store, place, value)
+    return store
+
+
+NONE_MISSED = (MISSED, False)
+RELEASE = ("sessions", SESSION, "release")
+LONG_LINE = (*TRANSCRIPT, "long_lines", 0)
+TWICE_OPEN = full()["sessions"][SESSION]["intervals"] * 2
+# A store for each pair of values that contradict each other, which breaks that one alone.
+CONTRADICTING: list[tuple[str, dict[str, Any]]] = [
+    ("last_run before began", with_all(((*INTERVAL, "began"), NOON - 129_999))),
+    ("open_from after read_to", with_all(((*TRANSCRIPT, "open_from"), 4096))),
+    ("decided_to after latest_line", with_all(((*TRANSCRIPT, "latest_line"), False))),
+    ("decided_to after latest_line", with_all(((*TRANSCRIPT, "decided_to"), NOON))),
+    ("latest_line after latest_time", with_all(((*TRANSCRIPT, "latest_line"), NOON + 1))),
+    (
+        "last_run after latest_time",
+        with_all(((*INTERVAL, "last_run"), NOON + 1), ((*INTERVAL, "unread"), False), NONE_MISSED),
+    ),
+    ("unread after latest_time", with_all(((*INTERVAL, "unread"), NOON + 1))),
+    ("missed after latest_time", with_all((MISSED, NOON + 1))),
+    ("two open intervals of one release", with_all((INTERVAL[:-1], TWICE_OPEN))),
+    ("release without its interval", with_all((RELEASE, "1.9.0"), NONE_MISSED)),
+    ("release without its interval", with_all((INTERVAL[:-1], []), NONE_MISSED)),
+    ("interval without a release", with_all((RELEASE, False), NONE_MISSED)),
+    ("missed without a release", with_all((INTERVAL[:-1], []), (RELEASE, False), (MISSED, True))),
+    ("missed too soon after last_run", with_all((MISSED, NOON - 70_000))),
+    ("unread too soon after last_run", with_all(((*INTERVAL, "unread"), NOON - 70_000))),
+    ("unread in an ended interval", with_all(((*INTERVAL, "ended"), True))),
+    ("unread in an ended interval", with_all(((*INTERVAL, "ended"), "clock"))),
+    ("line that ends before it begins", with_all((LONG_LINE, {"begins": 1024, "ends": 0}))),
+    ("line that begins after read_to", with_all((LONG_LINE, {"begins": 2049}))),
+    ("line that begins after read_to", with_all((LONG_LINE, {"begins": 2049, "ends": 4096}))),
+    ("call that waits twice", with_all((("waiting",), full()["waiting"] * 2))),
+]
+
 # What the store's schema cannot hold, as the page lists it.
 
 NOT_HELD: dict[str, list[dict[str, Any] | str]] = {
@@ -371,25 +413,7 @@ NOT_HELD: dict[str, list[dict[str, Any] | str]] = {
         planted(("flags", 0, "day"), "2026-02-30"),
         planted(("taken", CALL), "0000-01-01"),
     ],
-    "Values that contradict each other": [
-        planted((*INTERVAL, "began"), NOON - 129_999),
-        planted((*INTERVAL, "last_run"), NOON + 1),
-        planted((*INTERVAL, "ended"), True),
-        planted((*INTERVAL, "ended"), "clock"),
-        planted((*INTERVAL, "unread"), NOON - 70_000),
-        planted((*INTERVAL, "unread"), NOON + 1),
-        planted(INTERVAL[:-1], full()["sessions"][SESSION]["intervals"] * 2),
-        planted(INTERVAL[:-1], []),
-        planted((*TRANSCRIPT, "open_from"), 4096),
-        planted((*TRANSCRIPT, "latest_line"), False),
-        planted((*TRANSCRIPT, "latest_line"), NOON + 1),
-        planted((*TRANSCRIPT, "decided_to"), NOON),
-        planted(MISSED, NOON - 70_000),
-        planted(MISSED, NOON + 1),
-        planted((*TRANSCRIPT, "long_lines", 0), {"begins": 1024, "ends": 0}),
-        planted((*TRANSCRIPT, "long_lines", 0), {"begins": 2049}),
-        planted(("waiting",), full()["waiting"] * 2),
-    ],
+    "Values that contradict each other": [store for _, store in CONTRADICTING],
     "A field given twice, and how a whole number is written": [
         json.dumps(full()).replace('"version": 1', '"version": 2, "version": 1'),
         json.dumps(full()).replace('"version": 1', '"version": 1.0'),
@@ -414,44 +438,54 @@ def later(one: int, other: int, by: int = 0) -> bool:
     return one is not False and (other is False or one > other + by)
 
 
-def contradictions(store: dict[str, Any]) -> list[str]:
-    """The fields of a store whose values the page says contradict another's."""
+def relations(store: dict[str, Any]) -> Iterator[tuple[str, bool]]:
+    """Each pair of values that the page has contradict each other, and whether they do here."""
     minute = VALUES["The time that a run may take"] * 1000
     ids = [one["entry"]["call_id"] for one in store["waiting"]]
-    told = [("waiting", len(ids) > len({*ids}))]
+    yield "call that waits twice", len(ids) > len({*ids})
     for session in store["sessions"].values():
-        latest, intervals = session["latest_time"], session["intervals"]
+        latest, intervals, release = (
+            session[name] for name in ("latest_time", "intervals", "release")
+        )
         still_open = [one["release"] for one in intervals if not one["ended"]]
-        own = [one["last_run"] for one in intervals if one["release"] == session["release"]]
-        told += [("intervals", len(still_open) > len({*still_open})), ("release", not own)]
-        if type(missed := session["missed"]) is int:
-            soon = not later(missed, max(own, default=0), minute)
-            told.append(("missed", soon or later(missed, latest)))
+        own = [one["last_run"] for one in intervals if one["release"] == release]
+        missed = session["missed"] if type(session["missed"]) is int else False
+        yield "two open intervals of one release", len(still_open) > len({*still_open})
+        yield "release without its interval", release is not False and not own
+        yield "interval without a release", release is False and bool(intervals)
+        yield "missed without a release", release is False and session["missed"] is not False
+        yield "missed after latest_time", later(missed, latest)
+        soon = bool(own) and not later(missed, own[-1], minute)
+        yield "missed too soon after last_run", missed is not False and soon
         for one in intervals:
             unread, last_run = one["unread"], one["last_run"]
-            told.append(("last_run", one["began"] > last_run or later(last_run, latest)))
-            if unread is not False:
-                soon = not later(unread, last_run, minute)
-                told.append(("unread", bool(one["ended"]) or soon or later(unread, latest)))
+            yield "last_run before began", one["began"] > last_run
+            yield "last_run after latest_time", later(last_run, latest)
+            yield "unread after latest_time", later(unread, latest)
+            soon = not later(unread, last_run, minute)
+            yield "unread too soon after last_run", unread is not False and soon
+            yield "unread in an ended interval", unread is not False and bool(one["ended"])
         for one in session["transcripts"].values():
-            read_to = one["read_to"]
-            told += [
-                ("open_from", one["open_from"] > read_to),
-                ("latest_line", later(one["latest_line"], latest)),
-                ("decided_to", later(one["decided_to"], one["latest_line"])),
-            ]
+            yield "open_from after read_to", one["open_from"] > one["read_to"]
+            yield "latest_line after latest_time", later(one["latest_line"], latest)
+            yield "decided_to after latest_line", later(one["decided_to"], one["latest_line"])
             for line in one["long_lines"]:
-                ends = line.get("ends", read_to)
-                told.append(("long_lines", line["begins"] > min(ends, read_to)))
-    return [name for name, wrong in told if wrong]
+                ends = line.get("ends", line["begins"])
+                yield "line that ends before it begins", ends < line["begins"]
+                yield "line that begins after read_to", line["begins"] > one["read_to"]
+
+
+def contradictions(store: dict[str, Any]) -> list[str]:
+    return [name for name, contradicts in relations(store) if contradicts]
 
 
 def test_each_store_that_contradicts_itself_is_told_from_one_that_runs_leave() -> None:
     """So that the check which reads what runs leave, in the tests of the sample sessions, finds
     a store that the capture step would treat as removed (R153)."""
     assert contradictions(full()) == []
-    for store in NOT_HELD["Values that contradict each other"]:
-        assert isinstance(store, dict) and len(contradictions(store)) >= 1, store
+    for name, store in CONTRADICTING:
+        assert contradictions(store) == [name]
+    assert {name for name, _ in relations(full())} == {name for name, _ in CONTRADICTING}
 
 
 def test_the_page_gives_the_store_s_folder_its_lock_and_its_modes() -> None:

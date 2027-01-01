@@ -103,8 +103,16 @@
           "$ref": "#/$defs/time"
         },
         "release": {
-          "description": "The release whose copy the session is left to",
-          "$ref": "#/$defs/release"
+          "description": "The release whose copy the session is left to, or false while the session has no interval",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/release"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ]
         },
         "missed": {
           "description": "false where that release has missed no run, true where it has missed one, and where two the time of the run that showed the second",

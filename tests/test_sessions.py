@@ -1425,6 +1425,11 @@ class Interval:
     def ends(self, why: bool | str = True) -> None:
         self.ended, self.unread = why, None
 
+    def holds(self, answered: datetime, first: datetime) -> bool:
+        """Whether a call is inside, by the line that it answers and its first line (R144), which
+        none is that is read once a clock has ended the interval (R166)."""
+        return self.ended != "clock" and self.began <= answered <= first <= self.last_run
+
 
 def milliseconds(at: datetime | None) -> int | bool:
     """A time as the store writes it, or `false` for none."""
@@ -1467,6 +1472,7 @@ class Copies:
                 one.ends()
             return False
         if clock_back:
+            self.missed = [] if release == self.release else self.missed
             return number(release) >= number(self.release or release)
         if own and own.unread and self.late(at, own.unread):
             own.ends()
@@ -1534,7 +1540,7 @@ class Copies:
             "transcripts": {},
             "unknown_repository": False,
             "latest_time": milliseconds(self.latest),
-            "release": self.release,
+            "release": self.release or False,
             "missed": missed[len(self.missed)],
             "last_run": milliseconds(self.last_run),
         }
@@ -1597,11 +1603,7 @@ def taken_by(sample: Sample, rule: Rule, left: list[dict[str, Any]] | None = Non
                 if left is not None and copies.intervals:
                     left.append(copies.store())
                 for call in unread.values() if acts else ():
-                    if any(
-                        one.began <= call.answered <= call.first <= one.last_run
-                        for one in copies.intervals
-                        if one.ended != "clock"
-                    ):
+                    if any(one.holds(call.answered, call.first) for one in copies.intervals):
                         waiting.setdefault(branch, []).append(call)
                     else:
                         left_out.add(branch)
@@ -1696,23 +1698,71 @@ def test_no_run_of_several_releases_leaves_a_store_that_the_page_says_contradict
     assert left and refused_stores(left) == []
 
 
+ON, OFF = sessions.switch(enabled=True), sessions.switch(enabled=False)
+
+
+def at(seconds: int) -> datetime:
+    return datetime(2026, 12, 31, 12, tzinfo=UTC) + timedelta(seconds=seconds)
+
+
+def left_by(copies: Copies, *runs: tuple[str, int, bytes]) -> list[dict[str, Any]]:
+    """The session as each of these runs leaves it, by its release, its second and the file."""
+    left = []
+    for release, seconds, held in runs:
+        copies.acts(release, at(seconds), held)
+        left.append(copies.store())
+    assert left and refused_stores(left) == []
+    return left
+
+
 @pytest.mark.parametrize("then", ["1.8.0", "1.9.0", "1.10.0"])
 def test_a_clock_set_back_leaves_a_store_that_the_next_run_reads(then: str) -> None:
     """A later release's first run among them, which begins no interval then, and so notes no
     release (R166, R191)."""
-    copies, noon = Copies(Rule()), datetime(2026, 12, 31, 12, tzinfo=UTC)
-    left = []
-    for release, seconds in (
+    runs = [
         *(("1.9.0", 0), ("1.9.0", 100), (then, 50), ("1.9.0", 60), (then, 99)),
         *((then, 200), ("1.9.0", 201), ("1.9.0", 300), ("1.9.0", 320), ("1.9.0", 400)),
-    ):
-        copies.acts(release, noon + timedelta(seconds=seconds), b"{}")
-        left.append(copies.store())
-    assert refused_stores(left) == []
-    assert [one["ended"] for one in left[2]["intervals"]] == ["clock"]
-    assert [one["ended"] for one in left[4]["intervals"]] == ["clock"]
-    assert left[2]["release"] == left[4]["release"] == "1.9.0"
-    assert len(left[5]["intervals"]) == 2
+    ]
+    left = left_by(Copies(Rule()), *((release, seconds, ON) for release, seconds in runs))
+    ended = [[one["ended"] for one in session["intervals"]] for session in left]
+    assert ended[1:5] == [[False], ["clock"], ["clock"], ["clock"]]
+    assert ended[5] == ["clock", False]
+    assert {session["release"] for session in left[:5]} == {"1.9.0"}
+
+
+def test_a_clock_set_back_ends_every_interval_for_each_call_that_is_read_later() -> None:
+    """One that had ended before, and one with the time at which another release could not read
+    the file, among them (R166)."""
+    copies = Copies(Rule())
+    runs = (("1.9.0", 0, ON), ("1.9.0", 10, ON), ("1.9.0", 20, OFF), ("1.10.0", 30, ON))
+    *_, before = left_by(copies, *runs, ("1.9.0", 100, sessions.with_key("made_up_key_of_one")))
+    assert [one["ended"] for one in before["intervals"]] == [True, False]
+    assert before["intervals"][1]["unread"] and copies.intervals[0].holds(at(5), at(6))
+    [after] = left_by(copies, ("1.10.0", 40, ON))
+    assert [one["ended"] for one in after["intervals"]] == ["clock", "clock"]
+    assert not copies.intervals[0].holds(at(5), at(6))
+
+
+def test_a_first_run_whose_clock_is_behind_a_line_that_it_reads_notes_no_release() -> None:
+    """It begins no interval, and the next run has to know from when one may begin (R166)."""
+    copies = Copies(Rule())
+    copies.latest = at(3600)
+    first, still_behind, past = left_by(
+        copies, ("1.10.0", 0, ON), ("1.9.0", 10, ON), ("1.9.0", 3601, ON)
+    )
+    for session in (first, still_behind):
+        assert (session["intervals"], session["release"]) == ([], False)
+    assert (len(past["intervals"]), past["release"]) == (1, "1.9.0")
+
+
+def test_a_later_release_s_run_clears_the_count_though_its_clock_was_set_back() -> None:
+    """Else the earlier release takes the session while the later one runs beside it (R363)."""
+    runs = (("1.10.0", 0), ("1.9.0", 61), ("1.9.0", 62), ("1.9.0", 30), ("1.10.0", 31))
+    copies = Copies(Rule())
+    left = left_by(copies, *((release, seconds, ON) for release, seconds in runs))
+    assert left[3]["missed"] and left[4]["missed"] is False
+    [last] = left_by(copies, ("1.9.0", 123, ON))
+    assert last["release"] == "1.10.0"
 
 
 @pytest.mark.parametrize(
