@@ -14,11 +14,11 @@
 
 With prompt caching a call mostly reads from the cache what the call before it read and wrote, so the counts of one session's calls add up from one to the next (DR-385). The full review of pull request 157 found that T413 was rated as a low impact though its answer, which is what the pages say, publishes nothing less. At a medium impact the risk is high, and a high risk needs a further answer or the owner's acceptance (R249).
 
-The owner was asked on a card of 2027-01-01: "Accept that a public ledger shows how many AI sessions someone ran, and their order?" The card said that readers can see session counts, their order and pauses over 5 minutes, but no names or times. It did not say that subagents can be told apart as sessions can, that the order is also that of the activity types, or that whoever can read a private repository, such as an employer, reads the same there, all of which T413 says.
+The owner was asked on a card of 2027-01-01: "Accept that a public ledger shows how many AI sessions someone ran, and their order?" The card said that readers can see session counts, their order and pauses over 5 minutes, but no names or times. It did not say that subagents can be told apart as sessions can, that the order is also that of the activity types, or that whoever can read a private repository, such as an employer, reads the same there, all of which T413 says. It gave two reasons: that an exact cost needs each call's own token counts, and those counts are what link the calls; and that commit times in git already show when someone worked. The second says nothing of how many sessions ran or in which order.
 
 ## Decision
 
-The owner accepts T413's high risk, by the choice "Accept it, and say so plainly". The card gave two reasons. The one that holds is that an exact cost needs each call's own token counts, and those counts are what link the calls. The other, that commit times in git already show when someone worked, does not answer this risk, since it says nothing of how many sessions ran or in which order. The pages say what the counts tell before anyone opts in: the format's page and the feature pages of the ledger and of the opt-in now, and the README from task 4.4 on.
+The owner accepts T413's high risk, by the choice "Accept it, and say so plainly", on a card that gave the two reasons above. The pages say what the counts tell before anyone opts in: the format's page and the feature pages of the ledger and of the opt-in now, and the README from task 4.4 on.
 
 T413 cites this record in its Acceptance and its Held by.
 
