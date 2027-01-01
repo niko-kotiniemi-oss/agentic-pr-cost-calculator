@@ -885,15 +885,17 @@ def test_a_secret_scanner_takes_no_entry_s_values_for_random_as_capture_writes_t
     assert [kind for kind, _ in found if "High Entropy" in kind] == []
 
 
+@pytest.mark.parametrize("field", NAMES)
 def test_the_scanner_finds_a_name_in_the_form_of_a_known_key_wherever_it_stands(
-    tmp_path: Path,
+    tmp_path: Path, field: str
 ) -> None:
     """The form of a name allows such a one, so what keeps it out is that capture writes only
     names that its price table lists (R77)."""
-    line = entry(model="AKIA" + "Q" * 16)
+    line = entry(**{field: "AKIA" + "Q" * 16})
     assert accepts(ENTRY, line)
-    found = found_secrets(tmp_path / "ledger.jsonl", [written(line)])
-    assert found == [("AWS Access Key", 1)]
+    for order in (line, {field: line[field]} | line):
+        found = found_secrets(tmp_path / "ledger.jsonl", [written(order)])
+        assert found == [("AWS Access Key", 1)]
 
 
 def test_the_name_of_the_first_field_keeps_the_scanner_from_the_rest_of_the_line(

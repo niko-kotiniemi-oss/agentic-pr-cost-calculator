@@ -59,7 +59,10 @@ KINDS_OF_PART = {
     "anyOf": list,
 }
 OTHER_KIND = "is not of the kind that the draft gives it"
-NO_PLAIN_NAME = "has a name that is not of `a` to `z`, digits and `_`, or that JavaScript has taken"
+NO_PLAIN_NAME = (
+    "has a name that does not begin with `a` to `z`, holds something else than those, digits and "
+    "`_`, or is one that JavaScript gives every object"
+)
 KEYWORDS = ROOT | WORDS | frozenset(KINDS) | frozenset[str]().union(*TYPES.values())
 
 # A pattern, between `^` and `$`: characters, classes in brackets and groups, each of them

@@ -26,7 +26,10 @@ MISPLACED = "is not a keyword that the language has here"
 OPEN = "takes every value or none, since it is no object"
 OTHER_FIELDS = "lets other fields in"
 ANY_KEY = "holds the keys of what it holds to no form"
-NO_PLAIN_NAME = "has a name that is not of `a` to `z`, digits and `_`, or that JavaScript has taken"
+NO_PLAIN_NAME = (
+    "has a name that does not begin with `a` to `z`, holds something else than those, digits and "
+    "`_`, or is one that JavaScript gives every object"
+)
 NOT_ALIKE = "is not a pattern that every validator reads alike"
 
 

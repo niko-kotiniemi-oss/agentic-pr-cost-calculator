@@ -127,7 +127,7 @@ The step SHALL read only the transcript lines that end in a line break, leaving 
 
 #### Scenario: A line too long to read is counted in its session's next ledger file alone
 
-- **WHEN** a run skips a line of one session's transcript as too long to read, another session then commits here, and the first session commits after it, on another branch than before
+- **WHEN** a run skips a line of one session's transcript as too long to read, another session, with a call of its own waiting, then commits here, and the first session commits after it, on another branch than before
 - **THEN** the other session's ledger file counts no refused call for that line, and the first session's counts one
 
 #### Scenario: Two lines too long for a run are each counted once

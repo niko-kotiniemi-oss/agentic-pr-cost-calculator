@@ -32,7 +32,7 @@ A ledger file SHALL contain no prompt text, response text, code, file contents, 
 
 ### Requirement: Each ledger file states its format's version, and each version is published with a schema
 
-Each ledger file SHALL state on its first line, in a place and form that every version keeps, its format's version and the release of the capture step that wrote it. The format SHALL be published for every version that a release wrote, with a JSON Schema for each kind of its lines, so that anyone can check a file without the tool, and a ledger file SHALL hold nothing that its version's schema does not allow. Each schema SHALL keep to keywords and patterns that every validator reads alike.
+Each ledger file SHALL state on its first line, in a place and form that every version keeps, its format's version and the release of the capture step that wrote it. The format SHALL be published for every version that a release wrote, with a JSON Schema for each kind of its lines, so that anyone can check a file without the tool, and a ledger file SHALL hold nothing that its version's schema does not allow. Each published schema SHALL keep to the keywords and patterns that the tests list.
 
 #### Scenario: A ledger file names its format's version
 
@@ -51,7 +51,7 @@ Each ledger file SHALL state on its first line, in a place and form that every v
 
 #### Scenario: A schema that validators could read apart fails a test
 
-- **WHEN** a published schema of the ledger format, of the store or of the comment's block uses a keyword or a form of pattern that is not among those that every validator reads alike, or refers to another address
+- **WHEN** a published schema of the ledger format, of the store or of the comment's block uses a keyword or a form of pattern that is not among those that the tests list, or refers to another address
 - **THEN** a test fails, and names the schema and the place in it
 
 #### Scenario: A released version's schema does not change

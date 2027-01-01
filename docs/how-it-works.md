@@ -280,7 +280,7 @@ sequenceDiagram
 
 - 1) Claude Code runs the hook at `PreToolUse` for a Bash command matching `Bash(git *)` (R7).
 - 2) The hook records the calls that are over, as in capture (R7, R42).
-- 3) For a git commit whose branch and contents the hook can tell, it writes `.pr-cost/ledger/YYYY-MM/<random>.jsonl`, with the flags and the count of refused calls due for that worktree and branch, and stages it alone. Where only those are due and no call waits, the file holds its first line alone (R5, R8, R56, R78, R81).
+- 3) For a git commit whose branch and contents the hook can tell, it writes `.pr-cost/ledger/YYYY-MM/<random>.jsonl`, with the flags and the count of refused calls due for that worktree and branch and, for a line too long to read, for the session (R44), and stages it alone. Where only those are due and no call waits, the file holds its first line alone (R5, R8, R56, R78, R81).
 - 4) For anything else it stages nothing, and the calls wait (R8, R82).
 - 5) Claude Code runs the command (R7).
 - 6) Claude Code runs the hook again at `PostToolUse` or `PostToolUseFailure` (R9).
