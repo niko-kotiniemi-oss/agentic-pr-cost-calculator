@@ -20,13 +20,13 @@ The review before the merge showed what that leaves open. Where a later version 
 
 Capture reads a call from lines of the kind `assistant` alone, and passes over every other kind but `user`, whose lines a call answers. Each of these counts as one refused call and gives no entry:
 
-- a call whose message id and usage a line of another kind gives, and which no assistant's line gives once the call is over (R350);
+- a call whose message id and usage a line of another kind gives, and which no assistant's line gives once the call is over, as when a later call follows it or its agent has stopped (R350);
 - an assistant's line whose message is no object, or gives no id that is text (R355);
 - a line that is no JSON object, or that Python's JSON reader refuses (R355).
 
 The first two name a folder and a time, so each is refused as a call of that folder and time. One made in another repository, or outside the intervals when both switches were on, is left out without a count, as any other call is, since a count would tell how much was done there (DR-200). The third tells neither, so it goes the way of a line too long to read, into the session's next ledger file here (R44). A blank line counts nothing.
 
-The other calls are recorded, but for one that answers such a line, or reaches the line that it answers only through one: nothing shows when that call was asked for (R144).
+The other calls are recorded, but for one that answers a line which is no JSON object, or reaches the line that it answers only through one: nothing shows when that call was asked for (R144). A chain that passes through a line of another kind, or through an assistant's line without an id, is followed.
 
 ## Alternatives
 

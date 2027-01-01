@@ -881,14 +881,14 @@ def shared_ids(steps: Iterable[Step]) -> list[str]:
 
 def test_a_line_that_cannot_be_read_stands_between_two_calls_that_can() -> None:
     """So that a step which loses the one before it, or the one after it, fails (R355)."""
-    between = "stands between two calls", "A blank line"
-    found = [
-        sample
+    between = {sessions.NO_JSON, sessions.BLANK}
+    found = {
+        sample.name: cited
         for sample in ALL
-        if any(way in one.scenario for one in sample.departs.values() for way in between)
-    ]
-    assert len(found) > 1
-    for sample in found:
+        if (cited := between & {departure.scenario for departure in sample.departs.values()})
+    }
+    assert set().union(*found.values()) == between
+    for sample in map(SAMPLES.__getitem__, found):
         kinds = [line.get("type") if isinstance(line, dict) else "" for line in lines_of(sample)]
         assert kinds == ["user", "assistant", "", "user", "assistant"], sample.name
 

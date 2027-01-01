@@ -76,7 +76,7 @@ Five readers of the threats, `/simplify`, `/security-review` and the review that
 - [x] The threats, the assumptions and the records: T418 and T419, DR-390 in place of the closed record on dependency-update branches, and what a checkout brings at once.
 
 ### Task 7: Gates, full review, hand-over
-- [ ] The whole suite, ruff, mypy twice, `verify-openspec`, coverage. No script changes, so the mutation gate runs only if one does.
-- [ ] `/code-review max` in full from a thread of its own, since requirements and `CLAUDE.md` change (DR-364), and a narrow review of each later commit.
+- [x] The whole suite, ruff, mypy twice, `verify-openspec`, coverage. No script changes, so the mutation gate runs only if one does.
+- [x] `/code-review max` in full from a thread of its own, since requirements and `CLAUDE.md` change (DR-364), and a narrow review of each later commit. What they found is mended: R354 and R355 are new, and so are DR-391 to DR-393 and the samples of lines that cannot be read, of a session that is branched or cleared, and of a transcript that lags.
 - [ ] One push, the pull request as a draft, CI, the index, the hand-over. Issue 146 is closed by the merge.
 - [ ] Five issues, offered to the owner before they are opened: a call's own branch on its line (T415), a subagent that no hook reports as stopped (T8), a transcript that got shorter (A37), the `Interrupt` event (A39), and a session that goes back from a later release's branch (T419).

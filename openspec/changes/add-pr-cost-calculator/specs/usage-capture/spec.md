@@ -165,7 +165,7 @@ The step SHALL read only the transcript lines that end in a line break, leaving 
 
 ### Requirement: A line of a kind that the step does not know records nothing and hides no call
 
-The step SHALL read a call from lines of the kind `assistant` alone, and the line that it answers from `user` lines alone. It SHALL pass over a line of any other kind, record the calls before and after it, and follow a call's chain of parents through it, since Claude Code adds kinds of lines. A call whose message id and usage such a line gives, and no `assistant` line gives once the call is over, SHALL be refused, as a call of that line's folder and time (see "Counts are whole numbers").
+The step SHALL read a call from lines of the kind `assistant` alone, and the line that it answers from `user` lines alone. It SHALL pass over a line of any other kind, record the calls around it, and follow a call's chain of parents through it, since Claude Code adds kinds of lines. A call whose message id and usage such a line gives, and no `assistant` line once it is over as one with no stop reason is, SHALL be refused, as a call of that line's folder and time (see "Counts are whole numbers").
 
 #### Scenario: A line of an unknown kind between a call and the line that it answers
 
@@ -179,7 +179,7 @@ The step SHALL read a call from lines of the kind `assistant` alone, and the lin
 
 #### Scenario: A line of an unknown kind that repeats a recorded call is not counted
 
-- **WHEN** a line of a kind that the step does not know holds the message id and the usage of a call that stands on a line of the kind `assistant` too, before or after it, and a run reads the first of the two lines before the other is written
+- **WHEN** a line of a kind that the step does not know holds the message id and the usage of a call that stands on a line of the kind `assistant` too, before or after it, and a run reads the first of the two lines before the other is written and before the call is over
 - **THEN** the call has one entry, and no ledger file counts it as refused
 
 #### Scenario: A line of an unknown kind with a call's usage is left out where a call of its own would be
@@ -189,7 +189,7 @@ The step SHALL read a call from lines of the kind `assistant` alone, and the lin
 
 ### Requirement: A line that the step cannot read as a call's is counted and holds nothing back
 
-A line that is no JSON object in UTF-8, or that Python's JSON reader refuses, SHALL count as one refused call, as a line too long to read does, since it may have held a call, and a blank one SHALL count nothing. A line of the kind `assistant` whose message is no object, or gives no id that is text, SHALL be refused, as a call of its own folder and time. Neither SHALL hold back a call, but for one whose chain of parents it breaks, and nothing of either SHALL reach the ledger or standard error.
+A line that the step reads whole and that is no JSON object in UTF-8, or that Python's JSON reader refuses, SHALL count as one refused call, as a line too long to read does, and a blank one SHALL count nothing. A line of the kind `assistant` whose message is no object, or gives no id that is text, SHALL be refused, as a call of its own folder and time. Neither SHALL hold back a call, but for one whose chain of parents it breaks, and nothing of either SHALL reach the ledger or standard error.
 
 #### Scenario: A line that is no JSON object stands between two calls
 
