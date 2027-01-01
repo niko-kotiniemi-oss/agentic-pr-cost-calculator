@@ -3249,12 +3249,12 @@ Every shell script that this repository writes, by its extension or first line, 
 
 #### Scenario: A failure that a shell script hides fails a test
 
-- **WHEN** a shell script that this repository writes holds a line that either optional check names, such as `cd "$(mktemp -d)"`, which hides a failure of `mktemp`, or, where it sets `errexit`, a call of a function of its own in a condition, where bash goes on past a command of the function that fails
-- **THEN** a test fails and names the script, the line and ShellCheck's code, SC2312 or SC2310
+- **WHEN** a shell script that this repository writes holds a line that either optional check names, such as `cd "$(mktemp -d)"`, which hides a failure of `mktemp`, or, where it sets `errexit`, a call of a function of its own in a condition or for its output, where bash goes on past a command of the function that fails
+- **THEN** a test fails and names the script, the line and ShellCheck's code, SC2312, SC2310 or SC2311
 
 #### Scenario: An optional check that ShellCheck does not run fails the check
 
-- **WHEN** ShellCheck does not warn of a planted line that one of the two optional checks names, as where the check asks for it by a name that ShellCheck does not know, which ShellCheck passes over without a word
+- **WHEN** ShellCheck does not warn of a planted line that one of the two optional checks names, or refuses the name by which the check asks for it, as one that it does not know
 - **THEN** the check of the shell scripts fails and names the optional check
 
 #### Scenario: A check of shell scripts that found none fails
@@ -3279,7 +3279,7 @@ Every shell script that this repository writes, by its extension or first line, 
 
 #### Scenario: A directive in a form that the test does not read fails it
 
-- **WHEN** a ShellCheck directive in a shell script that this repository writes holds anything but pairs with a space between them, none of whose values holds a quote, a `#` or another `=`, and a reason after them, such as `disable="all x"`, `source=a#b disable=all` or `disable=SC2034disable=all`, each of which ShellCheck obeys
+- **WHEN** a ShellCheck directive in a shell script that this repository writes holds anything but pairs with a space between them, none of whose values holds a quote, a `#` or another `=`, and a reason after them, such as `disable="all"` or `source=a#b disable=all`, each of which ShellCheck obeys
 - **THEN** a test fails and names the script and the line
 
 #### Scenario: A ShellCheck other than the pinned one fails the check

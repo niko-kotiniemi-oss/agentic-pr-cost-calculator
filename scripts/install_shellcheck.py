@@ -36,7 +36,7 @@ from typing import NamedTuple
 
 # The release, which Renovate proposes a newer one of after its wait; the hashes below are
 # written by hand for each release, since the release gives none (DR-331).
-VERSION = "0.11.0"
+VERSION = "0.12.0"
 RELEASE = f"https://github.com/koalaman/shellcheck/releases/download/v{VERSION}/"
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / ".tools"
@@ -55,7 +55,7 @@ class Release(NamedTuple):
 TAR_MEMBER = f"shellcheck-v{VERSION}/shellcheck"
 WINDOWS = Release(
     f"shellcheck-v{VERSION}.zip",
-    "8a4e35ab0b331c85d73567b12f2a444df187f483e5079ceffa6bda1faa2e740e",
+    "42c9b96f4fe8a066c2895af28eb6ddfc95cc90ec17d0b7ddb8ced40237418507",
     "shellcheck.exe",
 )
 # Each system and machine, as `platform.system()` and `platform.machine()` name them, with
@@ -63,22 +63,22 @@ WINDOWS = Release(
 FILES: dict[tuple[str, str], Release] = {
     ("Linux", "x86_64"): Release(
         f"shellcheck-v{VERSION}.linux.x86_64.tar.xz",
-        "8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198",
+        "28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754",
         TAR_MEMBER,
     ),
     ("Linux", "aarch64"): Release(
         f"shellcheck-v{VERSION}.linux.aarch64.tar.xz",
-        "12b331c1d2db6b9eb13cfca64306b1b157a86eb69db83023e261eaa7e7c14588",
+        "ce1d8583a588c1065afc6808ee2d80746d463228323281e625300b3c5df35491",
         TAR_MEMBER,
     ),
     ("Darwin", "x86_64"): Release(
         f"shellcheck-v{VERSION}.darwin.x86_64.tar.xz",
-        "3c89db4edcab7cf1c27bff178882e0f6f27f7afdf54e859fa041fca10febe4c6",
+        "31b90f7479ff233e612e5a30b8120bd16194bc7453e9dfdbec40328ad791850a",
         TAR_MEMBER,
     ),
     ("Darwin", "arm64"): Release(
         f"shellcheck-v{VERSION}.darwin.aarch64.tar.xz",
-        "56affdd8de5527894dca6dc3d7e0a99a873b0f004d7aabc30ae407d3f48b0a79",
+        "4ea9ce683eb2a3350fb87940161b0c2c15e5d98dff3f410860401c9c9664c11a",
         TAR_MEMBER,
     ),
     ("Windows", "AMD64"): WINDOWS,
