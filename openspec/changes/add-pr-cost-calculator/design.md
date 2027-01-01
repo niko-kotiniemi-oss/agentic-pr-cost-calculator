@@ -620,6 +620,22 @@ It cannot read a command that a program runs for it: a script that it starts, as
 
 **What it does not do.** No check can tell whether a review was done well, which copy of the brief a reviewer read, whether a commit only applied what a review proposed, or whether a description gives a figure of one commit: the index and the owner's reading of it hold those. The tests hold that the rules, the skill and the section are there and in their form, that a change to the skill, the definition or the hook's program comes with only its tests and records, that the hook's program refuses what its scenarios list and passes the reads that they list, and fail where they examined nothing (R342 to R346).
 
+### 33. The try before a push: CI's newest Python, pinned and fetched by the lock's uv, a stand-in for `diff`, and a time limit for CI's jobs of the tests
+
+*Records:* DR-395, DR-396, DR-397, DR-398, DR-399, DR-400.
+
+Four pushes of pull requests 128, 157 and 160 failed in CI alone, since CI's job `python (3.x)` runs the newest Python with no virtual environment, and a fifth since CI's `diff` quotes a name that a session's older one does not (issue 133). On pull request 160 a test ran on with no end, and the job's log named it only once the run was stopped by hand. The owner asked on 2027-01-01, in the look back at pull requests 157 and 160, for a try before a push and for CI to name such a test, chose that day that the try's Python comes through the lock's uv, approved the design, and accepted its one high risk, T425 (R356, R357, R339).
+
+**The try.** `scripts/try_as_ci.py` has the lock's uv install the Python release that it pins, from a list that it writes for the run with each system's file and SHA-256, into a temporary folder that it removes, with no link in the person's folders and none of uv's settings, installs the lock into that Python as CI does, with no virtual environment, and runs pytest over the tests that it is given, or the test files that the branch adds or changes since it left `main`, with the stack's limit raised to its hard one (DR-395, DR-396). Python 3.15 guards its recursion by the stack's real size: the test that failed in CI on pull request 157 passed at this machine's limit and failed as in CI with a larger one, so a step of CI's job prints CI's limit. The last line names the release as the one that the script pins, and says that CI may run a newer one and runs every test; no test to run, or no Python, ends with a status of its own and says so (T422). Tried on the commits of the four pushes, with the script laid over each, it failed, or ran on, where CI had.
+
+**Where it cannot get its Python.** It runs nothing, says that no newer Python was tried and that none is to be got another way, and the root's line on installing development tools names the try's Python beside ShellCheck's script (DR-399). A project's cloud thread runs no hook of this repository, so only the rule and the refusal hold an agent there, and the owner accepts that risk (T425, DR-400).
+
+**The stand-in for `diff`.** Beside git's, the hard surroundings give a `diff` that quotes the names in the lines that name files as CI's does, with its input, error output and status as they are (DR-398).
+
+**CI's time limit.** Each job `python` ends after 30 minutes, and pytest writes the stack of a test that runs for 10, with its name, while it still runs (DR-397).
+
+**What it does not do.** The try says nothing of a Python newer than it pins, until Renovate proposes the next build (T424), of the tests that it did not run, or of how Windows or macOS behave (B-027). The mutation gate over one function, which issue 133 also asks for, is not part of it.
+
 ## Risks / Trade-offs
 
 - [Claude Code changes its transcript format] -> The parser keeps to the fields it needs, refuses unknown shapes with a count instead of guessing, and its fixtures carry every shape seen in each kind of transcript, so a change shows up as a failing test. A call whose two final lines disagree, or whose usage block gives a cache-write split that disagrees with its total, is refused. A call with a usage field that the parser does not know is recorded and counted as R43 and R95 give it, because the new field can carry a charge that the entry leaves out.

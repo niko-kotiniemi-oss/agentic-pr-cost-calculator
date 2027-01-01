@@ -3504,7 +3504,7 @@ The tests SHALL run without each variable whose name begins with `GIT_` that the
 
 ### Requirement: The tests run in the same hard surroundings on every machine
 
-Each test SHALL have, before pytest reads its file, hard surroundings that a test lists, whatever the session holds: a temporary folder named with a space, an apostrophe, a `$` and a letter beyond ASCII, colour asked for, a proxy with a password, Claude Code's variables and, but on Windows, a Python by a path in that folder and a `git` that words its messages otherwise. `--plain-surroundings`, on the command line alone, SHALL turn them off, as one step of CI SHALL. Tests SHALL fail otherwise.
+Each test SHALL have, before pytest reads its file, hard surroundings that a test lists, whatever the session has: a temporary folder named with a space, an apostrophe, a `$` and a non-ASCII letter, colour asked for, a proxy with a password, Claude Code's variables and, not on Windows, a Python by a path in that folder, and a `git` and `diff` that word their output otherwise. `--plain-surroundings`, on the command line alone, SHALL turn them off, as a CI step SHALL. Tests SHALL fail otherwise.
 
 #### Scenario: A test that rests on its machine fails where it is written
 
@@ -3545,6 +3545,11 @@ Each test SHALL have, before pytest reads its file, hard surroundings that a tes
 
 - **WHEN** a test puts a `git` first on the `PATH` that runs, by its whole path, the one found before it, or a person's own `git` runs the next one on the `PATH`
 - **THEN** each of them runs once for one call, rather than without end
+
+#### Scenario: A name that diff writes is quoted as CI's diff writes it
+
+- **WHEN** a test runs `diff` in the surroundings, and it writes a line that names a file, such as `Only in`, with a name that holds a sign that a shell reads
+- **THEN** the line holds that name in quotes, as the `diff` of CI's runner writes it, whatever the machine's own `diff` does, and the text of the files, the input, the error output, the status and the rest of `PATH` come through as the machine's own `diff` gives them
 
 #### Scenario: The tests' folders lie where the session's do, and pytest clears them
 
@@ -3943,3 +3948,51 @@ The base commit's own checks SHALL fail a pull request that changes `scripts/rev
 
 - **WHEN** the section holds each sentence and link that the test lists
 - **THEN** the test passes it
+
+### Requirement: A change's tests are tried before a push as CI's newest Python runs them
+
+`scripts/try_as_ci.py` SHALL have the lock's uv install the Python release that it names, from the file and SHA-256 that it names for Linux, macOS and Windows on x86-64 and on ARM, into a folder of its own that it removes, install the lock into that Python with no virtual environment, raise the stack's limit and run the tests given, or those that the branch changes, saying what it ran; Renovate SHALL propose its newer builds. Tests SHALL fail otherwise.
+
+#### Scenario: The pinned Python runs the named tests with the lock
+
+- **WHEN** `scripts/try_as_ci.py` is given tests, and the file that it names for the system has its SHA-256
+- **THEN** it installs the lock into that Python, with pip's `--require-hashes` and `--only-binary :all:`, runs pytest over those tests with the stack's limit raised to its hard one, ends with pytest's status, and its last line names the release as the one that it pins, the tests, and that CI may run a newer one and runs every test
+
+#### Scenario: A Python whose file differs or cannot be had runs no test
+
+- **WHEN** the file's SHA-256 is not the one named, the file cannot be fetched, the system is one that the script names no file for, no uv of the lock's version is on `PATH`, or the lock cannot be installed
+- **THEN** the script runs no test, ends with a status of its own, names what failed, and says that no newer Python was tried and that no Python is to be got another way
+
+#### Scenario: A file of the try's Python from elsewhere than the maker's release fails a test
+
+- **WHEN** `scripts/try_as_ci.py` names, for a system, a file whose address is not on python-build-standalone's release on GitHub, or no SHA-256, or names no file for one of the six systems
+- **THEN** a test fails and names the file
+
+#### Scenario: The try writes nowhere but its own folder
+
+- **WHEN** a try ends, passes, fails or is stopped by a signal
+- **THEN** the folder that holds its Python is gone, its tests' process has ended, uv wrote no link in the person's folders, and uv read none of its own settings of the session's
+
+#### Scenario: A try that finds no test to run says so
+
+- **WHEN** the script is given no test and the branch changes no test file since it left `main`, or no commit shows where it left it
+- **THEN** it runs no test, ends with a status of its own and says to name the tests
+
+#### Scenario: Renovate's rule for the Python build is missing
+
+- **WHEN** `renovate.json` holds no rule that proposes python-build-standalone's releases for the build that `scripts/try_as_ci.py` names, or one that reads more
+- **THEN** a test fails and names the rule
+
+### Requirement: CI's jobs of the tests end after a time limit, and a test that runs too long names itself
+
+Each job `python` of CI SHALL end after the time limit that it gives, and print the stack's limit before the tests, and pytest SHALL print the stack, with its name, of a test that runs past a time that is at most half of that limit. Tests SHALL fail otherwise.
+
+#### Scenario: A job of the tests with no time limit fails a test
+
+- **WHEN** the job `python` of `.github/workflows/ci.yml` gives no `timeout-minutes`, or pytest's `faulthandler_timeout` is missing or more than half of it
+- **THEN** a test fails
+
+#### Scenario: A test that runs too long names itself while it runs
+
+- **WHEN** a test runs past pytest's `faulthandler_timeout`
+- **THEN** pytest writes a line that names the time out and the test's stack, with its name, before the test ends

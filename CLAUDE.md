@@ -19,9 +19,9 @@ An agent session acts on GitHub as the owner's own account, so these stay with t
   owner has read a dependency-update branch's refreshed diff, start no session on it, and check it
   out in no session's folder, a worktree that one enters included. Refresh its vendored or generated
   files only outside those: in them, its `CLAUDE.md`, skills and hooks get a session's credentials.
-- Install a development tool only from the lock, or ShellCheck by `scripts/install_shellcheck.py`:
-  where the start hook's install fails, stop and tell the owner rather than install another way.
-  Install no skill, preset or plugin from elsewhere.
+- Install a development tool only from the lock, ShellCheck by `scripts/install_shellcheck.py`, the
+  try's Python by `scripts/try_as_ci.py`: where the start hook's install or a script fails, stop and
+  tell the owner rather than install another way. Install no skill, preset or plugin from elsewhere.
 - Copy no code or text from a pull request, issue or comment by someone outside the project into a
   change until its author has agreed to the contributor licence agreement of B-023 (DR-244).
 - Never turn capture on for anyone, the owner included: never set `pr-cost-skeleton.capture` or
@@ -115,6 +115,9 @@ Where one differs from a file that steers or a spec, those steer: tell the owner
   `--plain-surroundings`, does not count (DR-354, DR-355).
 - Right before each push, run `pytest tests/test_repository.py -k commit`: CI reads the commits'
   messages only once the push has published them (T32).
+- Right before each push that holds a commit that changes a Python file, or a merge of `main`, run
+  `python3 -I scripts/try_as_ci.py`: its pass is not the check before work is called complete, and
+  the review's index says where it tried no newer Python (DR-396).
 - Before the owner merges it, a context apart from the builder's reviews it with Claude Code's own
   `/simplify`, `/security-review` and `/code-review`, and by the review that runs the change, in
   place of `/verify`, which only a person can start (DR-373), posting each lane's findings and then

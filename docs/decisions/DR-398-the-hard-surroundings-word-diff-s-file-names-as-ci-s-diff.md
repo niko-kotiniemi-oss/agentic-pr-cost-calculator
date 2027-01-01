@@ -1,0 +1,39 @@
+# DR-398: The hard surroundings give a `diff` that quotes the names that it writes as CI's does
+
+- **Type:** technical
+- **Boundary:** inside
+- **Reversibility:** reversible
+- **Status:** accepted
+- **Decided by:** the change `add-pr-cost-calculator`, as the owner asked on 2027-01-01
+- **Requirements:** R339
+- **Threats:** T365, T367
+- **Replaces:** none
+- **Closed by:** none
+
+## Context
+
+On pull request 128, two tests passed in the session and failed in CI, since the `diff` of CI's runner puts a name that holds a sign that a shell reads in quotes, in lines such as `Only in`, where the session's older `diff` writes it as it is. The hard folder of every run holds such signs (DR-355), so the same test reads two forms on two machines. Issue 133 asks for a stand-in that gives CI's form everywhere, and the owner asked on 2027-01-01 that it be built with the try before a push.
+
+## Decision
+
+Beside the stand-in for git, `tests/conftest.py` writes a stand-in for `diff` first on the `PATH`, but on Windows. It runs the `diff` that was found as the session started, by its whole path and with its own folder taken off the `PATH`, and passes its input, its error output and its status on as they are. In each line that names files, `Only in`, `Common subdirectories`, `Files` and `Binary files`, it puts each name that holds a character beyond a short safe list in quotes, in double quotes where the name holds an apostrophe and no sign that a shell reads in double quotes, and otherwise in single quotes, with each apostrophe written as the shell writes it, and leaves a name that already starts with a quote as it is, as CI's `diff` does. A test compares the stand-in's words with those of the machine's own `diff`.
+
+This adds to DR-355 (Every run of the tests gives them the same hard surroundings, in the folder that pytest makes for the run), which gives the other surroundings and the option that turns them off, which turns this one off too.
+
+## Alternatives
+
+- A test that reads either form: each new test would have to remember it, and the form of the next `diff` would be found in CI again.
+- The stand-in in the try before a push alone: a test that rests on the older form would then still pass every run but that one.
+
+## Consequences
+
+- A test that rests on the older form fails on every machine where the stand-in runs, with its input and status as `diff` gave them (R339).
+- The headers of a unified diff, `---` and `+++`, are left as `diff` writes them, since no test here reads a name there, and a form that a later `diff` changes again is found in CI first (T365).
+
+## Scope
+
+This covers the stand-in for `diff`. The other surroundings, and the stand-in for git, are DR-355, and the try before a push is DR-396 (A change's tests are tried before a push as CI's newest Python runs them).
+
+## What reversing it would change
+
+How hard it is to reverse: reversible. The stand-in, its tests and the words of R339 on `diff` would go.

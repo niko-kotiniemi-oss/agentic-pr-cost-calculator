@@ -1,8 +1,8 @@
 """Every run of the tests has the same hard surroundings.
 
-R339 in `project-standards`, design decision 31 of `add-pr-cost-calculator` and DR-355 give what
-these tests hold of `tests/conftest.py`. The planted tests below run in a process of their own, with
-a copy of it, for a person named alice whose own temporary folder is `own`.
+R339 in `project-standards`, design decision 31 of `add-pr-cost-calculator`, DR-355 and DR-398
+give what these tests hold of `tests/conftest.py`. The planted tests below run in a process of their
+own, with a copy of it, for a person named alice whose own temporary folder is `own`.
 """
 
 from __future__ import annotations
@@ -133,6 +133,16 @@ def test_git_s_own_words():
     assert "is not a git command" in done.stderr
 
 
+def test_diff_s_own_words(tmp_path):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    (tmp_path / "a" / "f").write_text("")
+    done = subprocess.run(
+        ["diff", "-r", str(tmp_path / "a"), str(tmp_path / "b")], capture_output=True, text=True
+    )
+    assert f"Only in {tmp_path / 'a'}: f" in done.stdout
+
+
 def test_no_colour():
     says = "import os; print('red' if 'FORCE_COLOR' in os.environ else 'plain')"
     done = subprocess.run([sys.executable, "-c", says], capture_output=True, text=True)
@@ -166,7 +176,15 @@ def surround(config):
     [
         ((), "", []),
         (("--basetemp=own/a-folder",), "", []),
-        ((), AS_ON_WINDOWS, ["test_no_space_in_the_path_of_python", "test_git_s_own_words"]),
+        (
+            (),
+            AS_ON_WINDOWS,
+            [
+                "test_no_space_in_the_path_of_python",
+                "test_git_s_own_words",
+                "test_diff_s_own_words",
+            ],
+        ),
     ],
     ids=["in pytest's own folder", "in one that a person names", "on Windows"],
 )
@@ -174,7 +192,9 @@ def test_a_test_that_rests_on_its_machine_fails_where_it_is_written(
     tmp_path: Path, given: tuple[str, ...], more: str, passes: list[str]
 ) -> None:
     refuses = "echo \"git: '$1' is not a git command.\" >&2\nexit 1"
-    path = with_programs(tmp_path / "programs", git=refuses)
+    # The diff of this machine, not the stand-in that the surroundings put first on PATH.
+    diff = f'exec {shlex.quote(str(plain_diff()))} "$@"'
+    path = with_programs(tmp_path / "programs", git=refuses, diff=diff)
     own = str(tmp_path / "own")
     hard = run(tmp_path, WEAK, *given, more=more, OWN=own, PATH=path)
     failed = re.findall(r"^FAILED test_planted\.py::(\w+)", hard.stdout, re.M)
@@ -183,6 +203,13 @@ def test_a_test_that_rests_on_its_machine_fails_where_it_is_written(
     plain = run(tmp_path, WEAK, PLAIN, *given, more=more, OWN=own, PATH=path)
     assert plain.returncode == 0, plain.stdout
     assert "none of the hard surroundings" in last_line(plain)
+
+
+def plain_diff() -> Path:
+    """The diff of this machine, which the surroundings' stand-in runs, on the rest of PATH."""
+    found = shutil.which("diff", path=os.environ["PATH"].split(os.pathsep, 1)[1])
+    assert found is not None
+    return Path(found)
 
 
 def held(environ: Mapping[str, str]) -> dict[str, str]:
@@ -678,3 +705,122 @@ def test_another_git_beside_the_one_with_changed_words_runs_once(
     assert done.returncode == 0, done.stderr
     assert done.stdout.startswith("git version ")
     assert (tmp_path / "calls").read_text(encoding="utf-8") == "\n"
+
+
+# --- The stand-in for diff ----------------------------------------------------------------
+
+
+def diff_stand_in(folder: Path, diff: Path | None = None) -> Path:
+    """The stand-in for this diff, or for the one on the `PATH`, in a new folder."""
+    if sys.platform == "win32":
+        pytest.skip("Windows runs no shell script as a program, and gets no stand-in for diff")
+    folder.mkdir()
+    conftest.word_diff_otherwise(folder, str(diff or shutil.which("diff")), sys.executable)
+    return folder / "diff"
+
+
+def two_folders(root: Path) -> tuple[Path, Path]:
+    """Two folders that differ by a file that one alone holds, a file that differs, a folder
+    that both hold and a file that is a folder in the other."""
+    first, second = root / "it's a $b", root / "plain"
+    for folder in (first, second):
+        (folder / "both").mkdir(parents=True)
+    (first / "alone").write_text("x\n", encoding="utf-8")
+    (first / "differs").write_text("Only in a: b\n", encoding="utf-8")
+    (second / "differs").write_text("y\n", encoding="utf-8")
+    return first, second
+
+
+def in_quotes(name: str) -> str:
+    """A name between apostrophes, each of its own written as a shell reads it there."""
+    return "'" + name.replace("'", "'\\''") + "'"
+
+
+def test_diff_s_lines_that_name_a_file_put_a_name_with_a_shell_s_sign_in_quotes(
+    tmp_path: Path,
+) -> None:
+    first, second = two_folders(tmp_path / "folders")
+    done = subprocess.run(
+        [diff_stand_in(tmp_path / "programs"), str(first), str(second)],
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 1, done.stderr
+    # Each folder's path holds the signs of the surroundings' own folder.
+    one, other = (in_quotes(f"{folder}/both") for folder in (first, second))
+    lines = done.stdout.splitlines()
+    assert f"Only in {in_quotes(str(first))}: alone" in lines
+    assert f"Common subdirectories: {one} and {other}" in lines
+    # The text of a file is left as it is, whatever it holds.
+    assert "< Only in a: b" in lines and "> y" in lines
+
+
+@pytest.mark.parametrize(
+    ("name", "written"),
+    [
+        ("plain/a-b_c.d", "plain/a-b_c.d"),
+        ("it's", '"it\'s"'),
+        ("it's $x", "'it'\\''s $x'"),
+        ("a b", "'a b'"),
+        ("'given'", "'given'"),
+    ],
+)
+def test_a_name_is_quoted_as_the_newer_diff_quotes_it(
+    tmp_path: Path, name: str, written: str
+) -> None:
+    (tmp_path / name).mkdir(parents=True)
+    (tmp_path / name / "f").write_text("", encoding="utf-8")
+    (tmp_path / "other").mkdir()
+    done = subprocess.run(
+        [diff_stand_in(tmp_path / "programs"), "-r", name, "other"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert done.stdout == f"Only in {written}: f\n"
+
+
+def test_what_diff_does_comes_through_the_stand_in(tmp_path: Path) -> None:
+    diff = "printf '<%s>' \"$@\"\ncat\nprintf 'said\\377' >&2\nexit 2"
+    with_programs(tmp_path / "own", diff=diff)
+    done = subprocess.run(
+        [diff_stand_in(tmp_path / "it's", tmp_path / "own" / "diff"), "-c", "a  b", ""],
+        input=b"in",
+        capture_output=True,
+    )
+    assert done.returncode == 2
+    assert done.stdout == b"<-c><a  b><>in"
+    assert done.stderr == b"said\xff"
+
+
+def test_diff_gets_the_rest_of_the_path(tmp_path: Path) -> None:
+    with_programs(tmp_path / "own", diff='printf %s "$PATH"')
+    programs = tmp_path / "programs"
+    done = subprocess.run(
+        [diff_stand_in(programs, tmp_path / "own" / "diff")],
+        env={"PATH": f"{programs}:/a:/b"},
+        capture_output=True,
+    )
+    assert done.stdout == b"/a:/b"
+
+
+def test_the_stand_in_writes_a_name_as_the_diff_of_this_machine_does_where_it_quotes(
+    tmp_path: Path,
+) -> None:
+    """Where this machine's diff quotes names itself, as CI's does, the stand-in writes each as it
+    does; where it does not, the stand-in quotes them."""
+    first, second = two_folders(tmp_path / "folders")
+    real = str(plain_diff())
+    command = ["-r", str(first), str(second)]
+    own = subprocess.run([real, *command], capture_output=True, text=True).stdout
+    stood = subprocess.run(
+        [diff_stand_in(tmp_path / "programs", Path(real)), *command],
+        capture_output=True,
+        text=True,
+    ).stdout
+    line = next(line for line in own.splitlines() if line.startswith("Only in"))
+    if line == f"Only in {first}: alone":
+        assert f"Only in '{first}'" not in own
+        assert stood != own
+    else:
+        assert stood == own

@@ -95,6 +95,19 @@
       "depNameTemplate": "koalaman/shellcheck",
       "datasourceTemplate": "github-releases",
       "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "description": "scripts/try_as_ci.py names the build of python-build-standalone whose Python it tries before a push, with the SHA-256 of each system's file and the release of Python that the build holds. This proposes a newer build after the wait above; its pull request fails CI until the new build's hashes, and its release of Python where it holds a newer one, are written in the script by hand from the maker's list and compared with any other source that gives them (DR-395).",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^scripts/try_as_ci\\.py$/"
+      ],
+      "matchStrings": [
+        "BUILD = \"(?<currentValue>[0-9]{8})\""
+      ],
+      "depNameTemplate": "astral-sh/python-build-standalone",
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "loose"
     }
   ],
   "pip-compile": {

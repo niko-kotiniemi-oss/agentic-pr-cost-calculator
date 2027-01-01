@@ -112,6 +112,72 @@ exit "$status"
 """
 
 
+# The stand-in for diff, a Python of its own that runs diff by its whole path, with its own folder
+# off PATH, and writes each name in the lines that name a file, where it holds a sign that a shell
+# reads, in quotes, as the `diff` of CI's runner does and GNU diffutils 3.10 does not: such a line
+# of CI's on pull request 128 read `Only in '<folder>/a': UPSTREAM.lock`. A name in quotes already,
+# as a newer diff writes it, stays as it is. The lines of the files' own text are left alone.
+DIFF_STAND_IN = """#!/bin/sh
+exec @PYTHON@ -I -c @WORDS@ @OWN@ @DIFF@ "$@"
+"""
+DIFF_WORDS = r"""
+import os, re, subprocess, sys
+
+own, diff, *given = sys.argv[1:]
+os.environ["PATH"] = os.pathsep.join(
+    entry for entry in os.environ.get("PATH", "").split(os.pathsep) if entry and entry != own
+)
+done = subprocess.run([diff, *given], stdout=subprocess.PIPE)
+PLAIN = re.compile(r"[A-Za-z0-9_./+,:@%=^-]*")
+FORMS = [
+    re.compile(form)
+    for form in (
+        r"(Only in )(.+)(: )(.+)",
+        r"(Common subdirectories: )(.+)( and )(.+)",
+        r"(Files )(.+)( and )(.+)( differ)",
+        r"(Binary files )(.+)( and )(.+)( differ)",
+    )
+]
+
+
+def quoted(name):
+    if PLAIN.fullmatch(name) or name[:1] in "'\"":
+        return name
+    if "'" in name and not re.search(r'[$`\\!"]', name):
+        return '"' + name + '"'
+    return "'" + name.replace("'", "'\\''") + "'"
+
+
+def worded(line):
+    for form in FORMS:
+        found = form.fullmatch(line)
+        if found:
+            parts = list(found.groups())
+            parts[1], parts[3] = quoted(parts[1]), quoted(parts[3])
+            return "".join(parts)
+    return line
+
+
+text = done.stdout.decode("utf-8", "surrogateescape")
+lines = text.split("\n")
+out = "\n".join(worded(line) for line in lines)
+sys.stdout.buffer.write(out.encode("utf-8", "surrogateescape"))
+sys.exit(done.returncode)
+"""
+
+
+def word_diff_otherwise(folder: Path, diff: str, python: str) -> None:
+    """Write the stand-in for this diff into this folder, run by this Python."""
+    text = (
+        DIFF_STAND_IN.replace("@PYTHON@", shlex.quote(python))
+        .replace("@WORDS@", shlex.quote(DIFF_WORDS))
+        .replace("@OWN@", shlex.quote(str(folder)))
+        .replace("@DIFF@", shlex.quote(diff))
+    )
+    (folder / "diff").write_text(text, encoding="utf-8")
+    (folder / "diff").chmod(0o755)
+
+
 def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption(PLAIN, action="store_true", help="give the tests none of the surroundings")
 
@@ -160,10 +226,13 @@ def surround(config: pytest.Config) -> None:
         patch.setenv(name, str(folders.mktemp("claude")))
     # A shell script is no program on Windows, which also asks for a right to make a link.
     if sys.platform != "win32":
-        git = shutil.which("git")
-        if git is not None:
+        git, diff = shutil.which("git"), shutil.which("diff")
+        if git is not None or diff is not None:
             programs = folders.mktemp("programs")
-            word_git_otherwise(programs, git)
+            if git is not None:
+                word_git_otherwise(programs, git)
+            if diff is not None:
+                word_diff_otherwise(programs, diff, sys.executable)
             patch.setenv("PATH", str(programs), prepend=os.pathsep)
         # The Python that a test starts, by a link to the folder that it is installed in, so that
         # its path holds the same signs. A pytest that a test starts would look for tests through
