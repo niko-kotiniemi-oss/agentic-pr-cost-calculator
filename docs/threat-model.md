@@ -6447,16 +6447,17 @@ T371 (Boundary 9) also concerns this boundary: a contributor may run the tests o
 ### T413. The counts of a session's calls tell them from another's
 
 - **Kind:** information disclosure
-- **Impact:** 1 (low)
+- **Impact:** 2 (medium)
 - **Likelihood:** 3 (likely)
-- **Risk:** 3
+- **Risk:** 6
 - **Raw impact:** 2 (medium)
 - **Raw likelihood:** 3 (likely)
 - **Raw risk:** 6
 - **What could happen:** with prompt caching a call mostly reads from the cache what the call before it read and wrote, so its cache-read tokens are the sum of the cache-read and the cache-write tokens of the call before it. Whoever can read a repository's ledger, such as anyone at a public one or an employer at a private one, can follow those sums. They learn how many sessions and subagents a person ran, the order of each one's calls and activity types, and where one paused for longer than the cache lasts, though the ledger names no session and no time of day.
 - **Answer:** `docs/ledger-format.md`, the feature pages of the ledger and of the opt-in and, with task 4.4, the README say so, before anyone relies on the opposite (R159, DR-385).
 - **Residual:** the link stays, since a cost that anyone can work out again needs each call's own counts, which rounding or adding up would take away (DR-385).
-- **Held by:** `project-standards`: "The opt-in's pages say what stays published"; DR-385; `add-pr-cost-calculator` task 4.4
+- **Held by:** `project-standards`: "The opt-in's pages say what stays published"; DR-385; DR-386; `add-pr-cost-calculator` task 4.4
+- **Acceptance:** DR-386: the owner accepts it, since an exact cost that anyone can work out again needs each call's own counts, the pages say what those tell before anyone opts in, and git's own commit times already show when someone worked.
 
 ## Risk matrix
 
@@ -6465,8 +6466,8 @@ Generated from the ratings above. Each cell lists the threats whose impact and l
 | Impact \ Likelihood | 1 unlikely | 2 possible | 3 likely |
 |---|---|---|---|
 | 3 high | T1, T12, T14, T15, T23, T24, T28, T29, T35, T43, T46, T58, T59, T63, T64, T66, T67, T68, T73, T77, T81, T82, T83, T92, T93, T94, T95, T103, T107, T108, T119, T125, T133, T138, T140, T141, T142, T144, T147, T148, T150, T151, T160, T163, T164, T165, T167, T169, T174, T175, T177, T178, T180, T183, T184, T186, T187, T188, T190, T192, T210, T211, T212, T213, T214, T217, T219, T225, T226, T227, T229, T230, T231, T233, T234, T237, T240, T251, T252, T253, T254, T256, T257, T258, T259, T260, T261, T263, T264, T265, T270, T271, T279, T286, T288, T289, T294, T312, T315, T320, T325, T328, T329, T332, T333, T335, T336, T338, T339, T344, T351, T352, T353, T354, T357, T360, T361, T362, T371, T372, T373, T375, T376, T377, T380, T381, T382, T389, T390, T391, T395, T397, T398, T399, T401, T403 | T2, T32, T33, T34, T61, T62, T65, T132, T137, T232, T334, T384, T393, T394 |  |
-| 2 medium | T4, T6, T11, T13, T18, T25, T26, T38, T41, T42, T53, T55, T56, T57, T60, T69, T70, T76, T78, T79, T80, T84, T85, T86, T87, T88, T89, T90, T91, T97, T98, T99, T100, T101, T102, T104, T105, T109, T112, T115, T124, T126, T127, T135, T139, T146, T149, T152, T153, T155, T156, T157, T162, T172, T173, T179, T181, T182, T185, T189, T191, T193, T194, T195, T196, T197, T198, T199, T202, T206, T207, T215, T216, T220, T221, T223, T228, T235, T236, T238, T239, T245, T247, T248, T250, T266, T268, T269, T280, T284, T287, T290, T292, T295, T296, T298, T299, T300, T302, T303, T304, T306, T307, T308, T309, T310, T313, T316, T317, T321, T322, T323, T324, T326, T327, T330, T331, T337, T340, T341, T342, T343, T345, T347, T349, T350, T355, T358, T364, T366, T367, T368, T370, T374, T378, T379, T383, T386, T392, T396, T400, T402, T404, T406, T407, T408, T409, T410, T411, T412 | T3, T9, T10, T17, T19, T20, T21, T22, T27, T30, T39, T40, T44, T45, T47, T48, T49, T50, T51, T52, T54, T71, T72, T74, T75, T96, T111, T116, T120, T121, T122, T123, T129, T130, T131, T134, T136, T143, T145, T154, T158, T159, T161, T166, T168, T170, T171, T176, T200, T201, T208, T209, T222, T224, T241, T242, T249, T283, T285, T291, T293, T305, T314, T318, T319, T346, T348, T359, T365, T387, T388 | T7, T8, T16, T128 |
-| 1 low | T113, T243, T244, T246, T262, T272, T273, T274, T275, T276, T277, T278, T281, T282, T297, T301, T311, T356, T363, T385, T405 | T31, T36, T37, T110, T114, T118, T218, T267, T369 | T5, T106, T117, T205, T255, T413 |
+| 2 medium | T4, T6, T11, T13, T18, T25, T26, T38, T41, T42, T53, T55, T56, T57, T60, T69, T70, T76, T78, T79, T80, T84, T85, T86, T87, T88, T89, T90, T91, T97, T98, T99, T100, T101, T102, T104, T105, T109, T112, T115, T124, T126, T127, T135, T139, T146, T149, T152, T153, T155, T156, T157, T162, T172, T173, T179, T181, T182, T185, T189, T191, T193, T194, T195, T196, T197, T198, T199, T202, T206, T207, T215, T216, T220, T221, T223, T228, T235, T236, T238, T239, T245, T247, T248, T250, T266, T268, T269, T280, T284, T287, T290, T292, T295, T296, T298, T299, T300, T302, T303, T304, T306, T307, T308, T309, T310, T313, T316, T317, T321, T322, T323, T324, T326, T327, T330, T331, T337, T340, T341, T342, T343, T345, T347, T349, T350, T355, T358, T364, T366, T367, T368, T370, T374, T378, T379, T383, T386, T392, T396, T400, T402, T404, T406, T407, T408, T409, T410, T411, T412 | T3, T9, T10, T17, T19, T20, T21, T22, T27, T30, T39, T40, T44, T45, T47, T48, T49, T50, T51, T52, T54, T71, T72, T74, T75, T96, T111, T116, T120, T121, T122, T123, T129, T130, T131, T134, T136, T143, T145, T154, T158, T159, T161, T166, T168, T170, T171, T176, T200, T201, T208, T209, T222, T224, T241, T242, T249, T283, T285, T291, T293, T305, T314, T318, T319, T346, T348, T359, T365, T387, T388 | T7, T8, T16, T128, T413 |
+| 1 low | T113, T243, T244, T246, T262, T272, T273, T274, T275, T276, T277, T278, T281, T282, T297, T301, T311, T356, T363, T385, T405 | T31, T36, T37, T110, T114, T118, T218, T267, T369 | T5, T106, T117, T205, T255 |
 
 The threats with a risk of 6 or more:
 
@@ -6488,6 +6489,7 @@ The threats with a risk of 6 or more:
 - **T384** (risk 6): A session link that a tool adds to a commit is checked only after the push publishes it
 - **T393** (risk 6): A reviewer acts on GitHub as the owner's account
 - **T394** (risk 6): A reviewer's session runs a branch's hooks and code with the owner's credentials
+- **T413** (risk 6): The counts of a session's calls tell them from another's
 
 ## Assumptions
 
