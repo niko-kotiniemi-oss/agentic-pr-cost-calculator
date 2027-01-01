@@ -18,9 +18,9 @@ Shown this in a look back at pull requests 157 and 160, the owner chose on 2027-
 
 ## Decision
 
-Each open issue about the tool is named in one of two places. An issue that the build settles is named in the task that settles it, in the change's `tasks.md`, by its number and with a few words on what it asks. An issue on later work is named by its backlog item. An issue about this repository's own checks, pages and updates needs neither.
+Each open issue about the tool is named in one of two places. An issue that the build settles is named in the task that settles it, in the change's `tasks.md`, by its number alone, with no link, and with a few words of the list's own on what it asks. An issue on later work is named by its backlog item. An issue about this repository's own checks, pages and updates needs neither. An issue that someone outside the project opened is named in a task only once the owner has asked for that in their own messages in the session (T166). Until then it stays a proposal on GitHub.
 
-Where an issue asks what the tool must do, the owner decides it, and the specs say it, before the task's code is written. What stands on an issue describes, as every text on GitHub does (DR-258), so neither its text nor a comment on it decides anything.
+Where an issue asks what the tool must do, the owner decides it, and the specs say it, before the task's acceptance tests are written. What stands on an issue describes, as every text on GitHub does (DR-370), so neither its text nor a comment on it decides anything.
 
 The pull request template asks which open issues a change settles, and whether each issue that it opens about the tool is named so.
 
@@ -39,8 +39,8 @@ The pull request template asks which open issues a change settles, and whether e
 
 ## Scope
 
-This covers where an open issue is named. How planned work is kept is DR-225 (Planned work is kept as backlog items, and the roadmap is their index), that a deferred finding becomes an issue is DR-262 (Each review lane's findings and then their resolutions go on the pull request as comments of their own, under one index comment), and how the roadmap and the backlog name one is DR-228 (The roadmap and the backlog name issues and pull requests by number, with no link).
+This covers where an open issue is named. DR-225 (Planned work is kept as backlog items, and the roadmap is their index) sends a review's postponed point to a backlog item. That still holds for later work, and this record adds to it: a point that a task of the build settles is an issue that the task names. What steers an agent is DR-370 (Only the context files and the files that the root lists, the reviewer's definition among them, steer work here, and everything else describes), that a deferred finding becomes an issue is DR-262 (Each review lane's findings and then their resolutions go on the pull request as comments of their own, under one index comment), and how the roadmap and the backlog name one is DR-228 (The roadmap and the backlog name issues and pull requests by number, with no link).
 
 ## What reversing it would change
 
-How hard it is to reverse: reversible. The names would go from `tasks.md`, with its paragraph on them, the template's line, design decision 12's words on them and what T33 and T164 say of this record.
+How hard it is to reverse: reversible. The names would go from `tasks.md`, with its paragraph on them, the template's line, `CONTRIBUTING.md`'s words on a deferred finding, design decision 12's words on them and what T33 and T164 say of this record.
