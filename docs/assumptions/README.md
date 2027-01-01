@@ -34,9 +34,11 @@ The list puts first the assumptions behind the threats of highest impact, then, 
 - **A15.** The owner merges, reads every diff and keeps the settings. Impact 3, risk 6. Page: [Adopters and people](adopters-and-people.md).
 - **A16.** Agents follow the repository's rules. Impact 3, risk 6. Page: [Adopters and people](adopters-and-people.md).
 - **A17.** People report bugs and vulnerabilities through the right channel. Impact 3, risk 6. Page: [Adopters and people](adopters-and-people.md).
+- **A34.** People review someone else's pull request without checking out its branch where a session runs. Impact 3, risk 6. Page: [Adopters and people](adopters-and-people.md).
 - **A54.** The clock of the machine that runs a session agrees with its transcripts and with the runner's day. Impact 3, risk 6. Page: [Python, the development tools and prices](python-tools-and-prices.md).
 - **A69.** Claude Code loads the plugin into a project's cloud threads and a person's terminal sessions, runs its hooks there, and registers the hooks of one plugin of a given name. Impact 3, risk 6. Page: [Claude Code](claude-code.md).
 - **A73.** Claude Code runs a hook of a repository's `.claude/settings.json` before a subagent's tool calls too, with the subagent's type in the hook's input, and skips the hooks of a definition in `.claude/agents/` until a person has trusted the folder. Impact 3, risk 6. Page: [Claude Code](claude-code.md).
+- **A25.** Claude Code applies most changes of a settings file that a session reads, its hooks among them, while the session runs. Impact 3, risk 6. Page: [Claude Code](claude-code.md).
 - **A72.** A person adds the plugin on claude.ai by uploading a zip or by adding a GitHub repository as a marketplace, whose plugins then update from its default branch when the person checks for updates or turns on syncing, with nothing to accept. Impact 3, risk 6. Page: [Claude Code](claude-code.md).
 - **A27.** Tags and releases can be protected from change. Impact 3, risk 6. Page: [GitHub](github.md).
 - **A70.** A project's cloud thread starts in a folder that holds each of its clones directly inside it, and its machine pauses after a turn and resumes with its files. Impact 3, risk 6. Page: [Claude Code](claude-code.md).
@@ -52,18 +54,16 @@ The list puts first the assumptions behind the threats of highest impact, then, 
 - **A33.** Model names and list prices mean what the report says they mean. Impact 3, risk 4. Page: [Python, the development tools and prices](python-tools-and-prices.md).
 - **A48.** A pull request's commits stay findable after every merge method. Impact 3, risk 4. Page: [GitHub](github.md).
 - **A71.** A line in a cloud environment's setup script reaches the global git configuration of each new session in that environment, and an organization can share an environment with its members. Impact 3, risk 4. Page: [Claude Code](claude-code.md).
-- **A25.** Claude Code keeps the hook registrations it read at session start. Impact 3, risk 3. Page: [Claude Code](claude-code.md).
 - **A26.** Runs for a pull request from a fork get no secrets, and run the code that its author chose. Impact 3, risk 3. Page: [GitHub](github.md).
 - **A28.** GitHub, and this repository's place on it, stay as they are. Impact 3, risk 3. Page: [GitHub](github.md).
 - **A29.** Python's isolated mode and its start-up behave as the hook expects. Impact 3, risk 3. Page: [Python, the development tools and prices](python-tools-and-prices.md).
 - **A30.** Renovate proposes updates as it is configured to, and its wait catches bad releases. Impact 3, risk 3. Page: [Python, the development tools and prices](python-tools-and-prices.md).
 - **A32.** OpenSpec behaves as the checks expect. Impact 3, risk 3. Page: [Python, the development tools and prices](python-tools-and-prices.md).
-- **A34.** Maintainers review a pull request without checking out its branch where a session runs. Impact 3, risk 3. Page: [Adopters and people](adopters-and-people.md).
 - **A61.** A session that starts in a repository's folder runs the hooks that the repository's settings register, once the folder is trusted, unless it is a cloud thread of a project or a cloud session with several repositories. Impact 3, risk 6. Page: [Claude Code](claude-code.md).
 - **A35.** GitHub enforces the permissions a workflow declares, gives runs from forks a read-only token, and gives a reusable workflow its caller's event, as its documentation says. Impact 3, risk 3. Page: [GitHub](github.md).
 - **A36.** Claude Code writes a call as lines that share one message id, with the call's final usage on each line that gives its stop reason. Impact 2, risk 6. Page: [Claude Code](claude-code.md).
 - **A37.** Claude Code only appends whole lines to a transcript, soon after each call. Impact 2, risk 6. Page: [Claude Code](claude-code.md).
-- **A38.** A subagent's calls are in a transcript of their own, and the transcripts leave out only the calls that Claude Code makes for its own tools. Impact 2, risk 6. Page: [Claude Code](claude-code.md).
+- **A38.** A subagent's calls are in a transcript of their own, and the transcripts leave out only calls that Claude Code makes outside the conversation. Impact 2, risk 6. Page: [Claude Code](claude-code.md).
 - **A39.** Claude Code's hooks behave as its documentation describes. Impact 2, risk 6. Page: [Claude Code](claude-code.md).
 - **A40.** The options of `git commit` mean what capture takes them to mean. Impact 2, risk 6. Page: [git](git.md).
 - **A41.** Only the attributes and settings that capture knows change what git commits of a ledger file. Impact 2, risk 6. Page: [git](git.md).

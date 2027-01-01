@@ -2851,16 +2851,30 @@ The README's section on adopting the tool SHALL give the commands that check a r
 
 ### Requirement: The README says how to check what runs from a release
 
-The README SHALL tell an adopter to compare the commit that `gh release verify` gives for the release with the commit that they pin, to check the bill of materials with `gh release verify-asset`, and to compare the hook file's SHA-256 that it lists with the copied file's and the registration's; SHALL name the oldest gh that has both commands; and SHALL give a check with git and a SHA-256 tool alone, saying that it does not check GitHub's attestation. A test SHALL fail when any is missing.
+The README SHALL tell an adopter to compare the commit that `gh release verify` gives with the commit that they pin, to check the bill of materials with `gh release verify-asset`, and to compare, at each update too, the copied hook file's SHA-256 and the whole registered command with the README's at that commit; SHALL name the oldest gh that has both commands; and SHALL give a check with git and a SHA-256 tool alone, saying that it checks no attestation. A test SHALL fail when any is missing.
 
 #### Scenario: A README that checks the release but not the pin or the hook fails a test
 
-- **WHEN** the README's section on adopting the tool does not compare the release's attested commit with the pin, does not check the bill of materials, or does not compare the hook file's SHA-256 with the copied file and the registration
+- **WHEN** the README's section on adopting the tool does not compare the release's attested commit with the pin, does not check the bill of materials, or does not compare the copied hook file's SHA-256 and the whole registered command, at each update too, with those of the README at the release's commit
 - **THEN** a test fails and names the missing step
 
 #### Scenario: A README without the oldest gh or the fallback fails a test
 
 - **WHEN** the README does not name the oldest gh that has both commands, or gives no check with git and `sha256sum`, `shasum -a 256` or PowerShell's `Get-FileHash`, or does not say that this check does not check GitHub's attestation
+- **THEN** a test fails and names what is missing
+
+### Requirement: The README says how to review someone else's pull request
+
+The README SHALL tell people to review someone else's pull request from its diff, and not to check its branch out where a Claude Code session runs or starts, since Claude Code can run the commands that the branch registers at once, with or without the tool; and SHALL say that `claude --setting-sources user` starts a session without a project's settings, its protections among them, and is given again at each resume, with a link to Claude Code's page. A test SHALL fail otherwise.
+
+#### Scenario: A README without the advice on a pull request's branch fails a test
+
+- **WHEN** the README does not tell people to review someone else's pull request from its diff, or does not say that a checkout of its branch can run the commands that it registers at once, with or without the tool
+- **THEN** a test fails and names what is missing
+
+#### Scenario: A README that gives the setting without its limits fails a test
+
+- **WHEN** the README gives `claude --setting-sources user` and does not say that the project's own protections are left out too, or that a resumed session needs it again
 - **THEN** a test fails and names what is missing
 
 ### Requirement: An agent's text for GitHub is checked for private references before it is posted

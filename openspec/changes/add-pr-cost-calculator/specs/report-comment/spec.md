@@ -35,12 +35,12 @@ When a pull request merges with the tool on before or after its merge, the repor
 
 ### Requirement: The comment says what its figure is and where it comes from
 
-The report's comment (see "A merged pull request gets one report comment") SHALL give the price table's date and the tool's version, and SHALL state that the figure is an API-equivalent estimate, not a bill, that it counts the usage that the pull request's commits carry and the CI runs on those commits, and that it does not count the model calls that Claude Code makes for its own tools without writing them to the session's transcript.
+The report's comment (see "A merged pull request gets one report comment") SHALL give the price table's date and the tool's version and state that the figure is an API-equivalent estimate, not a bill, that it counts the usage that the pull request's commits carry and the CI runs on those commits, and that it counts no model call that Claude Code leaves out of the session's transcript, naming the kinds: auto mode's safety checks, and calls for its own tools, a conversation's summary or a mod.
 
 #### Scenario: The comment says what the figure is
 
 - **WHEN** the report posts its comment
-- **THEN** the comment says that the figure is an API-equivalent estimate and not a bill, that it counts the usage the pull request's commits carry and the CI runs on those commits, and that it does not count the model calls that Claude Code makes for its own tools without writing them to the transcript, and names the price table's date and the tool's version
+- **THEN** the comment says that the figure is an API-equivalent estimate and not a bill, that it counts the usage the pull request's commits carry and the CI runs on those commits, that it counts no model call that Claude Code leaves out of the transcript, naming auto mode's safety checks and the calls for its own tools, for a conversation's summary and for a mod, and names the price table's date and the tool's version
 
 ### Requirement: The comment ends with a note on subscriptions
 

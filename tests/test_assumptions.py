@@ -82,7 +82,7 @@ PAGES: dict[str, dict[str, str | None]] = {
     "adopters-and-people.md": {"": "adopters and people"},
 }
 # The vendors' documentation hosts that a documented fact may link (T95).
-HOSTS = frozenset({"code.claude.com", "docs.github.com"})
+HOSTS = frozenset({"code.claude.com", "docs.github.com", "platform.claude.com"})
 GITHUB_HOST = "github.com"
 # The GitHub repositories whose files a documented fact may link at a full commit (T95).
 REPOSITORIES = frozenset({"git/git", "github/docs", "python/peps"})

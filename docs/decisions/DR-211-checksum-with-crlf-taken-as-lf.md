@@ -3,12 +3,12 @@
 - **Type:** security and privacy
 - **Boundary:** outgoing
 - **Reversibility:** reversible with work
-- **Status:** accepted
+- **Status:** closed
 - **Decided by:** the change `add-pr-cost-calculator`
 - **Requirements:** R88, R122, R179
 - **Threats:** T59, T143
 - **Replaces:** DR-058
-- **Closed by:** none
+- **Closed by:** DR-387
 
 ## Context
 
