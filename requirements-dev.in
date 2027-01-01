@@ -13,4 +13,4 @@ pyyaml==6.0.5
 ruff==0.17.8
 types-jsonschema==4.26.0.20261006
 types-PyYAML==6.0.12.20261217
-uv==0.13.17
+uv==0.14.0
