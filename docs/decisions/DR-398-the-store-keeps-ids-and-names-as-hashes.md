@@ -16,7 +16,7 @@ Capture keeps operational metadata only where it needs it (DR-173). For most of 
 
 ## Decision
 
-The store keeps a session's id, a transcript's file name, a worktree, a branch and a `tool_use_id` as the SHA-256 hash of the value alone, never the value. It knows a worktree by the worktree's folder in the git common directory, which `git worktree move` keeps, and the main worktree, which has no such folder, as the main one. The only plain values that it keeps of a person's machine are, in the note of a staged or taken-back ledger file, the file's path in its worktree and the worktree's name, which leads git to the worktree, and, for a staged file, its transcript's path, and they go when the note does.
+The store keeps a session's id, a subagent's id, a transcript's file name, a worktree, a branch and a `tool_use_id` as the SHA-256 hash of the value alone, never the value. It knows a worktree by the worktree's folder in the git common directory, which `git worktree move` keeps, and the main worktree, which has no such folder, as the main one. The only plain values that it keeps of a person's machine are, in the note of a staged or taken-back ledger file, the file's path in its worktree and the worktree's name, which leads git to the worktree, and, for a staged file, its transcript's path, and they go when the note does.
 
 ## Alternatives
 

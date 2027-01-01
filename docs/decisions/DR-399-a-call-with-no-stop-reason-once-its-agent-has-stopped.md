@@ -5,7 +5,7 @@
 - **Reversibility:** reversible with work
 - **Status:** accepted
 - **Decided by:** the change `add-pr-cost-calculator`, as the owner asked on 2027-01-01
-- **Requirements:** R42, R87, R95, R356, R357
+- **Requirements:** R42, R87, R95, R170, R356, R357
 - **Threats:** T7, T8, T423
 - **Replaces:** DR-032
 - **Closed by:** none
@@ -20,7 +20,7 @@ It did not say what tells that a subagent has stopped where no run comes as it f
 
 A call none of whose lines gives a stop reason is read from its last line once a later call follows it or its agent has stopped, and the comment then calls the token cost a lower bound. Capture counts such a call in the ledger, and the comment gives the count, rather than estimating what the line leaves out.
 
-An agent has stopped at a run that comes as it finishes, as its turn ends in an API error or as its session ends. A subagent has stopped too at a run as Claude finishes responding whose list of background tasks holds no task of another type than `shell`, `monitor`, `MCP task` and `cloud session`. Where the list is missing, or names any other type, the run takes no subagent for stopped. The same rule tells that a stopped agent's command is over, for taking its ledger file back.
+An agent has stopped at a run that comes as it finishes, as its turn ends in an API error or as its session ends. A subagent has stopped too at a run as Claude finishes responding whose list of background tasks holds no task of another type than `shell`, `monitor`, `MCP task` and `cloud session`. Where the list is missing, or names any other type, the run takes no subagent for stopped. The same rule tells that a stopped agent's command is over, for taking its ledger file back, for which the file's note says which agent ran it.
 
 A call that was recorded so and still waits is recorded again from a line that gives a stop reason, once a run reads one.
 
@@ -35,10 +35,10 @@ A call that was recorded so and still waits is recorded again from a line that g
 
 - The token cost stays short by what such calls' lines leave out, as DR-032 had it (T7, DR-388).
 - A session's end by `/clear` or `/resume`, or a pause of a cloud machine, can leave a subagent at work. Its last call is then read from what its transcript holds, and what it does after that is read only by a later run that finds its transcript (T8).
-- The list came with Claude Code 2.1.145. On an older one, such a call waits for the session's end.
+- The list came with Claude Code 2.1.145. On an older one, such a call waits for the session's end. Before 2.1.311, the hook for a subagent's end could run while the subagent worked, so the README asks for that release or a later one (DR-404).
 - The list speaks for one process. Where two run one session, one can take the other's subagent for stopped (T423).
 - Claude Code has changed the label of a type before, so a renamed one makes calls wait until the session's end, and none is read early.
-- DR-124 (What the price table does not price is named, never guessed) and DR-135 (A call with an unknown usage field is counted from the fields capture knows), which name DR-032 for such calls, hold as they stand. R42 and R95 stay, R87 takes the same rule, and T7 and T8 change with this record.
+- DR-124 (What the price table does not price is named, never guessed) and DR-135 (A call with an unknown usage field is counted from the fields capture knows), which name DR-032 for such calls, hold as they stand. R42 and R95 stay, R87 takes the same rule, R170 lets the note name the agent, and T7 and T8 change with this record.
 
 ## Scope
 

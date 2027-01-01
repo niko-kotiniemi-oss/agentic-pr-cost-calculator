@@ -16,7 +16,7 @@ The block of figures that the report's comment carries for programs has a page o
 | The longest name | `64` | The characters of a name | R77, R98 |
 | The configuration's size bound | `4096` | The bytes of `.pr-cost.json` | R36, R92 |
 | The retention window | `30` | The days that the store keeps a call, a flag or a note | R150 |
-| The runs that a later release misses | `2` | How many runs of a later release an earlier one's copy misses before it takes the session over | R363 |
+| The runs that a later release misses | `2` | How many runs a later release misses before the session goes to an earlier one's copy | R363 |
 | The time that a run may take | `60` | The seconds that each hook's timeout stays below, after which a run that has not come is missed | R362, R363 |
 | The bytes that tell a place in a transcript | `4096` | How many bytes before a place the store keeps a hash of, or all where there are fewer | R359 |
 
@@ -221,9 +221,9 @@ A hash is the SHA-256 of these bytes and no others, with no line feed and no nam
 
 | What | The bytes |
 |---|---|
-| A session's id, a message's id and a `tool_use_id` | The text as the agent gives it, in UTF-8 |
+| A session's id, an agent's id, a message's id and a `tool_use_id` | The text as the agent gives it, in UTF-8 |
 | A transcript's file name | The name of its file without the folder that holds it, such as `<session id>.jsonl`, in UTF-8, with its case as it stands |
-| What stands before a place in a transcript | The 4096 bytes right before that place, or every byte from the file's start where there are fewer, as the file holds them |
+| What stands before a place in a transcript | As many bytes right before that place as the limits above give, or every byte from the file's start where there are fewer, as the file holds them |
 | A worktree's name | The name of its folder in `worktrees/` of the git common directory, in the bytes that the file system gives, or in UTF-8 on Windows |
 | A branch's name | The whole name of its ref, such as `refs/heads/main`, in the bytes that git gives, on every system |
 | The fingerprint | What R107 lists, as the capture step writes it, which a test holds for each version (R192) |
@@ -241,7 +241,7 @@ A run reads the version from a store of any version, so every version is one JSO
 | `unknown_repository` | `true` or `false` | always | Whether calls whose repository could not be told wait to be flagged | The session's next ledger file here says so (R155) | Until that file is staged |
 | `latest_time` | time | always | The latest time that a run noted or that a line gave | A clock that moved back is seen (R166) | With the session |
 | `release` | release | always | The release whose copy the session is left to: the latest that has run in it, or an earlier one that took it over since | A copy of an earlier release leaves the session to that one (R191) | With the session |
-| `stood_aside` | runs that stood aside or `false` | always | The runs of earlier releases since the last run of the release that the session is left to, or `false` where none came | An earlier release takes the session over once the later one has missed two runs (R363) | Until a run of that release comes, or an earlier one takes the session over |
+| `stood_aside` | runs that stood aside or `false` | always | The runs of earlier releases since the last run of the release that the session is left to, or `false` where none came | The session goes to an earlier release once the later one has missed two runs (R363) | Until a run of that release comes, or the session is handed over |
 | `last_run` | time | always | When the session's last run came, of whichever release | The retention window is counted from it (R150) | With the session |
 
 ### The runs that stood aside
@@ -249,9 +249,9 @@ A run reads the version from a store of any version, so every version is one JSO
 | Field | Type | Given | What it holds | Why |
 |---|---|---|---|---|
 | `last_run` | time | always | When the last run came of the release that the session is left to | A run counts as missed only more than a minute after it (R363) |
-| `first_missed` | time or `false` | always | When the first missed run should have come, by the run of the earlier release that came without it, or `false` where none is missed | One missed run is not enough (R363) |
-| `second_missed` | time or `false` | always | When the second should have come, in the same way | The session is taken over more than a minute after it (R363) |
-| `unread_from` | time or `false` | always | When the last run came before the first that found the configuration file not valid to it, or `false` where none did | The run that takes the session over ends the interval there, since the tool may have been off after it (R363) |
+| `release` | release | always | The latest release that left the session to that one since then | The session is handed to it (R363) |
+| `missed` | `true`, `false` or time | always | `false` where no run is missed, `true` where one is, and where two are the time of the run that showed the second | The session is handed over more than a minute after the second (R363) |
+| `unread_from` | time or `false` | always | When the last run came before the first of this `release` that found the configuration file not valid to it, or `false` where none did | The run that hands the session over ends the interval there, since the tool may have been off after it (R363) |
 
 ### An interval
 
@@ -266,10 +266,11 @@ A run reads the version from a store of any version, so every version is one JSO
 | Field | Type | Given | What it holds | Why |
 |---|---|---|---|---|
 | `read_to` | byte | always | Where the next run reads on | No run reads a line's calls twice (R165) |
-| `read_before` | hash or `false` | always | The hash of what stands right before `read_to`, or `false` where that is the file's start | A run reads on only where the file still holds what was read, and from its start where it does not (R359) |
+| `read_before` | hash | always | The hash of what stands right before `read_to` | A run reads on only where the file still holds what was read, and from its start where it does not (R359) |
 | `open_from` | byte | always | Where the earliest line begins that a call not yet recorded may answer | The next run reads again from there (R165) |
-| `decided_to` | time or `false` | always | The latest time that a line before `open_from` gave, or `false` where none gave one | A run that reads the transcript from its start again decides no call anew that answers a line up to then (R360) |
-| `long_lines` | lines too long to read | always | The lines that no run could finish within its time budget | No one line holds capture back, and each is counted once (R44) |
+| `latest_line` | time or `false` | always | The latest time that a line gave that a run read, or `false` where none gave one. It never goes back | A run that reads the transcript from its start again knows what runs had read (R360) |
+| `decided_to` | time or `false` | always | What `latest_line` was when a run last read the transcript from its start again, or `false` where none did | No run decides again what the lines up to then hold, however many runs the second reading takes (R360) |
+| `long_lines` | lines too long to read | always | The lines that no run could finish within its time budget | No one line holds capture back, and each is counted once (R44). They go where the transcript is read from its start again, since each is a place in what it held (R360) |
 
 ### A line too long to read
 
@@ -315,6 +316,7 @@ A run reads the version from a store of any version, so every version is one JSO
 | `worktree_name` | plain text or `false` | always | The name of the worktree's folder in the git common directory, or `false` for the main worktree | Git runs in that worktree (R170) |
 | `branch` | hash or `false` | always | The branch that the file was staged for, or `false` where none was checked out | Its calls go back to that branch (R78) |
 | `session` | hash | always | The session whose command it was staged for | A run tells whether the command is its own session's, and the notes that go back carry it (R87, R170) |
+| `agent` | hash or `false` | always | The id of the subagent that ran the command, or `false` for the session's own agent | A run tells whether the agent that ran it has stopped (R87, R356) |
 | `tool_use_id` | hash | always | The `tool_use_id` of the command | A run tells that the command is over (R9, R87) |
 | `transcript` | plain text | always | The path of the session's transcript | A run of another session reads there whether the command is over (R87, R170) |
 | `flags` | flags due | always | The flags that the file gives | They wait again once the file is taken back (R155) |
@@ -342,6 +344,6 @@ A store that departs from one of these, but for the last, is not of the form eit
 - **The keys of an object by hashes.** Each key of `sessions`, of `transcripts` and of `taken` is a hash.
 - **A worktree without its branch.** A refused call due gives both or neither.
 - **A day that the calendar does not have.** The pattern takes `2026-02-30`.
-- **Values that contradict each other.** An interval whose last run came before it began, an `open_from` after its `read_to`, a `read_before` of `false` beside a `read_to` that is not 0, a `first_missed` no more than a minute after the `last_run` beside it, a `second_missed` without a first, a line too long to read that ends before it begins, and a call that waits twice.
+- **Values that contradict each other.** An interval whose last run came before it began, an `open_from` after its `read_to`, a `decided_to` later than the `latest_line` beside it, a second missed run no more than a minute after the `last_run` beside it, an `unread_from` before that `last_run`, a line too long to read that ends before it begins or begins after `read_to`, and a call that waits twice.
 - **A field given twice, and how a whole number is written.** As for a ledger file.
 - **A transcript's path and a worktree's name.** The person's machine gives them, in characters of any alphabet, so the schema takes any text there. A worktree's name is still that of a folder in this repository's `worktrees/`, with no separator in it, and a note that gives another is dropped (R152). They are the plain texts that name the person's own things, beside a ledger file's path and a commit's id, and each goes with its note (R170).

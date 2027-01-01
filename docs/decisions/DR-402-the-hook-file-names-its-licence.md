@@ -30,7 +30,7 @@ The lines right after the hook file's first line, which names its release, give 
 - `LicenseRef-FCL-1.0-MIT` is an expression in SPDX's form and names no licence of SPDX's list, so a tool that reads it finds the terms by the link.
 - The link names the repository, so after a rename it leads elsewhere once someone else takes the old name, as the README warns of `origin`.
 - The line with the copyright notice stays in `LICENSE`, to which the file links. Whether two lines satisfy the clause in law is a question for the lawyer's review that the owner put off until before charging money.
-- R28's scenario names the licence by the expression in place of its short name. DR-242, DR-097 and DR-022 hold as they stand.
+- R28's scenario asks for the licence, and leaves its form to R366, where DR-242 had the scenario give it by its short name. The rest of DR-242 holds as it stands, and so do DR-097 and DR-022.
 
 ## Scope
 
@@ -38,4 +38,4 @@ This covers what the hook file, the plugin's manifest and the bill of materials 
 
 ## What reversing it would change
 
-How hard it is to reverse: reversible. R366 in `releases-and-compatibility` would go with its scenarios, with R28's words on the expression, T427 and the words of tasks 2.3, 2.6 and 6.2.
+How hard it is to reverse: reversible. R366 in `releases-and-compatibility` would go with its scenarios, with T427 and the words of tasks 2.3, 2.6 and 6.2.

@@ -56,7 +56,7 @@ The capture step SHALL read a subagent's calls from the subagent's own transcrip
 
 #### Scenario: A subagent at work while its session's transcript moves
 
-- **WHEN** a subagent in the background has made calls, the session then enters a worktree, so that its transcript stands in another folder from then on, and the subagent makes more calls, whose lines stand in a transcript beside the session's new one or, in turn, still in the old folder, and then finishes
+- **WHEN** a subagent in the background has made calls, the session then enters a worktree, so that its transcript stands in another folder from then on, and the subagent makes a call that answers a command's result and then finishes, with the lines of both in a transcript beside the session's new one or, in turn, still in the old folder
 - **THEN** each of the subagent's calls is recorded once
 
 ### Requirement: A call is identified by its message id and read from its lines that give a stop reason
@@ -269,12 +269,17 @@ The step SHALL read from a hook's input only the fields that it uses, and SHALL 
 
 ### Requirement: A call is placed by the line it answers, whichever run read that line
 
-A run SHALL read again, from the earliest line that a call not yet recorded may answer, the lines that earlier runs read, so that a call is placed by the line it answers even when an earlier run read that line. A call whose answered line comes before that point, or was skipped as too long, SHALL NOT be recorded, and the next ledger file staged for its worktree and branch SHALL say that calls were left out for consent.
+A run SHALL read again, from the earliest line that a call not yet recorded may answer, the lines that earlier runs read, so that a call is placed by the line it answers even when an earlier run read that line, and SHALL decide no call again that those lines showed as over. A call whose answered line comes before that point, or was skipped as too long, SHALL NOT be recorded, and the next ledger file staged for its worktree and branch SHALL say that calls were left out for consent.
 
 #### Scenario: A call is placed when an earlier run read the line it answers
 
 - **WHEN** a run of the step reads a tool's result and stops before the call that answers it is written, and a later run reads that call
 - **THEN** that call is recorded
+
+#### Scenario: A call that was left out is not decided again when its lines are read again
+
+- **WHEN** an answer used two tools at once, the next call, which answers the second one's result alone, was made in a repository nested in this one's folder and left out, the nested repository's `.git` folder is then removed, and a later run reads again from the first one's result on
+- **THEN** no ledger file holds the call that was left out, and none says for it that calls were left out
 
 #### Scenario: A call whose answered line comes before where runs read again is not recorded
 
@@ -297,8 +302,8 @@ A run SHALL know a transcript by its session and its file's own name, whatever f
 
 #### Scenario: A run that is given the place that a transcript has left changes nothing
 
-- **WHEN** the session enters a worktree while a ledger file is staged for a command of its own that was refused, a run that is given the transcript's new path reads on, and a run that was given the old path comes after it
-- **THEN** each call is recorded once, and a run of another session that comes then takes the file back, having read the transcript at its new path
+- **WHEN** a session whose transcript holds a line that is no JSON enters a worktree while a ledger file is staged for a command of its own that was refused, a run that is given the transcript's new path reads on, and a run that was given the old path comes after it
+- **THEN** each call is recorded once, the ledger counts one refused call for that line in all, and a run of another session that comes then takes the file back, having read the transcript at its new path
 
 #### Scenario: A transcript that got shorter is read from its start
 
@@ -307,21 +312,26 @@ A run SHALL know a transcript by its session and its file's own name, whatever f
 
 #### Scenario: A transcript whose last line was cut off is read from its start
 
-- **WHEN** the last line that a run read of a transcript is then cut off, as Claude Code does after an error in the middle of an answer, and the answer's own lines and a later call follow
-- **THEN** each call that the file then holds is recorded once
+- **WHEN** the last line that a run read of a transcript is then cut off, as Claude Code does after an error in the middle of an answer, the answer's own lines and a line that is no JSON follow in fewer bytes than that line had, and then a later call
+- **THEN** each call that the file then holds is recorded once, and the ledger counts one refused call for the line that is no JSON
 
 ### Requirement: A transcript that is read from its start again has no earlier call decided again
 
-Where a run reads a transcript from its start again, it SHALL pass over, with no entry, flag or refused call, each call that the store or a ledger file of the branch holds, each that answers a line no later than the time up to which earlier runs had decided each of the transcript's calls, and each line that it cannot read before the first line that is later than that time.
+Once a run reads a transcript from its start again, each run SHALL take as decided what it holds up to the latest time that a line read before gave: it SHALL record no call with a line no later than that, raise no flag and count no refused call for one, nor for a line too long or that it cannot read before the first later line. A waiting call without a stop reason SHALL still be recorded again, as "A waiting call that was read without its stop reason is read again once a line gives one" says.
 
 #### Scenario: Calls that runs left out stay left out when their transcript got shorter
 
-- **WHEN** runs have left out calls made in a repository nested in this one's folder, and calls made while the person's capture was off, the nested repository's `.git` folder is then removed, and the last line of the transcript is cut off
+- **WHEN** runs have left out calls made in a repository nested in this one's folder, in an interval that is still open, one of them after an answer that used two tools at once, and calls made while the person's capture was off, the nested repository's `.git` folder is then removed, and the last line of the transcript is cut off
 - **THEN** no later ledger file holds any of those calls, and none says for them that calls were left out
+
+#### Scenario: A second reading that takes several runs decides no earlier call again
+
+- **WHEN** runs have left out calls made in a nested repository whose `.git` folder is then removed, and have counted a line too long to read, the last line of the transcript is then cut off, and the lines before the cut are more than two runs can read within their time budget
+- **THEN** no later ledger file holds any of those calls, and none counts a refused call for that line again
 
 #### Scenario: A line that cannot be read is counted once when its transcript got shorter
 
-- **WHEN** a ledger file has counted a refused call for a transcript's line that is no JSON, the transcript's last line is then cut off, and the session makes a call and commits
+- **WHEN** a ledger file has counted a refused call for a transcript's line that is no JSON and that no line with a time followed when a run read it, the transcript's last line is then cut off, and the session makes a call and commits
 - **THEN** that commit's ledger file counts no refused call for that line
 
 ### Requirement: Capture reads the branch's ledger files only from git
@@ -947,6 +957,11 @@ A command that gets no run after it (see "A ledger file that no commit takes is 
 - **WHEN** the step has staged a ledger file for a subagent's `git commit` that was then interrupted, no transcript holds that command's result, no run comes as the subagent finishes, no other git command holds the index, and the run as Claude finishes responding is given a list of background tasks that holds none that can be a subagent
 - **THEN** that run takes the file back, from the index and the working tree
 
+#### Scenario: A turn's end leaves what a working subagent has staged
+
+- **WHEN** the step has staged a ledger file for the `git commit` of a subagent in the background, no git command holds the index yet, and the run as Claude finishes responding is given a list of background tasks that holds one of the type `subagent`
+- **THEN** that run leaves the file staged, and the subagent's commit takes it
+
 #### Scenario: A later session takes back what an earlier one left staged
 
 - **WHEN** a session was interrupted while the step had a ledger file staged for its `git commit`, no commit took the file, no later run of that session took it back, as when its process was then killed, and another session's run in the repository finds that command's result in the earlier session's transcript while no other git command holds the index
@@ -1091,12 +1106,7 @@ Where two copies of the capture step run in one session, as the plugin and the h
 
 ### Requirement: An earlier release leaves a session to a later one
 
-A run that finds a later release than its own noted for its session SHALL leave the session to that release's copy: it SHALL record, stage, take back and put back nothing for it, and end no interval for a configuration file that is not valid to it. Where it finds the person's own capture off, another fingerprint, a clock that moved back, or the tool off by a valid file or by none, it SHALL act as any run does. Any other run that finds both switches on SHALL note its own release for its session.
-
-#### Scenario: An earlier copy whose release does not know a key leaves the session to the later copy
-
-- **WHEN** the plugin is of a later release than the hook file, both write the same store version, the configuration file holds a key that only the later release documents, the two copies' runs come in parallel at each event, and the agent makes calls and then commits
-- **THEN** the commit adds one ledger file, written by the later release, which holds each of those calls once, and no run of the earlier release ends the session's interval
+A run that finds a later release than its own noted for its session SHALL leave the session to that release's copy: it SHALL record, stage, take back and put back nothing for it. Where it finds the person's own capture off, another fingerprint, a clock that moved back, or the tool off by a valid file or by none, it SHALL act as any run does, and it SHALL begin an interval where both switches are on and none open. Any other run that finds both switches on SHALL note its release for its session.
 
 #### Scenario: The later of two releases is told by its numbers
 
@@ -1105,17 +1115,31 @@ A run that finds a later release than its own noted for its session SHALL leave 
 
 #### Scenario: An earlier copy ends the interval where the tool is off
 
-- **WHEN** the hook file of release `1.10.0` has run in a session with both switches on, the session checks out a branch whose hook file and registration are both those of release `1.9.0` and whose configuration file turns the tool off, the agent makes calls there while runs of `1.9.0` come, and the session then checks out a branch that turns the tool on, with `1.10.0` or, in turn, with `1.9.0` until it has taken the session over, and commits there
-- **THEN** no ledger file holds any of the calls made while the tool was off, and the commit's ledger file says that calls were left out for consent
+- **WHEN** the hook file of release `1.10.0` has run in a session with both switches on, the session checks out a branch whose hook file and registration are both those of release `1.9.0` and whose configuration file, valid to `1.9.0`, turns the tool off, the agent makes calls there while runs of `1.9.0` come, and the session then checks out a branch that turns the tool on, with `1.10.0` or, in turn, with `1.9.0` until it has taken the session over, makes calls there and commits
+- **THEN** no ledger file holds any of the calls made while the tool was off, and the commit's ledger file holds each call that answers a line written after the first run that found the tool on again, and says that calls were left out for consent
 
 #### Scenario: An earlier copy acts on an opt-out that the later copy no longer sees
 
 - **WHEN** the plugin is of a later release than the hook file, both write the same store version and have run in a session, the step has staged a ledger file for a `git commit` that was then refused at a permission prompt, no run of the plugin comes in that session after that, and the person turns capture off before the hook file's next run, which finds that command over while no other git command holds the index
 - **THEN** that run takes the file back, from the index and the working tree, and after it no store is left in the git common directory
 
+### Requirement: A run ends no interval of another release's session for a configuration file that it cannot read
+
+A run that finds another release than its own noted for its session SHALL end no interval of that session for a configuration file that is not valid to it, since that release may know a key that its own does not.
+
+#### Scenario: An earlier copy whose release does not know a key leaves the session to the later copy
+
+- **WHEN** the plugin is of a later release than the hook file, both write the same store version, the configuration file holds a key that only the later release documents, the two copies' runs come in parallel at each event, and the agent makes calls and then commits
+- **THEN** the commit adds one ledger file, written by the later release, which holds each of those calls once, and no run of the earlier release ends the session's interval
+
+#### Scenario: A later copy whose release no longer knows a key leaves the session to the earlier copy
+
+- **WHEN** the hook file is of release `1.9.0` and the plugin of release `2.0.0`, both write the same store version, the configuration file holds a key that only `1.9.0` documents, the two copies' runs come in parallel at each event, and the agent makes calls and then commits
+- **THEN** the commit adds one ledger file, written by `1.9.0`, which holds each of those calls once, and no run of `2.0.0` ends the session's interval
+
 ### Requirement: An earlier release takes a session over once the later one has missed two runs
 
-A run that leaves its session to a later release and finds both switches on SHALL count a missed run where it comes more than a minute after that release's last run. Once two are counted, the next such run that comes more than a minute after the second SHALL take the session over: it SHALL note its own release, end the interval before the first run since then, if any, to which the configuration file was not valid, and act as any run does. Each run of the later release SHALL clear the count.
+A run that leaves its session to a later release and finds both switches on SHALL count a missed run if it comes more than a minute after that release's last run. Once two are counted, the next more than a minute after the second SHALL hand the session to the latest release that left it since, end the interval before that release's first run, if any, that found the configuration file not valid, and, where that is its own, act as any run does. Each run of the later release SHALL clear the count.
 
 #### Scenario: A branch that brings an earlier release's hook records again
 
@@ -1129,12 +1153,17 @@ A run that leaves its session to a later release and finds both switches on SHAL
 
 #### Scenario: An earlier copy never takes a session over while the later one runs
 
-- **WHEN** copies of the releases `1.9.0` and `1.10.0` run at each event of a session, two git commands run at once, both of whose runs of `1.10.0` come before those of `1.9.0`, more than a minute passes with no event, two git commands run at once again, both of whose runs of `1.9.0` come first, and the agent commits more than a minute later, the run of `1.9.0` again first
+- **WHEN** copies of the releases `1.9.0` and `1.10.0` run at each event of a session, three git commands run at once, all of whose runs of `1.10.0` come before those of `1.9.0`, more than a minute passes with no event, three git commands run at once again, the last of them a commit, all of whose runs of `1.9.0` come before those of `1.10.0`, and the same comes again more than a minute later
 - **THEN** each commit's ledger file is written by `1.10.0`, and each call is recorded once
+
+#### Scenario: Of two earlier copies, the later takes the session over
+
+- **WHEN** the hook file of release `1.10.0` has run in a session, the session checks out a branch with the hook file and registration of release `1.8.0`, while the plugin of release `1.9.0` runs at each event too, its run after that of `1.8.0`, all three write the same store version, and the agent makes calls there, at whose runs two runs of `1.10.0` are missed, and commits more than a minute after the second, with a configuration file that is valid to both or, in turn, holds a key that `1.8.0` does not know
+- **THEN** the commit adds one ledger file, written by `1.9.0`, which holds each of those calls once, and does not say that calls were left out
 
 #### Scenario: A commit before the session is taken over carries none of its calls
 
-- **WHEN** the session checks out the earlier release's branch with no ledger file staged, the agent makes calls and commits there before a run of `1.9.0` has taken the session over, and makes more calls and commits again after one has
+- **WHEN** the session checks out the earlier release's branch with no ledger file staged, the agent makes calls and commits there once two runs of `1.10.0` are missed, and less than a minute after the second, and makes more calls and commits again after one has
 - **THEN** the first commit adds no ledger file, and the second adds one that holds each of those calls once
 
 #### Scenario: An earlier copy that could not read the configuration file begins a new interval
@@ -1153,7 +1182,7 @@ Every release whose capture step writes a version of the store SHALL be register
 
 ### Requirement: Every release that writes a store version writes it the same way
 
-Every release whose capture step writes a version of the store SHALL keep it at the same path, under the same lock, with the same fields, and make its fingerprint in the same way, so that copies of two releases that share a store version read each other's notes as their own, and a test SHALL fail when a release makes another fingerprint of a fixed set of files than the one recorded for that version, and the checks SHALL fail when a change alters a released version's recorded hash.
+Every release whose capture step writes a version of the store SHALL keep it at the same path, under the same lock, with the same fields, and make its fingerprint in the same way, so that copies of two releases that share a store version read each other's notes as their own, and a test SHALL fail when a release makes another fingerprint of a fixed set of files than the one recorded for that version, and the checks SHALL fail when a change alters a released version's recorded hash or limits.
 
 #### Scenario: A store version's fingerprint does not change
 
@@ -1162,12 +1191,17 @@ Every release whose capture step writes a version of the store SHALL keep it at 
 
 #### Scenario: A store version's hashes are taken of the same bytes in every release
 
-- **WHEN** the capture step takes, for a version of the store that a release wrote, the hashes of a fixed session's id, message's id, `tool_use_id`, transcript's file name, worktree's name and branch, among them a worktree's name and a branch's that hold a byte that is no UTF-8, and of the bytes before a fixed place of a transcript, where as many stand before it as the format takes and where fewer do
+- **WHEN** the capture step takes, for a version of the store that a release wrote, the hashes of a fixed session's id, agent's id, message's id, `tool_use_id`, transcript's file name, worktree's name and branch, among them a worktree's name and a branch's that hold a byte that is no UTF-8, and of the bytes before a fixed place of a transcript, where as many stand before it as the format takes and where fewer do
 - **THEN** each hash is the one recorded for that store version, or a test fails and names the version
 
 #### Scenario: A released store version's recorded fingerprint does not change
 
 - **WHEN** a change alters the hash that the surface manifest records for the fingerprint of a version of the store that a published release wrote, whether or not it raises the major number
+- **THEN** the checks fail, naming that version
+
+#### Scenario: A released store version's limits do not change
+
+- **WHEN** a change alters, for a version of the store that a published release wrote, one of the two limits that the surface manifest names for it, which are the time that a hook's timeout stays below and the runs that a later release misses before a session is handed over
 - **THEN** the checks fail, naming that version
 
 #### Scenario: A released store version's schema does not change
@@ -1301,7 +1335,7 @@ A failure inside the capture step SHALL NOT stop or fail the agent's session, an
 
 #### Scenario: A transcript that is not a regular file is not opened
 
-- **WHEN** the transcript path that the hook receives, or that a note of the store names, is a named pipe or a folder
+- **WHEN** the path of the session's transcript or of a subagent's that the hook receives, or the path that a note of the store names, is a named pipe or a folder
 - **THEN** the run opens nothing there, and exits with success
 
 ### Requirement: The registered command runs the hook file only when its checksum matches
@@ -1440,7 +1474,7 @@ The store SHALL hold only its format's version and the last fingerprint's hash; 
 
 ### Requirement: The store keeps of a session only what its next run needs
 
-Of a session the store SHALL hold only the hash of its id, its intervals, its flag for calls of unknown repository, its last run's time and the latest time it saw; by the hash of each transcript's file name, where runs read on in it, a hash of the bytes before that place, up to what time its calls are decided and which of its lines are too long to read; and the release that the session is left to, with what "An earlier release takes a session over once the later one has missed two runs" counts.
+Of a session the store SHALL hold only its id's hash, its intervals, its flag for calls of unknown repository, its last run's time and the latest it saw; by the hash of each transcript's file name, where runs read on and again, a hash of the bytes before the first place, its latest line's time, up to what time its calls are decided and its lines too long to read; and the release that it is left to, with what "An earlier release takes a session over once the later one has missed two runs" notes.
 
 #### Scenario: The store holds no text of a transcript
 
@@ -1449,7 +1483,7 @@ Of a session the store SHALL hold only the hash of its id, its intervals, its fl
 
 ### Requirement: A ledger file's note keeps only what a take-back needs
 
-The store's note of a staged ledger file SHALL hold only its time, the file's path, its worktree's name, hashes of its branch, session and command's `tool_use_id`, its transcript's path, its flags, refused calls and calls, and the step's own commit of it, until a run takes it back or finds a commit holding it, for the step's own once its push is over, and a take-back's note only its time, that path and name, the commit found and what it removed, until a run puts the file back or forgets it.
+The store's note of a staged file SHALL hold only its time, the file's path, its worktree's name, hashes of its branch, session, agent and command's `tool_use_id`, its transcript's path, its flags, refused calls and calls, and the step's own commit of it, until a run takes it back or finds a commit holding it, for the step's own once its push is over, and a take-back's note only its time, that path and name, the commit found and what it removed, until a run puts the file back or forgets it.
 
 #### Scenario: A staged file's note keeps its paths only until it is resolved
 

@@ -27,8 +27,13 @@ A ledger file SHALL contain no prompt text, response text, code, file contents, 
 
 #### Scenario: A waiting call planted in the store carries nothing into the ledger
 
-- **WHEN** the store holds a waiting call whose entry holds a field that capture does not write, or a value that it would not record, such as text in place of a count or a model name that the price table does not list
+- **WHEN** the store holds a waiting call whose entry holds a field that capture does not write, or a value of another form than it records, such as text in place of a count
 - **THEN** no ledger file that the step stages holds that entry, and the step drops it and keeps the store's other calls and notes
+
+#### Scenario: A waiting call whose model only a later release lists is kept
+
+- **WHEN** the store holds a waiting call of the form that the step records, whose model, provider or one of whose price attribute values the price table of the release that stages it does not list, as where a later release recorded the call or someone planted it there
+- **THEN** the ledger file holds the call once, with `unknown` in place of each such name or value, and none of them as the store gave it
 
 ### Requirement: Each ledger file states its format's version, and each version is published with a schema
 

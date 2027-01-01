@@ -58,9 +58,10 @@ NOTED = {
     "staged": {
         "path": "the file's path",
         "worktree_name": "its worktree's name",
-        "branch": "hashes of its branch, session and command's `tool_use_id`",
-        "session": "hashes of its branch, session and command's `tool_use_id`",
-        "tool_use_id": "hashes of its branch, session and command's `tool_use_id`",
+        "branch": "hashes of its branch, session, agent and command's `tool_use_id`",
+        "session": "hashes of its branch, session, agent and command's `tool_use_id`",
+        "agent": "hashes of its branch, session, agent and command's `tool_use_id`",
+        "tool_use_id": "hashes of its branch, session, agent and command's `tool_use_id`",
         "transcript": "its transcript's path",
         "flags": "its flags, refused calls and calls",
         "unknown_repository": "its flags, refused calls and calls",
@@ -82,6 +83,7 @@ NOTED = {
 
 FALSE = {"type": "boolean", "const": False}
 TYPES: dict[str, dict[str, Any]] = EVERYWHERE | {
+    "`true`, `false` or time": {"anyOf": [{"type": "boolean"}, ref("time")]},
     "`consent` or `age`": {"type": "string", "enum": ["consent", "age"]},
     "hash": ref("hash"),
     "hash or `false`": {"anyOf": [ref("hash"), FALSE]},
@@ -133,7 +135,8 @@ def full() -> dict[str, Any]:
                         "read_to": 2048,
                         "read_before": call_id("made up lines"),
                         "open_from": 1024,
-                        "decided_to": NOON - 1,
+                        "latest_line": NOON - 1,
+                        "decided_to": NOON - 2,
                         "long_lines": [{"begins": 0, "ends": 1024}],
                     }
                 },
@@ -142,8 +145,8 @@ def full() -> dict[str, Any]:
                 "release": "1.10.0",
                 "stood_aside": {
                     "last_run": NOON - 130_000,
-                    "first_missed": NOON - 60_000,
-                    "second_missed": NOON,
+                    "release": "1.9.0",
+                    "missed": NOON,
                     "unread_from": NOON - 130_000,
                 },
                 "last_run": NOON,
@@ -159,6 +162,7 @@ def full() -> dict[str, Any]:
                 "worktree_name": "a worktree",
                 "branch": BRANCH,
                 "session": SESSION,
+                "agent": call_id("made up agent"),
                 "tool_use_id": TOOL_USE,
                 "transcript": "/home/someone/.claude/projects/x/y.jsonl",
                 "flags": [flag],
@@ -286,15 +290,24 @@ def test_no_hash_of_the_store_takes_plain_text() -> None:
 def test_false_says_that_there_is_none() -> None:
     main = [("waiting", 0, "worktree"), ("staged", 0, "worktree_name"), ("flags", 0, "worktree")]
     none = [("waiting", 0, "branch"), ("staged", 0, "branch"), ("taken_back", 0, "worktree_name")]
-    missed = ("first_missed", "second_missed", "unread_from")
-    times = [*((*ASIDE, name) for name in missed), (*TRANSCRIPT, "decided_to")]
-    other = [ASIDE, (*TRANSCRIPT, "read_before"), ("refused", 0, "worktree")]
+    lines: list[Place] = [(*TRANSCRIPT, "latest_line"), (*TRANSCRIPT, "decided_to")]
+    times: list[Place] = [(*ASIDE, "unread_from"), *lines]
+    other: list[Place] = [ASIDE, ("staged", 0, "agent"), ("refused", 0, "worktree")]
     for place in [*main, *none, *other, ("refused", 0, "branch"), *times]:
         assert accepts(STORE, planted(place, False)), place
         others: tuple[object, ...] = (True, [], {})
         for given in others if place in times else (*others, 0):
             assert not accepts(STORE, planted(place, given)), place
-    assert not accepts(STORE, planted(("waiting", 0, "session"), False))
+    for place in (("waiting", 0, "session"), (*TRANSCRIPT, "read_before")):
+        assert not accepts(STORE, planted(place, False)), place
+
+
+def test_a_missed_run_is_none_or_one_or_the_time_of_the_second() -> None:
+    for given in (False, True, NOON):
+        assert accepts(STORE, planted((*ASIDE, "missed"), given))
+    others: tuple[object, ...] = (-1, 1.5, "1", [], {}, None)
+    for other in others:
+        assert not accepts(STORE, planted((*ASIDE, "missed"), other))
 
 
 @pytest.mark.parametrize(
@@ -330,7 +343,7 @@ def test_a_time_and_a_byte_are_whole_numbers_that_every_program_keeps() -> None:
     for place, most in (
         (("staged", 0, "noted"), END_OF_9999),
         (("sessions", SESSION, "last_run"), END_OF_9999),
-        ((*ASIDE, "second_missed"), END_OF_9999),
+        ((*TRANSCRIPT, "latest_line"), END_OF_9999),
         ((*TRANSCRIPT, "read_to"), KEPT_EXACTLY),
     ):
         assert accepts(STORE, planted(place, 0))
@@ -354,10 +367,12 @@ NOT_HELD: dict[str, list[dict[str, Any] | str]] = {
     "Values that contradict each other": [
         planted(("sessions", SESSION, "intervals", 0, "last_run"), NOON - 1),
         planted((*TRANSCRIPT, "open_from"), 4096),
-        planted((*TRANSCRIPT, "read_before"), False),
-        planted((*ASIDE, "first_missed"), NOON - 130_001),
-        planted((*ASIDE, "first_missed"), False),
+        planted((*TRANSCRIPT, "latest_line"), False),
+        planted((*TRANSCRIPT, "decided_to"), NOON),
+        planted((*ASIDE, "missed"), NOON - 70_000),
+        planted((*ASIDE, "unread_from"), NOON - 130_001),
         planted((*TRANSCRIPT, "long_lines", 0), {"begins": 1024, "ends": 0}),
+        planted((*TRANSCRIPT, "long_lines", 0), {"begins": 2049}),
         planted(("waiting",), full()["waiting"] * 2),
     ],
     "A field given twice, and how a whole number is written": [
@@ -404,8 +419,12 @@ def test_what_it_takes_to_take_a_session_over_is_what_the_specs_give() -> None:
     either writes another version of the store (R363, R364)."""
     words = requirement("R363")
     assert "Once two are counted" in words and "more than a minute after the second" in words
-    missed = [name for name in schema(STORE, *TABLES["The runs that stood aside"])["properties"]]
-    assert len([name for name in missed if name.endswith("_missed")]) == 2
+    [missed] = [
+        row["What it holds"]
+        for row in table(page_text(), "The runs that stood aside")
+        if row["Field"] == "`missed`"
+    ]
+    assert "where two are the time of the run that showed the second" in missed
     assert VALUES["The runs that a later release misses"] == 2
     assert VALUES["The time that a run may take"] == 60
     assert "a timeout below one minute" in requirement("R362")
@@ -415,7 +434,7 @@ def test_the_page_says_of_which_bytes_each_hash_is_taken() -> None:
     """Two releases share a store, and find each other's notes by these hashes alone (R192)."""
     hashed = {row["What"] for row in table(page_text(), "What each hash is taken of")}
     assert hashed == {
-        "A session's id, a message's id and a `tool_use_id`",
+        "A session's id, an agent's id, a message's id and a `tool_use_id`",
         "A transcript's file name",
         "What stands before a place in a transcript",
         "A worktree's name",
@@ -428,5 +447,6 @@ def test_the_page_says_of_which_bytes_each_hash_is_taken() -> None:
         if isinstance(held, str) and re.fullmatch("[0-9a-f]{64}", held)
     }
     assert in_the_store - {"commit", "call_id"} == {
-        *("fingerprint", "session", "worktree", "branch", "call", "tool_use_id", "read_before"),
+        *("fingerprint", "session", "agent", "worktree", "branch", "call", "tool_use_id"),
+        "read_before",
     }

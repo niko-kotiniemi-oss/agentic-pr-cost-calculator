@@ -142,32 +142,23 @@
           "description": "When the last run of the release that the session is left to came",
           "$ref": "#/$defs/time"
         },
-        "first_missed": {
-          "description": "When the first run that it missed should have come, or false where there is none",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/time"
-            },
-            {
-              "type": "boolean",
-              "const": false
-            }
-          ]
+        "release": {
+          "description": "The latest release that left the session to that one since then",
+          "$ref": "#/$defs/release"
         },
-        "second_missed": {
-          "description": "When the second run that it missed should have come, or false where there is none",
+        "missed": {
+          "description": "false where no run is missed, true where one is, and where two are the time of the run that showed the second",
           "anyOf": [
             {
-              "$ref": "#/$defs/time"
+              "type": "boolean"
             },
             {
-              "type": "boolean",
-              "const": false
+              "$ref": "#/$defs/time"
             }
           ]
         },
         "unread_from": {
-          "description": "When the last run came before the first that could not take the configuration file as valid, or false where none did",
+          "description": "When the last run came before the first of this release's that could not take the configuration file as valid, or false where none did",
           "anyOf": [
             {
               "$ref": "#/$defs/time"
@@ -181,8 +172,8 @@
       },
       "required": [
         "last_run",
-        "first_missed",
-        "second_missed",
+        "release",
+        "missed",
         "unread_from"
       ],
       "additionalProperties": false
@@ -220,10 +211,18 @@
           "$ref": "#/$defs/byte"
         },
         "read_before": {
-          "description": "The hash of what stands right before read_to, or false at the file's start",
+          "description": "The hash of what stands right before read_to",
+          "$ref": "#/$defs/hash"
+        },
+        "open_from": {
+          "description": "The byte where the earliest line begins that a call not yet recorded may answer",
+          "$ref": "#/$defs/byte"
+        },
+        "latest_line": {
+          "description": "The latest time that a line gave that a run read, or false where none did",
           "anyOf": [
             {
-              "$ref": "#/$defs/hash"
+              "$ref": "#/$defs/time"
             },
             {
               "type": "boolean",
@@ -231,12 +230,8 @@
             }
           ]
         },
-        "open_from": {
-          "description": "The byte where the earliest line begins that a call not yet recorded may answer",
-          "$ref": "#/$defs/byte"
-        },
         "decided_to": {
-          "description": "The latest time that a line before open_from gave, or false where none did",
+          "description": "What latest_line was when a run last read the transcript from its start again, or false where none did",
           "anyOf": [
             {
               "$ref": "#/$defs/time"
@@ -259,6 +254,7 @@
         "read_to",
         "read_before",
         "open_from",
+        "latest_line",
         "decided_to",
         "long_lines"
       ],
@@ -464,6 +460,18 @@
           "description": "The hash of the session's id",
           "$ref": "#/$defs/hash"
         },
+        "agent": {
+          "description": "The hash of the id of the subagent that ran the command, or false for the session's own agent",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ]
+        },
         "tool_use_id": {
           "description": "The hash of the command's tool_use_id",
           "$ref": "#/$defs/hash"
@@ -511,6 +519,7 @@
         "worktree_name",
         "branch",
         "session",
+        "agent",
         "tool_use_id",
         "transcript",
         "flags",

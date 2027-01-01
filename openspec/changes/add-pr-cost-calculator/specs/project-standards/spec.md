@@ -1058,12 +1058,12 @@ The README SHALL say that a plugin run meets a repository only through the proje
 
 ### Requirement: The README names the oldest Claude Code to use the tool with
 
-The README's sections on adopting the tool and on installing the plugin SHALL say that everyone who works with either needs Claude Code 2.1.101 or later, and why: an earlier one can ignore a whole settings file, its permission rules among it, where that file names a hook event which it does not know.
+The README's sections on adopting the tool and on installing the plugin SHALL ask everyone who works with either for Claude Code 2.1.311 or later, and say why: before it, a working subagent could be reported as finished, so that its tokens are counted too low. The section on adopting SHALL also say that one before 2.1.101 can ignore the whole settings file that registers the hook, its permission rules among it, since it does not know each of the hook's events.
 
 #### Scenario: The README names the oldest Claude Code
 
 - **WHEN** the README's sections on adopting the tool and on installing the plugin are read
-- **THEN** each says that everyone who works there needs Claude Code 2.1.101 or later, and that an earlier one can ignore the whole settings file that registers the hook
+- **THEN** each asks for Claude Code 2.1.311 or later, and says that an earlier one can count a subagent's tokens too low, and the first says that one before 2.1.101 can ignore the whole settings file that registers the hook
 
 ### Requirement: The README opens with a short start
 

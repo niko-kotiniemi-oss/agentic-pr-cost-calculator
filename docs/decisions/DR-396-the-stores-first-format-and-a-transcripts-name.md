@@ -21,15 +21,16 @@ Claude Code itself moves a session's transcript, when the session enters or leav
 Version 1 of the store is as `docs/ledger-format.md` gives it, field by field, with each field's purpose and how long it is kept, and its schema is `docs/schemas/store-1.json`. What this record adds to DR-382's form:
 
 - a session's transcripts are keyed by the hash of each file's name, in place of its path;
-- each gives `read_before`, a hash of up to 4096 bytes right before the place where runs read on, and `decided_to`, the time up to which each of its calls is decided;
-- a session gives `release`, the release that it is left to, in place of the latest that ran there, and `stood_aside`, which holds when that release last ran, the first two runs that it missed, and where an interval ends if a run could not read the configuration file.
+- each gives `read_before`, a hash of up to 4096 bytes right before the place where runs read on, `latest_line`, the latest time that a line gave, and `decided_to`, what that time was when a run last read the transcript from its start again;
+- a session gives `release`, the release that it is left to, in place of the latest that ran there, and `stood_aside`, which holds when that release last ran, whether it has missed one run or when it missed the second, the latest release that left it the session since, and where the interval ends if that one could not read the configuration file;
+- the note of a staged file gives `agent`, the subagent that ran its command, since a turn's end stops the session's own agent and not every subagent (DR-399).
 
 The rest is as DR-382 had it. The store holds `refused`, the refused calls due, with the hash of the call where a line gave one, the calls counted as refused in `taken`, and `commit` in the note of a staged file, for the step's own commit before a push, whose id the run notes before it moves the branch to it. The notes of a staged file and of a take-back give their time. A waiting call's entry, or a note's path, that is of another form costs that call or note alone, and any other departure from the form costs the whole store. A field that would be empty says so with `false`, or is left out, and `null` stands nowhere. The page gives the bytes that each hash is taken of, since two releases find each other's notes by it. The lock is `store.lock` in the store's folder, held by `flock` for the whole file where the system has it, and by `msvcrt.locking` on the first byte on Windows. A run that waited for the lock checks that the file that it locked is still the one in the folder, and otherwise starts again. On Windows, which removes no file that a run holds open, the run lets go of the lock first, and where another run has it open by then, that run removes it. A file system that keeps no modes, such as a Windows drive under the Windows Subsystem for Linux, is treated as Windows is.
 
 ## Alternatives
 
 - A transcript known by the hash of its first line, which moves with it: a transcript that Claude Code trims loses its first line, and the sessions branched from one share it.
-- The last line read kept as a hash, with its length: a line can be megabytes long, so the check would cost as much as the line, while 4096 bytes cost the same at every run.
+- The last line read kept as a hash, with its length, which is how the page that the owner picked from put it: a line can be megabytes long, so the check would cost as much as the line, while 4096 bytes cost the same at every run and tell the same.
 - A note of the file's size and its time of change: both move at each line that is written, and neither tells that what was read is gone.
 - The lock left where it is when the store is removed: the git common directory would keep a file of the tool's after an opt-out (DR-175).
 - No store on a file system without modes: capture would record nothing there, to protect notes that lie as open as the repository around them.

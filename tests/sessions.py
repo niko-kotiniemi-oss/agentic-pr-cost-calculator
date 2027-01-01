@@ -60,12 +60,16 @@ PLANTED = "planted"
 SHOWN = 4000
 # A number as its own digits stand in the line, where Python would write others, and a value of
 # many lists, one in another, on which Python's own writer gives up.
-DIGITS = re.compile(r'"made up digits: ([^"]*)"')
-LISTS = re.compile(rb'"made up lists: (\d+)"')
-# Two releases of the capture step that write one version of the store, the later of which sorts
-# first as a text.
-EARLIER = "1.9.0"
-LATER = "1.10.0"
+WRITTEN = re.compile(r'"made up JSON: ([^"]*)"')
+# Releases of the capture step that write one version of the store, where the later of the second
+# and the third sorts first as a text, and the keys of the configuration file that only some of
+# them know.
+EARLIEST, EARLIER, LATER, MAJOR = "1.8.0", "1.9.0", "1.10.0", "2.0.0"
+KNOWN_BY = {
+    "made_up_key_of_one": (LATER,),
+    "made_up_key_of_two": (EARLIER, LATER),
+    "made_up_key_until_then": (EARLIEST, EARLIER, LATER),
+}
 
 
 @dataclass(frozen=True)
@@ -115,7 +119,7 @@ def printable(text: str) -> str:
 
 def nested(lists: int) -> str:
     """What stands on a line of a sample for this many lists, one in another."""
-    return f"made up lists: {lists}"
+    return "made up JSON: " + "[" * lists + "]" * lists
 
 
 def rest(data: bytes) -> str:
@@ -156,8 +160,7 @@ class Append(Step):
             return self.line
         text = json.dumps(self.line, ensure_ascii=False, separators=(",", ":"))
         # JSON's escape for half of a pair is the one that Python gives here.
-        line = DIGITS.sub(r"\1", text).encode("utf-8", "backslashreplace") + b"\n"
-        return LISTS.sub(lambda told: b"[" * int(told[1]) + b"]" * int(told[1]), line)
+        return WRITTEN.sub(r"\1", text).encode("utf-8", "backslashreplace") + b"\n"
 
     def held(self) -> Mapping[str, object]:
         line = {"": self.line} if isinstance(self.line, bytes) else self.line
@@ -957,7 +960,7 @@ add(
 add(
     "renamed_subagent_tool",
     "A call that starts a subagent by the name that the tool had before Claude Code 2.1.63.",
-    one_tool("Task", description="made up", prompt="made up task", subagent_type="made-up-agent"),
+    one_tool("Task", **TASK),
     rests_on=AGENTS_PAGE,
 )
 
@@ -970,12 +973,11 @@ def with_subagent(
 ) -> Build:
     """A session whose agent starts one subagent, which makes the lines that `build` gives, and
     whose turn ends with the run that is told what is given."""
-    task = {"description": "made up", "prompt": "made up task", "subagent_type": kind}
 
     def whole(s: Builder) -> None:
         s.start()
         s.prompt()
-        s.reply(None, ("Agent", task))
+        s.reply(None, ("Agent", {**TASK, "subagent_type": kind}))
         helper = s.subagent(kind)
         helper.prompt({"message.content": "made up task"})
         build(helper)
@@ -1148,9 +1150,35 @@ def commit_of_a_subagent_that_is_interrupted(s: Builder) -> None:
     with_subagent(build, stops=False)(s)
 
 
+@sample(
+    rests_on=HOOKS_PAGE,
+    plays="usage-capture: A turn's end leaves what a working subagent has staged",
+)
+def commit_of_a_subagent_still_at_work(s: Builder) -> None:
+    """A subagent in the background asks for a commit, and the turn of the agent that started it
+    ends, with a run that is told of the subagent, before git makes that commit."""
+    s.start()
+    s.prompt()
+    s.reply(None, ("Agent", TASK))
+    helper = s.subagent()
+    helper.prompt({"message.content": "made up task"})
+    helper.reply()
+    s.result()
+    s.reply()
+    helper.about_to_commit(helper.cwd)
+    s.stop(changes=at_work("subagent"))
+    helper.git(helper.cwd, *COMMITS)
+    helper.run("PostToolUse")
+    helper.result()
+    helper.reply()
+    helper.run("SubagentStop")
+    s.run("SessionEnd")
+
+
 def subagent_as_its_session_moves(moves: bool, begins: bool) -> Build:
     """A subagent at work while its session enters a worktree: its transcript moves too, or the
-    lines that it makes from then on begin one of the same name there, or it stays."""
+    lines that it makes from then on, of which a tool's result is the first, begin one of the same
+    name there, or it stays."""
 
     def build(s: Builder) -> None:
         s.start()
@@ -1158,7 +1186,8 @@ def subagent_as_its_session_moves(moves: bool, begins: bool) -> Build:
         s.reply(None, ("Agent", TASK))
         helper = s.subagent()
         helper.prompt({"message.content": "made up task"})
-        helper.shell("git status")
+        helper.reply(None, ("Bash", {"command": "git status"}))
+        helper.run("PreToolUse")
         s.result()
         before = helper.transcript
         s.enter(s.places.inside)
@@ -1167,6 +1196,8 @@ def subagent_as_its_session_moves(moves: bool, begins: bool) -> Build:
             helper.own = s.kept
         if moves:
             s.add(Move(before, helper.transcript))
+        helper.run("PostToolUse")
+        helper.result()
         helper.reply()
         helper.run("SubagentStop")
         s.reply()
@@ -1978,10 +2009,7 @@ def resumed_in_fresh_clone(s: Builder) -> None:
     """A session whose first call a commit carried, resumed in a fresh clone at the same path."""
     repository, origin = s.places.repository, s.places.above / "made_up_origin.git"
     plain_reply(s)
-    s.about_to_commit(repository)
-    s.git(repository, *COMMITS)
-    s.run("PostToolUse")
-    s.result()
+    s.commit(repository)
     s.run("SessionEnd")
     s.git(s.places.above, "clone", "--quiet", "--bare", str(repository), str(origin))
     s.add(Remove(repository))
@@ -2413,15 +2441,20 @@ def transcript_moves_and_comes_back(s: Builder) -> None:
     s.stop()
 
 
-@sample(
-    rests_on=GUESS + "A1",
-    plays="usage-capture: A run that is given the place that a transcript has left changes nothing",
-)
+LEFT = "usage-capture: A run that is given the place that a transcript has left changes nothing"
+
+
+@sample(departs=departs(WHOLE, LEFT, TRANSCRIPT_FORM), rests_on=GUESS + "A1")
 def run_given_the_path_that_a_move_left(s: Builder) -> None:
-    """A session that enters a worktree while a ledger file is staged for a commit that is
-    refused, a run that is given its transcript's new path and a later one that is given the old
-    one, and another session's run once the transcript holds the commit's result."""
-    refused(s, "")
+    """A session whose transcript holds a line that is no JSON, and which enters a worktree while
+    a ledger file is staged for a commit that is refused, a run that is given its transcript's new
+    path and a later one that is given the old one, another session's run once the transcript
+    holds the commit's result, and a commit of the first session in the worktree."""
+    s.start()
+    s.prompt()
+    s.add(Append(s.transcript, NO_LINE))
+    s.reply()
+    s.about_to_commit(s.cwd)
     left = s.transcript
     s.move_to(s.places.inside)
     s.background()
@@ -2430,6 +2463,8 @@ def run_given_the_path_that_a_move_left(s: Builder) -> None:
     later = s.another_session()
     later.cwd = s.places.repository
     plain_reply(later)
+    s.prompt()
+    s.commit(s.cwd)
 
 
 def trimmed(turns: int) -> Build:
@@ -2505,59 +2540,127 @@ def turn_that_is_interrupted(s: Builder) -> None:
     s.stop()
 
 
-def breaks_off(s: Builder) -> None:
-    """An answer that breaks off with an error once a run has read its first line, which Claude
-    Code then cuts off, and the same answer asked for anew."""
-    s.prompt()
-    s.reply({**STARTED, "message.stop_reason": ABSENT})
+def breaks_off(s: Builder, text: str = "made up reply") -> None:
+    """An answer of this text that breaks off with an error once a run has read its first line,
+    which Claude Code then cuts off, and an answer in its place."""
+    told = [{"type": "text", "text": text}]
+    s.reply({**STARTED, "message.stop_reason": ABSENT, "message.content": told})
     s.background()
     s.lose_last_line()
     s.reply()
 
 
-@sample(
-    rests_on=GUESS + "A37",
-    plays="usage-capture: A transcript whose last line was cut off is read from its start",
-)
+CUT_OFF = "usage-capture: A transcript whose last line was cut off is read from its start"
+
+
+@sample(departs=departs(WHOLE, CUT_OFF, TRANSCRIPT_FORM), rests_on=GUESS + "A37")
 def last_line_cut_off(s: Builder) -> None:
-    """An answer that breaks off with an error, whose line Claude Code cuts off once a run has
-    read it, and the lines of the answer that comes in its place and of a later call."""
+    """A long answer that breaks off with an error, whose line Claude Code cuts off once a run has
+    read it, and then, in fewer bytes than that line had, the line of the answer that comes in its
+    place and one that is no JSON, a later call, and a commit."""
     s.start()
     s.prompt()
     s.reply()
     s.stop()
-    breaks_off(s)
+    s.prompt()
+    breaks_off(s, "made up reply " * 150)
+    s.add(Append(s.transcript, NO_LINE))
     s.prompt()
     s.reply()
     s.stop()
+    s.prompt()
+    s.commit(s.places.repository)
 
 
-@sample(
+def at_once(s: Builder, *given: tuple[str, Mapping[str, object]]) -> list[dict[str, Any]]:
+    """One call that uses these tools, and what the runs for each of them are given."""
+    call, tools = s.calls + 1, []
+    for tool in given:
+        s.reply(None, tool, call=call)
+        tools.append(s.tool)
+    return tools
+
+
+def in_the_nested_repository(s: Builder) -> None:
+    """A turn in the repository nested in this one's folder, with an answer that uses two tools at
+    once and a call that answers the second one's result alone, and the run at its end."""
+    s.cwd = s.places.nested
+    s.prompt()
+    tools = at_once(s, *(("Read", {"file_path": file_in(s.cwd)}),) * 2)
+    for s.tool in tools:
+        s.result()
+    s.reply()
+    s.cwd = s.places.repository
+    s.stop()
+
+
+def left_out_before(what: Build) -> Build:
+    """Calls made while capture is off, and then calls in a repository nested in this one's
+    folder, a commit, the removal of the nested repository's `.git` folder, and another commit
+    once the lines given stand in the transcript."""
+
+    def build(s: Builder) -> None:
+        repository, settings = s.places.repository, s.places.home / ".gitconfig"
+        s.start()
+        for on in (False, True):
+            s.put(settings, person(on))
+            s.prompt()
+            s.reply()
+            s.stop()
+        in_the_nested_repository(s)
+        s.prompt()
+        s.commit(repository)
+        s.add(Remove(s.places.nested / ".git"))
+        what(s)
+        s.prompt()
+        s.commit(repository, AGAIN)
+
+    return build
+
+
+add(
+    "left_out_calls_read_again",
+    "Calls that are left out, in an interval that is still open among them, and a run that reads"
+    " again from the line of a result that no call answers.",
+    left_out_before(lambda s: s.stop()),
+    plays="usage-capture: A call that was left out is not decided again when its lines are read"
+    " again",
+)
+add(
+    "left_out_calls_before_a_cut",
+    "Calls that are left out, in an interval that is still open among them, and a last line that"
+    " is then cut off.",
+    left_out_before(breaks_off),
     rests_on=GUESS + "A37",
     plays="usage-capture: Calls that runs left out stay left out when their transcript got shorter",
 )
-def left_out_calls_before_a_cut(s: Builder) -> None:
-    """Calls in a repository nested in this one's folder and calls made while capture is off, a
-    commit, the removal of the nested repository's `.git` folder, a last line that is cut off, and
-    another commit."""
-    repository, settings = s.places.repository, s.places.home / ".gitconfig"
+
+
+@sample(
+    rests_on=GUESS + "A37",
+    plays="usage-capture: A second reading that takes several runs decides no earlier call again",
+)
+def second_reading_over_several_runs(s: Builder) -> None:
+    """A tool's result of a million characters, which a run with a small time budget cannot finish
+    reading, calls in a repository nested in this one's folder, a commit that counts that line,
+    the removal of the nested repository's `.git` folder, a last line that is cut off, three runs,
+    of which the third is the first that may pass over the long line again, and another commit."""
     s.start()
-    s.cwd = s.places.nested
     s.prompt()
+    s.reply(None, ("Read", {"file_path": file_in(s.cwd)}))
+    s.result("made up " * 125_000)
     s.reply()
-    s.cwd = repository
-    s.stop()
-    for on in (False, True):
-        s.put(settings, person(on))
-        s.prompt()
-        s.reply()
+    for _ in range(3):
         s.stop()
+    in_the_nested_repository(s)
     s.prompt()
-    s.commit(repository)
+    s.commit(s.places.repository)
     s.add(Remove(s.places.nested / ".git"))
     breaks_off(s)
+    for _ in range(3):
+        s.stop()
     s.prompt()
-    s.commit(repository, AGAIN)
+    s.commit(s.places.repository, AGAIN)
 
 
 UNREAD_ONCE = (
@@ -2567,22 +2670,40 @@ UNREAD_ONCE = (
 
 @sample(departs=departs(WHOLE, UNREAD_ONCE, TRANSCRIPT_FORM), rests_on=GUESS + "A37")
 def unreadable_line_before_a_cut(s: Builder) -> None:
-    """A line that is no JSON and a commit that counts it, a last line that is cut off, and
-    another commit."""
+    """A line that is no JSON, which is the last one as the run before a commit counts it, the
+    commit, a last line that is cut off, and another commit."""
+    repository = s.places.repository
     s.start()
     s.prompt()
     s.reply()
+    s.about_to_commit(repository, runs=False)
     s.add(Append(s.transcript, NO_LINE))
-    s.prompt()
-    s.commit(s.places.repository)
+    s.run("PreToolUse")
+    s.git(repository, *COMMITS)
+    s.run("PostToolUse")
+    s.result()
     breaks_off(s)
     s.prompt()
-    s.commit(s.places.repository, AGAIN)
+    s.commit(repository, AGAIN)
 
 
-# ---- Copies of two releases ----
+# ---- Copies of several releases ----
 
 OLDER = "made_up_older"
+EARLIER_ALONE = (EARLIER,)
+
+
+def has_file(s: Builder, held: bytes) -> None:
+    """The branch that is checked out gets this configuration file."""
+    repository = s.places.repository
+    s.put(repository / ".pr-cost.json", held)
+    s.git(repository, "add", ".pr-cost.json")
+    s.git(repository, *COMMITS)
+
+
+def with_key(key: str) -> bytes:
+    """The configuration file of `ground` with this key too."""
+    return switch(enabled=True, **{key: "made up"})
 
 
 def has_branch(s: Builder, name: str, held: bytes = b"") -> None:
@@ -2590,39 +2711,65 @@ def has_branch(s: Builder, name: str, held: bytes = b"") -> None:
     repository = s.places.repository
     s.git(repository, "checkout", "--quiet", "-b", name)
     if held:
-        s.put(repository / ".pr-cost.json", held)
-        s.git(repository, "add", ".pr-cost.json")
-        s.git(repository, *COMMITS)
+        has_file(s, held)
     s.git(repository, "checkout", "--quiet", "main")
 
 
-def checks_out(s: Builder, branch: str, release: str) -> None:
-    """The agent checks out a branch whose hook file is this release's, so that the run after the
-    command is that one's."""
+def copies_run(s: Builder, event: str, releases: Sequence[str], *tools: dict[str, Any]) -> None:
+    """A run of each release's copy, in this order, at this event, or at that of each of these
+    tools' calls."""
+    for s.release in releases:
+        if not tools:
+            s.run(event)
+        for s.tool in tools:
+            s.run(event)
+
+
+def checks_out(s: Builder, branch: str, *after: str) -> None:
+    """The agent checks out a branch, and these releases' copies run after the command, where the
+    branch's own hook file is the first one's."""
     s.reply(None, ("Bash", {"command": f"git checkout {branch}"}))
     s.run("PreToolUse")
     s.git(s.cwd, "checkout", "--quiet", branch)
-    s.release = release
-    s.run("PostToolUse")
+    copies_run(s, "PostToolUse", after)
     s.result()
 
 
-def takes_over(s: Builder) -> None:
-    """Three turns, each with a run of the earlier release alone: two runs that the later one
-    misses, and one more than a minute after the second."""
-    for minutes in (2, 0, 2):
+def turn(s: Builder, *releases: str) -> None:
+    """A turn of one call, with a run of each of these releases' copies at its end."""
+    s.prompt()
+    s.reply()
+    copies_run(s, "Stop", releases)
+
+
+def misses_two(s: Builder, *releases: str) -> None:
+    """Two turns, each with runs of these releases alone, and two minutes."""
+    for minutes in (2, 0):
         s.wait(minutes=minutes)
-        s.prompt()
-        s.reply()
-        s.stop()
+        turn(s, *releases)
+    s.wait(minutes=2)
+
+
+def takes_over(s: Builder) -> None:
+    """The later release misses two runs, and the earlier one's takes the session over more than a
+    minute after the second."""
+    misses_two(s, EARLIER)
+    turn(s, EARLIER)
+
+
+def commits(s: Builder, releases: Sequence[str], change: bytes = CHANGE) -> None:
+    """A commit in this repository, with these releases' runs around its command."""
+    s.about_to_commit(s.places.repository, change=change, runs=False)
+    copies_run(s, "PreToolUse", releases)
+    s.git(s.places.repository, *COMMITS)
+    copies_run(s, "PostToolUse", releases)
+    s.result()
 
 
 def starts_on(s: Builder, release: str) -> None:
     s.release = release
     s.start()
-    s.prompt()
-    s.reply()
-    s.stop()
+    turn(s, release)
     s.prompt()
 
 
@@ -2638,7 +2785,7 @@ def older_branch_s_copy_records_again(s: Builder) -> None:
     s.reply()
     takes_over(s)
     s.prompt()
-    s.commit(s.places.repository)
+    commits(s, EARLIER_ALONE)
 
 
 @sample(
@@ -2654,32 +2801,43 @@ def own_branch_s_copy_records_again(s: Builder) -> None:
     s.reply()
     takes_over(s)
     s.prompt()
-    s.commit(s.places.repository)
+    commits(s, EARLIER_ALONE)
 
 
 @sample(
     plays="usage-capture: A commit before the session is taken over carries none of its calls",
 )
 def commit_before_the_session_is_taken_over(s: Builder) -> None:
-    """A session that checks out an earlier release's branch and commits there before that
-    release's copy has taken it over, and again once it has."""
+    """A session that checks out an earlier release's branch and commits there once the later
+    release has missed two runs, and less than a minute after the second, and again once the
+    earlier one's copy has taken the session over."""
     has_branch(s, OLDER)
     starts_on(s, LATER)
     checks_out(s, OLDER, EARLIER)
-    s.reply()
-    s.commit(s.places.repository)
+    for _ in range(2):
+        s.wait(minutes=2)
+        turn(s, EARLIER)
+    commits(s, EARLIER_ALONE)
     takes_over(s)
     s.prompt()
-    s.commit(s.places.repository, AGAIN)
+    commits(s, EARLIER_ALONE, AGAIN)
 
 
-def both_run(s: Builder, event: str, first: str, *tools: dict[str, Any]) -> None:
-    """A run of each copy at this event, or at that of each of these tools' calls."""
-    for release in (first, EARLIER if first == LATER else LATER):
-        s.release = release
-        for tool in tools or (s.tool,):
-            s.tool = tool
-            s.run(event)
+def three_at_once(s: Builder, releases: Sequence[str], change: bytes = b"") -> None:
+    """Three git commands of one answer, the last a commit of this change where one is given, with
+    the runs of each of these releases' copies for all three before those of the next."""
+    repository, last = s.places.repository, COMMIT if change else "git status"
+    if change:
+        s.put(repository / "made_up.txt", change)
+        s.git(repository, "add", "made_up.txt")
+    commands = ("git status", "git status", last)
+    tools = at_once(s, *(("Bash", {"command": command}) for command in commands))
+    copies_run(s, "PreToolUse", releases, *tools)
+    if change:
+        s.git(repository, *COMMITS)
+    copies_run(s, "PostToolUse", releases, *tools)
+    for s.tool in tools:
+        s.result()
 
 
 @sample(
@@ -2687,29 +2845,86 @@ def both_run(s: Builder, event: str, first: str, *tools: dict[str, Any]) -> None
 )
 def copies_of_two_releases_side_by_side(s: Builder) -> None:
     """Copies of two releases at each event of a session, such as the plugin's and the hook
-    file's, with two git commands at once, twice, and a commit, each more than a minute after the
-    one before, and the earlier release's runs first from the second time on."""
+    file's, with three git commands at once, three times, each more than a minute after the one
+    before, of which the last is a commit from the second time on, when each of the earlier
+    release's runs comes before those of the later one."""
+    both = (EARLIER, LATER)
     s.pace = 1
-    both_run(s, "SessionStart", LATER)
+    copies_run(s, "SessionStart", both)
     s.prompt()
-    for first in (LATER, EARLIER):
-        call = s.calls + 1
-        tools = []
-        for _ in range(2):
-            s.reply(None, ("Bash", {"command": "git status"}), call=call)
-            tools.append(s.tool)
-        both_run(s, "PreToolUse", first, *tools)
-        both_run(s, "PostToolUse", first, *tools)
-        for s.tool in tools:
-            s.result()
+    three_at_once(s, (LATER, EARLIER))
+    for change in (CHANGE, AGAIN):
         s.wait(minutes=2)
-    s.about_to_commit(s.places.repository, runs=False)
-    both_run(s, "PreToolUse", EARLIER)
-    s.git(s.places.repository, *COMMITS)
-    both_run(s, "PostToolUse", EARLIER)
-    s.result()
+        three_at_once(s, both, change)
     s.reply()
-    both_run(s, "Stop", EARLIER)
+    copies_run(s, "Stop", both)
+
+
+def one_cannot_read(key: str, *releases: str) -> Build:
+    """A session with a run of each release at each event, of which only some know this key of the
+    configuration file."""
+
+    def build(s: Builder) -> None:
+        has_file(s, with_key(key))
+        copies_run(s, "SessionStart", releases)
+        for order in (releases, releases[::-1]):
+            turn(s, *order)
+            s.wait(minutes=2)
+        s.prompt()
+        commits(s, releases)
+
+    return build
+
+
+add(
+    "key_that_an_earlier_copy_does_not_know",
+    "Copies of two releases at each event of a session in a repository whose configuration file"
+    " holds a key that only the later one knows, and a commit.",
+    one_cannot_read("made_up_key_of_one", EARLIER, LATER),
+    plays="usage-capture: An earlier copy whose release does not know a key leaves the session to"
+    " the later copy",
+)
+add(
+    "key_that_a_later_copy_no_longer_knows",
+    "Copies of two releases at each event of a session in a repository whose configuration file"
+    " holds a key that only the earlier one still knows, and a commit.",
+    one_cannot_read("made_up_key_until_then", EARLIER, MAJOR),
+    plays="usage-capture: A later copy whose release no longer knows a key leaves the session to"
+    " the earlier copy",
+)
+
+
+def of_two_earlier_copies(key: str) -> Build:
+    """A session of a later release that checks out a branch whose hook file is the earliest
+    release's, with a run of another earlier release's copy after each of that one's, and a commit
+    there at whose first run the session is handed over, with this key in the branch's
+    configuration file where one is given."""
+
+    def build(s: Builder) -> None:
+        both = (EARLIEST, EARLIER)
+        has_branch(s, OLDER, with_key(key) if key else b"")
+        starts_on(s, LATER)
+        checks_out(s, OLDER, *both)
+        s.reply()
+        misses_two(s, *both)
+        s.prompt()
+        commits(s, both)
+
+    return build
+
+
+for name, key, what in (
+    ("of_two_earlier_copies", "", "both read"),
+    ("of_two_earlier_copies_one_cannot_read", "made_up_key_of_two", "only the later of them reads"),
+):
+    add(
+        name,
+        "A session that checks out an earlier release's branch, with the copy of another release"
+        f" between the two at each event there, and a configuration file that {what}, and a commit"
+        " as the session is handed over.",
+        of_two_earlier_copies(key),
+        plays="usage-capture: Of two earlier copies, the later takes the session over",
+    )
 
 
 OFF_ON_OLDER = "usage-capture: An earlier copy ends the interval where the tool is off"
@@ -2717,8 +2932,8 @@ OFF_ON_OLDER = "usage-capture: An earlier copy ends the interval where the tool 
 
 def on_two_branches(held: bytes, back: str, release: str) -> Build:
     """A session that makes calls on an earlier release's branch with this configuration file, and
-    then checks out this branch, with this release's hook file, and commits there, once the
-    earlier release has taken the session over where it is its own."""
+    then checks out this branch, with this release's hook file, and makes calls and commits there,
+    once the earlier release has taken the session over where it is its own."""
 
     def build(s: Builder) -> None:
         has_branch(s, "made_up_changed", held)
@@ -2728,25 +2943,26 @@ def on_two_branches(held: bytes, back: str, release: str) -> Build:
         s.reply()
         s.stop()
         checks_out(s, back, release)
+        turn(s, release)
         if release == EARLIER:
             takes_over(s)
         s.prompt()
-        s.commit(s.places.repository)
+        commits(s, (release,))
 
     return build
 
 
 add(
     "tool_off_on_an_older_branch",
-    "Calls on an earlier release's branch that turns the tool off, and a commit on the later"
-    " release's own, which has it on.",
+    "Calls on an earlier release's branch that turns the tool off, and calls and a commit on the"
+    " later release's own, which has it on.",
     on_two_branches(switch(enabled=False), "main", LATER),
     plays=OFF_ON_OLDER,
 )
 add(
     "tool_off_on_an_older_branch_then_taken_over",
-    "Calls on an earlier release's branch that turns the tool off, and a commit on another of its"
-    " branches, which has it on, once that release has taken the session over.",
+    "Calls on an earlier release's branch that turns the tool off, and calls and a commit on"
+    " another of its branches, which has it on, once that release has taken the session over.",
     on_two_branches(switch(enabled=False), OLDER, EARLIER),
     plays=OFF_ON_OLDER,
 )
@@ -2754,7 +2970,7 @@ add(
     "configuration_that_an_older_branch_s_copy_cannot_read",
     "Calls on an earlier release's branch whose configuration file holds a key that the release"
     " does not know, and a commit on another of its branches once it has taken the session over.",
-    on_two_branches(switch(enabled=True, made_up_key="made up"), OLDER, EARLIER),
+    on_two_branches(with_key("made_up_key_of_one"), OLDER, EARLIER),
     plays="usage-capture: An earlier copy that could not read the configuration file begins a new"
     " interval",
 )
@@ -3297,7 +3513,7 @@ NOT_RECORDED: Rows = (
     (
         "count_read_as_infinite",
         OUTPUT,
-        "made up digits: 1e999",
+        "made up JSON: 1e999",
         "`1e999` for its output tokens",
         "",
     ),
@@ -3382,7 +3598,7 @@ add(
     apart=(CACHE_WRITE, PART_WRITTEN, OTHER_PART),
 )
 # Python's reader refuses so long a number, and with it the whole line.
-MANY_DIGITS = "made up digits: " + "9" * 5000
+MANY_DIGITS = "made up JSON: " + "9" * 5000
 
 
 def reply_to(changes: Mapping[str, object]) -> Build:

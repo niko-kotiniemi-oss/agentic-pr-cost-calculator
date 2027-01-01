@@ -185,7 +185,7 @@ Each release SHALL carry a CycloneDX JSON software bill of materials, written by
 #### Scenario: The bill of materials describes the release
 
 - **WHEN** a release is published
-- **THEN** a CycloneDX JSON file is attached that names the tool, the release's version and commit, the tool's licence by the expression that `pyproject.toml` gives, the oldest supported Python, the hook file's checksum, the plugin zip's checksum, each action the reusable workflow uses, and the development-only components
+- **THEN** a CycloneDX JSON file is attached that names the tool, the release's version and commit, the tool's licence, the oldest supported Python, the hook file's checksum, the plugin zip's checksum, each action the reusable workflow uses, and the development-only components
 
 #### Scenario: The bill of materials is written from the tagged tree
 
@@ -505,7 +505,7 @@ A workflow SHALL run every day and on demand, with a token that only reads, and 
 
 ### Requirement: Each security fix ships as a release with a security advisory
 
-Each fix of a vulnerability in released code SHALL reach the default branch without a public pull request, through the temporary private fork of its repository security advisory, with an entry under `### Security` in the changelog that the owner writes, and SHALL ship in a release, after which the owner publishes the advisory, which SHALL name the affected releases and the commit that fixes it. The release workflow SHALL publish no release whose `### Security` entry names no advisory.
+Each fix of a vulnerability in released code SHALL reach the default branch without a public pull request, through the temporary private fork of its security advisory, with an entry under `### Security` in the changelog that the owner writes, and SHALL ship in a release, after which the owner publishes the advisory, which SHALL name the affected releases and the fixing commit and say if an affected copy is safe to keep. The release workflow SHALL publish no release whose entry names no advisory.
 
 #### Scenario: A security line that names no advisory stops the release
 
