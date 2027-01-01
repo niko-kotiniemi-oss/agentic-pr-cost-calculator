@@ -28,11 +28,11 @@ A ledger file SHALL contain no prompt text, response text, code, file contents, 
 #### Scenario: A waiting call planted in the store carries nothing into the ledger
 
 - **WHEN** the store holds a waiting call whose entry holds a field that capture does not write, or a value that it would not record, such as text in place of a count or a model name that the price table does not list
-- **THEN** no ledger file that the step stages holds that entry, and the step drops it
+- **THEN** no ledger file that the step stages holds that entry, and the step drops it and keeps the store's other calls and notes
 
 ### Requirement: Each ledger file states its format's version, and each version is published with a schema
 
-Each ledger file SHALL state on its first line, in a place and form that every version of the ledger format keeps, the version of the format that it is written in and the release of the capture step that wrote it, and the ledger format SHALL be published for every version that a release's capture step wrote, with a JSON Schema for each kind of its lines, so that anyone can check a ledger file without the tool. A ledger file SHALL hold nothing that the schema of its version does not allow.
+Each ledger file SHALL state on its first line, in a place and form that every version keeps, its format's version and the release of the capture step that wrote it. The format SHALL be published for every version that a release wrote, with a JSON Schema for each kind of its lines, so that anyone can check a file without the tool, and a ledger file SHALL hold nothing that its version's schema does not allow. Each published schema SHALL keep to the keywords and patterns that the tests list.
 
 #### Scenario: A ledger file names its format's version
 
@@ -49,6 +49,11 @@ Each ledger file SHALL state on its first line, in a place and form that every v
 - **WHEN** each ledger line that a scenario of "Each ledger line is held to the ledger format" in `report-comment` refuses is checked against the published schema of its version, by a standard validator with its default options, and so is each line that the report counts as an entry
 - **THEN** the schema refuses each line that the report refuses, apart from what the ledger format lists as beyond any schema, such as a field given twice, and accepts each line that the report counts
 
+#### Scenario: A schema that validators could read apart fails a test
+
+- **WHEN** a published schema of the ledger format, of the store or of the comment's block uses a keyword or a form of pattern that is not among those that the tests list, or refers to another address
+- **THEN** a test fails, and names the schema and the place in it
+
 #### Scenario: A released version's schema does not change
 
 - **WHEN** a change alters the published schema of a version of the ledger format that a release wrote
@@ -56,16 +61,21 @@ Each ledger file SHALL state on its first line, in a place and form that every v
 
 ### Requirement: Every version of the ledger format names a call by the same id
 
-Every version of the ledger format SHALL name a call by the same id, the SHA-256 hash of its message id, so that capture stages, and the report counts, each call once, whichever versions its entries are written in.
+Every version of the ledger format SHALL name a call by the same id, the SHA-256 hash of its message id, so that capture stages, and the report counts, each call once, whichever versions its entries are written in. Capture SHALL write no ledger file in which detect-secrets, a common secret scanner, finds a secret with its default settings.
 
 #### Scenario: One call in two versions is counted once
 
 - **WHEN** a pull request adds an entry, in one version of the ledger format, for a call that a ledger file of another version, which the default branch held before the merge, already holds
 - **THEN** that entry is not counted
 
+#### Scenario: A secret scanner takes no ledger file for a secret
+
+- **WHEN** a ledger file that capture writes, whose every field is as long as the ledger format allows, is read by detect-secrets, a common secret scanner, with its default settings
+- **THEN** the scanner reports nothing in it
+
 ### Requirement: Each entry names its UTC day, its agent and its provider
 
-Each ledger entry SHALL give its call's UTC day in `utc_day`, as a date with no time; its agent in `agent`, in this version always `claude-code`; and in `provider` the provider that a metadata field of the call's lines names, where the capture step's price table lists it, and `unknown` otherwise, never from message content, tool data, the environment, the hook's input or settings, so that a later agent or provider needs no new ledger format.
+Each ledger entry SHALL give its call's UTC day in `utc_day`, as a date with no time; its agent in `agent`, in the first release always `claude-code`; and in `provider` the provider that a metadata field of the call's lines names, where the capture step's price table lists it, and `unknown` otherwise, never from message content, tool data, the environment, the hook's input or settings, so that a later agent or provider needs no new ledger format.
 
 #### Scenario: An entry's day is named as UTC
 
@@ -164,7 +174,7 @@ The pull request's ledger SHALL remain on the default branch after merge, as its
 
 ### Requirement: Only the ledger files that the merge adds are counted
 
-The report SHALL count only the entries of ledger files that the merge adds: files in the ledger folder that the default branch holds after the merge and did not hold before it.
+The report SHALL count only the entries of ledger files that the merge adds: those, at a path that the ledger format gives, that the default branch holds after the merge and did not hold before it.
 
 #### Scenario: A reused branch name is not double-counted
 
@@ -184,6 +194,11 @@ The report SHALL count each call at most once: an added entry for a call that a 
 
 - **WHEN** a pull request adds two identical entries for one call, in one ledger file or in two
 - **THEN** that call is counted once
+
+#### Scenario: Entries that differ only in how they are written are identical
+
+- **WHEN** a pull request adds two entries for one call that give the same fields the same values, in another order and with other spacing
+- **THEN** that call is counted once, and neither entry is refused
 
 #### Scenario: Entries of one call that disagree are refused
 

@@ -350,7 +350,7 @@ A run that finds its clock earlier than the latest time that its session's runs 
 
 ### Requirement: An opt-out ends every session's interval and empties the store
 
-A run that finds the person's own capture off, in their global configuration, in the repository's own or as git reads it there, and a store whose version it knows, SHALL end every session's interval and remove every waiting call, flag due, note of a taken call and session's notes, but those that a take-back or a put-back still needs (see "Ledger files are taken back and put back whatever the switches say"), and the step SHALL never stage, after that run, a call made or a flag noted before it.
+A run that finds the person's own capture off, in their global configuration, in the repository's own or as git reads it there, and a store whose version it knows, SHALL end every session's interval and remove each waiting call, flag and refused call due, taken call's note and session's notes, but what a take-back or put-back still needs (see "Ledger files are taken back and put back whatever the switches say"), and no later run SHALL stage a call, flag or refused call from before it.
 
 #### Scenario: Calls recorded before an opt-out are not staged
 
@@ -364,17 +364,17 @@ A run that finds the person's own capture off, in their global configuration, in
 
 #### Scenario: An opt-out empties the store
 
-- **WHEN** the store notes sessions, calls waiting to be staged and flags due, no ledger file is due to be taken back or put back, and a run then finds the person's capture off
+- **WHEN** the store notes sessions, calls waiting to be staged, flags and refused calls due, no ledger file is due to be taken back or put back, and a run then finds the person's capture off
 - **THEN** after that run no store is left in the git common directory
 
 #### Scenario: An opt-out keeps only what a take-back needs
 
 - **WHEN** the step has staged a ledger file for a `git commit` that is then refused at a permission prompt, and a run of the step then finds the person's capture off before any run finds that command over
-- **THEN** after that run the store holds no waiting call, no flag due, no note of a taken call and no session's notes, only the note of that file, and once a run has taken the file back, no store is left
+- **THEN** after that run the store holds no waiting call, no flag or refused call due, no note of a taken call and no session's notes, only the note of that file, and once a run has taken the file back, no store is left
 
 #### Scenario: An opt-out that the session's environment gives empties the store
 
-- **WHEN** the store notes sessions, calls waiting to be staged and flags due, no ledger file is due to be taken back or put back, and a run then comes in a session whose environment sets `GIT_CONFIG_COUNT=1`, `GIT_CONFIG_KEY_0=pr-cost.capture` and `GIT_CONFIG_VALUE_0=false`
+- **WHEN** the store notes sessions, calls waiting to be staged, flags and refused calls due, no ledger file is due to be taken back or put back, and a run then comes in a session whose environment sets `GIT_CONFIG_COUNT=1`, `GIT_CONFIG_KEY_0=pr-cost.capture` and `GIT_CONFIG_VALUE_0=false`
 - **THEN** after that run no store is left in the git common directory
 
 #### Scenario: Turning capture on again after an opt-out records no earlier call
@@ -487,7 +487,7 @@ A configuration file that is missing at a commit, is not a regular file there, i
 
 ### Requirement: A configuration file with a key that the tool does not know, a key given twice or no `enabled` of `true` or `false` is not valid
 
-A configuration file SHALL count as not valid (see "A missing or unreadable configuration file neither turns the tool on nor stops the report") when it is not a JSON object whose `enabled` is `true` or `false`, as `{}` is not, or, whatever the keys' values and `enabled` say, when it holds a key that the configuration's format, in the version of the tool that reads it, does not document, or gives a key more than once.
+A configuration file SHALL be read as UTF-8, one byte order mark at its start passed over, and SHALL count as not valid (see "A missing or unreadable configuration file neither turns the tool on nor stops the report") when it is not a JSON object whose `enabled` is `true` or `false`, as `{}` is not, or, whatever the keys' values and `enabled` say, when it holds a key that the configuration's format, in the version of the tool that reads it, does not document, or gives a key more than once.
 
 #### Scenario: A key that the tool does not know turns capture off
 
@@ -508,6 +508,11 @@ A configuration file SHALL count as not valid (see "A missing or unreadable conf
 
 - **WHEN** the repository's configuration file in the working tree is `{}`, or sets `enabled` to `1` or to `"true"`, and the person running the session has turned capture on
 - **THEN** nothing is recorded, and no ledger file is created
+
+#### Scenario: A byte order mark does not keep the tool off, and UTF-16 does
+
+- **WHEN** the repository's configuration file is valid but for one UTF-8 byte order mark at its start, as some programs on Windows write, and in another repository it is the same text in UTF-16
+- **THEN** capture and the report read the first as valid, and take the second as not valid
 
 ### Requirement: The report says when the configuration after the merge does not turn the tool on
 
@@ -564,7 +569,7 @@ When a pull request changes the configuration file, the hook file at the path th
 
 ### Requirement: The tool stays off in a repository that its configuration does not name
 
-A configuration file that enables the tool SHALL name the repository that it turns the tool on in under the key `repository`, as `owner/name`: an owner of 1 to 39 ASCII letters, digits or `-`, and a name of 1 to 100 ASCII letters, digits, `.`, `_` or `-` that does not end in `.git`. A file that enables the tool with that key missing, or with a value outside that form, SHALL NOT be valid. Two names SHALL be compared with the case of ASCII letters folded, and of no other character.
+A configuration file that enables the tool SHALL name the repository that it turns the tool on in under the key `repository`, as `owner/name`: an owner of 1 to 39 ASCII letters, digits, `-` or `_`, and a name of 1 to 100 ASCII letters, digits, `.`, `_` or `-` that is not `.` or `..` and does not end in `.git`. A file that enables the tool without that key, or any file that gives it outside that form, SHALL NOT be valid. Two names SHALL be compared with the case of ASCII letters folded alone.
 
 #### Scenario: A fork's owner turns the tool on by naming the fork
 
@@ -573,13 +578,23 @@ A configuration file that enables the tool SHALL name the repository that it tur
 
 #### Scenario: A repository name that is missing, or outside GitHub's form, makes the configuration not valid
 
-- **WHEN** a configuration file sets `enabled` to `true` and holds no `repository`, or gives it as `owner/name.git`, `https://github.com/owner/name`, ` owner/name`, `owner/name/`, `owner`, an owner of 40 characters or a name with a character other than those that the form allows
+- **WHEN** a configuration file sets `enabled` to `true` and holds no `repository`, or gives it as `owner/name.git`, `https://github.com/owner/name`, ` owner/name`, `owner/name/`, `owner`, `owner/.`, `owner/..`, an owner of 40 characters or a name with a character other than those that the form allows
 - **THEN** the configuration is not valid, capture records nothing, and the report's job summary says that the configuration file cannot be read as a valid configuration
 
 #### Scenario: A disabled configuration needs no repository
 
 - **WHEN** a configuration file sets `enabled` to `false` and holds no `repository`
 - **THEN** the configuration is valid, and the tool is off
+
+#### Scenario: A repository name outside GitHub's form makes a disabled configuration not valid
+
+- **WHEN** a configuration file sets `enabled` to `false` and gives `repository` as `owner`
+- **THEN** the configuration is not valid, and the tool is off
+
+#### Scenario: A managed account's repository is named with its underscore
+
+- **WHEN** the configuration names `octocat_acme/name`, as GitHub names the account of a company's managed user, and the clone's `origin` remote gives the same
+- **THEN** the configuration is valid, and capture records the person's calls there
 
 #### Scenario: Names are compared with ASCII case folded alone
 

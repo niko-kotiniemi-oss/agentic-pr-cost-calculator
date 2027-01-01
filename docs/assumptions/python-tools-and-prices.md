@@ -49,11 +49,17 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A53. Files, locks and random names behave alike on every system where a repository's git common directory lives.
 
-- **Rests on it:** R8, R10, R11, R58, R107, R108, R119, R152, R162, T11, T13, T42, T47, T105, T109, T112, T117, T120, DR-017, DR-036, DR-127, DR-169, DR-176
+- **Rests on it:** R8, R10, R11, R58, R107, R108, R119, R151, R152, R162, T11, T13, T42, T47, T105, T109, T112, T117, T120, DR-017, DR-036, DR-127, DR-169, DR-176, DR-382
 - **If it is wrong:** Two runs could interleave their notes or both record one call, and a killed run could leave a torn store or a lock that stops later runs (T13, T42). A ledger write could leave the repository through a directory junction (T11), and two branches could add one ledger path, so that their merge conflicts or one pull request's usage is read as another's (T13, T47), and a file system that gives an unchanged file other numbers would end every interval at each run that sees it, with a flag for consent (T120).
 - **Fact:** The operating system releases a file lock when the process holding it ends, even when that process is killed, on every system and filesystem where a repository's git common directory lives.
   - **Relied on:** R11, T13, T42, DR-036
   - **Checked:** not yet: `add-pr-cost-calculator` task 2.1 and `add-pr-cost-calculator` task 2.2 check it
+- **Fact:** A lock taken by `flock` and one taken by `lockf` on the same file do not exclude each other on Linux, so every release locks the store in one way.
+  - **Relied on:** R11, T13, DR-382
+  - **Checked:** not yet: `add-pr-cost-calculator` task 2.1 checks it; a trial of both on 2026-12-31 saw each taken while the other was held
+- **Fact:** Windows removes no file that is in use, and Python's `os.remove` raises an exception there, while Linux and macOS remove its name at once.
+  - **Relied on:** R151, DR-382
+  - **Checked:** not yet: `add-pr-cost-calculator` task 2.1 checks it; Python's documentation of `os.remove`, read 2026-12-31, says so
 - **Fact:** Replacing a file whole with a new one is a single step, so a run killed during the write leaves either the old file or the new one.
   - **Relied on:** R11, T42, DR-036
   - **Checked:** not yet: `add-pr-cost-calculator` task 2.1 checks it
@@ -72,8 +78,8 @@ The assumptions about Python, about the development tools of this repository, an
 - **Fact:** A file that nothing writes keeps its device and inode numbers, size and modification times from one run to the next, on every file system where a person's git configuration lives.
   - **Relied on:** R107, T120, DR-169
   - **Checked:** not yet: `add-pr-cost-calculator` task 2.4 checks it in part, on the file systems that CI runs on
-- **Fact:** On Linux and macOS, a folder created with mode 0700 and a file with mode 0600 can be read only by their owner and an administrator, and Python's standard library can create them so, whatever the umask, without following a symbolic link.
-  - **Relied on:** R152, T109, T112, DR-176
+- **Fact:** On Linux and macOS, on a file system that keeps modes, a folder created with mode 0700 and a file with mode 0600 can be read only by their owner and an administrator, and Python's standard library can create them so, whatever the umask, without following a symbolic link.
+  - **Relied on:** R152, T109, T112, DR-176, DR-382
   - **Checked:** not yet: `add-pr-cost-calculator` task 2.1 checks it
 - **Fact:** On Windows, `os.lstat` follows neither a symbolic link nor a directory junction, and sets the reparse-point bit of `st_file_attributes` for each.
   - **Relied on:** R152, T112, DR-176
@@ -100,7 +106,7 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A31. Upstream releases and lock files are what they claim to be.
 
-- **Rests on it:** R26, R34, R324, R337, T28, T35, T63, T66, T329, T332, T333, T334, T335, T336, T338, T339, T344, T357, DR-041, DR-042, DR-068, DR-111, DR-126, DR-142, DR-328, DR-330, DR-331, DR-334, DR-344
+- **Rests on it:** R26, R34, R324, R337, T28, T35, T63, T66, T329, T332, T333, T334, T335, T336, T338, T339, T344, T357, DR-041, DR-042, DR-068, DR-111, DR-126, DR-142, DR-328, DR-330, DR-331, DR-334, DR-384
 - **If it is wrong:** Code could come in through a pin, a lock or an install that passes every check, and run with the owner's credentials in sessions and CI (T28, T35, T63, T66). Only the owner's review of the diff would stop it. Writing the lock could run a package's build code with the writer's account (T338), and a tool's fix for a vulnerability could wait 14 days to enter the lock, or a package's new release, or a file added to one, enter it with no wait (T339).
 - **Fact:** A release tag in an upstream repository marks a release that its maintainers published honestly, so a pin that such a tag names can be trusted.
   - **Relied on:** R34, T28, T35, T63, DR-041, DR-068, DR-142
@@ -115,7 +121,7 @@ The assumptions about Python, about the development tools of this repository, an
   - **Relied on:** T35, T66, DR-042, DR-126
   - **Checked:** not yet: none will, since no task plans a test of it
 - **Fact:** npm writes into the lock, and installs, the version that `overrides` in `package.json` gives a package, whatever version the package that brings it asks for.
-  - **Relied on:** R337, T357, DR-344
+  - **Relied on:** R337, T357, DR-384
   - **Checked:** not yet: none will, since no test may reach npm's registry, though the test of the overrides reads the version that the lock holds
 - **Fact:** pip with `--require-hashes` and `--only-binary :all:` installs only what the lock lists, at the listed hashes, and builds nothing, while a dependency that no lock holds resolves to its newest release at every install; with `--require-hashes` alone, pip installs the build dependencies of a package that it builds from its source distribution by name, with no hash.
   - **Relied on:** T28, T66, T329, T332, T333, T344, DR-042, DR-126, DR-328, DR-330, DR-334
@@ -153,11 +159,11 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A22. The test tools can do what the testing decision records ask of them.
 
-- **Rests on it:** R330, R331, R339, T4, T10, T43, T52, T331, T340, T341, T342, T343, T344, T347, T348, T349, T365, T370, T371, T374, DR-024, DR-084, DR-088, DR-092, DR-098, DR-136, DR-326, DR-334, DR-335, DR-336, DR-337, DR-338, DR-342, DR-354, DR-355
+- **Rests on it:** R330, R331, R339, T4, T10, T43, T52, T331, T340, T341, T342, T343, T344, T347, T348, T349, T365, T370, T371, T374, DR-024, DR-084, DR-088, DR-092, DR-098, DR-136, DR-326, DR-334, DR-335, DR-336, DR-337, DR-338, DR-342, DR-354, DR-355, DR-380
 - **If it is wrong:** A secret scanner that refuses a ledger file would fail the agent's commit and push it toward `--no-verify` (T10, T43). Expected failures, coverage, mutation or property tests that cannot do what the decision records ask would leave CI green without meaning it, and weaken the answers to T4 and T52.
-- **Fact:** detect-secrets, with its default plugins and filters, raises no finding on a hexadecimal hash whose key ends in `_id`, though it flags such a hash elsewhere.
-  - **Relied on:** T10, T43, DR-136
-  - **Checked:** not yet: `add-pr-cost-calculator` task 1.2 checks it
+- **Fact:** detect-secrets, with its default plugins and filters, raises no finding on a hexadecimal hash whose key ends in `_id`, nor on a long name of random letters and digits after such a key on the same line, though it flags either elsewhere.
+  - **Relied on:** T10, T43, DR-136, DR-380
+  - **Checked:** tested: `tests/test_ledger_format.py::test_a_secret_scanner_finds_nothing_in_a_ledger_file_of_the_largest_lines`, `tests/test_ledger_format.py::test_the_name_of_the_first_field_keeps_the_scanner_from_the_rest_of_the_line`, `tests/test_ledger_format.py::test_the_scanner_finds_a_hash_in_a_field_whose_name_does_not_end_in_id`
 - **Fact:** pytest's `xfail` with `strict=True` and the expected error passes a test that fails with that error, and fails a test that passes early or fails for another reason.
   - **Relied on:** DR-084
   - **Checked:** not yet: `add-pr-cost-calculator` task 1.4 checks it
@@ -278,7 +284,7 @@ The assumptions about Python, about the development tools of this repository, an
 
 ### A30. Renovate proposes updates as it is configured to, and its wait catches bad releases.
 
-- **Rests on it:** R26, R263, T28, T35, T64, T66, T231, T245, T329, T332, T335, T338, T339, T344, T357, T403, DR-028, DR-041, DR-111, DR-145, DR-328, DR-331, DR-334, DR-344, DR-345, DR-350, DR-375
+- **Rests on it:** R26, R263, T28, T35, T64, T66, T231, T245, T329, T332, T335, T338, T339, T344, T357, T403, DR-028, DR-041, DR-111, DR-145, DR-328, DR-331, DR-334, DR-345, DR-350, DR-375, DR-384
 - **If it is wrong:** Updates and vulnerability fixes would stop, arrive before anyone could find a problem in them, or open without the owner's approval (T28, T64, T66), and a malicious release that stays unnoticed past the wait would be proposed like any other, with the owner's review of its diff as the last defence (T35). A configuration that the test reads as merging nothing, or a preset that the test lists, could still let Renovate merge its own pull requests (T231).
 - **Fact:** Renovate is installed on the repository and runs.
   - **Relied on:** R26, T28, DR-028, DR-111, DR-145
@@ -299,7 +305,7 @@ The assumptions about Python, about the development tools of this repository, an
   - **Relied on:** DR-345
   - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach; it proposed none for the three alerts that GitHub listed for cross-spawn in December 2026, which OpenSpec 1.16.1 asks for at one exact version
 - **Fact:** Renovate proposes updates of the versions that `overrides` in `package.json` gives.
-  - **Relied on:** R263, T357, DR-344
+  - **Relied on:** R263, T357, DR-384
   - **Checked:** not yet: none will, since Renovate runs on GitHub, which no test may reach; the source of its release 45.51.4, read on 2026-12-25, reads `overrides` beside the other sections of dependencies
 - **Fact:** With `rebaseWhen` set to `conflicted`, Renovate builds an open update's branch again only where it conflicts with the default branch, where what the update holds or how a release of Renovate writes it has changed, or where someone ticks its box, and then writes the lock again and drops every commit that is not its own; a branch that holds a commit by anyone else it leaves as it is until someone ticks that box, and one for whose tool it finds only newer releases that still wait or give no date it leaves as it is even then, unless someone ticks it on the dependency dashboard, which ends the wait.
   - **Relied on:** T329, T403, DR-375

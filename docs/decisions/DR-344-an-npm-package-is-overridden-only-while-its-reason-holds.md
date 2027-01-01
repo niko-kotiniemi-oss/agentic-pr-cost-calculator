@@ -3,12 +3,12 @@
 - **Type:** technical
 - **Boundary:** incoming
 - **Reversibility:** reversible
-- **Status:** accepted
+- **Status:** closed
 - **Decided by:** the change `add-pr-cost-calculator`, as the owner asked on 2026-12-25
 - **Requirements:** R263, R337
 - **Threats:** T28, T66, T357
 - **Replaces:** none
-- **Closed by:** none
+- **Closed by:** DR-384
 
 ## Context
 

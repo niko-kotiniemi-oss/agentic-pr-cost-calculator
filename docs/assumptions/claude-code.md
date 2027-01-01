@@ -4,7 +4,7 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
 
 ## A1. Claude Code keeps each session's transcript where the capture step can read it while the session lasts.
 
-- **Rests on it:** R2, R7, R52, R87, T2, T8, T10, T19, T131, DR-003, DR-008, DR-316, DR-014, DR-033, DR-053, DR-055, DR-110, DR-172, DR-184
+- **Rests on it:** R2, R7, R52, R87, T2, T8, T10, T19, T131, DR-003, DR-008, DR-316, DR-014, DR-033, DR-055, DR-110, DR-172, DR-184, DR-385
 - **If it is wrong:** If the transcript were kept elsewhere or in another form, capture would find nothing it can read, and no usage would reach a pull request (T8). If a transcript moved, or lost its earlier calls, at a resume or a change of worktree, a later run would miss a command's result, so a staged ledger file would wait (T10), or would record again calls that the branch holds (T19).
 - **Fact:** Claude Code writes each session's transcript as JSON lines, one JSON object per line, in a file on the machine that runs the session.
   - **Relied on:** R2, T8, DR-003, DR-110, DR-172
@@ -16,18 +16,18 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
   - **Relied on:** R7, DR-172
   - **Checked:** not yet: none will, since no test may reach Claude Code
 - **Fact:** A transcript stays at the path the capture step noted, so a later run in the same repository, from that session or another, can still read it there.
-  - **Relied on:** R87, T10, DR-014, DR-053
+  - **Relied on:** R87, T10, DR-014, DR-385
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 saw each transcript stay where capture found it for the whole session, through its pauses and resumes
 - **Fact:** A session resumed in a fresh clone of its branch, at the same path, still has its earlier calls in its transcript, with the same message ids.
   - **Relied on:** R2, R52, T2, T19, T131, DR-033, DR-055, DR-184
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 could not tell, since it did not resume in a fresh clone
 - **Fact:** Claude Code moves a session's transcript when the session enters or leaves a worktree, so the path each run of that session receives is where the transcript is now.
-  - **Relied on:** R87, T10, DR-014, DR-053
+  - **Relied on:** R87, T10, DR-014, DR-385
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 used no worktree, so could not tell
 
 ## A2. A transcript line gives its call's model, usage, time and current directory, in fields whose meaning stays put.
 
-- **Rests on it:** R2, R3, R6, R14, R15, R16, R40, R41, R43, R61, R76, R77, R78, R94, R95, R108, R109, R144, R147, R165, R289, R290, T1, T2, T5, T6, T7, T9, T10, T17, T27, T38, T39, T82, T104, T108, T128, T293, DR-002, DR-003, DR-012, DR-029, DR-032, DR-033, DR-052, DR-057, DR-092, DR-110, DR-135, DR-155, DR-168, DR-172, DR-199, DR-302
+- **Rests on it:** R2, R3, R6, R14, R15, R16, R40, R41, R43, R61, R76, R77, R78, R94, R95, R108, R109, R144, R147, R165, R289, R290, T1, T2, T5, T6, T7, T9, T10, T17, T27, T38, T39, T82, T104, T108, T128, T293, T404, DR-002, DR-003, DR-012, DR-029, DR-032, DR-033, DR-052, DR-057, DR-092, DR-110, DR-135, DR-155, DR-168, DR-172, DR-199, DR-378
 - **If it is wrong:** Calls would be refused, priced wrongly or under-counted, and the comment would show it only as a count, if at all (T39, T9, T27). A line's time out of step with the step's clock would place calls in or out of an interval when both switches were on (T38), and a line that named another directory, or none, would sort calls to the wrong repository, so work in another one could be published here (T2, T82).
 - **Fact:** Each assistant line in a transcript carries the model's name and a usage block with input, output, cache-write and cache-read token counts.
   - **Relied on:** R2, R15, T6, T39, DR-003, DR-033, DR-110, DR-172
@@ -39,7 +39,7 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
   - **Relied on:** R2, R16, R61, R77, T9
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 saw all four, as `service_tier`, `speed`, `inference_geo` and `server_tool_use`
 - **Fact:** A call that Claude Code makes through Amazon Bedrock or Google Vertex AI is billed by that provider at its own rates, and its lines may or may not name the provider; a model's name alone does not tell which provider a call went to.
-  - **Relied on:** R289, R290, T293, DR-302
+  - **Relied on:** R289, R290, T293, DR-378
   - **Checked:** not yet: `add-pr-cost-calculator` task 1.1 checks, from the kept transcript shape and Claude Code's documentation, whether the lines name it; none will check the bill, since no test may reach a provider
 - **Fact:** A call whose line gives no price attribute is billed at the standard rate, so an attribute that is not recorded adds nothing to the call's cost.
   - **Relied on:** R16, R61, T9
@@ -69,7 +69,7 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
   - **Relied on:** R144, T38, T104, DR-168
   - **Checked:** not yet: none will, since no test may reach Claude Code
 - **Fact:** Claude Code's transcripts name each line's working directory, Claude's current directory at the time of the call, and write a call's usage on its lines, the final usage on a line that gives its stop reason wherever such a line is written.
-  - **Relied on:** R3, R41, R76, R78, R147, T2, T7, T10, T82, T108, T128, DR-012, DR-057, DR-199
+  - **Relied on:** R3, R41, R76, R78, R147, T2, T7, T10, T82, T108, T128, T404, DR-012, DR-057, DR-199
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 saw every assistant line name Claude's current directory at the time of its call, and every subagent's line name the clone it worked in
 - **Fact:** Claude Code keeps a `cd` from one command to the next only while it stays inside the project directory and the directories added to the session, resets it after a command that leaves them, and never keeps one for a subagent.
   - **Relied on:** R3, T2, T128, DR-057
@@ -361,7 +361,7 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
 
 ## A70. A project's cloud thread starts in a folder that holds each of its clones directly inside it, and its machine pauses after a turn and resumes with its files.
 
-- **Rests on it:** R180, R185, R308, T120, T128, T131, T193, T232, T233, T322, DR-197, DR-198, DR-199, DR-307
+- **Rests on it:** R180, R185, R308, T120, T128, T131, T193, T232, T233, T322, T404, DR-197, DR-198, DR-199, DR-307
 - **If it is wrong:** If a thread's clones lay deeper in its folder, a plugin's start run would meet none of them, so a thread's first calls in a clone would be left out and flagged for consent until a run met that clone (R180, DR-198). If more of a thread's calls named its folder than the design expects, its figure would be lower still (T128). If a pause rebuilt the machine instead of resuming it, every pause would lose the calls that wait for a commit (T131), and if a resume changed what the fingerprint of the opt-in's files holds, every pause would end the session's interval and drop those calls, with a flag for consent (T120). If a thread started elsewhere than in a folder above its clones, which clones' context files load at its start, and so how far another repository's rules reach work here, would differ from what the threat model says (T232, T233).
 - **Fact:** A cloud session with several repositories starts in a folder above its clones.
   - **Relied on:** R180, T193, DR-198
@@ -370,7 +370,7 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
   - **Relied on:** R180, T128, T232, T233, DR-198, DR-199
   - **Checked:** not yet: `add-pr-cost-calculator` task 7.2 checks it; the walking skeleton's run on 2026-11-17 saw a thread start in a folder that held its clone directly inside it and was in no repository
 - **Fact:** A thread's calls name that folder as their working directory until Claude moves into a clone, and a subagent's calls name it too.
-  - **Relied on:** T128, DR-199
+  - **Relied on:** T128, T404, DR-199
   - **Checked:** not yet: `add-pr-cost-calculator` task 7.2 checks it; the walking skeleton's run on 2026-11-17 saw its calls name that folder until Claude moved into the clone, and again whenever Claude's directory went back to it, while its subagent, started after the move, named the clone, so whether a subagent's calls name the folder could not be told
 - **Fact:** A new thread's start run comes before its first prompt is written to the transcript.
   - **Relied on:** R180, DR-198
@@ -462,7 +462,7 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
 
 ## A36. Claude Code writes a call as lines that share one message id, with the call's final usage on each line that gives its stop reason.
 
-- **Rests on it:** R2, R4, R11, R41, R42, R59, R95, T4, T7, T19, T27, DR-032, DR-033, DR-053, DR-131, DR-136
+- **Rests on it:** R2, R4, R11, R41, R42, R59, R95, T4, T7, T19, T27, DR-032, DR-033, DR-131, DR-136, DR-385
 - **If it is wrong:** A call could be counted more than once, merged with another, read from partial usage or refused, and the figure would drift with no clear warning (T7, T19). If message ids could be guessed, or were held by others, a public entry could be linked to a session or a person (T4).
 - **Fact:** Claude Code can write one call over several transcript lines that share its message id, and the earlier lines can give partial usage.
   - **Relied on:** R41, T7, DR-033
@@ -489,7 +489,7 @@ The assumptions about Claude Code: what its transcripts hold, when its hooks run
   - **Relied on:** R11, R59, T7, T19, DR-033, DR-131
   - **Checked:** not yet: none will, since no test may reach Claude Code; the walking skeleton's run on 2026-11-17 could not tell, since no message id was in both transcripts
 - **Fact:** Message ids are neither public nor guessable, so the SHA-256 hash of one links a public ledger entry to nothing for anyone who does not hold the transcript.
-  - **Relied on:** R2, R4, T4, DR-053, DR-136
+  - **Relied on:** R2, R4, T4, DR-136, DR-385
   - **Checked:** not yet: none will, since no test may reach Claude Code
 
 ## A37. Claude Code only appends whole lines to a transcript, soon after each call.

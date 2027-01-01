@@ -44,8 +44,8 @@ The entries are read again at each assessment and before each release, and were 
 - **Pattern:** Schema evolution with backward compatibility. Source: Martin Kleppmann, Designing Data-Intensive Applications (2017), chapter 4.
 - **Anti-patterns:** Vendor lock-in, recognised by a format that only one provider's terms can fill; name the agent and the provider in each entry and row. A format changed in place, recognised by a reader that reads only the newest version; add a version instead.
 - **Held by:** DR-040, DR-181, DR-187, DR-234, `add-pr-cost-calculator` task 1.2 and `add-pr-cost-calculator` task 6.4.
-- **Rests on:** R122, R142, R156, R289, R290, DR-040, DR-181, DR-234, DR-302
-- **Where we stand:** Designed. The ledger entry and the price table name an agent and a provider, as the owner chose on 2026-11-14 (R289, R290, DR-234, DR-302), and tasks 1.2 and 3.1 build them.
+- **Rests on:** R122, R142, R156, R289, R290, DR-040, DR-181, DR-234, DR-378
+- **Where we stand:** Designed. The ledger entry and the price table name an agent and a provider, as the owner chose on 2026-11-14 (R289, R290, DR-234, DR-378); `docs/ledger-format.md` gives the first versions of the ledger and the store, with their schemas, and task 3.1 builds the price table.
 
 ### Facts about other tools are written down and checked
 
@@ -113,8 +113,8 @@ The entries are read again at each assessment and before each release, and were 
 - **Implications:** What a ledger entry may hold is the ledger format's to say (R4, R156), and consent holds for each call recorded (R40).
 - **Pattern:** Privacy by design. Source: Ann Cavoukian, Privacy by Design: The 7 Foundational Principles (2009).
 - **Anti-patterns:** Collect now and filter later, recognised by data kept in case it is useful; record only what a requirement needs.
-- **Held by:** DR-045, DR-053, `add-pr-cost-calculator` task 2.1 and `add-pr-cost-calculator` task 2.4.
-- **Rests on:** R1, R4, R40, DR-045, DR-053
+- **Held by:** DR-045, DR-385, `add-pr-cost-calculator` task 2.1 and `add-pr-cost-calculator` task 2.4.
+- **Rests on:** R1, R4, R40, DR-045, DR-385
 - **Where we stand:** Designed.
 
 ### The repository holds nothing private

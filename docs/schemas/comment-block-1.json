@@ -1,0 +1,779 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The block of figures in the report's comment, form 1",
+  "description": "docs/comment-block.md gives each field, and what the schema does not hold.",
+  "type": "object",
+  "properties": {
+    "form": {
+      "description": "The version of the block's form",
+      "type": "integer",
+      "const": 1
+    },
+    "pull_request": {
+      "description": "The pull request's number",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "merge_commit": {
+      "description": "The commit to which the merge moved the default branch",
+      "$ref": "#/$defs/commit"
+    },
+    "tool_version": {
+      "description": "The release of the tool that wrote the comment",
+      "$ref": "#/$defs/release"
+    },
+    "price_table_day": {
+      "description": "The day on which the price table was last checked",
+      "$ref": "#/$defs/day"
+    },
+    "currency": {
+      "description": "The currency of every cost and rate",
+      "$ref": "#/$defs/currency"
+    },
+    "total": {
+      "description": "The token cost and the CI cost together",
+      "$ref": "#/$defs/cost"
+    },
+    "total_is_lower_bound": {
+      "description": "Whether the total is a lower bound",
+      "type": "boolean"
+    },
+    "token_cost": {
+      "description": "What the calls cost",
+      "$ref": "#/$defs/cost"
+    },
+    "token_cost_is_lower_bound": {
+      "description": "Whether the token cost and each of its parts are lower bounds",
+      "type": "boolean"
+    },
+    "ci_cost": {
+      "description": "What the CI runs cost",
+      "$ref": "#/$defs/cost"
+    },
+    "models": {
+      "description": "The calls of each model and provider",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/model"
+      }
+    },
+    "token_types": {
+      "description": "The cost of each token type and kind of request",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/token_type"
+      }
+    },
+    "activity_types": {
+      "description": "The cost of each activity type",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/activity_type"
+      }
+    },
+    "ci": {
+      "description": "The CI minutes",
+      "$ref": "#/$defs/ci"
+    },
+    "counts": {
+      "description": "The counts",
+      "$ref": "#/$defs/counts"
+    },
+    "warnings": {
+      "description": "The warnings",
+      "$ref": "#/$defs/warnings"
+    }
+  },
+  "required": [
+    "form",
+    "pull_request",
+    "merge_commit",
+    "tool_version",
+    "price_table_day",
+    "currency",
+    "total",
+    "total_is_lower_bound",
+    "token_cost",
+    "token_cost_is_lower_bound",
+    "ci_cost",
+    "models",
+    "token_types",
+    "activity_types",
+    "ci",
+    "counts",
+    "warnings"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "model": {
+      "description": "The calls of one model through one provider",
+      "type": "object",
+      "properties": {
+        "model": {
+          "description": "The model",
+          "$ref": "#/$defs/name"
+        },
+        "provider": {
+          "description": "The provider",
+          "$ref": "#/$defs/name"
+        },
+        "provider_from_table": {
+          "description": "Whether the provider was taken from the price table",
+          "type": "boolean"
+        },
+        "input_tokens": {
+          "description": "Their input tokens",
+          "$ref": "#/$defs/number"
+        },
+        "output_tokens": {
+          "description": "Their output tokens",
+          "$ref": "#/$defs/number"
+        },
+        "cached_tokens": {
+          "description": "Their cache-write and cache-read tokens together",
+          "$ref": "#/$defs/number"
+        },
+        "cost": {
+          "description": "Their cost, or null where none of them has one",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/cost"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "prices": {
+          "description": "What each token type and request cost",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/price"
+          }
+        },
+        "left_out": {
+          "description": "Those of the calls that the cost leaves out",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/left_out"
+          }
+        }
+      },
+      "required": [
+        "model",
+        "provider",
+        "provider_from_table",
+        "input_tokens",
+        "output_tokens",
+        "cached_tokens",
+        "cost",
+        "prices",
+        "left_out"
+      ],
+      "additionalProperties": false
+    },
+    "price": {
+      "description": "What one token type or kind of request cost for a model",
+      "type": "object",
+      "properties": {
+        "item": {
+          "description": "The token type or the kind of request",
+          "$ref": "#/$defs/item"
+        },
+        "count": {
+          "description": "How many of them were priced",
+          "$ref": "#/$defs/number"
+        },
+        "rate": {
+          "description": "What one unit cost",
+          "$ref": "#/$defs/rate"
+        },
+        "per": {
+          "description": "The unit",
+          "type": "string",
+          "enum": [
+            "million-tokens",
+            "request"
+          ]
+        },
+        "cost": {
+          "description": "What they cost together",
+          "$ref": "#/$defs/cost"
+        }
+      },
+      "required": [
+        "item",
+        "count",
+        "rate",
+        "per",
+        "cost"
+      ],
+      "additionalProperties": false
+    },
+    "left_out": {
+      "description": "The calls of a model that the cost leaves out for one reason",
+      "type": "object",
+      "properties": {
+        "reason": {
+          "description": "Why the cost leaves them out",
+          "type": "string",
+          "enum": [
+            "unknown-model",
+            "no-price",
+            "no-row",
+            "before-first-price",
+            "unpriced-attribute",
+            "unpriced-combination"
+          ]
+        },
+        "calls": {
+          "description": "How many calls",
+          "$ref": "#/$defs/number"
+        },
+        "input_tokens": {
+          "description": "Their input tokens",
+          "$ref": "#/$defs/number"
+        },
+        "output_tokens": {
+          "description": "Their output tokens",
+          "$ref": "#/$defs/number"
+        },
+        "cached_tokens": {
+          "description": "Their cache-write and cache-read tokens together",
+          "$ref": "#/$defs/number"
+        },
+        "attributes": {
+          "description": "The attributes that have no price",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/attribute"
+          }
+        },
+        "first_day": {
+          "description": "The calls' earliest day",
+          "$ref": "#/$defs/day"
+        },
+        "last_day": {
+          "description": "The calls' latest day",
+          "$ref": "#/$defs/day"
+        }
+      },
+      "required": [
+        "reason",
+        "calls",
+        "input_tokens",
+        "output_tokens",
+        "cached_tokens"
+      ],
+      "additionalProperties": false
+    },
+    "attribute": {
+      "description": "An attribute of a call",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "The entry's field",
+          "type": "string",
+          "enum": [
+            "service_tier",
+            "speed",
+            "inference_region"
+          ]
+        },
+        "value": {
+          "description": "What the entry gives for it",
+          "$ref": "#/$defs/name"
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "token_type": {
+      "description": "One token type or kind of request, across the models",
+      "type": "object",
+      "properties": {
+        "item": {
+          "description": "The token type or the kind of request",
+          "$ref": "#/$defs/item"
+        },
+        "count": {
+          "description": "How many of them were priced",
+          "$ref": "#/$defs/number"
+        },
+        "cost": {
+          "description": "What they cost together",
+          "$ref": "#/$defs/cost"
+        }
+      },
+      "required": [
+        "item",
+        "count",
+        "cost"
+      ],
+      "additionalProperties": false
+    },
+    "activity_type": {
+      "description": "The calls of one activity type",
+      "type": "object",
+      "properties": {
+        "activity_type": {
+          "description": "The activity type",
+          "$ref": "#/$defs/name"
+        },
+        "cost": {
+          "description": "The cost of the calls that have one, or `null` where none has",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/cost"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "activity_type",
+        "cost"
+      ],
+      "additionalProperties": false
+    },
+    "ci": {
+      "description": "The minutes of the CI runs",
+      "type": "object",
+      "properties": {
+        "complete": {
+          "description": "Whether every run and job was read and had finished",
+          "type": "boolean"
+        },
+        "minutes": {
+          "description": "The minutes of every job attempt",
+          "$ref": "#/$defs/number"
+        },
+        "unlisted_runner_minutes": {
+          "description": "The minutes on runners that have no price",
+          "$ref": "#/$defs/number"
+        },
+        "runners": {
+          "description": "The minutes and cost of each runner type that has a price",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/runner"
+          }
+        }
+      },
+      "required": [
+        "complete",
+        "minutes",
+        "unlisted_runner_minutes",
+        "runners"
+      ],
+      "additionalProperties": false
+    },
+    "runner": {
+      "description": "The jobs on one runner type",
+      "type": "object",
+      "properties": {
+        "runner": {
+          "description": "The runner type",
+          "$ref": "#/$defs/name"
+        },
+        "minutes": {
+          "description": "The minutes of their attempts",
+          "$ref": "#/$defs/number"
+        },
+        "rate": {
+          "description": "What one minute cost",
+          "$ref": "#/$defs/rate"
+        },
+        "per": {
+          "description": "The unit",
+          "type": "string",
+          "const": "minute"
+        },
+        "cost": {
+          "description": "What the minutes cost",
+          "$ref": "#/$defs/cost"
+        }
+      },
+      "required": [
+        "runner",
+        "minutes",
+        "rate",
+        "per",
+        "cost"
+      ],
+      "additionalProperties": false
+    },
+    "counts": {
+      "description": "What was counted and what was not",
+      "type": "object",
+      "properties": {
+        "entries": {
+          "description": "Ledger entries counted",
+          "$ref": "#/$defs/number"
+        },
+        "repeated_entries": {
+          "description": "Entries that repeat another added entry",
+          "$ref": "#/$defs/number"
+        },
+        "already_counted_entries": {
+          "description": "Entries of calls that the default branch already held",
+          "$ref": "#/$defs/number"
+        },
+        "refused_lines": {
+          "description": "Ledger lines refused",
+          "$ref": "#/$defs/number"
+        },
+        "refused_files": {
+          "description": "Ledger files refused",
+          "$ref": "#/$defs/number"
+        },
+        "files_too_large": {
+          "description": "Ledger files not counted, since they were together too large to read",
+          "$ref": "#/$defs/number"
+        },
+        "restored_files": {
+          "description": "Ledger files restored",
+          "$ref": "#/$defs/number"
+        },
+        "removed_or_changed_files": {
+          "description": "Ledger files removed or changed",
+          "$ref": "#/$defs/number"
+        },
+        "refused_calls": {
+          "description": "Calls that capture refused",
+          "$ref": "#/$defs/number"
+        },
+        "calls_without_stop_reason": {
+          "description": "Calls read without a stop reason",
+          "$ref": "#/$defs/number"
+        },
+        "calls_with_unknown_usage_field": {
+          "description": "Calls with a usage field that capture does not know",
+          "$ref": "#/$defs/number"
+        }
+      },
+      "required": [
+        "entries",
+        "repeated_entries",
+        "already_counted_entries",
+        "refused_lines",
+        "refused_files",
+        "files_too_large",
+        "restored_files",
+        "removed_or_changed_files",
+        "refused_calls",
+        "calls_without_stop_reason",
+        "calls_with_unknown_usage_field"
+      ],
+      "additionalProperties": false
+    },
+    "warnings": {
+      "description": "What the comment warns of",
+      "type": "object",
+      "properties": {
+        "no_usage_recorded": {
+          "description": "No agent usage was recorded",
+          "type": "boolean"
+        },
+        "something_not_counted": {
+          "description": "Something was not counted",
+          "type": "boolean"
+        },
+        "token_cost_may_be_low": {
+          "description": "The token cost may be low",
+          "type": "boolean"
+        },
+        "prices_may_have_changed": {
+          "description": "Prices may have changed since the price table's day",
+          "type": "boolean"
+        },
+        "ledger_files_too_large": {
+          "description": "The ledger files were too large to read",
+          "type": "boolean"
+        },
+        "left_out_consent": {
+          "description": "Calls were left out for consent",
+          "type": "boolean"
+        },
+        "left_out_age": {
+          "description": "Calls were left out for their age",
+          "type": "boolean"
+        },
+        "left_out_unknown_repository": {
+          "description": "Calls whose repository could not be told were left out",
+          "type": "boolean"
+        },
+        "later_release": {
+          "description": "Ledger files come from a later release than the report",
+          "type": "boolean"
+        },
+        "diff_may_hide_ledger_files": {
+          "description": "The diff may hide the ledger files",
+          "type": "boolean"
+        },
+        "diff_may_show_pointers": {
+          "description": "The diff may show pointers in the ledger files' place",
+          "type": "boolean"
+        },
+        "configuration_changed": {
+          "description": "The configuration file changed",
+          "type": "boolean"
+        },
+        "hook_file_changed": {
+          "description": "The hook file changed",
+          "type": "boolean"
+        },
+        "settings_changed": {
+          "description": "A project settings file changed",
+          "type": "boolean"
+        },
+        "workflow_changed": {
+          "description": "A workflow changed",
+          "type": "boolean"
+        },
+        "hook_not_from_the_reports_commit": {
+          "description": "The hook is not from the report's commit",
+          "type": "boolean"
+        },
+        "registration_does_not_run_the_hook_file": {
+          "description": "The registration does not run the hook file",
+          "type": "boolean"
+        },
+        "tool_off_after_the_merge": {
+          "description": "Why the tool is off after the merge, or false where it is on",
+          "anyOf": [
+            {
+              "type": "boolean",
+              "const": false
+            },
+            {
+              "type": "string",
+              "enum": [
+                "missing",
+                "disabled",
+                "not-valid",
+                "another-repository"
+              ]
+            }
+          ]
+        },
+        "repository_was_renamed": {
+          "description": "The configuration gives an earlier name of the repository",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "no_usage_recorded",
+        "something_not_counted",
+        "token_cost_may_be_low",
+        "prices_may_have_changed",
+        "ledger_files_too_large",
+        "left_out_consent",
+        "left_out_age",
+        "left_out_unknown_repository",
+        "later_release",
+        "diff_may_hide_ledger_files",
+        "diff_may_show_pointers",
+        "configuration_changed",
+        "hook_file_changed",
+        "settings_changed",
+        "workflow_changed",
+        "hook_not_from_the_reports_commit",
+        "registration_does_not_run_the_hook_file",
+        "tool_off_after_the_merge",
+        "repository_was_renamed"
+      ],
+      "additionalProperties": false
+    },
+    "cost": {
+      "description": "One figure, or a range of two",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/figure"
+        },
+        {
+          "$ref": "#/$defs/range"
+        }
+      ]
+    },
+    "range": {
+      "description": "The lowest and the highest that a cost can be",
+      "type": "object",
+      "properties": {
+        "low": {
+          "description": "The lowest",
+          "$ref": "#/$defs/figure"
+        },
+        "high": {
+          "description": "The highest",
+          "$ref": "#/$defs/figure"
+        }
+      },
+      "required": [
+        "low",
+        "high"
+      ],
+      "additionalProperties": false
+    },
+    "figure": {
+      "description": "An amount, or one above zero that rounds to zero",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/shown"
+        },
+        {
+          "$ref": "#/$defs/under"
+        }
+      ]
+    },
+    "shown": {
+      "description": "An amount to four decimals",
+      "type": "object",
+      "properties": {
+        "amount": {
+          "description": "The amount",
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,24})[.][0-9]{4}$",
+          "not": {
+            "pattern": "[^ -~]"
+          }
+        },
+        "under_smallest": {
+          "description": "It is not under the smallest amount",
+          "type": "boolean",
+          "const": false
+        }
+      },
+      "required": [
+        "amount",
+        "under_smallest"
+      ],
+      "additionalProperties": false
+    },
+    "under": {
+      "description": "An amount above zero and under the smallest amount",
+      "type": "object",
+      "properties": {
+        "amount": {
+          "description": "Zero, to four decimals",
+          "type": "string",
+          "const": "0.0000"
+        },
+        "under_smallest": {
+          "description": "It is under the smallest amount",
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "amount",
+        "under_smallest"
+      ],
+      "additionalProperties": false
+    },
+    "rate": {
+      "description": "One exact rate, or the lowest and the highest of several",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/exact"
+        },
+        {
+          "$ref": "#/$defs/rates"
+        }
+      ]
+    },
+    "rates": {
+      "description": "The lowest and the highest of several rates",
+      "type": "object",
+      "properties": {
+        "low": {
+          "description": "The lowest",
+          "$ref": "#/$defs/exact"
+        },
+        "high": {
+          "description": "The highest",
+          "$ref": "#/$defs/exact"
+        }
+      },
+      "required": [
+        "low",
+        "high"
+      ],
+      "additionalProperties": false
+    },
+    "exact": {
+      "description": "An exact decimal",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,8})([.][0-9]{1,12})?$",
+      "not": {
+        "pattern": "[^ -~]"
+      }
+    },
+    "item": {
+      "description": "A count of a ledger entry, by its field",
+      "type": "string",
+      "enum": [
+        "input_tokens",
+        "output_tokens",
+        "cache_read_tokens",
+        "cache_write_5m_tokens",
+        "cache_write_1h_tokens",
+        "cache_write_unknown_lifetime_tokens",
+        "web_search_requests",
+        "web_fetch_requests"
+      ]
+    },
+    "number": {
+      "description": "A whole number from 0 up to 9007199254740991",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "currency": {
+      "description": "An ISO 4217 code",
+      "type": "string",
+      "pattern": "^[A-Z]{3}$",
+      "not": {
+        "pattern": "[^ -~]"
+      }
+    },
+    "name": {
+      "description": "1 to 64 characters, the first a letter or a digit",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$",
+      "not": {
+        "pattern": "[^ -~]"
+      }
+    },
+    "commit": {
+      "description": "A commit's whole id",
+      "type": "string",
+      "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
+      "not": {
+        "pattern": "[^ -~]"
+      }
+    },
+    "release": {
+      "description": "Three whole numbers joined by dots",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,8})([.](0|[1-9][0-9]{0,8})){2}$",
+      "not": {
+        "pattern": "[^ -~]"
+      }
+    },
+    "day": {
+      "description": "A date, YYYY-MM-DD",
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+      "not": {
+        "pattern": "[^ -~]"
+      }
+    }
+  }
+}

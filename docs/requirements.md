@@ -109,7 +109,7 @@ The capability names the spec that holds the requirement. Each capability is one
 | R95 | functional | `report-comment` | The comment counts refused calls and calls that may leave the token cost low |
 | R96 | functional | `report-comment` | A report run again updates only its own comment |
 | R97 | behavioural | `report-comment` | No text from the pull request or the jobs API is quoted |
-| R98 | behavioural | `report-comment` | A ledger line naming a model, provider, attribute value or agent that the price table or its format does not list is refused |
+| R98 | behavioural | `report-comment` | A ledger line naming a model, provider, attribute value, agent or activity type that the report does not know is refused |
 | R99 | non-functional | `releases-and-compatibility` | Every copy of the oldest supported Python agrees with its one source |
 | R100 | non-functional | `project-standards` | The register matches the specs, and every requirement is on a feature page |
 | R101 | non-functional | `project-standards` | Workflows are checked against the documented permissions, actions and images |
@@ -358,6 +358,7 @@ The capability names the spec that holds the requirement. Each capability is one
 | R344 | non-functional | `project-standards` | A hook of the shared settings refuses a reviewer's push and write to GitHub |
 | R345 | non-functional | `project-standards` | A change to how a change is reviewed comes with only its tests and records |
 | R346 | non-functional | `project-standards` | `CONTRIBUTING.md` says how a change is reviewed |
+| R347 | non-functional | `pricing` | A price table holds no name and no rate that the tool's formats cannot |
 
 IDs are stable: a requirement keeps its ID while it exists, and a new one takes the next free number, so the rows follow the order in which requirements were added rather than the order of the specs. A requirement that a later change removes leaves the table, and its ID is listed below with the change that removed it, never to be used again.
 

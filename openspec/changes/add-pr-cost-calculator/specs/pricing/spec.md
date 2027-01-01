@@ -16,7 +16,7 @@ The price table SHALL give each price, and each statement of how modifiers combi
 #### Scenario: Usage before any known price is named, not priced
 
 - **WHEN** an entry's day falls before the earliest effective date for its model
-- **THEN** that entry is left out of the cost, and the report names its model and its day
+- **THEN** that entry is left out of the cost, and the report names its model, with the earliest and the latest day of the model's entries left out so
 
 #### Scenario: An entry from the future is refused
 
@@ -203,3 +203,17 @@ The price table SHALL state the UTC day on which its rows were last checked agai
 
 - **WHEN** a price table states no day on which it was last checked, or one after the day the checks run
 - **THEN** the checks fail, naming the table
+
+### Requirement: A price table holds no name and no rate that the tool's formats cannot
+
+Each provider, model, runner type and attribute value that the model price table or the runner price table names SHALL have the form that the ledger format gives a name, and each rate in them, as it stands and after each combination of modifiers that the table states for it, SHALL have the form that the comment's block gives a rate, so that no table makes a ledger file or a comment's block that its published schema refuses. The tool's checks SHALL fail on a table with any other.
+
+#### Scenario: A name that the ledger cannot hold fails the checks
+
+- **WHEN** a price row names a provider, a model, a runner type or an attribute value that is longer than the ledger format's names, or holds a character that they do not
+- **THEN** the checks fail, naming the row
+
+#### Scenario: A rate that the comment's block cannot hold fails the checks
+
+- **WHEN** a price row gives a rate with more digits, before its point or after it, than the block's form gives a rate, or a rate that fits by itself and has more once a multiplier that the table states for it, such as a region's, is applied
+- **THEN** the checks fail, naming the row, and the combination where one makes the rate too long

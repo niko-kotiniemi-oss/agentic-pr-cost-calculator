@@ -11,6 +11,7 @@ read a folder of planted packages, with `--no-index`: never the network.
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import io
 import os
@@ -21,7 +22,7 @@ import sys
 import tarfile
 import tomllib
 import zipfile
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -1086,6 +1087,50 @@ def test_an_install_that_does_not_require_hashes_and_wheels_is_named(
 )
 def test_an_install_of_the_lock_with_both_flags_passes(line: str) -> None:
     assert install_problems(line + "\n", "ci.yml") == []
+
+
+# --- Who imports a tool -----------------------------------------------------------------
+
+
+def import_problems(files: Mapping[str, str]) -> list[str]:
+    """Each import by one of the Python files, given by their paths, of what is neither one of
+    them nor in the standard library."""
+    # mutmut's copy of a script, which the mutation gate runs the tests in, imports mutmut.
+    known = sys.stdlib_module_names | {Path(path).stem for path in files} | {"mutmut"}
+    problems = []
+    for path, text in files.items():
+        for node in ast.walk(ast.parse(text)):
+            names = [node.module or ""] if isinstance(node, ast.ImportFrom) else []
+            names += [alias.name for alias in node.names] if isinstance(node, ast.Import) else []
+            tops = [name.partition(".")[0] for name in names]
+            problems += [f"{path} imports {top}" for top in tops if top not in known]
+    return problems
+
+
+def test_the_tests_alone_import_a_tool_of_the_lock() -> None:
+    """Python that runs outside the tests, as each script and the skeleton do, needs no install
+    (DR-025, DR-380). `vendor/` holds what others wrote."""
+    apart = ("tests/", "vendor/")
+    python = [path for path in tracked_files() if path.endswith(".py")]
+    others = {
+        path: (ROOT / path).read_text(encoding="utf-8")
+        for path in python
+        if not path.startswith(apart)
+    }
+    assert {"scripts/schema_form.py", "skeleton/capture.py"} <= others.keys()
+    assert import_problems(others) == []
+
+
+def test_a_script_that_imports_a_tool_is_named_wherever_the_import_stands() -> None:
+    planted = {
+        "scripts/one.py": "import json, jsonschema.validators\nimport two\n",
+        "scripts/two.py": "def late():\n    from detect_secrets.core import plugins\n",
+        "scripts/three.py": "from pathlib import Path\nfrom one import json\n",
+    }
+    assert import_problems(planted) == [
+        "scripts/one.py imports jsonschema",
+        "scripts/two.py imports detect_secrets",
+    ]
 
 
 # --- The plugins that pytest loads ------------------------------------------------------
