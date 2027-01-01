@@ -6,7 +6,7 @@ The tokens are priced from a dated price table kept in this repository, at the p
 
 **Spec:** `pricing`
 
-**Requirements:** R14, R15, R16, R61, R17, R287, R288, R289, R294, R295
+**Requirements:** R14, R15, R16, R61, R17, R287, R288, R289, R294, R295, R347
 
 ## Expected behaviour
 
@@ -39,6 +39,7 @@ In detail:
 - **Nothing is guessed.** A model, attribute or combination that the price table does not price is counted in tokens, left out of the cost and named by the report, as R17 and R61 give it.
 - **One currency.** Both price tables state one currency, the same, and every cost is written in it (R288).
 - **Providers.** Each row names its provider, and a dated statement names a model's default provider for calls whose provider is unknown, so that adding a provider's rows reprices nothing earlier (R289).
+- **What a table can hold.** Each name fits the ledger's form and each rate the form of the comment's block, after every combination of modifiers too, or the checks fail (R347).
 - **Models with no price.** The table can list a model with no price, such as a self-hosted one (R287).
 - **The day the table was checked.** It tells a reader how current the prices are (R294).
 - **Never fetched.** Prices are read from the table at the tool's own commit. The tool fetches no prices from anywhere, as R30 gives it for the whole tool.

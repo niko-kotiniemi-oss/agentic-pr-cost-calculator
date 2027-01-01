@@ -195,7 +195,7 @@ SAID: dict[str, dict[str, str]] = {
             "block.token_cost_is_lower_bound block.total_is_lower_bound"
         ),
         "anything was not counted": "warnings.something_not_counted",
-        "token type's tokens, rate and cost": (
+        "token type's tokens, rates and cost": (
             "price.item price.count price.rate price.cost token_type.count"
         ),
         "its minutes, its rate and its cost": (
@@ -268,6 +268,7 @@ ASIDE = {
     "R286": "which signs the comment does not hold",
     "R293": "how long the comment may grow",
     "R311": "which push gets a commit of the capture step's",
+    "R347": "which rates a price table may hold, which the forms of a rate and a name here judge",
 }
 NOT_THE_TOOL = "project-standards"
 SAYS = re.compile(
@@ -832,15 +833,18 @@ def test_the_page_lists_what_the_schema_takes_and_the_report_never_writes() -> N
 
 
 def test_a_cost_has_room_for_the_counts_of_the_largest_ledger_files() -> None:
-    """Each at a price of 1 for one unit, which is more than a provider asks for a token."""
-    assert most_counted() < 10**15
+    """Each count, and the most minutes that the block holds, at the highest rate that it holds,
+    so that no table that the checks pass (R347) gives a cost that the block cannot."""
+    highest = 10**9
+    assert not accepts(BLOCK, planted((*MODEL, "prices", 0, "rate"), str(highest)))
+    assert (most_counted() + KEPT_EXACTLY) * highest < 10**25
 
 
 def test_the_page_gives_the_most_digits_of_a_cost_and_of_a_rate() -> None:
-    assert "one to 15 digits before the point and four after it" in page_text(PAGE)
+    assert "one to 25 digits before the point and four after it" in page_text(PAGE)
     assert "up to nine digits before the point and up to 12 after it" in page_text(PAGE)
     assert f"from `0` up to `{KEPT_EXACTLY}`" in page_text(PAGE)
-    for cost, fits in (("9" * 15, True), ("1" + "0" * 15, False)):
+    for cost, fits in (("9" * 25, True), ("1" + "0" * 25, False)):
         assert accepts(BLOCK, planted(("total",), figure(f"{cost}.9999"))) is fits
     for rate, fits in (
         ("9" * 9 + "." + "9" * 12, True),

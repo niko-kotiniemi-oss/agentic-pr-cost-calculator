@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 from jsonschema import Draft202012Validator
+from jsonschema.exceptions import SchemaError
 from schema_form import DRAFT, KEYWORDS, problems, read
 
 PRINTABLE_ALONE = {"pattern": "[^ -~]"}
@@ -24,6 +25,7 @@ DAY = {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$", "not": PRINTABLE_ALON
 MISPLACED = "is not a keyword that the language has here"
 OPEN = "takes every value or none, since it is no object"
 OTHER_FIELDS = "lets other fields in"
+ANY_KEY = "holds the keys of what it holds to no form"
 NOT_ALIKE = "is not a pattern that every validator reads alike"
 
 
@@ -64,9 +66,9 @@ def every_keyword() -> dict[str, Any]:
     }
 
 
-def test_a_schema_that_uses_every_keyword_of_the_language_passes() -> None:
+def test_a_schema_that_uses_every_keyword_of_the_language_passes_but_for_its_free_keys() -> None:
     whole = every_keyword()
-    assert problems(whole) == []
+    assert problems(whole) == [f"properties/by_name/additionalProperties: {ANY_KEY}"]
     Draft202012Validator.check_schema(whole)
     assert used_in(whole) == KEYWORDS
 
@@ -87,16 +89,24 @@ def used_in(schema: Any) -> set[str]:
         ("$defs/day/", lambda odd: schema() | {"$defs": {"day": DAY | odd}}),
         ("properties/days/items/", lambda odd: schema(days={"type": "array", "items": DAY | odd})),
         ("properties/day/anyOf/1/", lambda odd: schema(day={"anyOf": [DAY, DAY | odd]})),
-        (
-            "properties/days/additionalProperties/",
-            lambda odd: schema(days={"type": "object", "additionalProperties": DAY | odd}),
-        ),
     ],
 )
 def test_a_keyword_that_the_language_lacks_is_named_wherever_it_stands(
     keyword: str, place: str, planted: Any
 ) -> None:
     assert problems(planted({keyword: "x"})) == [f"{place}{keyword}: {MISPLACED}"]
+
+
+@pytest.mark.parametrize("value", [DAY, {"$ref": "#/$defs/day"}])
+def test_an_object_that_gives_one_form_for_whatever_it_holds_is_named_for_its_keys(
+    value: dict[str, Any],
+) -> None:
+    field = {"type": "object", "additionalProperties": value}
+    place = "properties/field/additionalProperties"
+    planted = schema(field=field) | {"$defs": {"day": DAY}}
+    assert problems(planted) == [f"{place}: {ANY_KEY}"]
+    field["additionalProperties"] = value | {"default": "x"}
+    assert problems(planted) == [f"{place}: {ANY_KEY}", f"{place}/default: {MISPLACED}"]
 
 
 @pytest.mark.parametrize(
@@ -220,6 +230,30 @@ def test_a_part_of_another_kind_than_the_draft_gives_it_is_named(
         assert problems(schema() | {keyword: given}) == [f"{keyword}: {said}"]
     else:
         assert problems(schema(field=field)) == [f"properties/field/{keyword}: {said}"]
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        *("toString", "hasOwnProperty", "__proto__", "constructor", "Day", "_day", "2nd", ""),
+        *("a day", "a-day", "a/day", "day\n", "caf" + chr(0xE9)),
+    ],
+)
+def test_a_field_whose_name_a_program_could_take_for_something_else_is_named(name: str) -> None:
+    said = "has a name that is not of `a` to `z`, digits and `_`, or that JavaScript has taken"
+    assert problems(schema(**{name: DAY})) == [f"properties/{name}: {said}"]
+
+
+@pytest.mark.parametrize("name", ["a", "day_2", "constructors", "a_constructor", "to_string"])
+def test_a_field_of_a_plain_name_passes(name: str) -> None:
+    assert problems(schema(**{name: DAY})) == []
+
+
+def test_a_choice_of_nothing_is_named() -> None:
+    planted = schema(field={"anyOf": []})
+    assert problems(planted) == ["properties/field/anyOf: gives nothing to choose from"]
+    with pytest.raises(SchemaError):
+        Draft202012Validator.check_schema(planted)
 
 
 @pytest.mark.parametrize("name", ["month", {"$ref": "https://example.com/x.json"}, 1])
@@ -374,6 +408,8 @@ ALIKE = [
     "^((a|b)c){100}$",
     "^(a{10}){10}$",
     "^(a{0,10}b?){0,10}$",
+    "^((a)?)?$",
+    "^(a|b|c)$",
     "^a{0}$",
     "^a:b_c$",
     "^[.]$",
@@ -414,6 +450,8 @@ APART = [
     "^(a){2}?$",
     "^(a)*$",
     "^(a)+$",
+    "^(a)??$",
+    "^(a){2}{3}$",
     "^a{101}$",
     "^a{1000}$",
     "^(a{10}){11}$",
@@ -429,17 +467,18 @@ APART = [
     "^[.a.]$",
     "^[.0-9.]$",
     "^a[:b:]$",
-    # What no engine compiles.
-    "^[z-a]$",
-    "^[a-Z]$",
-    "^a{3,2}$",
-    "^(a$",
-    "^a)$",
+    # An alternative, a group or a class that holds nothing, which some engines take and no
+    # format needs: a group that may be left out is written with `?`.
+    "^(a|)$",
+    "^(|a)$",
+    "^(a||b)$",
+    "^(|)$",
+    "^(||a)$",
     "^()$",
     "^[]$",
-    "^?$",
-    "^{2}$",
 ]
+# What Python does not compile either.
+BROKEN = ["^[z-a]$", "^[a-Z]$", "^a{3,2}$", "^(a$", "^a)$", "^?$", "^{2}$"]
 
 
 @pytest.mark.parametrize("pattern", ALIKE)
@@ -449,7 +488,13 @@ def test_a_pattern_that_every_validator_reads_alike_passes(pattern: str) -> None
     re.compile(pattern)
 
 
-@pytest.mark.parametrize("pattern", [*APART, 7])
+@pytest.mark.parametrize("pattern", BROKEN)
+def test_a_pattern_listed_as_broken_does_not_compile(pattern: str) -> None:
+    with pytest.raises(re.error):
+        re.compile(pattern)
+
+
+@pytest.mark.parametrize("pattern", [*APART, *BROKEN, 7])
 def test_a_pattern_that_validators_could_read_apart_is_named(pattern: object) -> None:
     held = {"type": "string", "pattern": pattern, "not": PRINTABLE_ALONE}
     assert problems(schema(field=held)) == [f"properties/field/pattern: {NOT_ALIKE}"]

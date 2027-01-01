@@ -5,7 +5,8 @@ language of their own. So a schema uses only the keywords and the patterns that 
 reads alike, wherever in it they stand, lets no field in that it does not name, holds every
 text and every whole number at both ends, and names no address to fetch (R156, DR-379, T118,
 T409). `tests/test_schema_form.py` describes the language and holds it, and
-`tests/test_schemas.py` holds every published schema to it, and lists the texts left free.
+`tests/test_schemas.py` holds every published schema to it, and lists the texts left free and
+the objects whose keys are: no keyword of the language holds a key to a form.
 Like the tool, this runs on Python 3.11 and later with the standard library alone.
 """
 
@@ -21,6 +22,9 @@ DRAFT = "https://json-schema.org/draft/2020-12/schema"
 DEFINITION = "#/$defs/"
 # A name that a reference can give in one way alone: another could be written with escapes.
 DEFINED = re.compile("[a-z_]+")
+# A field's name. JavaScript gives every object a few of its own, such as `toString`, which a
+# validator there can take for a field that is given, and only `constructor` is of this form.
+FIELD = re.compile("(?!constructor$)[a-z][a-z0-9_]*")
 # The largest whole number up to which a program that reads JSON's numbers as binary floating
 # point, as JavaScript does, keeps each one.
 KEPT_EXACTLY = 2**53 - 1
@@ -55,6 +59,7 @@ KINDS_OF_PART = {
     "anyOf": list,
 }
 OTHER_KIND = "is not of the kind that the draft gives it"
+NO_PLAIN_NAME = "has a name that is not of `a` to `z`, digits and `_`, or that JavaScript has taken"
 KEYWORDS = ROOT | WORDS | frozenset(KINDS) | frozenset[str]().union(*TYPES.values())
 
 # A pattern, between `^` and `$`: characters, classes in brackets and groups, each of them
@@ -68,8 +73,8 @@ REPEATED = rf"(?:\?|\{{{REPEATS}(?:,{REPEATS})?\}})?"
 OF_POSIX = r"(?!:[^\]]*:\]|[.][^\]]*[.]\])"
 CLASS = rf"\[{OF_POSIX}(?:[0-9]-[0-9]|[A-Z]-[A-Z]|[a-z]-[a-z]|[A-Za-z0-9._:@/])+-?\]"
 PIECE = rf"(?:[A-Za-z0-9_:/-]|{CLASS}){REPEATED}"
-# A group that holds no other, with nothing after it that would repeat it again.
-GROUP = re.compile(rf"\(((?:{PIECE}|\|)+)\)({REPEATED})(?![?*+{{])")
+# A group that holds no other, each of its alternatives with something in it.
+GROUP = re.compile(rf"\(((?:{PIECE})+(?:\|(?:{PIECE})+)*)\)({REPEATED})")
 WHOLE = re.compile(rf"\^(?:{PIECE})+\$")
 MOST = re.compile(r"([0-9]+)\}")
 
@@ -150,16 +155,21 @@ def departures_of(
         return
     if "$ref" in schema and schema["$ref"] not in [DEFINITION + name for name in defined]:
         yield (*place, "$ref"), "names none of the schema's own `$defs`"
+    if schema.get("anyOf") == []:
+        yield (*place, "anyOf"), "gives nothing to choose from"
     for number, option in enumerate(schema.get("anyOf", [])):
         yield from departures_of(option, (*place, "anyOf", str(number)), defined)
     fields = schema.get("properties", {})
     for name, value in fields.items():
+        if not FIELD.fullmatch(name):
+            yield (*place, "properties", name), NO_PLAIN_NAME
         yield from departures_of(value, (*place, "properties", name), defined)
     if any(name not in [*fields] for name in schema.get("required", [])):
         yield (*place, "required"), "names what is no field of the object"
     if kind == "object":
         others = schema.get("additionalProperties")
         if isinstance(others, dict) and "properties" not in schema:
+            yield (*place, "additionalProperties"), "holds the keys of what it holds to no form"
             yield from departures_of(others, (*place, "additionalProperties"), defined)
         elif others is not False:
             yield (*place, "additionalProperties"), "lets other fields in"

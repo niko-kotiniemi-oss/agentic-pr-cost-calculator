@@ -43,8 +43,17 @@ PUBLISHED = {
     BLOCK: "docs/comment-block.md",
 }
 # The texts that a person's machine gives in any form, which no pattern holds and the store's
-# page lists: a transcript's path and a worktree's name.
-FREE = {STORE: ["$defs/plain: holds its text by no pattern, list or value"]}
+# page lists: a transcript's path and a worktree's name. The page lists the three objects whose
+# keys are hashes too, since no keyword of the language holds a key.
+ANY_KEY = "holds the keys of what it holds to no form"
+FREE = {
+    STORE: [
+        f"properties/sessions/additionalProperties: {ANY_KEY}",
+        f"properties/taken/additionalProperties: {ANY_KEY}",
+        f"$defs/session/properties/transcripts/additionalProperties: {ANY_KEY}",
+        "$defs/plain: holds its text by no pattern, list or value",
+    ]
+}
 
 
 def text(pattern: str) -> dict[str, Any]:
@@ -91,7 +100,7 @@ RULES: dict[str, dict[str, Any]] = {
     "rates": pair(low=EXACT, high=EXACT),
     "release": text("^(0|[1-9][0-9]{0,8})([.](0|[1-9][0-9]{0,8})){2}$"),
     "shown": pair(
-        amount=text("^(0|[1-9][0-9]{0,14})[.][0-9]{4}$"),
+        amount=text("^(0|[1-9][0-9]{0,24})[.][0-9]{4}$"),
         under_smallest={"type": "boolean", "const": False},
     ),
     "time": whole(0, END_OF_9999),

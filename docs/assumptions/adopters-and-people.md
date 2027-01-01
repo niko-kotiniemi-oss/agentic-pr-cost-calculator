@@ -380,7 +380,7 @@ The assumptions about the teams that adopt the tool, the people who opt in, and 
 - **If it is wrong:** Someone who checks a ledger file or a comment's block with a validator of their own would get another answer than the report's, or none, and a keyword that loosens a schema for one validator alone would go unnoticed (T118, T409).
 - **Fact:** The regular expressions of each language in which adopters run a validator take the same texts for each pattern of the published schemas, beside the rule that the text holds nothing but printable ASCII.
   - **Relied on:** R156, R285, T118, DR-379
-  - **Checked:** not yet: none will, since the tests run Python's alone; a trial of every pattern of the schemas on 2026-12-31, over 1196 texts, saw Python 3.13.18, Go 1.27.5, Node.js 22.24.0, Ruby 3.3.6, PHP 8.3.6 and Java 21.0.13 give the same answers
+  - **Checked:** not yet: none will, since the tests run Python's alone; a trial of every pattern of the schemas on 2027-01-01, over 1196 texts, saw Python 3.13.18, Go 1.27.5, Node.js 22.24.0, Ruby 3.3.6, PHP 8.3.6 and Java 21.0.13 give the same answers
 - **Fact:** Every validator of JSON Schema 2020-12 judges by each keyword that `scripts/schema_form.py` lists, with its default options, as the draft says.
   - **Relied on:** R156, R285, T118, T409, DR-379
   - **Checked:** not yet: none will, since the tests run jsonschema alone, and no other validator is in the lock
