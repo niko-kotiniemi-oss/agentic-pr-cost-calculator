@@ -216,7 +216,7 @@ def is_printable(text: object) -> bool:
 
 
 def is_read_alike(pattern: object) -> bool:
-    """Whether the pattern is of the form above, which trials found read alike, and compiles."""
+    """Whether the pattern is of the form above, meant to be read alike everywhere, and compiles."""
     if not isinstance(pattern, str):
         return False
     rest = pattern

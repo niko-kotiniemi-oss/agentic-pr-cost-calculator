@@ -130,7 +130,7 @@ def test_every_published_schema_is_of_a_format_whose_page_links_it() -> None:
 
 
 @pytest.mark.parametrize("name", PUBLISHED)
-def test_a_schema_is_valid_and_keeps_to_what_every_validator_reads_alike(name: str) -> None:
+def test_a_schema_is_valid_and_keeps_to_the_language(name: str) -> None:
     Draft202012Validator.check_schema(schema(name))
     assert problems(schema(name)) == FREE.get(name, [])
 

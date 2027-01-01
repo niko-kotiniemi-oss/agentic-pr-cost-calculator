@@ -492,7 +492,7 @@ BROKEN = ["^[z-a]$", "^[a-Z]$", "^a{3,2}$", "^(a$", "^a)$", "^?$", "^{2}$"]
 
 
 @pytest.mark.parametrize("pattern", ALIKE)
-def test_a_pattern_that_every_validator_reads_alike_passes(pattern: str) -> None:
+def test_a_pattern_of_the_form_passes(pattern: str) -> None:
     held = {"type": "string", "pattern": pattern, "not": PRINTABLE_ALONE}
     assert problems(schema(field=held)) == []
     re.compile(pattern)

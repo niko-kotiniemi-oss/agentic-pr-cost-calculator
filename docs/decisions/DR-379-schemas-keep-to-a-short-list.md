@@ -26,7 +26,7 @@ A schema uses only the keywords that `scripts/schema_form.py` lists, holds every
 
 ## Consequences
 
-- Trials on 2026-12-31 with the regular expressions of Python, Go, JavaScript, Ruby, PHP and Java gave the same answer for every pattern of the four schemas (A74). They tried no other pattern of the form that the script allows. Reviews that day found patterns of the form as it first stood that PHP or Go refuses, such as a class that begins and ends with a colon, and the form no longer allows those.
+- Trials on 2027-01-01 with the regular expressions of Python, Go, JavaScript, Ruby, PHP and Java gave the same answer for every pattern of the four schemas (A74). They tried no other pattern of the form that the script allows. Reviews found patterns of the form as it first stood that PHP or Go refuses, such as a class that begins and ends with a colon, and the form no longer allows those.
 - A schema says less than it could, and what it leaves out is on each format's page, in the list of what no schema can hold.
 - The list of keywords grows only by a change to a script that the coverage and mutation gates hold.
 

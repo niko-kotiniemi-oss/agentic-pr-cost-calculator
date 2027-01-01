@@ -18,7 +18,7 @@ The owner was asked on a card of 2027-01-01: "Accept that a public ledger shows 
 
 ## Decision
 
-The owner accepts T413's high risk, by the choice "Accept it, and say so plainly". The reason is the one that the card gave: an exact cost needs each call's own token counts, and those counts are what link the calls. The pages say what the counts tell before anyone opts in: the format's page and the feature pages of the ledger and of the opt-in now, and the README from task 4.4 on.
+The owner accepts T413's high risk, by the choice "Accept it, and say so plainly". The card gave two reasons. The one that holds is that an exact cost needs each call's own token counts, and those counts are what link the calls. The other, that commit times in git already show when someone worked, does not answer this risk, since it says nothing of how many sessions ran or in which order. The pages say what the counts tell before anyone opts in: the format's page and the feature pages of the ledger and of the opt-in now, and the README from task 4.4 on.
 
 T413 cites this record in its Acceptance and its Held by.
 

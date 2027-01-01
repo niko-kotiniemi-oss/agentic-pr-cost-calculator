@@ -4,7 +4,7 @@
 
 **Goal:** Build task 1.2 of `add-pr-cost-calculator`: the ledger file, the configuration, the store and the comment's block for programs each have a written first format, held by a schema and by tests, before any code writes or reads one. And two pages that name an old version of `tar` stop naming one.
 
-**Architecture:** Two pages hold the formats in prose and in tables that a machine reads, `docs/ledger-format.md` and `docs/comment-block.md`, and `docs/schemas/` holds one JSON Schema for each kind of line, for the store and for the block. `scripts/schema_form.py` holds every schema to the small language that all validators read alike. The tests build lines, check them with a standard validator, and place each scenario of the specs that judges a line: its schema refuses the line, or the page lists it as beyond any schema.
+**Architecture:** Two pages hold the formats in prose and in tables that a machine reads, `docs/ledger-format.md` and `docs/comment-block.md`, and `docs/schemas/` holds one JSON Schema for each kind of line, for the store and for the block. `scripts/schema_form.py` holds every schema to a small language of keywords and patterns. The tests build lines, check them with a standard validator, and place each scenario of the specs that judges a line: its schema refuses the line, or the page lists it as beyond any schema.
 
 **Tech Stack:** Python 3.11 standard library for the script; pytest, `jsonschema` 4.26.0, `types-jsonschema` and `detect-secrets` 1.5.0 for the tests alone.
 
