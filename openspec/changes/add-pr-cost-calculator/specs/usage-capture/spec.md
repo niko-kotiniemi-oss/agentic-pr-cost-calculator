@@ -193,7 +193,7 @@ A line that the step reads whole and that is no JSON object in UTF-8, or that Py
 
 #### Scenario: A line that is no JSON object stands between two calls
 
-- **WHEN** a transcript holds, between two calls that each answer a prompt of their own, a line that is no JSON, is no UTF-8, is a list, holds null bytes alone, nests 100000 lists or holds a count of 5000 digits, which Python's JSON reader refuses
+- **WHEN** a transcript holds, between two calls that each answer a prompt of their own, a line that is no JSON, is no UTF-8, is a list, holds null bytes alone, nests 100000 lists, which some releases of Python's JSON reader refuse and others read, or holds a count of 5000 digits, which the reader refuses
 - **THEN** both calls are recorded, the session's next ledger file here counts one refused call, and nothing of the line is in the ledger or in standard error
 
 #### Scenario: A call that answers a line that cannot be read is not recorded
